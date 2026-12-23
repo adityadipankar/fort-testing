@@ -17,7 +17,7 @@ const PITCH = grid[1];
 const SNAP_TEXT = [
   ".hero-title",
   ".page-hero h1",
-  ".section-title",
+  ".section-title:not(.part-copy *)", // a part starts on a row itself
   ".grid-band .body-lg",
   ".why-band .why h3",
   ".download-band li h3",
@@ -41,7 +41,7 @@ const SNAP_BOX = ".download-pointer, .hero .btn, .hero-nav .nav-login, .download
  * so later rows follow), and each row's first card is marked to draw the
  * row's guide lines. Boxes standing alone are placed the same way.
  */
-const SNAP_ROWS = ".cards, .scenes, .card-solo, .download-pointer, .help-start, .products-band .products, .why-band .why";
+const SNAP_ROWS = ".cards, .scenes, .parts, .card-solo, .download-pointer, .help-start, .products-band .products, .why-band .why";
 
 function placeCards() {
   const lists = Array.from(document.querySelectorAll<HTMLElement>(SNAP_ROWS));

@@ -51,7 +51,7 @@ if (dialog && mark) {
       });
       continue;
     }
-    const spot = pic.closest<HTMLElement>(".bento-window, .shot") ?? pic.parentElement!;
+    const spot = pic.closest<HTMLElement>(".bento-window, .shot, .part-shot") ?? pic.parentElement!;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "zoom-open";

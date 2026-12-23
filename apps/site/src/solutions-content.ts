@@ -22,8 +22,8 @@ export type Solution = {
   quick: string;
   shot: { name: string; alt: string; w: number; h: number };
   sections: { h2: string; text: string; bullets?: string[] }[];
-  /** A feature group from content.ts to show as a grid. */
-  group?: string;
+  /** One product's pictures (scenes.tsx) under a heading, with a link to its page. */
+  product?: { scenes: string; heading: string; name: string; path: string };
   faq: Faq[];
 };
 
@@ -130,7 +130,7 @@ export const SOLUTIONS: Solution[] = [
         ],
       },
     ],
-    group: "survey",
+    product: { scenes: "survey", heading: "Get it right on the site walk", name: "Rigg Survey", path: "/products/rigg-survey" },
     faq: [
       {
         q: "Does Rigg Survey work without signal?",
@@ -194,7 +194,7 @@ export const SOLUTIONS: Solution[] = [
         ],
       },
     ],
-    group: "flowmap",
+    product: { scenes: "flowmap", heading: "Every port, every cable, on one map", name: "Rigg Flowmap", path: "/products/rigg-flowmap" },
     faq: [
       {
         q: "Can I start a flowmap from a site survey?",
@@ -243,7 +243,7 @@ export const SOLUTIONS: Solution[] = [
         text: "Send a client approval link. The client sees a frozen copy of the flowmap, the room sketch, the BOM and the proposal PDF, and approves or asks for changes, with no account needed. RiggStudio records who approved what and when.",
       },
     ],
-    group: "bom",
+    product: { scenes: "bom", heading: "Change the design, and the BOM follows", name: "Rigg BOM", path: "/products/rigg-bom" },
     faq: [
       {
         q: "Can I export the BOM to Excel?",

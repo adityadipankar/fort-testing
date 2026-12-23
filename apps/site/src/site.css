@@ -294,13 +294,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .feature h3 { font-size: var(--text-body-size); line-height: var(--text-body-line); margin-bottom: var(--space-2); letter-spacing: var(--tracking-tight); }
 .feature p { color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
 
-.all-features { margin-top: var(--grid-1); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--grid-1); }
-.all-group h3 { font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); margin-bottom: var(--space-5); }
-.all-group h3 a { text-decoration: none; }
-.all-group h3 a:hover { color: var(--text-link); }
-.all-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
-.all-group li { display: flex; gap: var(--space-3); align-items: flex-start; font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); color: var(--text-secondary); }
-.all-group li svg { flex: none; margin-top: 2px; color: var(--icon-muted); }
 
 .faq { margin: var(--grid-1) 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--grid-1) var(--grid-2); max-width: calc(var(--size-measure) * 2 + var(--grid-2)); }
 .faq dt { font-weight: var(--weight-semibold); margin-bottom: var(--space-3); }
@@ -564,7 +557,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .nav-panel { grid-template-columns: 1fr; width: var(--size-popover-w); }
   .showcase, .showcase.flip { grid-template-columns: 1fr; gap: var(--space-9); }
   .showcase.flip .showcase-copy { order: 0; }
-  .all-features { grid-template-columns: 1fr 1fr; }
   .site-foot-grid { grid-template-columns: 1fr 1fr; }
   .site-foot-brand { grid-column: 1 / -1; }
   .calc-out { position: static; }
@@ -584,7 +576,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .why, .faq { grid-template-columns: 1fr; }
   .why-band .why, .download-band .downloads { grid-template-columns: 1fr; }
   .download-pointer { display: none; }
-  .all-features { grid-template-columns: 1fr; }
   .cta-band-inner { padding: var(--space-11) var(--space-6); }
   .prose h1 { font-size: var(--text-h1-size); line-height: var(--text-h1-line); }
   .choices, .fld-row-3 { grid-template-columns: 1fr; }
@@ -770,8 +761,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 @media (max-width: 720px) { .grid-band .section-title { font-size: var(--text-h2-size); } }
 /* Section heads run on one line across the content width (no measure), so the lifecycle heading doesn't break. */
 .grid-band .section-title { max-width: none; }
-/* "All the features" and the FAQ take the same section heads as the bands above (Aditya, 2026-12-21), with a step before their content. */
-.grid-band .section-title + .all-features, .grid-band .section-title + .faq { margin-top: var(--grid-1); }
+/* The FAQ takes the same section heads as the bands above (Aditya, 2026-12-21), with a step before their content. */
+.grid-band .section-title + .faq { margin-top: var(--grid-1); }
 
 /*
  * Every page's headings as on the homepage (Aditya, 2026-12-21): page titles
@@ -790,16 +781,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .page-hero h1, .page-hero .page-title, .product-hero h1 { font-size: var(--text-h1-size); line-height: var(--grid-1); }
   .section-title { font-size: var(--text-h3-size); }
 }
-/* Features at a glance: four groups across on the card rule, one line per grid step. */
-@media not all and (max-width: 960px) {
-  .all-features {
-    --gap: calc(var(--grid-2) * (1 + sign(mod(var(--wrap-w) - var(--grid-6), var(--grid-4)))));
-    --card-w: calc((var(--wrap-w) - var(--gap) * 3) / 4);
-    grid-template-columns: repeat(4, var(--card-w)); gap: var(--grid-1) var(--gap);
-  }
-}
-.all-group h3 { line-height: var(--grid-1); margin-bottom: 0; }
-.all-group ul { gap: 0; }
 /*
  * The top selling points, a bento grid (Aditya, 2026-12-22): three columns, the
  * site walk beside proposals across two, the live card across two beside
@@ -1157,12 +1138,48 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .scene-pic:has(> .is-small) > .bento-window { display: none; }
   .scene-pic > .is-small { display: block; width: 100%; }
 }
-/* A group's features under its pictures: plain text, three across. */
-.feature-list { list-style: none; margin: var(--grid-1) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--grid-1) var(--grid-2); }
-.feature-list h3 { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-medium); letter-spacing: var(--tracking-tight); margin-bottom: var(--space-2); }
-.feature-list p { color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
-@media (max-width: 960px) { .feature-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--grid-1); } }
-@media (max-width: 599px) { .feature-list { grid-template-columns: 1fr; gap: var(--space-7); } }
+.page-hero .lede + .lede { margin-top: var(--grid-half); }
+.product-hero .lede { text-wrap: balance; }
+/* Pictures with no line under them: the same air below as above. */
+.scenes.is-plain > li { padding-bottom: calc(var(--grid-1) + var(--grid-half)); }
+/* Product pages: a heading and one sentence beside one whole picture, a row each, neighbours sharing one line. */
+.part { --a: round(nearest, var(--wrap-w) * 5 / 12, var(--grid-1)); position: relative; display: grid; grid-template-columns: var(--a) calc(var(--wrap-w) - var(--a)); }
+.part::before, .part:last-child::after { content: ""; position: absolute; left: calc(-1 * var(--bleed)); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
+.part::before { top: 0; }
+.part:last-child::after { bottom: 0; transform: translateY(1px); }
+.part-copy { box-sizing: border-box; padding: var(--grid-2) var(--grid-1); border-right: 1px solid var(--site-guide); }
+.part-copy .section-title { text-wrap: balance; }
+.part-copy p { margin-top: var(--grid-half); max-width: var(--size-measure-sm); color: var(--text-secondary); font-size: var(--text-body-lg-size); line-height: var(--text-body-lg-line); text-wrap: pretty; }
+.part .scene-pic { box-sizing: border-box; min-width: 0; min-height: calc(var(--grid-7) * 2); padding: calc(var(--grid-1) + var(--grid-half)) var(--grid-1); border-right: 1px solid var(--site-guide); }
+.part .scene-pic > img { max-width: 100%; height: auto; max-height: calc(var(--grid-7) * 2); }
+.part-shot { display: grid; max-width: 100%; border-radius: var(--radius-lg); box-shadow: var(--elevation-soft); overflow: hidden; }
+.part-shot img { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(var(--grid-7) * 2); }
+.part .scene-pic > .device { height: calc(var(--grid-7) * 2); }
+.part .device-screen { height: 100%; }
+.part-sheet { width: 100%; max-width: calc(var(--grid-7) * 2); height: calc(var(--grid-7) * 2); }
+@media (max-width: 960px) {
+  .part { grid-template-columns: 100%; }
+  .part-copy { padding-block: var(--grid-1) 0; }
+  .part .scene-pic { min-height: 0; border-left: 1px solid var(--site-guide); }
+  .part-copy { border-left: 1px solid var(--site-guide); }
+  .part .scene-pic > .device { width: 100%; max-width: var(--grid-7); height: auto; }
+  .part .scene-pic > .device :is(video, img) { width: 100%; height: auto; }
+  .part .scene-pic > .bento-shot:has(> iframe) { width: 100%; max-width: var(--grid-7); }
+  .part-sheet { height: calc(var(--grid-6) * 2); }
+}
+@media (max-width: 720px) {
+  .part-copy, .part .scene-pic { padding-inline: var(--grid-half); }
+}
+/* Features by name, one line per grid step, linked to their help guides. */
+.names { list-style: none; margin: var(--grid-1) 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--grid-7) + var(--grid-1))), 1fr)); gap: 0 var(--grid-1); font-size: var(--text-body-size); line-height: var(--grid-1); }
+.names a { color: inherit; text-decoration: underline dotted; text-decoration-color: var(--text-link); text-underline-offset: 3px; }
+.names a:hover { color: var(--text-link); }
+/* The one place to go next: a full row that fills with teal, like the cards. */
+.next-link { position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--grid-1); min-height: var(--grid-3); padding: var(--grid-half) var(--grid-1); border: 1px solid var(--site-guide); color: var(--text-primary); font-size: var(--text-h2-size); line-height: var(--grid-1); font-weight: var(--weight-extralight); text-decoration: none; transition: background var(--motion-instant) var(--ease-standard); }
+.next-link svg { flex: none; color: var(--text-link); }
+.next-link:hover { background: color-mix(in srgb, var(--site-teal-light) 20%, transparent); }
+.scenes + .next-link { margin-top: var(--grid-1); }
+@media (max-width: 720px) { .next-link { padding-inline: var(--grid-half); font-size: var(--text-h3-size); } }
 /* Questions with their answers beside them. */
 .answers { display: grid; gap: var(--grid-2); }
 .answers > div { display: grid; grid-template-columns: 5fr 7fr; gap: var(--grid-1) var(--grid-2); }

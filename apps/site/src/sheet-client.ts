@@ -234,7 +234,7 @@ if (sheet) {
     name.textContent = body.dataset.name ?? "";
     about.hidden = !body.dataset.page;
     about.href = body.dataset.page ?? "";
-    about.setAttribute("aria-label", `Read more: ${body.dataset.about}`);
+    about.textContent = body.dataset.more ?? "";
     number.textContent = String(at + 1);
     draw();
     sheet.setAttribute("aria-labelledby", body.getAttribute("aria-labelledby")!);

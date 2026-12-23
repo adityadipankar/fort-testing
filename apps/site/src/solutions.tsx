@@ -1,13 +1,12 @@
 /** The landing pages' layout and structured data; their words are in solutions-content.ts. */
 import { Arrow, Tick } from "./icons";
-import { app, breadcrumbs, CtaBand, FeatureGrid, href, type Page, PageHero, Shot, type SiteConfig } from "./pages";
-import { FEATURE_GROUPS } from "./content";
+import { app, breadcrumbs, CtaBand, href, type Page, PageHero, Shot, type SiteConfig } from "./pages";
 import { Scenes } from "./scenes";
 import { type Solution, SOLUTIONS } from "./solutions-content";
 
 function SolutionPage(s: Solution) {
   return (c: SiteConfig) => {
-    const group = s.group ? FEATURE_GROUPS.find((g) => g.id === s.group) : undefined;
+    const product = s.product;
     const others = SOLUTIONS.filter((o) => o.path !== s.path);
     return (
       <>
@@ -32,10 +31,14 @@ function SolutionPage(s: Solution) {
         </section>
         <section className="section wrap grid-band" aria-labelledby="see">
           <h2 id="see" className="section-title">
-            {group ? group.title : "Get it right on site, and win the job"}
+            {product ? product.heading : "Get it right on site, and win the job"}
           </h2>
-          {group ? <Scenes id={group.id} hero={s.shot.name} /> : ["survey", "bom", "proposals"].map((id) => <Scenes key={id} id={id} hero={s.shot.name} />)}
-          {group && <FeatureGrid group={group} />}
+          {product ? <Scenes id={product.scenes} hero={s.shot.name} /> : ["survey", "bom", "proposals"].map((id) => <Scenes key={id} id={id} hero={s.shot.name} />)}
+          {product && (
+            <a className="next-link" href={href(c, product.path)}>
+              See {product.name} <Arrow />
+            </a>
+          )}
         </section>
         <section className="section wrap answers">
           {s.sections.map((x) => (

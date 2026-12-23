@@ -110,14 +110,14 @@ const BETWEEN = "/";
 const letter = (i: number) => "ABCD"[i];
 
 /** `pages`: the page behind each sheet's card, linked from the title block. */
-export function DraftingSheets({ assets, pages }: { assets: string; pages: Record<string, { href: string; title: string }> }) {
+export function DraftingSheets({ assets, pages }: { assets: string; pages: Record<string, { href: string; title: string; more: string }> }) {
   const first = pages[SHEETS[0]!.slug];
   return (
     <dialog className="sheet" aria-labelledby={`sheet-${SHEETS[0]!.slug}`}>
       <svg className="sheet-frame" aria-hidden="true" />
       <div className="sheet-page">
         {SHEETS.map((s, n) => (
-          <section key={s.slug} className="sheet-body" data-sheet={s.slug} data-name={s.name} data-page={pages[s.slug]?.href} data-about={pages[s.slug]?.title} data-swept={s.swept ? "" : undefined} aria-labelledby={`sheet-${s.slug}`} hidden={n > 0}>
+          <section key={s.slug} className="sheet-body" data-sheet={s.slug} data-name={s.name} data-page={pages[s.slug]?.href} data-more={pages[s.slug]?.more} data-swept={s.swept ? "" : undefined} aria-labelledby={`sheet-${s.slug}`} hidden={n > 0}>
             <svg className="sheet-draft" aria-hidden="true" />
             <h2 id={`sheet-${s.slug}`} tabIndex={-1}>
               <span className="sheet-lead">
@@ -159,9 +159,7 @@ export function DraftingSheets({ assets, pages }: { assets: string; pages: Recor
               Sheet <i>1</i> of {SHEETS.length}
             </span>
           </p>
-          <a href={first?.href} aria-label={`Read more: ${first?.title}`}>
-            Read more
-          </a>
+          <a href={first?.href}>{first?.more}</a>
         </div>
         <button type="button" className="sheet-btn is-back" aria-label="Previous sheet">
           <Caret />

@@ -68,12 +68,12 @@ const SCENES: Record<string, Scene[][]> = {
   ],
   about: [
     [
-      { size: "narrow", title: "Start where the work starts, on site", bento: "survey" },
-      { size: "wide", title: "Built for the whole team", bento: "team" },
+      { size: "narrow", title: "Start on site", bento: "survey" },
+      { size: "wide", title: "One source of truth", ...MAP },
     ],
     [
-      { size: "wide", title: "Calm, precise tools", bento: "calm" },
-      { size: "narrow", title: "One source of truth, down to the rack", bento: "install" },
+      { size: "half", title: "Built for the whole team", bento: "team" },
+      { size: "half", title: "Calm, precise tools", bento: "calm" },
     ],
   ],
 };
@@ -85,18 +85,66 @@ function picture(s: Scene): ReactNode {
   return s.w >= 1000 ? <BentoWindow>{img}</BentoWindow> : img;
 }
 
-/** `hero`: the picture the page opens with, so it isn't shown twice. */
-export function Scenes({ id, hero }: { id: string; hero?: string }) {
+/** The picture beside each section of a product page, in the order of its `parts` (content.ts). None is the one the page opens with. */
+const PARTS: Record<string, (() => ReactNode)[]> = {
+  "rigg-survey": [
+    () => picture({ size: "narrow", title: "", bento: "survey" }),
+    () => picture({ size: "narrow", title: "", phone: "phone-project", alt: "Rigg Survey: a project's sketches on the phone." }),
+    () => picture({ size: "wide", title: "", shot: "survey", w: 1120, h: 780, alt: "The same room sketch open in RiggStudio, with its wall, floor and ceiling areas and the devices in each." }),
+  ],
+  "rigg-flowmap": [
+    () => picture({ size: "wide", title: "", shot: "flowmapzoom", w: 1200, h: 800, alt: "A whole flowmap: devices in their areas, joined by cables from port to port, and the rack." }),
+    () => picture({ size: "narrow", title: "", shot: "checks", w: 300, h: 560, alt: "The Checks panel: devices with nothing connected, a cable with no type and a device with no product." }),
+    () => picture({ size: "wide", title: "", shot: "cables", w: 1200, h: 760, alt: "A cable schedule: each cable's ID, both ends, signal, type and length, with the total length." }),
+  ],
+  "rigg-bom": [
+    () => <iframe className="part-sheet" src={`${ASSETS}/sheet-follows.html`} title="A bill of materials linked to its flowmap, with the product that was just changed marked, and the new grand total." loading="lazy" tabIndex={-1} inert />,
+    () => help("team-pricing", 792, 516, "The team's own pricing: currency, tax, markup, minimum margin, and labour rates with what each hour costs."),
+    () => help("import-review", 720, 392, "Reviewing a supplier's price list: each item's old price, new price and the change, before the library is updated."),
+  ],
+  "rigg-proposals": [
+    () => help("new-proposal", 540, 792, "A new proposal: the project's rooms, sketches, flowmaps and BOMs, ticked to go in."),
+    () => picture({ size: "wide", title: "", shot: "accept", w: 1280, h: 860, alt: "A proposal as the client sees it, with the terms and a place to sign, and no account needed." }),
+  ],
+};
+
+function help(name: string, w: number, h: number, alt: string): ReactNode {
+  return (
+    <span className="part-shot">
+      <img src={`${ASSETS}/help-shots/${name}.webp`} alt={alt} width={w} height={h} loading="lazy" decoding="async" />
+    </span>
+  );
+}
+
+/** A product page's sections: a heading and one sentence beside one whole picture. Works for two or three. */
+export function Parts({ slug, parts }: { slug: string; parts: readonly { title: string; text: string }[] }) {
+  return (
+    <div className="parts">
+      {parts.map((x, i) => (
+        <div key={x.title} className="part">
+          <div className="part-copy">
+            <h2 className="section-title">{x.title}</h2>
+            <p>{x.text}</p>
+          </div>
+          <div className="scene-pic">{PARTS[slug]![i]!()}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** `hero`: the picture the page opens with, so it isn't shown twice. `plain`: pictures without their line of text. */
+export function Scenes({ id, hero, plain = false }: { id: string; hero?: string; plain?: boolean }) {
   return (
     <>
       {(SCENES[id] ?? []).map((row) => (
-        <ul key={row[0]!.title} className={`scenes is-${row[0]!.size}-first`}>
+        <ul key={row[0]!.title} className={`scenes is-${row[0]!.size}-first${plain ? " is-plain" : ""}`}>
           {row.map((x) => {
             const s = x.instead && "shot" in x && x.shot === hero ? { ...x, ...x.instead } : x;
             return (
               <li key={s.title} className={`is-${s.size}`}>
                 <div className="scene-pic">{picture(s)}</div>
-                <h3>{s.title}</h3>
+                {plain ? null : <h3>{s.title}</h3>}
               </li>
             );
           })}

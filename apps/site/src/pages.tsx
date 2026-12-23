@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import type { ReactNode } from "react";
 import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
-import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, type FeatureGroup, HERO_TITLE, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_TITLE, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
 import { Phone } from "./phone";
 import { TOOL_PAGES } from "./tools/pages";
@@ -13,7 +13,7 @@ import { SOLUTIONS } from "./solutions-content";
 import { STUDIO_WORDMARK } from "./wordmark";
 import { DraftingSheets } from "./sheets";
 import { Zoom } from "./zoom";
-import { Scenes } from "./scenes";
+import { Parts, Scenes } from "./scenes";
 
 /** How one build of the site links: where it lives and where the app is. */
 export type SiteConfig = {
@@ -247,7 +247,7 @@ export function CtaBand({ c }: { c: SiteConfig }) {
   return (
     <section className="cta-band">
       <div className="wrap cta-band-inner card-solo">
-        <h2>Bring your next AV project into RiggStudio</h2>
+        <h2>Start your next job with the site walk</h2>
         <p>Try Pro free for 14 days, no card needed.</p>
         <div className="ctas">
           <a className="btn btn-primary" href={app(c, "/?signup")}>
@@ -262,23 +262,14 @@ export function CtaBand({ c }: { c: SiteConfig }) {
   );
 }
 
-/** The rest of a group's features, as plain text under its pictures. */
-export function FeatureList({ features }: { features: Feature[] }) {
+/** Features by name, several across, each linked to its help guide where one covers it. */
+export function Names({ c, items }: { c: SiteConfig; items: readonly Feature[] }) {
   return (
-    <ul className="feature-list">
-      {features.map((f) => (
-        <li key={f.title}>
-          <h3>{f.title}</h3>
-          <p>{f.text}</p>
-        </li>
+    <ul className="names">
+      {items.map((f) => (
+        <li key={f.name}>{f.guide ? <a href={href(c, `/help/${f.guide}`)}>{f.name}</a> : f.name}</li>
       ))}
     </ul>
-  );
-}
-
-export function FeatureGrid({ group }: { group: FeatureGroup }) {
-  return (
-    <FeatureList features={group.features} />
   );
 }
 
@@ -557,9 +548,6 @@ function ProductScene({ p }: { p: Product }) {
 
 function ProductPage(p: Product) {
   return (c: SiteConfig) => {
-    const group = p.group ? FEATURE_GROUPS.find((g) => g.id === p.group) : undefined;
-    const features = p.features ?? group?.features ?? [];
-    const i = PRODUCTS.indexOf(p);
     return (
       <>
         <section className="hero product-hero">
@@ -588,29 +576,17 @@ function ProductPage(p: Product) {
             </div>
           </div>
         </section>
-        <section className="section wrap grid-band" aria-labelledby="what">
-          <h2 id="what" className="section-title">
-            {p.pitch}
-          </h2>
-          <Scenes id={p.group!} hero={p.slug === "rigg-bom" ? "bom" : p.slug === "rigg-flowmap" ? "flowmap" : undefined} />
-          <FeatureList features={features} />
+        <section className="section wrap grid-band" aria-label={p.name}>
+          <Parts slug={p.slug} parts={p.parts} />
         </section>
-        <section className="section wrap grid-band" aria-labelledby="flow">
-          <h2 id="flow" className="section-title">
-            {i === 0 ? "Where the project starts" : i === PRODUCTS.length - 1 ? "Where the project lands" : "Picks up where the last step stopped"}
+        <section className="section wrap grid-band" aria-labelledby="included">
+          <h2 id="included" className="section-title">
+            What's included
           </h2>
-          <ol className="steps products cards cards-4">
-            {PRODUCTS.map((q) => (
-              <li key={q.slug} className={`step${q === p ? " is-current" : ""}`}>
-                <h3>
-                  <a href={href(c, `/products/${q.slug}`)} aria-current={q === p ? "page" : undefined}>
-                    {q.name}
-                  </a>
-                </h3>
-                <p>{q.line}</p>
-              </li>
-            ))}
-          </ol>
+          <Names c={c} items={p.included.map((name) => ({ name }))} />
+          <a className="next-link" href={p.next.path ? href(c, p.next.path) : app(c, "/?signup")}>
+            {p.next.label} <Arrow />
+          </a>
         </section>
         <CtaBand c={c} />
       </>
@@ -693,7 +669,7 @@ function Home(c: SiteConfig) {
             </li>
           ))}
         </ul>
-        <DraftingSheets assets={ASSETS} pages={Object.fromEntries(HOME_POINTS.flatMap((x) => (x.sheet ? [[x.sheet, { href: href(c, x.path), title: x.title }]] : [])))} />
+        <DraftingSheets assets={ASSETS} pages={Object.fromEntries(HOME_POINTS.flatMap((x) => (x.sheet ? [[x.sheet, { href: href(c, x.path), title: x.title, more: x.more }]] : [])))} />
       </section>
 
       <section className="section wrap grid-band why-band" aria-labelledby="why">
@@ -774,39 +750,16 @@ function Features(c: SiteConfig) {
   return (
     <>
       <PageHero
-        title="One AV project, from site walk to final invoice"
-        intro="What you place on site becomes a device on the flowmap and a line on the BOM."
+        title="Everything in Rigg"
+        intro="One project, from site walk to invoice."
       />
-      {/* Every feature at a glance, moved here from the homepage (Aditya, 2026-12-21); each group jumps to its section below. */}
-      <section className="section wrap grid-band" aria-labelledby="all">
-        <h2 id="all" className="section-title">
-          All the features, at a glance
-        </h2>
-        <div className="all-features">
-          {FEATURE_GROUPS.map((g) => (
-            <div key={g.id} className="all-group">
-              <h3>
-                <a href={`#${g.id}`}>{g.eyebrow}</a>
-              </h3>
-              <ul>
-                {g.features.map((f) => (
-                  <li key={f.title}>
-                    <Icon name={f.icon} size={16} />
-                    {f.title}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </section>
       {FEATURE_GROUPS.map((g) => (
         <section key={g.id} id={g.id} className="section wrap grid-band" aria-labelledby={`h-${g.id}`}>
           <h2 id={`h-${g.id}`} className="section-title">
             {g.title}
           </h2>
-          <Scenes id={g.id} />
-          <FeatureGrid group={g} />
+          <Names c={c} items={g.features} />
+          <Scenes id={g.id} plain />
         </section>
       ))}
       {/* Rigg next to XTEN-AV and D-Tools Cloud (Aditya, 2026-12-21): facts from their public pages, dated. */}
@@ -883,7 +836,7 @@ function Pricing(c: SiteConfig) {
     <>
       <PageHero
         title="Pay for the people who design. Everyone else is free."
-        intro="Try Pro free for 14 days, no card needed. After that, only editors need a paid seat. Viewers and clients you share projects with never do; anyone who edits, surveyors included, takes an editor seat."
+        intro="Try Pro free for 14 days, no card needed."
       />
       <section className="section wrap pricing cards cards-4">
         <div className="plan">
@@ -982,18 +935,15 @@ function Pricing(c: SiteConfig) {
         <dl className="faq">
           <div>
             <dt>How does the free trial work?</dt>
-            <dd>
-              Every new team gets Pro free for {TRIAL_DAYS} days, with no card needed. Upgrade any time from Plan and billing; if you don't, your team moves
-              to the Free plan when the trial ends. Nothing is deleted or locked.
-            </dd>
+            <dd>Pro is free for {TRIAL_DAYS} days. After that you move to Free unless you upgrade.</dd>
           </div>
           <div>
             <dt>What happens if I stop paying?</dt>
-            <dd>Your team moves to the Free plan. Nothing is deleted or locked: you can still open, share and export every project. You just can't add more than the Free plan allows.</dd>
+            <dd>You move to Free. Every project still opens, shares and exports.</dd>
           </div>
           <div>
             <dt>Who counts as an editor?</dt>
-            <dd>Everyone in your team. People you share a single project with, such as clients and consultants with view access, are free. Add or remove a teammate and the bill follows, prorated.</dd>
+            <dd>Anyone who edits, surveyors included. Viewers and clients are free.</dd>
           </div>
           <div>
             <dt>Where is my data stored?</dt>
@@ -1012,9 +962,11 @@ function About(c: SiteConfig) {
   return (
     <>
       <PageHero
-        title="We're building the design tool AV projects never had"
-        intro="AV teams still pass a project from surveyor to engineer to estimator through photos, sketches, Visio files and spreadsheets. Rigg keeps it as one."
-      />
+        title="AV projects deserve one drawing, not four files"
+        intro="Survey photos, a Visio file, a spreadsheet and a Word proposal. Every hand-off gets retyped, and every copy drifts."
+      >
+        <p className="lede">In Rigg, the object placed on site is the device the engineer wires and the line the client approves.</p>
+      </PageHero>
       <section className="section wrap grid-band" aria-labelledby="believe">
         <h2 id="believe" className="section-title">
           What we believe
@@ -1022,19 +974,8 @@ function About(c: SiteConfig) {
         <Scenes id="about" />
       </section>
       <section className="section wrap prose">
-        <h2>Why Rigg</h2>
-        <p>
-          Every AV installation starts with someone standing in an empty room, working out what goes on each wall, in the floor and in the ceiling.
-          Then it gets redrawn, recounted and rechecked every time the client changes their mind, and each handover loses detail.
-        </p>
-        <p>
-          In Rigg, the object a surveyor places on site is the same device the engineer wires up and the same line the client approves on the BOM.
-          Change it once and everything downstream follows.
-        </p>
-        <h2>Talk to us</h2>
-        <p>
-          RiggStudio is in early access and shaped by the teams using it. If you design or install AV systems, we'd love to hear how you work:{" "}
-          <a href={`mailto:${CONTACT}`}>{CONTACT}</a>, or see the <a href={href(c, "/contact")}>contact page</a>.
+        <p className="lede">
+          Tell us how you work: <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
         </p>
       </section>
       <CtaBand c={c} />
@@ -1368,7 +1309,7 @@ function homeJsonLd(c: SiteConfig) {
       url: `${c.origin}/`,
       image: `${c.origin}${ASSETS}/og.png`,
       screenshot: ["flowmap", "survey", "bom"].map((n) => `${c.origin}${ASSETS}/shot-${n}-light.webp`),
-      featureList: FEATURE_GROUPS.flatMap((g) => g.features.map((f) => f.title)),
+      featureList: FEATURE_GROUPS.flatMap((g) => g.features.map((f) => f.name)),
       publisher: { "@id": `${c.origin}/#org` },
       offers: [
         { "@type": "Offer", name: PLANS.free.name, price: "0", priceCurrency: "USD", url: `${c.origin}/pricing` },
