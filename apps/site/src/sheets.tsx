@@ -54,7 +54,7 @@ export const SHEETS: readonly Sheet[] = [
       { piece: "measured", text: "Measured on site" },
       { piece: "check", text: "Mistakes caught on the drawing" },
       { piece: "rack", text: "Power, heat and space, added up" },
-      { piece: "cables", text: "Every cable counted" },
+      { piece: "cables", text: "Cables counted from the drawing" },
     ],
   },
   { slug: "connection", name: "Connection", title: "Everyone and everything in one flow" },

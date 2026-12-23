@@ -70,7 +70,7 @@ describe("drafting sheet layout", () => {
       if (l.bar) return; // a sheet that scrolls always has the full gap
       const foot = Math.max(...l.boxes.map((b) => b.y + b.h));
       const last = l.words[l.words.length - 1]!;
-      const wide = is.startsWith("speed") ? 5 : is.startsWith("cred") ? 6.7 : 6.1; // "Accepted by link", "Priced from your BOM", "Every cable counted"
+      const wide = is.startsWith("speed") ? 5 : is.startsWith("cred") ? 6.7 : 7; // "Accepted by link", "Priced from your BOM", "Cables counted from"
       const end = last.x + wide > block(s.cols, s.rows).x ? s.rows - 3 : s.rows - 1;
       const small = l.boxes.every((b) => b.h <= 10);
       expect(foot + (small ? 2 : 3) + 0.25 <= end, is).toBe(true);
