@@ -936,7 +936,7 @@ function Pricing(c: SiteConfig) {
           comes off at checkout, and the plan renews at the full price.
         </p>
       )}
-      <p className="wrap pricing-note">Prices in US dollars. Sales tax or VAT is added at checkout where it applies. Payments are handled by Paddle, our reseller. 14-day refunds: see the{" "}
+      <p className="wrap pricing-note">Prices in US dollars. Depending on your country, sales tax, VAT or GST is included in the price or added at checkout. Payments are handled by Paddle, our reseller. 14-day refunds: see the{" "}
         <a href={href(c, "/refunds")}>refund policy</a>.
       </p>
       <section className="section wrap grid-band cost-band" aria-labelledby="cost">
