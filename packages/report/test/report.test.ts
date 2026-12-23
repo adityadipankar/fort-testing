@@ -48,6 +48,16 @@ describe("surveyReportHtml", () => {
     expect(html).toContain('class="thumb ph ph0"');
   });
 
+  it("puts a larger copy on the cover when given one", () => {
+    const design = sampleDesign();
+    design.objects[0]!.media.push({ id: "m1", kind: "photo", uri: "file:///x.jpg", name: "", uploaded: true });
+    const html = surveyReportHtml({ ...base, survey: surveyOnly(design), photos: { m1: "data:small" }, cover: "data:large" });
+    expect(html).toContain('.ph0{background-image:url("data:large")}');
+    expect(html).toContain('.ph1{background-image:url("data:small")}');
+    expect(html).toContain('<div class="ph ph0"></div>');
+    expect(html).toContain('class="thumb ph ph1"');
+  });
+
   it("splits long tables over several pages", () => {
     const design = sampleDesign();
     const many = Array.from({ length: 40 }, (_, i) => ({ ...design.objects[0]!, id: `x${i}`, ref: `X-${i}` }));

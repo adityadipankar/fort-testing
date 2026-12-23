@@ -693,8 +693,8 @@ export default function RoomScreen() {
             onPress: () => {
               setSheet(null);
               setToast(MAKING_PDF);
-              shareSurveyPdf(store.getState(), id)
-                .then(() => void store.api().exported("survey", id, "pdf", "survey-report"))
+              shareSurveyPdf(store.getState(), store.api(), id)
+                .then((shared) => void (shared && store.api().exported("survey", id, "pdf", "survey-report")))
                 .catch((e) => Alert.alert("Couldn't create the PDF", String(e)))
                 .finally(() => setToast((cur) => (cur === MAKING_PDF ? null : cur)));
             },
