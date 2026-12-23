@@ -33,6 +33,7 @@ export const BRANDS: readonly Brand[] = [
   { id: "aruba", name: "Aruba", aka: ["Aruba Networks", "HPE Aruba", "HPE Aruba Networking"] },
   { id: "audio-technica", name: "Audio-Technica" },
   { id: "avaya", name: "Avaya" },
+  { id: "aver", name: "AVer", aka: ["AVer Information"] },
   { id: "avid", name: "Avid" },
   { id: "axis", name: "Axis Communications", aka: ["Axis"], word: true },
   { id: "bang-olufsen", name: "Bang & Olufsen", aka: ["B&O"] },
@@ -42,6 +43,7 @@ export const BRANDS: readonly Brand[] = [
   { id: "belkin", name: "Belkin" },
   { id: "benq", name: "BenQ" },
   { id: "beyerdynamic", name: "beyerdynamic" },
+  { id: "biamp", name: "Biamp", aka: ["Biamp Systems"] },
   { id: "black-box", name: "Black Box", word: true },
   { id: "blackmagic-design", name: "Blackmagic Design", aka: ["Blackmagic", "BMD"] },
   { id: "bluesound", name: "Bluesound" },
@@ -107,6 +109,7 @@ export const BRANDS: readonly Brand[] = [
   { id: "marantz", name: "Marantz" },
   { id: "matrox", name: "Matrox", aka: ["Matrox Video"] },
   { id: "microsoft", name: "Microsoft", aka: ["Microsoft Surface"] },
+  { id: "middle-atlantic", name: "Middle Atlantic", aka: ["Middle Atlantic Products"] },
   { id: "mikrotik", name: "MikroTik" },
   { id: "mitel", name: "Mitel" },
   { id: "mitsubishi-electric", name: "Mitsubishi Electric" },
@@ -129,6 +132,7 @@ export const BRANDS: readonly Brand[] = [
   { id: "polycom", name: "Polycom" },
   { id: "q-sys", name: "Q-SYS", aka: ["QSC Q-SYS"] },
   { id: "qnap", name: "QNAP" },
+  { id: "qsc", name: "QSC", aka: ["QSC Audio", "QSC Audio Products"] },
   { id: "raspberry-pi", name: "Raspberry Pi", aka: ["Raspberry"] },
   { id: "rcf", name: "RCF", aka: ["RCF Audio"] },
   { id: "riedel", name: "Riedel" },
@@ -216,6 +220,12 @@ export function productBrand(p: Pick<Product, "brand" | "name">): Brand | undefi
   }
   return undefined;
 }
+
+/**
+ * The two letters that stand in for a brand we have no logo for. Drawn by the
+ * app (ui/Logo.tsx) and by proposals (report proposalDoc.ts), so both match.
+ */
+export const nameTile = (label: string): string => label.trim().slice(0, 2).toUpperCase();
 
 /** How many of the brands in a list we have a logo for, and the ones we don't, by name. */
 export function brandLogoCoverage(products: readonly Pick<Product, "brand" | "name">[]): { matched: number; missing: string[] } {
