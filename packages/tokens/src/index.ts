@@ -257,6 +257,10 @@ export const size = {
   "tile-md": 32,
   "tile-lg": 40,
   topbar: 48,
+  /** An editor's header: the file's name over its project's, with inset.md above and below. */
+  "editor-head": 60,
+  /** The same header floating over the canvas as a card: inset.sm above and below. */
+  "editor-head-float": 52,
   "panel-head": 40,
   "panel-w": 300,
   /** The flowmap editor's Site panel: wide enough to read the sketch. */

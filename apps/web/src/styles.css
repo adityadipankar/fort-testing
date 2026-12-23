@@ -147,7 +147,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 
 /* ------------------------------------------------------------ App shell */
 /* Pane widths: every editor with side panes sets --left-w / --right-w on its shell from dragged widths (ui/PanelResize.tsx). */
-.shell { --left-w: var(--size-panel-w); --right-w: var(--size-panel-w); position: relative; display: grid; grid-template-rows: var(--size-topbar) 1fr; height: 100%; min-height: 0; }
+.shell { --left-w: var(--size-panel-w); --right-w: var(--size-panel-w); position: relative; display: grid; grid-template-rows: var(--size-editor-head) 1fr; height: 100%; min-height: 0; }
 /* The top strip (email, billing) sits above the editor: the editor shrinks to fit instead of pushing the bottom toolbar off screen. */
 #root:has(> .shell) { display: flex; flex-direction: column; }
 .topbar { display: flex; align-items: center; gap: var(--gap-md); padding: 0 var(--inset-lg); background: var(--bg-surface); border-bottom: 1px solid var(--border-default); }
@@ -163,19 +163,19 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
  */
 @media not all and (max-width: 720px) {
   .shell.folded { --stage-inset: 0px; grid-template-rows: 1fr; }
-  .folded > .topbar { position: absolute; inset: 0 0 auto; height: var(--size-topbar); padding: 0; background: none; border: 0; pointer-events: none; }
+  .folded > .topbar { position: absolute; inset: 0 0 auto; height: var(--size-editor-head); padding: 0; background: none; border: 0; pointer-events: none; }
   .folded > .workspace { position: static; }
-  .folded > .workspace > .panel, .folded > .workspace > .right-stack { margin-top: var(--size-topbar); }
+  .folded > .workspace > .panel, .folded > .workspace > .right-stack { margin-top: var(--size-editor-head); }
   .folded .topbar-left, .folded .topbar-right { position: absolute; top: 0; height: 100%; background: var(--bg-surface); border-bottom: 1px solid var(--border-default); pointer-events: auto; }
   .folded .topbar-left { left: 0; width: var(--left-w); padding: 0 var(--inset-sm) 0 var(--inset-lg); border-right: 1px solid var(--border-default); }
   .folded .topbar-right { right: 0; width: var(--right-w); padding: 0 var(--inset-lg); justify-content: flex-end; gap: var(--gap-sm); border-left: 1px solid var(--border-default); }
   /* No pane to sit on: a small card over the canvas, clear of the sketch's rulers. */
-  .folded .topbar-left.float, .folded .topbar-right.float { top: calc(var(--stage-inset) + var(--inset-md)); width: auto; height: var(--size-tile-lg); padding: 0 var(--inset-sm); border: 0; border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); z-index: var(--layer-popover-scrim); }
+  .folded .topbar-left.float, .folded .topbar-right.float { top: calc(var(--stage-inset) + var(--inset-md)); width: auto; height: var(--size-editor-head-float); padding: 0 var(--inset-sm); border: 0; border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); z-index: var(--layer-popover-scrim); }
   .folded .topbar-left.float { left: calc(var(--stage-inset) + var(--inset-md)); max-width: var(--size-popover-w); }
   .folded .topbar-right.float { right: var(--inset-md); }
   .folded .topbar-notice { position: absolute; top: calc(var(--stage-inset) + var(--inset-md)); right: calc(var(--right-w) + var(--inset-md)); pointer-events: auto; z-index: var(--layer-popover-scrim); }
-  .folded .topbar-notice.low { top: calc(var(--inset-md) + var(--size-tile-lg) + var(--gap-sm)); right: var(--inset-md); }
-  .folded .topbar-notice .new-updates { height: var(--size-tile-lg); padding: 0 var(--inset-sm) 0 var(--inset-md); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); }
+  .folded .topbar-notice.low { top: calc(var(--inset-md) + var(--size-editor-head-float) + var(--gap-sm)); right: var(--inset-md); }
+  .folded .topbar-notice .new-updates { height: var(--size-editor-head-float); padding: 0 var(--inset-sm) 0 var(--inset-md); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); }
   /* A narrow right pane: secondary buttons become icons, avatars close up. */
   .folded .booklet-label, .folded .tight .btn-label { display: none; }
   .folded .tight .presence .peer-avatar + .peer-avatar { margin-left: calc(-1 * var(--gap-md)); }
