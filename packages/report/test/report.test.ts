@@ -71,8 +71,10 @@ describe("surveyReportHtml", () => {
     design.objects[0]!.media.push({ id: "m1", kind: "photo", uri: "f", name: "", uploaded: false });
     const html = surveyReportHtml({ ...base, survey: surveyOnly(design), units: "points", photos: { m1: "data:image/png;base64,12mm+9pt/" } });
     expect(html).toContain("12mm+9pt/");
-    expect(html).toContain("width: 841.89px");
-    expect(html).toContain("@page { size: 841.89px 595.28px");
+    expect(html).toContain("width: 1052.36px");
+    expect(html).toContain("@page { size: 1052.36px 744.09px");
+    // Whole px just inside the sheet, or each page would spill onto a blank one.
+    expect(html).toContain(".page { width: 1052px; height: 743px; }");
     expect(html).not.toMatch(/\d(mm|pt);/);
   });
 });

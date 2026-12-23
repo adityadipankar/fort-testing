@@ -21,7 +21,7 @@ import { palette, print } from "@signal/tokens";
 import { docFontCss, type DocFont } from "./docFont";
 import { flowSvg } from "./flow";
 import { DRAWING_GLYPH, paperCss } from "./proposalDoc";
-import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
+import { FONT_FACE, formatDate, paginate, IOS_PAGE_CSS, toPoints } from "./report";
 import { esc, sketchSvg } from "./svg";
 
 export interface SurveyReportInput {
@@ -52,8 +52,8 @@ export interface SurveyReportInput {
   font?: DocFont | null;
   /**
    * How CSS lengths map to the PDF page. "css" (default): 1in = 96px, as in
-   * browsers and Android's WebView. "points": 1px = 1pt, as iOS's print renderer
-   * lays out HTML; mm and pt are rewritten to px so the page still fills A4.
+   * browsers and Android's WebView. "points": for iOS's print renderer, which
+   * shrinks what it lays out; mm and pt are rewritten to px so the page fills A4.
    */
   units?: "css" | "points";
   /** How cable lengths read; unset, the sketch's own unit, else metres. */
@@ -450,5 +450,5 @@ export function surveyReportHtml(input: SurveyReportInput): string {
   const photoCss = [...photoClasses].map(([src, c]) => `.${c}{background-image:url("${src.replace(/["\\\n]/g, encodeURIComponent)}")}`).join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${FONT_FACE}${fix(
     paperCss({ paper: "A4", orientation: "landscape" }) + EXTRA_CSS,
-  )}${docFontCss(input.font)}${photoCss}</style></head><body>${fix(body)}</body></html>`;
+  )}${input.units === "points" ? IOS_PAGE_CSS : ""}${docFontCss(input.font)}${photoCss}</style></head><body>${fix(body)}</body></html>`;
 }
