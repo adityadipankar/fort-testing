@@ -35,7 +35,7 @@ function capHeight(cs: CSSStyleDeclaration) {
   capCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   return capCtx.measureText("H").actualBoundingBoxAscent;
 }
-const SNAP_BOX = ".download-pointer, .hero .btn, .hero-nav .nav-login, .download-band .btn, .download-band .store";
+const SNAP_BOX = ".download-pointer, .hero .btn, .hero-nav .nav-login, .download-band .btn";
 
 /**
  * Cards (.cards in site.css) on the dots: the first row starts on a row of

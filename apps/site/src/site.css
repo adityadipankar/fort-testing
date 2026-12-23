@@ -226,14 +226,11 @@ p { margin: 0; }
 .note p { margin: 0; }
 .hero.is-playing .note { opacity: 0; translate: 0 var(--space-3); }
 .hero-apps { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); min-height: var(--grid-2); color: var(--text-tertiary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
-/* Store badges: dark pills like the stores' own, quiet while "Coming soon". */
-.stores { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+/* Apple's and Google's own badges: 40px tall, their minimum, and never restyled. The gap is over the quarter height both ask for. */
+.stores { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .showcase-copy .stores, .site-foot-brand .stores { margin-top: var(--space-7); }
-.store { display: inline-flex; align-items: center; gap: var(--space-3); height: var(--size-control-xl); padding: 0 var(--space-5); border-radius: var(--radius-md); background: var(--bg-inverse); color: var(--text-inverse); text-decoration: none; font-size: var(--text-body-sm-size); line-height: var(--text-caption-line); font-weight: var(--weight-semibold); transition: opacity var(--motion-instant) var(--ease-standard); }
-.store span { display: grid; }
-.store small { font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--weight-regular); opacity: var(--opacity-soft); }
-a.store:hover { opacity: var(--opacity-soft); }
-.store.is-soon { background: var(--bg-surface-raised); color: var(--text-secondary); box-shadow: var(--elevation-control); cursor: default; }
+.store { display: block; }
+.store img { display: block; width: auto; height: var(--size-control-lg); }
 .hero-note { display: flex; align-items: center; gap: var(--space-3); margin: 0; color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--grid-1); }
 .hero-note { color: var(--logo-tile); font-weight: var(--weight-medium); }
 .hero-note svg { color: var(--logo-tile); }
@@ -543,12 +540,12 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 /* Product pages: one large phone beside the words, or proposal pages side by side, each one whole. */
 .product-hero { padding-top: var(--grid-3); }
 .product-hero h1 { font-size: var(--text-display-lg-size); line-height: var(--text-display-lg-line); }
-.product-hero .stores { margin-top: var(--space-4); }
+.product-hero .stores { margin-block: var(--space-4); }
 .phones { display: grid; justify-items: center; }
 .phones .device, .part .scene-pic > .device { width: 100%; max-width: calc(var(--grid-5) * 2); }
 
 .product-frame.is-page img { display: block; width: 100%; height: auto; box-shadow: var(--elevation-2); }
-.site-foot-base { margin-top: var(--space-11); font-size: var(--text-caption-size); color: var(--text-tertiary); }
+.site-foot-base { display: grid; gap: var(--space-3); margin-top: var(--space-11); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); }
 
 /* ---------------------------------------------------------------- small screens */
 @media (max-width: 599px) { .site-head-ctas .btn-quiet { display: none; } } /* Log in is in the menu */
@@ -752,7 +749,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
  */
 .hero h1.hero-title { font-size: min(var(--text-display-xl-size), calc((100vw - var(--grid-2)) / 6.6)); line-height: var(--grid-2); } /* its longest word fits the smallest phone */
 .hero .ctas > * { margin-block: 0; }
-.hero .btn, .hero-nav .nav-login, .download-band .btn, .download-band .store {
+.hero .btn, .hero-nav .nav-login, .download-band .btn {
   box-sizing: border-box; height: var(--grid-1); padding: 0 var(--space-5); justify-content: center;
 }
 .products-band .step { padding: var(--grid-half) var(--grid-1) var(--grid-1); }
@@ -760,7 +757,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .products-band .step p { line-height: var(--grid-1); margin: 0; }
 .why-band .why li { padding: 0 var(--grid-1) var(--grid-1); }
 .why-shot { margin: 0 calc(-1 * var(--grid-1)) 0; }
-.hero .btn, .hero-nav .nav-login, .download-band .btn, .download-band .store { flex: none; }
+.hero .btn, .hero-nav .nav-login, .download-band .btn { flex: none; }
 .hero-nav { margin-bottom: var(--space-5); }
 .products-band .step { padding-bottom: var(--grid-half); }
 .products-band .platforms { height: var(--grid-1); }
@@ -998,7 +995,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 }
 
 /* Square buttons on the site, so their corners sit on the dots (Aditya, 2026-12-21). The app keeps its own radii. */
-.btn, .btn-head, .site-head-ctas .btn-head, .store, .nav-login, .hero-nav .nav-login, .consent-btn { border-radius: var(--radius-none); }
+.btn, .btn-head, .site-head-ctas .btn-head, .nav-login, .hero-nav .nav-login, .consent-btn { border-radius: var(--radius-none); }
 
 /*
  * How Rigg compares (Features page): four columns on the card rule, rows in
@@ -1447,3 +1444,22 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .sheet-body h2 { right: var(--grid-2); text-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .sheet::backdrop { animation: none; } }
+
+/* Rigg with Claude: a real question on the right, as in a chat, and its answer from the cable schedule below. */
+.ask-claude { margin: 0; }
+.ask-claude-card { box-sizing: border-box; padding: var(--grid-1); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-soft); }
+.ask-claude-q { width: fit-content; max-width: var(--size-measure-sm); margin: 0 0 var(--grid-1) auto; padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--site-teal-light) 20%, transparent); }
+.ask-claude .table-scroll { margin-top: var(--space-5); }
+.ask-claude tr > :is(:first-child, :last-child) { white-space: nowrap; }
+.ask-claude tr > :last-child { text-align: right; }
+.ask-claude figcaption, .ask-claude-note { margin-top: var(--grid-half); max-width: var(--size-measure); color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
+.ask-claude-note { margin-top: var(--grid-1); }
+.ask-claude-note a { color: var(--text-link); text-decoration: underline dotted; text-underline-offset: 3px; }
+.compare-claims code { font-family: var(--font-mono); color: var(--text-primary); overflow-wrap: anywhere; }
+.compare-claims + .next-link { margin-top: var(--grid-1); }
+@media (max-width: 720px) {
+  .ask-claude-card { padding: var(--grid-half); }
+  .ask-claude-type { display: none; }
+  .ask-claude .calc-table :is(th, td) { padding-inline: 0 var(--space-3); }
+  .ask-claude .calc-table :is(th, td):last-child { padding-right: 0; }
+}

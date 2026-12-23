@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderPages } from "../build";
 import { PRODUCTS } from "../src/content";
+import { LONG_CABLES, QUESTION } from "../src/claude";
 import { MAC_DOWNLOAD_PATH, MAC_DOWNLOAD_START, PAGES } from "../src/pages";
 
 const dir = mkdtempSync(join(tmpdir(), "rigg-site-"));
@@ -104,6 +105,18 @@ describe("website", () => {
     }
   });
 
+  it("shows a real answer on the Claude page, without claiming a partnership", () => {
+    const h = html("claude").replace(/&#x27;/g, "'");
+    expect(LONG_CABLES.every((x) => x.meters > QUESTION.limit)).toBe(true);
+    expect(LONG_CABLES.map((x) => x.meters)).toEqual(LONG_CABLES.map((x) => x.meters).sort((a, b) => b - a));
+    expect(h.replace(/<!-- -->/g, "")).toContain(`Six of the flowmap's ${QUESTION.cables} cables`);
+    expect(LONG_CABLES).toHaveLength(6);
+    for (const x of LONG_CABLES) expect(h).toContain(`<td>${x.id}</td>`);
+    expect(h).toContain("isn't affiliated with Rigg");
+    expect(h).not.toMatch(/read-only|only reads|partner(ed|ship)? with (Anthropic|Claude)|official/i);
+    expect(html("index")).toContain('href="/claude"');
+  });
+
   it("offers the Mac app on the download page", () => {
     expect(html("download")).toContain(`href="https://rigg.design${MAC_DOWNLOAD_PATH}"`);
     expect(html("index")).toContain('href="/download"');
@@ -152,6 +165,15 @@ describe("website", () => {
       expect(html(path.slice(1))).toContain("Quick answer:");
     }
     expect(readFileSync(join(dir, "llms.txt"), "utf8")).toContain("## Quick answers");
+  });
+
+  it("shows the stores' own badges, both on every page, with the credit lines they ask for", () => {
+    for (const p of PAGES) {
+      const h = html(p.file);
+      for (const alt of ["Download on the App Store", "Get it on Google Play"]) expect(h, p.path).toContain(`alt="${alt}"`);
+      expect(h, p.path).toContain("trademarks of Apple Inc.");
+      expect(h, p.path).toContain("trademarks of Google LLC");
+    }
   });
 
   it("welcomes AI crawlers and dates the sitemap by content, not by build", () => {

@@ -130,6 +130,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { name: "Recent, favorites and search", guide: "create-your-first-project" },
       { name: "Drawing exports", guide: "export-drawings" },
       { name: "API and webhooks", guide: "api-and-webhooks" },
+      { name: "Connect Claude", guide: "connect-claude" },
       { name: "Web, Mac and phone", guide: "rigg-at-a-glance" },
     ],
   },
@@ -156,8 +157,8 @@ export const FAQ = [
 
 /**
  * Rigg Survey in the phone stores: on Google Play since 2026-12-20 and on the
- * App Store since 2026-12-23. A store with `live` off shows its badge as
- * "Coming soon" instead of a link.
+ * App Store since 2026-12-23. Only stores with
+ * `live` on get a badge.
  */
 export const MOBILE_APPS: { store: "App Store" | "Google Play"; platform: string; url: string; live: boolean }[] = [
   { store: "App Store", platform: "iPhone", url: "https://apps.apple.com/app/id6848754571", live: true },
