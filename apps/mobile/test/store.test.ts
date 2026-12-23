@@ -274,4 +274,50 @@ describe("store dashboard (Surveys tab)", () => {
     await expect(offline.star("survey", roomId, true)).rejects.toThrow();
     expect(offline.getState().files.favorites.map((f) => f.id)).toEqual(["rm_cr402"]);
   });
+
+  it("keeps a new sketch in Continue once it has synced", async () => {
+    const kv = signedInKv();
+    const store = createStore(kv, { apiUrl: url, userName: "Asha" });
+    await store.load();
+    await store.sync();
+    // The sketch opens before the server has its room, as on a slow connection or while another sync runs.
+    const roomId = newId();
+    store.createRoom("prj_frankfurt_hq", roomId, "Scanned room");
+    store.opened("survey", roomId);
+    await new Promise((r) => setTimeout(r, 50));
+    await store.sync();
+    expect(store.getState().rooms[roomId]).toMatchObject({ dirty: false, pendingCreate: false });
+    expect(store.continueList()[0]!.meta.id).toBe(roomId);
+    // The server has it too, so it is still there on another device and after a restart.
+    expect((await remoteApi.myFiles()).recent[0]!.id).toBe(roomId);
+    await store.sync();
+    expect(store.continueList()[0]!.meta.id).toBe(roomId);
+  });
+
+  it("sends a sketch opened offline on the next sync", async () => {
+    const kv = signedInKv();
+    const offline = createStore(kv, { apiUrl: "http://127.0.0.1:1", userName: "Asha" });
+    await offline.load();
+    const roomId = newId();
+    offline.createRoom("prj_frankfurt_hq", roomId, "Basement");
+    offline.opened("survey", roomId);
+    await offline.sync();
+    expect(offline.getState().sync.state).toBe("offline");
+
+    const online = createStore(kv, { apiUrl: url, userName: "Asha" });
+    await online.load();
+    await online.updateSettings({ apiUrl: url });
+    await online.sync();
+    expect(online.getState().sync.state).toBe("idle");
+    expect(online.continueList()[0]!.meta.id).toBe(roomId);
+  });
+
+  it("drops an open the server won't have, and still syncs", async () => {
+    const store = createStore(signedInKv(), { apiUrl: url, userName: "Asha" });
+    await store.load();
+    store.opened("survey", "rm_not_there");
+    await store.sync();
+    expect(store.getState().sync.state).toBe("idle");
+    expect(store.getState().files.recent.some((f) => f.id === "rm_not_there")).toBe(false);
+  });
 });
