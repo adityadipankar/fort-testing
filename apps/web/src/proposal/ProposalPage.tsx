@@ -1288,7 +1288,8 @@ function BlockSettings({
           {(
             [
               ["kind", block.kind === "sketch" ? "Sketch line under the room's name" : "Flowmap line under the room's name"],
-              [block.kind === "sketch" ? "legend" : "details", block.kind === "sketch" ? "Legend" : "Racks and counts"],
+              ...(block.kind === "flowmap" ? ([["details", "Racks and counts"]] as const) : []),
+              ["legend", block.kind === "sketch" ? "Legend" : "Legend, with the cables in each bundle"],
               ["note", "Page note"],
             ] as const
           ).map(([item, label]) => {

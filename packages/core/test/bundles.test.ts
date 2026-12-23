@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cableBundles, cableIdRanges, trunkText } from "../src/bundles";
 import { RoomDesign, type Connection, type SignalType } from "../src/model";
-import { routeBundled, routeCables, type CableRequest, type RouteBox } from "../src/routing";
+import { fanOut, routeBundled, routeCables, type CableRequest, type RouteBox } from "../src/routing";
 import { STARTER_TEMPLATES, starterTemplateContent } from "../src/starterTemplates";
 
 const opts = { lead: 24, clearance: 12, lane: 20, labelGap: 8 };
@@ -52,6 +52,51 @@ describe("routeBundled", () => {
         }
       }
     expect(seen.size).toBeGreaterThan(300);
+  });
+
+  it("opens a bundle into cables side by side, each with its own label", () => {
+    const { boxes, cables } = column(6, "k");
+    const { routes, trunks } = routeBundled(cables, boxes, opts);
+    const open = fanOut(cables, routes, trunks[0]!.cables, boxes, opts);
+    expect(open.map((r) => r.id)).toEqual(trunks[0]!.cables);
+    // No two cables run on the same line any more, and both ends stay on their ports.
+    const runs = open.flatMap((r) => r.points.slice(1).map((b, i) => ({ id: r.id, a: r.points[i]!, b })));
+    for (const s of runs)
+      for (const t of runs) {
+        if (s.id >= t.id) continue;
+        for (const [at, along] of [["x", "y"], ["y", "x"]] as const) {
+          if (s.a[at] !== s.b[at] || t.a[at] !== t.b[at] || Math.abs(s.a[at] - t.a[at]) > 1) continue;
+          const shared = Math.min(Math.max(s.a[along], s.b[along]), Math.max(t.a[along], t.b[along])) - Math.max(Math.min(s.a[along], s.b[along]), Math.min(t.a[along], t.b[along]));
+          expect(shared).toBeLessThanOrEqual(0.01);
+        }
+      }
+    for (const r of open) {
+      const was = routes.find((x) => x.id === r.id)!;
+      expect(r.points[0]).toEqual(was.points[0]);
+      expect(r.points.at(-1)).toEqual(was.points.at(-1));
+    }
+    expect(new Set(open.map((r) => `${r.label!.x},${r.label!.y}`)).size).toBe(open.length);
+    // The closed routes are left as they were.
+    expect(routes).toEqual(routeBundled(cables, boxes, opts).routes);
+  });
+
+  it("lists the names one below the other when a channel is too narrow for them", () => {
+    const { boxes, cables } = column(8, "k");
+    // The far card close by: eight cables down one 60 px channel.
+    boxes.at(-1)!.x = 160;
+    cables.forEach((c, i) => Object.assign(c.b, { x: 160, y: 200 + i * 12 }));
+    const { routes, trunks } = routeBundled(cables, boxes, opts);
+    const open = fanOut(cables, routes, trunks[0]!.cables, boxes, opts);
+    const pills = open.map((r) => r.label!);
+    pills.forEach((a, i) => pills.slice(i + 1).forEach((b) => expect(Math.abs(a.x - b.x) >= 60 || Math.abs(a.y - b.y) >= 12).toBe(true)));
+    // Every name sits on its own cable.
+    open.forEach((r) => {
+      const on = r.points.slice(1).some((b, i) => {
+        const a = r.points[i]!;
+        return a.x === b.x && Math.abs(a.x - r.label!.x) <= 30 && r.label!.y >= Math.min(a.y, b.y) - 6 && r.label!.y <= Math.max(a.y, b.y) + 6;
+      });
+      expect(on).toBe(true);
+    });
   });
 
   it("leaves cables alone without a bundle, and a pinned cable out of its bundle", () => {

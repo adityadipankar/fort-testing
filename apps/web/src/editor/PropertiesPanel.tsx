@@ -625,7 +625,7 @@ function BundleProps(p: Props & { cables: string[] }) {
             </div>
           );
         })}
-        <div className="hint">Cables between the same places share a line. Drag a handle on one cable to pull it out; Tidy cables puts it back.</div>
+        <div className="hint">Cables between the same places share a line. Click empty map to close the bundle. Drag a handle on one cable to pull it out; Tidy cables puts it back.</div>
       </div>
     </aside>
   );

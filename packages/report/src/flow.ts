@@ -1,4 +1,4 @@
-import { cableBundles, designLookup, productLabel, roundedCablePath, routeBundled, trunkText, type CableRoute, type DeviceObject, type Point, type ProductLookup, type Rack, type RouteBox, type RoomDesign } from "@signal/core";
+import { cableBundles, cableIdRanges, designLookup, productLabel, roundedCablePath, routeBundled, trunkText, type CableRoute, type DeviceObject, type Point, type ProductLookup, type Rack, type RouteBox, type RoomDesign } from "@signal/core";
 import { fontFamily, palette, space } from "@signal/tokens";
 import { Dxf, type DrawingPen } from "./dxf";
 import { esc } from "./svg";
@@ -78,10 +78,16 @@ const pillW = (t: string) => t.length * 3.6 + 8;
 export interface FlowBundling {
   /** Default on. */
   bundle?: boolean;
+  /** Label each trunk with a key (B1, B2…) in place of its cable IDs, for a drawing with a legend (`flowBundleLegend`). */
+  keys?: boolean;
 }
 /** A trunk's label: how many cables, their type and their IDs. */
-const trunkLabel = (cables: Connection[], lookup: ProductLookup) =>
-  trunkText(cables, (c) => clip((c.cable.label ?? (c.cable.productId ? lookup(c.cable.productId)?.model || lookup(c.cable.productId)?.name : "")) || "no cable", 22)).toUpperCase();
+const trunkLabel = (cables: Connection[], lookup: ProductLookup, ids = true) => trunkText(cables, (c) => clip(cableType(c, lookup), 22), { ids }).toUpperCase();
+/** A cable's type: its own label, else the product's model or name. */
+const cableType = (c: Connection, lookup: ProductLookup) => {
+  const p = c.cable.productId ? lookup(c.cable.productId) : undefined;
+  return (c.cable.label ?? (p ? p.model || p.name : "")) || "no cable";
+};
 
 /** The route of a cable on the drawing (as the editor routes it), or none when a port is missing. */
 function cableRoute(lay: Layout, c: Connection): CableRoute | undefined {
@@ -94,7 +100,7 @@ export function flowSize(design: RoomDesign, lookup: ProductLookup, aspect?: num
   return { w, h };
 }
 
-function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number, { bundle = true }: FlowBundling = {}) {
+function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number, { bundle = true, keys = false }: FlowBundling = {}) {
   // Products kept in the design first, then the caller's lookup (the retired catalog, for older designs).
   const lookup = designLookup(design, fallback);
   const L = design.layout ?? {};
@@ -234,10 +240,19 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
     return a && b ? [{ id: c.id, a, b, label: t ? { w: pillW(t), h: LABEL_H } : undefined, bundle: bundles?.get(c.id) }] : [];
   });
   const byId = new Map(design.connections.map((c) => [c.id, c]));
-  const textOf = (ids: string[]) => trunkLabel(ids.map((id) => byId.get(id)!), lookup);
-  const routed = routeBundled(wanted, boxes, ROUTING, (ids) => ({ w: pillW(textOf(ids)), h: LABEL_H }));
+  // With a key, the label counts every cable the legend lists under it; without, the ones running right there.
+  const textOf = (here: string[], all: string[], key: string) => {
+    const cables = (keys ? all : here).map((id) => byId.get(id)!);
+    return keys ? `${key} · ${trunkLabel(cables, lookup, false)}` : trunkLabel(cables, lookup);
+  };
+  const routed = routeBundled(wanted, boxes, ROUTING, (here, all) => ({
+    w: pillW(textOf(here, all, "B00")),
+    h: LABEL_H,
+    // Every bundle in the legend has to be found on the drawing, so a short one shows just its key.
+    short: keys ? { w: pillW("B00"), h: LABEL_H } : undefined,
+  }));
   const routes = new Map(routed.routes.map((r) => [r.id, r]));
-  const trunks = routed.trunks.map((t) => ({ ...t, text: textOf(t.labelled) }));
+  const trunks = routed.trunks.map((t, i) => ({ ...t, key: `B${i + 1}`, text: t.short ? `B${i + 1}` : textOf(t.labelled, t.cables, `B${i + 1}`) }));
   // A trunk's label speaks for its cables.
   const inTrunk = new Set(trunks.flatMap((t) => t.cables));
 
@@ -263,6 +278,45 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
       y1 = Math.max(y1, p.y);
     }
   return { areaFrames, racks, anchors, routes, trunks, inTrunk, x0, y0, w: x1 - x0, h: y1 - y0, contentH };
+}
+
+/** One bundle in a drawing's legend: its key on the drawing, where it runs, and every cable in it by type. */
+export interface BundleLegendRow {
+  key: string;
+  /** "Stage to RK-01", or "Within RK-01". */
+  where: string;
+  count: number;
+  /** "C-001–C-004 · Cat6A", or "4 × Cat6A" for cables without IDs yet. */
+  cables: string[];
+}
+
+/** What each trunk on a drawing contains, for the same `aspect` the drawing is made with (`flowSvg` with `keys`). */
+export function flowBundleLegend(design: RoomDesign, fallback: ProductLookup, aspect?: number): BundleLegendRow[] {
+  const lookup = designLookup(design, fallback);
+  const byId = new Map(design.connections.map((c) => [c.id, c]));
+  const place = (objectId: string) => {
+    const o = design.objects.find((x) => x.id === objectId);
+    const at = o?.placement;
+    if (at?.kind === "area") return design.areas.find((a) => a.id === at.areaId)?.name ?? o!.ref;
+    if (at?.kind === "rack") return design.racks.find((r) => r.id === at.rackId)?.ref ?? o!.ref;
+    return o?.ref ?? "";
+  };
+  return layoutFlow(design, fallback, aspect, { keys: true }).trunks.map((t) => {
+    const cables = t.cables.map((id) => byId.get(id)!);
+    const [from, to] = [place(cables[0]!.from.objectId), place(cables[0]!.to.objectId)];
+    const types = new Map<string, Connection[]>();
+    for (const c of cables) types.set(cableType(c, lookup), [...(types.get(cableType(c, lookup)) ?? []), c]);
+    return {
+      key: t.key,
+      where: from === to ? `Within ${from}` : `${from} to ${to}`,
+      count: cables.length,
+      cables: [...types].flatMap(([type, list]) => {
+        const tags = list.flatMap((c) => (c.cable.tag ? [c.cable.tag] : []));
+        const untagged = list.length - tags.length;
+        return [...(tags.length ? [`${cableIdRanges(tags, Infinity)} · ${type}`] : []), ...(untagged ? [`${untagged} × ${type}`] : [])];
+      }),
+    };
+  });
 }
 
 /**

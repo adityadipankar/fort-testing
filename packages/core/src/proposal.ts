@@ -54,7 +54,7 @@ const id = z.string().min(1).max(100);
 /** One part of a proposal, in reading order. */
 /**
  * Text items on a drawing page that can be left off: the page note, the legend
- * (sketch) or racks and counts (flowmap), and the drawing's kind line under the room's name.
+ * (a sketch's objects, a flowmap's cable bundles), racks and counts (flowmap), and the drawing's kind line under the room's name.
  */
 export const ProposalPageText = z.enum(["note", "legend", "details", "kind"]);
 export type ProposalPageText = z.infer<typeof ProposalPageText>;

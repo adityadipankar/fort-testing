@@ -445,7 +445,6 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .cables .trunk path.wire { stroke-width: calc(4 * var(--size-map-stroke)); }
 .cables .trunk.done path.wire { stroke: var(--map-cable-done); }
 .cables .trunk.error path.wire { stroke: var(--map-cable-error); }
-.cables .trunk.sel path.wire { stroke-width: calc(5 * var(--size-map-stroke)); }
 .cables .trunk path.base { stroke: var(--bg-canvas); stroke-width: calc(4 * var(--size-map-stroke)); pointer-events: none; }
 .cables .trunk.dim path.wire { opacity: var(--opacity-disabled); }
 .cables g:hover path.wire { stroke-width: calc(2 * var(--size-map-stroke)); opacity: 1; }
