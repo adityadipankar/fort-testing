@@ -2,7 +2,7 @@ import { colors } from "@signal/tokens";
 import { Fragment, type ReactNode } from "react";
 import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
 import { CABLE_BAND, COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_LEAD, HERO_LINES, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
-import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
+import { Apple, Arrow, ArrowUpRight, Caret, Close, GooglePlay, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
 import { Phone } from "./phone";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
@@ -85,13 +85,8 @@ function MainNav({ c, current, className = "", label = "Main", login = false }: 
             <div className="nav-panel">
               {PRODUCTS.map((p) => (
                 <a key={p.slug} href={href(c, `/products/${p.slug}`)} aria-current={current === `/products/${p.slug}` ? "page" : undefined}>
-                  <span className="feature-icon">
-                    <Icon name={p.icon} />
-                  </span>
-                  <span>
-                    <b>{p.name}</b>
-                    <small>{p.line}</small>
-                  </span>
+                  <b>{p.name}</b>
+                  <small>{p.line}</small>
                 </a>
               ))}
             </div>
@@ -442,12 +437,11 @@ function ProductStoryPanel({ p, c }: { p: Product; c: SiteConfig }) {
       <div className="story-inner">
       <div className="story-bar">
         <span className="story-name">
-          <Icon name={p.icon} />
           {p.name}
           <PlatformIcons platforms={p.platforms} />
         </span>
         <button type="button" className="story-close" aria-label={`Close ${p.name}`}>
-          <Icon name="close" />
+          <Close />
         </button>
       </div>
       <div className="story-body">

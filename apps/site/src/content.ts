@@ -18,48 +18,6 @@ export type Feature = { name: string; guide?: string };
 /** `id` is the group's #anchor on the Features page: other pages link to it, so keep it. */
 export type FeatureGroup = { id: string; title: string; features: Feature[] };
 
-/** Icons the site draws (Phosphor names, mapped in icons.tsx). */
-export type IconName =
-  | "phone"
-  | "wifiSlash"
-  | "pencil"
-  | "camera"
-  | "filePdf"
-  | "flow"
-  | "plug"
-  | "rack"
-  | "tag"
-  | "list"
-  | "checks"
-  | "export"
-  | "users"
-  | "chat"
-  | "share"
-  | "stack"
-  | "clock"
-  | "search"
-  | "moon"
-  | "lock"
-  | "eye"
-  | "cursor"
-  | "close"
-  | "receipt"
-  | "currency"
-  | "scan"
-  | "code"
-  | "copy"
-  | "image"
-  | "type"
-  | "bell"
-  | "seat"
-  | "signature"
-  | "table"
-  | "upload"
-  | "desktop"
-  | "ruler"
-  | "route"
-  | "webhook";
-
 export const STEPS = [
   {
     n: "01",
@@ -234,7 +192,6 @@ export type Product = {
   included: readonly string[];
   /** The one link at the end; without a path it goes to sign-up. */
   next: { label: string; path?: string };
-  icon: IconName;
   /** The homepage card opens into this, full width on the dot grid (Stripe-style). */
   story?: ProductStory;
 };
@@ -270,7 +227,6 @@ export const PRODUCTS: Product[] = [
     ],
     included: ["Room sketch", "iPhone room scan", "Wall, floor and ceiling objects", "Photos, voice and video", "Offline surveys", "Sketch versions", "PDF survey report"],
     next: { label: "Turn the survey into a flowmap", path: "/products/rigg-flowmap" },
-    icon: "phone",
     story: {
       lede: "What's missed on the site walk is never recovered. Every surveyor captures the room the same structured way, straight into the project.",
       device: "phone",
@@ -303,7 +259,6 @@ export const PRODUCTS: Product[] = [
     ],
     included: ["Automatic cable routing", "Live co-editing", "Checks", "Racks and totals", "Cable schedule and labels", "Templates", "Options per room", "Drawing exports"],
     next: { label: "Price it with Rigg BOM", path: "/products/rigg-bom" },
-    icon: "flow",
     story: {
       lede: "Your engineers design the system on one canvas the whole team works in, starting from what the surveyor found. No CAD specialist needed.",
       device: "screen",
@@ -335,7 +290,6 @@ export const PRODUCTS: Product[] = [
     ],
     included: ["Linked and independent BOMs", "Labor and shipping lines", "Cost and margin", "Supplier price lists", "Currency and tax", "CSV and Excel export"],
     next: { label: "Send it with Rigg Proposals", path: "/products/rigg-proposals" },
-    icon: "list",
     story: {
       lede: "Every quote comes from the design itself, so the price your client sees is the system you'll install.",
       device: "screen",
@@ -368,7 +322,6 @@ export const PRODUCTS: Product[] = [
     ],
     included: ["Cover templates", "Contents and summary", "Text pages", "Your logo and typeface", "Paper sizes", "Booklet printing", "Client link", "Client sign-off"],
     next: { label: "Start your first project free" },
-    icon: "filePdf",
     story: {
       lede: "The proposal is where the job is won. Build it in minutes from the live design, and get sign-off from a link.",
       device: "screen",

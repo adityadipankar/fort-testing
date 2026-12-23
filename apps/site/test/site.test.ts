@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderPages } from "../build";
+import { PRODUCTS } from "../src/content";
 import { MAC_DOWNLOAD_PATH, MAC_DOWNLOAD_START, PAGES } from "../src/pages";
 
 const dir = mkdtempSync(join(tmpdir(), "rigg-site-"));
@@ -36,6 +37,18 @@ describe("website", () => {
         const path = href!.replace(/^https:\/\/rigg\.design(?=\/)/, "").replace(/[?#].*$/, "") || p.path;
         expect(paths.has(path), `${p.path} links to ${href}`).toBe(true);
       }
+    }
+  });
+
+  it("names products without an icon (Aditya, 2026-12-23)", () => {
+    const names = PRODUCTS.map((p) => p.name).join("|");
+    // A mark drawn just before the name: a product icon. Ticks in lists, arrows after it, platform logos and app pictures are fine.
+    const marked = new RegExp(`(?:</svg>|<img[^>]*\\.svg[^>]*>)(?:\\s|</?(?:span|b|strong|small|i|em|h[1-6]|p|div)\\b[^>]*>)*(?:${names})\\s*<`);
+    expect(`<span><svg></svg></span><span><b>${PRODUCTS[0]!.name}</b></span>`).toMatch(marked);
+    for (const p of PAGES) {
+      const h = html(p.file).replace(/<span class="platforms".*?<\/span>/gs, "");
+      expect(h.match(marked)?.[0], p.path).toBeUndefined();
+      for (const [, menu] of h.matchAll(/<div class="nav-panel">(.*?)<\/div>/gs)) expect(menu, p.path).not.toMatch(/<svg|<img/);
     }
   });
 

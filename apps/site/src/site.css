@@ -121,7 +121,6 @@ p { margin: 0; }
 .nav-panel { position: absolute; left: calc(-1 * var(--space-3)); top: 100%; display: none; grid-template-columns: 1fr 1fr; gap: var(--space-1); width: calc(var(--size-popover-w) * 2); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); z-index: var(--layer-float); }
 .nav-products:hover .nav-panel, .nav-products:focus-within .nav-panel { display: grid; animation: menu-in var(--motion-fast) var(--ease-out); }
 .site-nav .nav-panel a { display: flex; align-items: flex-start; gap: var(--space-4); padding: var(--space-4); color: var(--text-primary); }
-.nav-panel .feature-icon { flex: none; margin: 0; width: var(--size-control-md); height: var(--size-control-md); }
 .nav-panel b { display: block; font-weight: var(--weight-semibold); }
 .nav-panel small { display: block; color: var(--text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 .site-head-ctas { display: flex; align-items: center; gap: var(--space-3); }
@@ -290,7 +289,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .ticks li { display: flex; gap: var(--space-4); align-items: flex-start; font-size: var(--text-body-size); }
 .ticks svg { flex: none; margin-top: var(--gap-xs); color: var(--icon-success); }
 
-.feature-icon { display: inline-grid; place-items: center; width: var(--size-control-lg); height: var(--size-control-lg); border-radius: var(--radius-md); background: var(--bg-canvas); color: var(--icon-default); margin-bottom: var(--space-5); }
 .feature h3 { font-size: var(--text-body-size); line-height: var(--text-body-line); margin-bottom: var(--space-2); letter-spacing: var(--tracking-tight); }
 .feature p { color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
 
@@ -518,7 +516,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .why-band .why li:first-child::before, .why-band .why li:first-child::after { content: ""; position: absolute; left: calc(-1 * var(--bleed) - 1px); width: 100vw; border-top: 1px solid var(--site-guide); pointer-events: none; }
 .why-band .why li:first-child::before { top: 0; }
 .why-band .why li:first-child::after { bottom: 0; transform: translateY(1px); }
-.why-band .feature-icon { background: var(--bg-surface-raised); margin-bottom: var(--grid-half); }
 .platforms { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); }
 .product-kind { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); margin-bottom: var(--space-2); }
 .why { list-style: none; margin: var(--grid-1) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--grid-1); }
@@ -776,9 +773,12 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 }
 .hero-nav .nav-panel { top: calc(100% - var(--grid-half)); left: calc(var(--grid-half) - var(--bleed)); }
 .nav-panel::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; border-top: 1px solid var(--site-guide); pointer-events: none; }
-.site-nav .nav-panel a { height: var(--grid-2); padding: 0; gap: 0; border-radius: 0; align-items: flex-start; }
-.nav-panel .feature-icon { width: var(--grid-1); height: var(--grid-1); background: none; }
+/* Names only, on the content's edge (Aditya, 2026-12-23); the hover fill runs half a step past them on both sides. */
+.site-nav .nav-panel a { display: block; height: var(--grid-2); margin-inline: calc(-1 * var(--grid-half)); padding: 0 var(--grid-half); border-radius: 0; }
 .nav-panel b, .nav-panel small { line-height: var(--grid-1); }
+/* Narrower windows: the line under a name takes two rows in the same height, then the products go two across. */
+@media (max-width: 1511px) { .site-nav .nav-panel small { line-height: var(--grid-half); white-space: normal; text-wrap: balance; } }
+@media (max-width: 1200px) { .nav-panel, .hero-nav .nav-panel { grid-template-columns: repeat(2, calc(var(--card-w) * 2 + var(--gap))); row-gap: var(--grid-1); } }
 /* Headline in the light weight, its strokes closer to the grid's guide lines (Aditya, 2026-12-21); the second sentence stays a step lighter in colour. */
 /* Laptops and wider: every ending on one row. */
 @media (min-width: 1200px) { .hero h1.hero-title { margin-bottom: var(--grid-1); max-width: none; } .hero-line > span, .hero-line-space::before, .hero-line-space::after { display: inline; } .hero-line-space::after { content: " " attr(data-to); } }
@@ -812,8 +812,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .nav-panel, .hero-nav .nav-panel { z-index: var(--layer-popover); }
 .hero-word { position: relative; z-index: var(--layer-modal); }
 .hero .ctas { align-items: center; gap: 0 var(--grid-1); }
-/* Menu icons stand on the name's baseline row, like the text beside them. */
-.nav-panel .feature-icon { place-items: end center; }
 /* Section heads in the headline's ExtraLight (Aditya, 2026-12-21). */
 /* A size up from other pages' section titles (Aditya, 2026-12-22). */
 .grid-band .section-title { font-weight: var(--weight-extralight); font-size: var(--text-h1-size); }
@@ -1158,7 +1156,6 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .card-solo { border: 1px solid var(--site-guide); }
 .prose > .card-solo { max-width: round(down, var(--size-measure), var(--grid-1)); }
 .cards h2, .cards h3 { line-height: var(--grid-1); margin-bottom: 0; }
-.cards .feature-icon { width: var(--grid-1); height: var(--grid-1); margin-bottom: var(--grid-half); background: none; place-items: center start; }
 /*
  * One hover for every card that opens something: a light teal fill the dots still show through, no outline, no change
  * of size (Aditya, 2026-12-22). The outline is kept for keyboard focus.

@@ -1,4 +1,4 @@
-import { Caret, Icon } from "./icons";
+import { Caret, Close } from "./icons";
 
 /**
  * The drafting sheets behind the homepage's cards (prototype): a card opens
@@ -149,7 +149,7 @@ export function DraftingSheets({ assets, pages }: { assets: string; pages: Recor
         ))}
       </div>
       <button type="button" className="sheet-btn sheet-close" aria-label="Close">
-        <Icon name="close" />
+        <Close />
       </button>
       <div className="sheet-block">
         <div className="sheet-title">
