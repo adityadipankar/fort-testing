@@ -85,6 +85,9 @@ function picture(s: Scene): ReactNode {
   return s.w >= 1000 ? <BentoWindow>{img}</BentoWindow> : img;
 }
 
+/** A close view of one screen, drawn as a page so its text stays sharp and it reflows on a phone. */
+const part = (file: string, title: string, tall = false) => <iframe className={`part-card${tall ? " is-tall" : ""}`} src={`${ASSETS}/${file}.html`} title={title} loading="lazy" tabIndex={-1} inert />;
+
 /** The picture beside each section of a product page, in the order of its `parts` (content.ts). None is the one the page opens with. */
 const PARTS: Record<string, (() => ReactNode)[]> = {
   "rigg-survey": [
@@ -99,9 +102,9 @@ const PARTS: Record<string, (() => ReactNode)[]> = {
     () => picture({ size: "wide", title: "", shot: "cables", w: 1200, h: 760, alt: "A cable schedule: each cable's ID, both ends, signal, type and length, with the total length." }),
   ],
   "rigg-bom": [
-    () => <iframe className="part-sheet" src={`${ASSETS}/sheet-follows.html`} title="A bill of materials linked to its flowmap, with the product that was just changed marked, and the new grand total." loading="lazy" tabIndex={-1} inert />,
-    () => help("team-pricing", 792, 556, "The team's own pricing: currency, tax, markup, minimum margin, and labor rates with what each hour costs."),
-    () => help("import-review", 720, 392, "Reviewing a supplier's price list: each item's old price, new price and the change, before the library is updated."),
+    () => part("bom-swap", "The display's card on a flowmap and its lines on the linked bill of materials, before and after: NEC P501 at $2,490.00 becomes Sony FW-65BZ40L at $2,600.00, and the grand total goes from $21,690.25 to $21,800.25.", true),
+    () => part("bom-margin", "A bill of materials with costs shown: unit cost, unit price and margin on each line, one line under the team's minimum margin marked in red, and the whole room's cost and margin."),
+    () => part("bom-library", "The team library: each product's price, how old it is and the price list it came from, with two old prices flagged."),
   ],
   "rigg-proposals": [
     () => help("new-proposal", 540, 792, "A new proposal: the project's rooms, sketches, flowmaps and BOMs, ticked to go in."),

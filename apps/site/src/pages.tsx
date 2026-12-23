@@ -535,7 +535,7 @@ function ProductScene({ p }: { p: Product }) {
         ))}
       </div>
     );
-  const shot = p.slug === "rigg-flowmap" ? { name: "map-hero", w: 1200, h: 690, frame: "Flowmap / Conference Room 4.02" } : { name: "bom", w: 1280, h: 890, frame: "BOM / Conference Room 4.02" };
+  const shot = p.slug === "rigg-flowmap" ? { name: "map-hero", w: 1200, h: 690, frame: "Flowmap / Conference Room 4.02" } : { name: "bom-full", w: 1280, h: 1168, frame: "BOM / Conference Room 4.02" };
   return (
     <Frame name={shot.frame} className="product-frame">
       <Screen name={shot.name} w={shot.w} h={shot.h} eager alt={`${p.name}: ${p.title}`} />

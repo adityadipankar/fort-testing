@@ -23,8 +23,10 @@ const priced = visuals.filter((v) => v.text.match(AMOUNT));
 const known = new Set<string>();
 for (const r of job.rooms) {
   known.add(r.total);
+  if (r.cost) for (const a of [r.cost, r.margin]) known.add(a);
   for (const l of r.lines) {
     known.add(l.total);
+    if ("cost" in l) known.add(l.cost);
     known.add(money(cents(l.total) / l.qty));
     known.add(sum(r.lines.filter((x) => x.area === l.area)));
   }
@@ -39,6 +41,11 @@ describe("the sample job", () => {
   it("adds up", () => {
     for (const r of job.rooms) {
       expect(sum(r.lines), r.room).toBe(r.total);
+      if (r.cost) {
+        const cost = r.lines.reduce((n, l) => n + ("cost" in l ? cents(l.cost) * l.qty : 0), 0);
+        expect(money(cost)).toBe(r.cost);
+        expect(money(cents(r.total) - Math.round(cost))).toBe(r.margin);
+      }
       if (r.swap) expect(sum(r.lines.map((l) => (l.item === r.swap.out ? { total: r.swap.price } : l)))).toBe(r.swap.total);
     }
   });
@@ -54,8 +61,9 @@ describe("the sample job", () => {
         const model = item.slice(item.indexOf(" ") + 1);
         for (let i = text.indexOf(` ${model} `); i >= 0; i = text.indexOf(` ${model} `, i + 1)) {
           // A drawing names products without prices: only a price in the same row counts.
+          // Nor does a flowmap card beside a BOM: an area's heading starts the BOM's own rows.
           // Nor does the total under a drawing ("9 cables in this room $430.25"): it is the whole area's.
-          const near = text.slice(i, i + 110).replace(/\d+ cables in this room .*/, "").match(AMOUNT)?.slice(0, 2);
+          const near = text.slice(i, i + 110).replace(/\d+ cables in this room .*/, "").replace(/NORTH WALL .*/, "").match(AMOUNT)?.slice(0, 2);
           if (near) expect(near, `${model} in ${file}`).toContain(total);
         }
       }
