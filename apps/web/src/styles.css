@@ -2238,7 +2238,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .bom-flags .bom-flag-list { list-style: none; padding-left: 0; margin-top: var(--gap-sm); display: grid; gap: var(--gap-xs); }
 .bom-flags .bom-flag-list li { gap: var(--gap-sm); align-items: flex-start; }
 .bom-flags .btn { flex: none; }
-.relink-modal { width: min(var(--size-page-wide-w), 94vw); display: flex; flex-direction: column; gap: var(--gap-lg); }
+/* A standard dialog until a flowmap is picked; then wide enough for the comparison table. */
+.relink-modal:has(.relink-table) { width: min(var(--size-page-wide-w), 94vw); }
+.relink-modal { display: flex; flex-direction: column; gap: var(--gap-lg); }
 .relink-modal .modal-head { margin-bottom: 0; }
 .relink-table { overflow: auto; max-height: 52vh; border-radius: var(--radius-lg); box-shadow: 0 0 0 1px var(--border-default); }
 .relink-table table { width: 100%; border-collapse: collapse; }
