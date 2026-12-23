@@ -593,6 +593,13 @@ describe("budget tiers side by side", () => {
     expect(proposalTiers(i)!.tiers.map((t) => t.tier.id)).toEqual(["standard", "premium"]);
   });
 
+  it("prints the link to choose under the tiers, or under the total without them", () => {
+    const choiceUrl = "https://app.test/c/abc";
+    const pages = (i: ProposalDocInput) => renderProposal({ ...i, choiceUrl }).pages.filter((p) => p.html.includes(choiceUrl)).map((p) => p.label);
+    expect(pages(tiered())).toEqual(["Investment"]);
+    expect(pages(tiered({ budgetTiers: { show: true } }))).toEqual(["Budget tiers"]);
+  });
+
   it("takes the discount off every tier, and leaves out one with no price", () => {
     const plain = proposalTiers(tiered())!.tiers.map((t) => t.sums!.total.amount);
     const off = proposalTiers(tiered({ discount: { kind: "percent", value: 50 } }))!.tiers.map((t) => t.sums!.total.amount);

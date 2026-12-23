@@ -51,13 +51,13 @@ export const notificationPrefs = (saved: Partial<NotificationPrefs> | null | und
  * Invites and requests: a project shared with you, or a seat request that
  * needs an admin's answer.
  */
-export type NotificationReason = "mention" | "reply" | "comment" | "shared" | "seat_request" | "client_approved" | "client_changes" | "proposal_accepted";
+export type NotificationReason = "mention" | "reply" | "comment" | "shared" | "seat_request" | "client_approved" | "client_changes" | "proposal_accepted" | "client_choice";
 export const COMMENT_REASONS: NotificationReason[] = ["mention", "reply", "comment"];
-/** A client answered a link this person sent: approved a flowmap, asked for changes, or accepted a proposal. */
-export const isClientAnswer = (r: NotificationReason) => r === "client_approved" || r === "client_changes" || r === "proposal_accepted";
+/** A client answered a link this person sent: approved a flowmap, asked for changes, accepted a proposal, or chose between its budget tiers. */
+export const isClientAnswer = (r: NotificationReason) => r === "client_approved" || r === "client_changes" || r === "proposal_accepted" || r === "client_choice";
 export const isRequest = (r: NotificationReason) => r === "shared" || r === "seat_request" || isClientAnswer(r);
 /** Whether it needs the person to do something (Figma's "need my response"). */
-export const needsResponse = (r: NotificationReason) => r === "seat_request";
+export const needsResponse = (r: NotificationReason) => r === "seat_request" || r === "client_choice";
 
 /** Whether a comment level lets this reason through. */
 export const levelAllows = (level: CommentLevel, reason: NotificationReason) => level === "all" || (level === "mentions" && reason !== "comment");
@@ -123,6 +123,8 @@ export function pushText(n: { reason: NotificationReason; actorName: string; tit
       return { title: `${who} asked for changes to ${n.title}`, body: n.body };
     case "proposal_accepted":
       return { title: `${who} accepted ${n.title}`, body: n.body };
+    case "client_choice":
+      return { title: `${who} sent their choice for ${n.title}`, body: n.body };
   }
 }
 

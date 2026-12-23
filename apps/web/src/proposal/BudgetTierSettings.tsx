@@ -1,4 +1,5 @@
 import { formatMoney, percentText, type Pricing, type ProposalDoc } from "@signal/core";
+import type { ProposalChoice } from "@signal/client";
 import type { ProposalTier } from "@signal/report";
 import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
@@ -14,6 +15,8 @@ export function BudgetTierSettings({
   tiers,
   pricing,
   canEdit,
+  choice,
+  onChoice,
   onChange,
 }: {
   value: ProposalDoc["budgetTiers"];
@@ -21,6 +24,9 @@ export function BudgetTierSettings({
   tiers: ProposalTier[] | null;
   pricing?: Pricing;
   canEdit: boolean;
+  /** The client's choice page, and opening it. */
+  choice: ProposalChoice | null;
+  onChoice: () => void;
   onChange: (v: ProposalDoc["budgetTiers"]) => void;
 }) {
   if (!tiers)
@@ -81,6 +87,11 @@ export function BudgetTierSettings({
             </span>
           </p>
         ))}
+      {canEdit && (choice?.available || choice?.link) && (
+        <button type="button" className="btn" onClick={onChoice}>
+          {choice.review ? "Review the client's choice" : choice.link ? "Client choice" : "Let the client choose"}
+        </button>
+      )}
     </div>
   );
 }

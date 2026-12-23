@@ -1,7 +1,7 @@
 import type { NotificationPrefs, OnboardingAnswers, TourId } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SeatRights, SurveyStatus } from "@signal/core";
 import type { PaidFeature } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, CatalogResults, CatalogSharingInfo, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, CatalogResults, CatalogSharingInfo, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync, ProposalChoice, ClientChoice } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -420,6 +420,14 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     createProposalClientLink: (id: string) => call<ProposalClientLinkStatus>("POST", `/proposals/${encodeURIComponent(id)}/client-link`),
     revokeProposalClientLink: (id: string) => call<ProposalClientLinkStatus>("DELETE", `/proposals/${encodeURIComponent(id)}/client-link`),
     /** Public: a proposal by its client link (no account). */
+    proposalChoice: (id: string) => call<ProposalChoice>("GET", `/proposals/${encodeURIComponent(id)}/choice`),
+    /** Make the choice link, or put today's prices on the one there is. */
+    sendProposalChoice: (id: string) => call<ProposalChoice>("POST", `/proposals/${encodeURIComponent(id)}/choice`),
+    revokeProposalChoice: (id: string) => call<ProposalChoice>("DELETE", `/proposals/${encodeURIComponent(id)}/choice`),
+    approveProposalChoice: (id: string, answerId: string) => call<ProposalChoice>("POST", `/proposals/${encodeURIComponent(id)}/choice/${encodeURIComponent(answerId)}/approve`),
+    sendBackProposalChoice: (id: string, answerId: string, note: string) => call<ProposalChoice>("POST", `/proposals/${encodeURIComponent(id)}/choice/${encodeURIComponent(answerId)}/send-back`, { note }),
+    clientChoice: (token: string) => call<ClientChoice>("GET", `/c/${encodeURIComponent(token)}`),
+    sendClientChoice: (token: string, input: { revision: number; picks: Record<string, string>; name: string; email?: string; note?: string }) => call<ClientChoice>("POST", `/c/${encodeURIComponent(token)}`, input),
     clientProposal: (token: string) => call<ClientProposal>("GET", `/p/${encodeURIComponent(token)}`),
     acceptProposal: (token: string, input: { name: string; initials: string; email?: string; signature: string; agree: true }) => call<ClientProposal>("POST", `/p/${encodeURIComponent(token)}/accept`, input),
     // Invoices

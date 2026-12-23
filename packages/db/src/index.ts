@@ -15,6 +15,7 @@ export * from "./onboarding";
 export * from "./audit";
 export * from "./approvals";
 export * from "./proposalLinks";
+export * from "./choices";
 export * from "./integrations";
 export * from "./oauth";
 export * from "./templates";

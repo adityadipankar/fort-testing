@@ -45,6 +45,12 @@ export type AuditAction =
   | "project.proposal_link_created"
   | "project.proposal_link_revoked"
   | "project.proposal_accepted"
+  | "project.choice_link_created"
+  | "project.choice_link_updated"
+  | "project.choice_link_revoked"
+  | "project.choice_received"
+  | "project.choice_approved"
+  | "project.choice_sent_back"
   | "project.invoice_created"
   | "project.invoice_filled"
   | "project.invoice_sent"
@@ -94,8 +100,8 @@ export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exp
 export function auditCategory(action: string): AuditCategory {
   if (action.startsWith("team.")) return "team";
   if (action.endsWith(".created")) return "created";
-  if (/\.(shared|unshared|share_role_changed|access_changed|owner_changed|approval_link_created|approval_link_revoked|proposal_link_created|proposal_link_revoked)$/.test(action)) return "shared";
-  if (/\.(approved|unapproved|submitted|reopened|status_changed|client_approved|client_changes_requested|proposal_accepted)$/.test(action)) return "approved";
+  if (/\.(shared|unshared|share_role_changed|access_changed|owner_changed|approval_link_created|approval_link_revoked|proposal_link_created|proposal_link_revoked|choice_link_created|choice_link_updated|choice_link_revoked)$/.test(action)) return "shared";
+  if (/\.(approved|unapproved|submitted|reopened|status_changed|client_approved|client_changes_requested|proposal_accepted|choice_received|choice_approved|choice_sent_back)$/.test(action)) return "approved";
   if (/\.(trashed|restored)$/.test(action)) return "deleted";
   if (action.endsWith(".exported")) return "exported";
   return "other";
@@ -110,6 +116,7 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
       "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported", "flowmap.version_named", "flowmap.version_restored",
       "flowmap.approval_link_created", "flowmap.approval_link_revoked", "flowmap.client_approved", "flowmap.client_changes_requested",
       "project.proposal_link_created", "project.proposal_link_revoked", "project.proposal_accepted",
+      "project.choice_link_created", "project.choice_link_updated", "project.choice_link_revoked", "project.choice_received", "project.choice_approved", "project.choice_sent_back",
       "project.invoice_created", "project.invoice_filled", "project.invoice_sent", "project.invoice_voided", "project.invoice_deleted", "project.invoice_payment_recorded", "project.invoice_payment_removed", "project.billing_schedule_changed", "team.invoices_exported", "team.invoicing_changed",
       "team.accounting_connected", "team.accounting_disconnected", "team.accounting_changed", "project.invoice_pushed",
       "flowmap.bom_unlinked", "flowmap.bom_relinked", "team.renamed", "team.logo_changed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.seat_changed",

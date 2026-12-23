@@ -39,6 +39,11 @@ import {
   TourId,
   isCableIdPattern,
   capRight,
+  formatMoney,
+  choiceChanges,
+  choiceTotals,
+  completePicks,
+  sameOffer,
   FILE_KINDS,
   isPaidRights,
   isPlainSeat,
@@ -222,6 +227,16 @@ import {
   revokeProposalLink,
   proposalLinkByToken,
   acceptProposalLink,
+  activeChoiceLink,
+  approveChoice,
+  choiceAnswersOf,
+  choiceLinkByToken,
+  ChoiceMovedOnError,
+  latestChoiceAnswer,
+  recordChoice,
+  revokeChoiceLink,
+  sendBackChoice,
+  sendChoiceOffer,
   ProposalAlreadyAcceptedError,
   teamNameOfProject,
   teamBrandOfProject,
@@ -338,7 +353,7 @@ import {
 } from "@signal/db";
 import { webhookUrlProblem } from "./webhooks";
 import { createPusher, pushFromEnv, type PushTransport } from "./push";
-import { proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "@signal/report";
+import { applyChoice, proposalChoiceOffer, proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "@signal/report";
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
@@ -1371,6 +1386,60 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json((await proposalForClient(c, done.proposalId)).out);
   });
 
+  // ------------------------------------------------- client choice page
+  const CHOICE_GONE = "This link is invalid or has been withdrawn. Ask the team for a new one.";
+  const clientChoice = async (c: Context, link: NonNullable<Awaited<ReturnType<typeof choiceLinkByToken>>>) => {
+    const p = await getProposal(db, link.proposalId);
+    const [tree, owner, brand, last] = await Promise.all([getProjectTree(db, p.projectId, () => undefined), teamOfProject(db, p.projectId), teamBrandOfProject(db, p.projectId), latestChoiceAnswer(db, link.id)]);
+    return {
+      name: p.name,
+      project: { name: tree.name, client: tree.client },
+      company: brand.name,
+      madeWith: PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark,
+      offer: link.offer,
+      revision: link.revision,
+      sentAt: link.sentAt.toISOString(),
+      validUntil: p.doc.validUntil ?? null,
+      expired: proposalExpired(p.doc.validUntil),
+      /** The newest choice sent. New prices since then mean it no longer stands. */
+      last: last && { name: last.name, at: last.createdAt.toISOString(), picks: last.picks, total: last.total, state: last.state, reply: last.reply, current: last.revision === link.revision },
+    };
+  };
+  app.get("/c/:token", async (c) => {
+    const link = await choiceLinkByToken(db, c.req.param("token"));
+    if (!link) return c.json({ error: CHOICE_GONE }, 404);
+    return c.json(await clientChoice(c, link));
+  });
+  const ChoiceInput = z.object({
+    revision: z.number().int(),
+    picks: z.record(z.string().max(200), z.string().max(64)),
+    name: z.string().trim().min(1).max(200),
+    email: z.union([z.string().trim().email().max(320), z.literal("")]).optional(),
+    note: z.string().trim().max(2000).optional(),
+  });
+  app.post("/c/:token", async (c) => {
+    const ip = clientIp(c);
+    if (!allowDecision(`choice:${ip}`)) throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+    const input = await body(c, ChoiceInput);
+    const link = await choiceLinkByToken(db, c.req.param("token"));
+    if (!link) return c.json({ error: CHOICE_GONE }, 404);
+    const p = await getProposal(db, link.proposalId);
+    if (proposalExpired(p.doc.validUntil)) throw new HTTPException(410, { message: `This proposal expired on ${p.doc.validUntil}. Ask the team for an updated one.` });
+    if (input.revision !== link.revision) throw new HTTPException(409, { message: "The prices on this page have been updated. Look through them and send your choice again." });
+    const picks = completePicks(link.offer, input.picks);
+    if (!picks) throw new HTTPException(400, { message: "One of the options isn't on offer any more. Reload the page and choose again." });
+    const { total } = choiceTotals(link.offer, picks);
+    const changes = choiceChanges(link.offer, picks);
+    const answer = await recordChoice(db, link, { picks, changes, total, name: input.name, email: input.email ?? "", note: input.note ?? "", ip, userAgent: c.req.header("user-agent") ?? "" }).catch((e: unknown) => {
+      if (e instanceof ChoiceMovedOnError) throw new HTTPException(409, { message: e.message });
+      throw e;
+    });
+    await audit.item({ id: "", name: input.name, email: input.email ?? "" }, "project", p.projectId, "project.choice_received", { proposalId: p.id, proposal: p.name, ip, total, answerId: answer.id });
+    if (link.createdBy)
+      await notify([{ userId: link.createdBy, reason: "client_choice", actorName: input.name, projectId: p.projectId, title: p.name, body: `${formatMoney(total)}. Review it before it goes on the flowmap.` }]);
+    return c.json(await clientChoice(c, link));
+  });
+
   invoicing.publicRoutes();
 
   // ------------------------------------------------------------ public API
@@ -2356,7 +2425,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
    * gone are left out, as in the editor.
    */
   const STATUS_WORD: Record<string, string> = { mapping: "Mapping", bom_review: "BOM review", approved: "Approved" };
-  const proposalForClient = async (c: Context, proposalId: string) => {
+  const proposalInput = async (c: Context, proposalId: string) => {
     const p = await getProposal(db, proposalId);
     const accepted = await proposalAcceptance(db, proposalId);
     const history = await proposalAcceptanceHistory(db, proposalId);
@@ -2416,7 +2485,12 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       font: toDocFont(await docFontOf(owner, true)),
       accepted: accepted ?? undefined,
       acceptances: [...history].reverse().map((a) => ({ id: a.id, name: a.name, at: a.at, snapshot: a.snapshot })),
+      choiceUrl: await choiceUrlOf(c, p),
     };
+    return { p, input, tree, accepted, history, owner, companyName, madeWith };
+  };
+  const proposalForClient = async (c: Context, proposalId: string) => {
+    const { p, input, tree, accepted, history, owner, companyName } = await proposalInput(c, proposalId);
     const render = renderProposal(input);
     const snapshot = proposalPricedSnapshot(input);
     // Accepted already, but changed since (a change order, a new price): the client can accept again.
@@ -2447,6 +2521,138 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       },
     };
   };
+
+  // ------------------------------------------------- the client's choice
+  // The team sends a page where the client mixes the proposal's budget tiers
+  // (/c/<token>, no account). What they send waits for the team: approving it
+  // puts the chosen products on the flowmaps; nothing changes until then.
+  /** Where the client chooses, to print in the proposal: while the link is live and nothing has been approved. */
+  const choiceUrlOf = async (c: Context, p: { id: string; doc: ProposalDoc }) => {
+    const link = await activeChoiceLink(db, p.id);
+    if (!link || proposalExpired(p.doc.validUntil) || (await latestChoiceAnswer(db, link.id))?.state === "approved") return undefined;
+    return `${appUrl(c)}/c/${link.token}`;
+  };
+  /** The proposal's choice link and what came back, for the team. Only people who can edit see the link, margins and where answers came from. */
+  const choiceOut = async (c: Context<Env>) => {
+    const proposalId = c.req.param("id")!;
+    const editable = c.var.access.role === "edit";
+    const [link, answers, { p, input }] = await Promise.all([activeChoiceLink(db, proposalId), choiceAnswersOf(db, proposalId), proposalInput(c, proposalId)]);
+    const offer = proposalChoiceOffer(input);
+    const waiting = answers.find((a) => a.state === "pending" && a.linkId === link?.id);
+    let review = null;
+    if (waiting && link) {
+      const outcome = applyChoice(input, waiting.picks);
+      const titles = new Map(link.offer.rooms.flatMap((r) => r.items.map((i) => [i.id, `${i.title}, ${r.name}`])));
+      const locked = await lockedFlowmaps(Object.keys(outcome.flowmaps));
+      const s = outcome.sums;
+      review = {
+        answerId: waiting.id,
+        total: s?.total ?? null,
+        ...(editable && s ? { margin: s.margin, marginPercent: s.marginPercent, uncosted: s.uncosted } : {}),
+        missing: outcome.missing.map((x) => titles.get(x) ?? "A device"),
+        issues: outcome.issues,
+        locked,
+      };
+    }
+    return {
+      /** Something in the proposal has a priced alternative. */
+      available: !!offer,
+      link: link && {
+        id: link.id,
+        url: editable ? `${appUrl(c)}/c/${link.token}` : "",
+        createdByName: link.createdByName,
+        sentAt: link.sentAt.toISOString(),
+        /** The proposal's prices or alternatives have changed since the client was sent them. */
+        outdated: !offer || !sameOffer(offer, link.offer),
+        expired: proposalExpired(p.doc.validUntil),
+      },
+      answers: answers.map((a) => ({
+        id: a.id,
+        name: a.name,
+        email: a.email,
+        note: a.note,
+        changes: a.changes,
+        total: a.total,
+        state: a.state,
+        reply: a.reply,
+        answeredByName: a.answeredByName,
+        answeredAt: a.answeredAt?.toISOString() ?? null,
+        at: a.createdAt.toISOString(),
+        ip: editable ? a.ip : "",
+      })),
+      review,
+    };
+  };
+  /** Flowmaps that can't change until someone reopens them. */
+  const lockedFlowmaps = async (ids: string[]) => (await Promise.all(ids.map((id) => getOption(db, id)))).filter((o) => o.status === "approved").map((o) => ({ optionId: o.id, name: o.name }));
+  const choiceMoved = (e: unknown): never => {
+    if (e instanceof ChoiceMovedOnError) throw new HTTPException(409, { message: e.message });
+    throw e;
+  };
+  app.get("/proposals/:id/choice", async (c) => c.json(await choiceOut(c)));
+  // Make the link, or put today's prices on the one there is.
+  app.post("/proposals/:id/choice", async (c) => {
+    const { user } = c.var.session;
+    const { p, input } = await proposalInput(c, c.req.param("id"));
+    if (proposalExpired(p.doc.validUntil)) throw new HTTPException(409, { message: "This proposal has expired. Set a new valid-until date first." });
+    const offer = proposalChoiceOffer(input);
+    if (!offer) throw new HTTPException(409, { message: "There's nothing for the client to choose yet. Add an alternative with a price to a device on a flowmap in this proposal." });
+    const { link, created } = await sendChoiceOffer(db, { proposalId: p.id, offer, createdBy: { id: user.id, name: user.name || user.email } });
+    await audit.item(user, "project", p.projectId, created ? "project.choice_link_created" : "project.choice_link_updated", { proposalId: p.id, proposal: p.name, linkId: link.id });
+    return c.json(await choiceOut(c), created ? 201 : 200);
+  });
+  app.delete("/proposals/:id/choice", async (c) => {
+    const link = await revokeChoiceLink(db, c.req.param("id"));
+    if (!link) throw new NotFoundError("This proposal has no choice link to withdraw.");
+    const p = await getProposal(db, c.req.param("id"));
+    await audit.item(c.var.session.user, "project", p.projectId, "project.choice_link_revoked", { proposalId: p.id, proposal: p.name, linkId: link.id });
+    return c.json(await choiceOut(c));
+  });
+  /** The choice waiting on this proposal, when it's the one asked about. */
+  const waitingChoice = async (proposalId: string, answerId: string) => {
+    const link = await activeChoiceLink(db, proposalId);
+    const last = link && (await latestChoiceAnswer(db, link.id));
+    if (!last || last.id !== answerId || last.state !== "pending") throw new HTTPException(409, { message: "This choice was answered or replaced while you were looking at it. Reload to see where it stands." });
+    return last;
+  };
+  app.post("/proposals/:id/choice/:answer/approve", async (c) => {
+    const { user } = c.var.session;
+    // It changes flowmaps, so a seat that can't edit them can't approve it.
+    const { rights } = c.var.access;
+    if (rights && capRight(c.var.baseRole ?? c.var.access.role, rights.flowmap) !== "edit") throw new ForbiddenError("Approving a choice changes the flowmap. Ask someone who can edit flowmaps to approve it.");
+    const waiting = await waitingChoice(c.req.param("id"), c.req.param("answer"));
+    const { p, input } = await proposalInput(c, c.req.param("id"));
+    const outcome = applyChoice(input, waiting.picks);
+    if (outcome.missing.length) throw new HTTPException(409, { message: "Something the client chose is no longer on the flowmap. Send the choice back, or send new prices." });
+    const locked = await lockedFlowmaps(Object.keys(outcome.flowmaps));
+    if (locked.length) throw new HTTPException(409, { message: `${locked.map((o) => o.name).join(", ")} is approved and can't change. Reopen it first.` });
+    const by = user.name || user.email;
+    // Comments aren't part of the proposal's copy, so they come from the flowmap itself.
+    const designs = await Promise.all(
+      Object.entries(outcome.flowmaps).map(async ([optionId, design]) => {
+        const o = await getOption(db, optionId);
+        if (o.version !== input.flowmaps[optionId]!.version) throw new ConflictError(`${o.name} was just edited. Try again.`, o.version);
+        return { optionId, version: o.version, design: { ...design, comments: o.design.comments } };
+      }),
+    );
+    const { saved } = await approveChoice(db, waiting.id, { designs, by, client: waiting.name }).catch(choiceMoved);
+    for (const o of saved) {
+      opts.live?.broadcast(o.id, { version: o.version, design: o.design, status: o.status }, null);
+      await emit("flowmap", o.id, "flowmap.changed", user);
+    }
+    await audit.item(user, "project", p.projectId, "project.choice_approved", { proposalId: p.id, proposal: p.name, client: waiting.name, total: outcome.sums?.total, answerId: waiting.id });
+    return c.json(await choiceOut(c));
+  });
+  app.post("/proposals/:id/choice/:answer/send-back", async (c) => {
+    const { user } = c.var.session;
+    const { note } = await body(c, z.object({ note: z.string().trim().min(1).max(2000) }));
+    const waiting = await waitingChoice(c.req.param("id"), c.req.param("answer"));
+    await sendBackChoice(db, waiting.id, { reply: note, by: user.name || user.email }).catch(choiceMoved);
+    const p = await getProposal(db, c.req.param("id"));
+    await audit.item(user, "project", p.projectId, "project.choice_sent_back", { proposalId: p.id, proposal: p.name, client: waiting.name, note, answerId: waiting.id });
+    return c.json(await choiceOut(c));
+  });
+
   app.delete("/proposals/:id", async (c) => {
     // Images stay in storage: a copy of the proposal may still use them.
     await deleteProposal(db, c.var.access.projectId, c.req.param("id"));

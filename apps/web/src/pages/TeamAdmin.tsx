@@ -246,6 +246,18 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "approved", target: t, rest: "" };
     case "flowmap.unapproved":
       return { verb: "withdrew approval of", target: t, rest: ` (back to ${STATUS_WORD[str(d.to)] ?? str(d.to)})` };
+    case "project.choice_link_created":
+      return { verb: "sent the client a choice of budget tiers for", target: str(d.proposal) || t, rest: ` in ${t}` };
+    case "project.choice_link_updated":
+      return { verb: "sent the client new prices to choose from for", target: str(d.proposal) || t, rest: ` in ${t}` };
+    case "project.choice_link_revoked":
+      return { verb: "withdrew the client's choice link for", target: str(d.proposal) || t, rest: ` in ${t}` };
+    case "project.choice_received":
+      return { verb: "sent their choice for", target: str(d.proposal) || t, rest: ` in ${t}${d.ip ? ` from ${str(d.ip)}` : ""}` };
+    case "project.choice_approved":
+      return { verb: `approved ${str(d.client)}'s choice for`, target: str(d.proposal) || t, rest: ` in ${t}` };
+    case "project.choice_sent_back":
+      return { verb: `sent back ${str(d.client)}'s choice for`, target: str(d.proposal) || t, rest: ` in ${t}${d.note ? `: "${str(d.note)}"` : ""}` };
     case "flowmap.approval_link_created":
       return { verb: d.emailed ? `emailed ${str(d.email)} a client approval link for` : "made a client approval link for", target: t, rest: typeof d.version === "number" ? ` (v${d.version})` : "" };
     case "flowmap.approval_link_revoked":

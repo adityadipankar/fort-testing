@@ -806,6 +806,63 @@ export interface ClientProposal {
   canAccept?: boolean;
 }
 
+/** A client's choice between budget tiers, as the team sees it. */
+export interface ChoiceAnswer {
+  id: string;
+  name: string;
+  email: string;
+  note: string;
+  /** What it changes from the drawing. */
+  changes: import("@signal/core").ChoiceChange[];
+  /** The total the client saw. */
+  total: Money;
+  state: "pending" | "replaced" | "approved" | "sent_back";
+  /** The team's note when it was sent back. */
+  reply: string;
+  answeredByName: string;
+  answeredAt: string | null;
+  at: string;
+  /** Empty for viewers. */
+  ip: string;
+}
+/** A proposal's choice link, what came back, and what approving the waiting choice would do. */
+export interface ProposalChoice {
+  /** False when nothing in the proposal has a priced alternative. */
+  available: boolean;
+  /** `url` is empty for viewers. `outdated`: prices or alternatives changed since the client was sent them. */
+  link: { id: string; url: string; createdByName: string; sentAt: string; outdated: boolean; expired: boolean } | null;
+  /** Newest first. */
+  answers: ChoiceAnswer[];
+  /** The choice waiting for an answer, worked out on the flowmaps as they are now. Margin is for editors only. */
+  review: {
+    answerId: string;
+    total: Money | null;
+    margin?: Money;
+    marginPercent?: number | null;
+    /** Priced lines with no cost, which make the margin look better than it is. */
+    uncosted?: number;
+    /** Chosen items that are no longer on the flowmap. */
+    missing: string[];
+    issues: { flowmap: string; severity: "error" | "warning"; message: string }[];
+    /** Approved flowmaps, which can't change until they're reopened. */
+    locked: { optionId: string; name: string }[];
+  } | null;
+}
+/** What a client sees at /c/<token>. */
+export interface ClientChoice {
+  name: string;
+  project: { name: string; client: string };
+  company: string;
+  madeWith: boolean;
+  offer: import("@signal/core").ChoiceOffer;
+  revision: number;
+  sentAt: string;
+  validUntil: string | null;
+  expired: boolean;
+  /** The newest choice sent; `current` is false once the team has sent new prices since. */
+  last: { name: string; at: string; picks: import("@signal/core").ChoicePicks; total: Money; state: ChoiceAnswer["state"]; reply: string; current: boolean } | null;
+}
+
 /** A font the team uploaded (Settings > Account > Team fonts). */
 export interface TeamFont {
   id: string;

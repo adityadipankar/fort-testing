@@ -1,3 +1,4 @@
+import { encode } from "uqr";
 import {
   coverImageKey,
   isAbstractCover,
@@ -120,6 +121,8 @@ export interface ProposalDocInput {
    * order page compares the current prices with one of them (its number is its place here).
    */
   acceptances?: ProposalAcceptanceInput[];
+  /** The page where the client chooses between budget tiers, when the team made one: a link and a QR code by the totals. */
+  choiceUrl?: string;
   date?: string;
   locale?: string;
   units?: "css" | "points";
@@ -311,6 +314,10 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 
 /* Tables */
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.choice { display: flex; align-items: center; gap: ${print.space[5]}mm; margin-top: ${print.space[6]}mm; color: ${palette.print.ink}; text-decoration: none; }
+.choice svg { flex: none; width: 22mm; height: 22mm; }
+.choice b { display: block; color: ${palette.print.ink}; font-size: ${print.type["body"]}pt; font-weight: ${fontWeight.medium}; }
+.choice span { font-size: ${print.type["caption"]}pt; line-height: ${print.line["body"]}; color: ${palette.print.grey}; overflow-wrap: anywhere; }
 th.best, td.best { font-weight: ${fontWeight.medium}; }
 th .tag { margin-left: ${print.space[3]}mm; color: ${palette.print.grey}; font-weight: ${fontWeight.regular}; }
 .tier-totals { margin-top: ${print.space[4]}mm; }
@@ -432,10 +439,10 @@ export function countedSources(sources: readonly PricedSource[], input: Pick<Pro
   return sources.filter((s) => s.kind === "sheet" || counted.has(s.id));
 }
 
-type PricedInput = Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "bomSheets" | "lookup" | "pricing" | "acceptances">;
+export type PricedInput = Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "bomSheets" | "lookup" | "pricing" | "acceptances">;
 
 /** The BOMs the proposal's total adds up: each flowmap's linked BOM (in a budget tier, when given), each BOM sheet. */
-function countedBoms(input: PricedInput, tier: string = BASE_TIER): { optionId: string; name: string; room: string; bom: Bom }[] {
+export function countedBoms(input: PricedInput, tier: string = BASE_TIER): { optionId: string; name: string; room: string; bom: Bom }[] {
   return countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).map((src) => {
     if (src.kind === "sheet") {
       const sh = input.bomSheets![src.id]!;
@@ -536,6 +543,18 @@ export function proposalTiers(input: PricedInput): { tiers: ProposalTier[]; item
   );
   return { tiers, items };
 }
+
+/** A QR code as one black path, drawn as big as its box. */
+function qrSvg(text: string): string {
+  const { data, size } = encode(text, { ecc: "M", border: 0 });
+  const d = data.flatMap((row, y) => row.flatMap((on, x) => (on ? [`M${x} ${y}h1v1h-1z`] : []))).join("");
+  return `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="QR code"><path d="${d}" fill="${palette.print.ink}"/></svg>`;
+}
+
+/** The link to the client's choice page, for screen and for paper. */
+const choiceBlock = (url: string) =>
+  `<a class="choice" href="${esc(url)}">${qrSvg(url)}<span><b>Compare the options for your rooms</b>See what each option does to the total, and send us the mix you prefer. We check it before anything is final.<br>${esc(url)}</span></a>`;
+const CHOICE_H = 30;
 
 /** Draw a saved proposal. */
 export function renderProposal(input: ProposalDocInput): ProposalRender {
@@ -1183,6 +1202,12 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       case "investment": {
         const alternatives = counted.length < priced.length;
         const taxed = !!input.pricing?.taxes.length;
+        const tiered = doc.budgetTiers?.show ? proposalTiers(input) : null;
+        const offered = tiered?.tiers.filter((t) => t.ready) ?? [];
+        // One tier on its own is nothing to compare.
+        const compares = offered.length > 1;
+        // The link to choose goes under the tiers, or under the total when they aren't printed.
+        const choice = input.choiceUrl;
         schedule({
           blockId: b.id,
           kind: "investment",
@@ -1206,13 +1231,10 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
             }</td><td class="num${countedIds.has(src.id) ? " ink" : ""}">${src.bom.grandTotal ? esc(formatMoney(src.bom.grandTotal, locale)) : "Mixed currencies"}</td></tr>`;
           },
           empty: "No bills of materials in this proposal.",
-          after: `<table><tbody>${sum ? taxRows(sum, 60) : ""}<tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table>`,
-          afterH: 14 + (sum ? taxRowsH(sum) : 0),
+          after: `<table><tbody>${sum ? taxRows(sum, 60) : ""}<tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table>${choice && !compares ? choiceBlock(choice) : ""}`,
+          afterH: 14 + (sum ? taxRowsH(sum) : 0) + (choice && !compares ? CHOICE_H : 0),
         });
-        const tiered = doc.budgetTiers?.show ? proposalTiers(input) : null;
-        const offered = tiered?.tiers.filter((t) => t.ready) ?? [];
-        // One tier on its own is nothing to compare.
-        if (tiered && offered.length > 1) {
+        if (tiered && compares) {
           const best = offered.find((t) => t.tier.id === doc.budgetTiers!.recommended);
           const itemW = offered.length > 3 ? 22 : 28;
           const cols = `<colgroup><col style="width:${itemW}%">${offered.map(() => `<col style="width:${(100 - itemW) / offered.length}%">`).join("")}</colgroup>`;
@@ -1243,8 +1265,8 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
                     false,
                   )}</tr>`
                 : ""
-            }</tbody></table>`,
-            afterH: 24,
+            }</tbody></table>${choice ? choiceBlock(choice) : ""}`,
+            afterH: 24 + (choice ? CHOICE_H : 0),
           });
         }
         break;
