@@ -2,6 +2,7 @@ import { RoomDesign, emptyDesign, markMediaUploaded, pendingMedia, surveyMediaCo
 import { ApiError, createApi, isNetworkError, type Api, type ApiOptions } from "./api";
 import { mergeDesigns } from "./merge";
 import { replay } from "./sketchHistory";
+import type { Draft } from "./quickProposal";
 import type { ItemKind, MyFile, MyFiles, Option, Project, ProjectSummary, ProjectTree, Room, RoomMeta, RoomSummary, Session, TrashItem } from "./types";
 
 /**
@@ -79,6 +80,8 @@ export interface State {
   trees: Record<string, ProjectTree>;
   rooms: Record<string, LocalRoom>;
   options: Record<string, LocalOption>;
+  /** The latest budget proposal made from each sketch on this phone, by room, to go on with. */
+  drafts: Record<string, Draft>;
   catalog: Product[];
   /** null: signed out (show the login screen). */
   auth: Auth | null;
@@ -93,6 +96,7 @@ const K = {
   shared: "shared",
   files: "files",
   opens: "opens",
+  drafts: "drafts",
   catalog: "catalog",
   tree: (id: string) => `tree:${id}`,
   room: (id: string) => `room:${id}`,
@@ -122,6 +126,7 @@ export function createStore(
     trees: {},
     rooms: {},
     options: {},
+    drafts: {},
     catalog: [],
     auth: null,
     sync: { state: "idle", message: "", lastSyncedAt: null },
@@ -171,6 +176,7 @@ export function createStore(
       trees,
       rooms,
       options,
+      drafts: (await read<State["drafts"]>(K.drafts)) ?? {},
     });
   }
 
@@ -263,6 +269,24 @@ export function createStore(
     const o = state.options[optionId];
     if (!o) return;
     putOption({ ...o, option: { ...o.option, design }, dirty: true });
+  }
+
+  /** Keep a flowmap the server just made or changed. */
+  const keepOption = (option: LocalOption["option"]) => storeServerOption(option);
+
+  /** Send one flowmap's edits now, without a whole sync. Throws when they can't be saved. */
+  async function saveOption(optionId: string): Promise<void> {
+    await running; // it may be sending the same edits
+    // Edited again while a save was out: that save's reply leaves it to be sent once more.
+    for (let i = 0; i < 5 && state.options[optionId]?.dirty; i++) await pushOption(api(), state.options[optionId]!);
+  }
+
+  /** Remember (or forget) the budget proposal made from a room's sketch. */
+  function setDraft(roomId: string, draft: Draft | null) {
+    const { [roomId]: _old, ...rest } = state.drafts;
+    const drafts = draft ? { ...rest, [roomId]: draft } : rest;
+    set({ drafts });
+    void save(K.drafts, drafts);
   }
 
   async function updateSettings(patch: Partial<Settings>) {
@@ -365,6 +389,8 @@ export function createStore(
   function storeServerOption(option: LocalOption["option"], asked?: LocalOption) {
     const design = RoomDesign.parse(option.design);
     const local = state.options[option.id];
+    // The reply to a save leaves the currency and taxes out.
+    if (!option.pricing && local?.option.pricing) option = { ...option, pricing: local.option.pricing };
     const edited = !!asked && !!local && local.option.design !== asked.option.design;
     putOption({
       option: edited ? { ...option, design: replay(asked.option.design, local.option.design, design) } : option,
@@ -600,8 +626,8 @@ export function createStore(
 
   /** Forget the team's cached projects (on sign out, or signing in to another team). */
   async function clearData() {
-    for (const key of await kv.getAllKeys()) if (/^(tree|room|option):/.test(key) || key === K.projects || key === K.shared || key === K.files) await kv.removeItem(key);
-    set({ projects: [], shared: [], files: NO_FILES, trees: {}, rooms: {}, options: {} });
+    for (const key of await kv.getAllKeys()) if (/^(tree|room|option):/.test(key) || key === K.projects || key === K.shared || key === K.files || key === K.drafts) await kv.removeItem(key);
+    set({ projects: [], shared: [], files: NO_FILES, trees: {}, rooms: {}, options: {}, drafts: {} });
   }
 
   async function signedIn(out: { session: Session; token?: string }) {
@@ -675,6 +701,9 @@ export function createStore(
     submitSurvey,
     renameRoom,
     updateOptionDesign,
+    keepOption,
+    saveOption,
+    setDraft,
     updateSettings,
     sync,
     opened,

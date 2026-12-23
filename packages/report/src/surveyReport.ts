@@ -21,7 +21,7 @@ import { palette, print } from "@signal/tokens";
 import { docFontCss, type DocFont } from "./docFont";
 import { flowSvg } from "./flow";
 import { DRAWING_GLYPH, paperCss } from "./proposalDoc";
-import { FONT_FACE, formatDate, paginate, IOS_PAGE_CSS, toPoints } from "./report";
+import { FONT_FACE, formatDate, paginate, iosPageCss, REPORT_PAGE, toPoints } from "./report";
 import { esc, sketchSvg } from "./svg";
 
 export interface SurveyReportInput {
@@ -450,5 +450,5 @@ export function surveyReportHtml(input: SurveyReportInput): string {
   const photoCss = [...photoClasses].map(([src, c]) => `.${c}{background-image:url("${src.replace(/["\\\n]/g, encodeURIComponent)}")}`).join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${FONT_FACE}${fix(
     paperCss({ paper: "A4", orientation: "landscape" }) + EXTRA_CSS,
-  )}${input.units === "points" ? IOS_PAGE_CSS : ""}${docFontCss(input.font)}${photoCss}</style></head><body>${fix(body)}</body></html>`;
+  )}${input.units === "points" ? iosPageCss(REPORT_PAGE.widthMm, REPORT_PAGE.heightMm) : ""}${docFontCss(input.font)}${photoCss}</style></head><body>${fix(body)}</body></html>`;
 }

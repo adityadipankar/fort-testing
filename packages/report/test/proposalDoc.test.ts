@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { starterTemplateContent, assignCableIds, BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, setAlternative, surveyOnly, type RichNode } from "@signal/core";
+import { COVER_PHOTOS, starterTemplateContent, assignCableIds, BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, setAlternative, surveyOnly, type RichNode } from "@signal/core";
 import { bookletOrder, paginateRich, proposalPricedSnapshot, proposalSums, proposalTiers, renderProposal, richHtml, type ProposalDocInput } from "../src";
-import { palette } from "@signal/tokens";
+import { palette, print } from "@signal/tokens";
+import { fadeLayers } from "../src/report";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -34,6 +35,33 @@ describe("renderProposal", () => {
     expect(contents).toContain('<div class="stats toc-stats"><div><b>1</b>Room</div><div><b>1</b>Flowmap</div>');
     expect(contents).not.toContain("<span>Summary</span>");
     expect(contents).toContain(`<span>Acceptance</span><span>${String(r.pages.length).padStart(2, "0")}</span>`);
+  });
+
+  it("keeps each page just inside the paper on iPhone, so no blank pages come between", () => {
+    const page = (r: { html: string }) => [...r.html.matchAll(/\.page \{ width: (\d+)px; height: (\d+)px; \}/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    const a4 = page(renderProposal({ ...input(), units: "points" }));
+    expect(a4).toHaveLength(1);
+    // Lying down, Letter is narrower and taller than A4.
+    const letter = page(renderProposal({ ...input({ paper: "Letter" }), units: "points" }));
+    expect(letter[0]![0]).toBeLessThan(a4[0]![0]!);
+    expect(letter[0]![1]).toBeGreaterThan(a4[0]![1]!);
+    expect(page(renderProposal(input()))).toHaveLength(0);
+  });
+
+  it("shades a photo cover with flat layers on iPhone, which prints a see-through gradient solid", () => {
+    for (const g of [print["cover-shade"], print["cover-fade"]]) {
+      const layers = [...fadeLayers(g).matchAll(/(top|bottom):0;height:([\d.]+)%;background:rgba\([\d,]+,([\d.]+)\)/g)].map((m) => ({ side: m[1], h: Number(m[2]), a: Number(m[3]) }));
+      const at = (y: number) => 1 - layers.filter((l) => (l.side === "top" ? y < l.h : y > 100 - l.h)).reduce((left, l) => left * (1 - l.a), 1);
+      const [top, end] = g === print["cover-shade"] ? [0.25, 0.45] : [0.92, 1];
+      expect(at(0.1)).toBeCloseTo(top, 1);
+      expect(at(99.9)).toBeCloseTo(end, 1);
+      expect(at(40)).toBe(0);
+    }
+    const cover = { ...base.cover, preset: COVER_PHOTOS[0]!, presetStyle: "photo" as const, imageFit: "full" as const };
+    const images = { [`preset:${COVER_PHOTOS[0]}`]: "https://x.test/cover.webp" };
+    const shade = (units: "css" | "points") => renderProposal({ ...input({ cover }), images, units }).pages[0]!.html.match(/<div class="shade">(.*?)<\/div>/)![1]!;
+    expect(shade("points")).toContain("rgba(6,28,41");
+    expect(shade("css")).toBe("");
   });
 
   it("draws room sketches like the app's canvas: pale teal areas with a dashed outline", () => {
