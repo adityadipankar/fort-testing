@@ -1,8 +1,8 @@
 import { colors } from "@signal/tokens";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN } from "@signal/core";
-import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_TITLE, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
-import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick } from "./icons";
+import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_LEAD, HERO_LINES, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { Apple, Arrow, ArrowUpRight, Caret, GooglePlay, Icon, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
 import { Phone } from "./phone";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
@@ -608,6 +608,12 @@ function HeroNotes({ on }: { on: "flowmap" | "phone" }) {
   );
 }
 
+/** A headline ending as its two halves: "from X" and "to Y.". */
+const heroLine = (line: string) => {
+  const at = line.indexOf(" to ");
+  return [line.slice(0, at), line.slice(at + 1)] as const;
+};
+
 function Home(c: SiteConfig) {
   return (
     <>
@@ -616,7 +622,7 @@ function Home(c: SiteConfig) {
         {/* The splash, played once on the page's own dot grid: dots, guides, the R traced and filled, then the name. */}
         <svg className="hero-stage" aria-hidden="true" />
         {/* The abstract hero: blocks drawn on the dot grid behind everything, kept clear of the copy and logo (src/blocks.ts). */}
-        <canvas className="hero-blocks" data-blocks="" data-avoid=".hero-logo > svg, .hero-nav, .hero-copy > :not(h1)" data-over=".hero-title" aria-hidden="true" />
+        <canvas className="hero-blocks" data-blocks="" data-avoid=".hero-logo > svg, .hero-nav, .hero-copy > :not(h1), .hero-pause" data-over=".hero-title" data-clear=".hero-title-rest" aria-hidden="true" />
         <div className="wrap">
           <div className="hero-logo">
             <svg className="hero-mark" viewBox="0 0 24 24" aria-hidden="true">
@@ -634,8 +640,26 @@ function Home(c: SiteConfig) {
         <div className="wrap hero-grid">
           <div className="hero-copy">
             <h1 className="hero-title">
-              {/* The part after the comma a step lighter (Aditya, 2026-12-21). */}
-              {HERO_TITLE.split(", ")[0]},<span className="hero-title-rest"> {HERO_TITLE.split(", ").slice(1).join(", ")}</span>
+              <span className="hero-title-lead">{HERO_LEAD}</span>{" "}
+              {/* The first ending; headline.ts drafts and wires it, then the others in turn. Empty copies of those hold the space of the longest at every width. */}
+              <span className="hero-title-rest">
+                <span className="hero-line">
+                  {heroLine(HERO_LINES[0]).map((half, i) => {
+                    const [word, ...end] = half.split(" ");
+                    return (
+                      <Fragment key={half}>
+                        {i ? " " : ""}
+                        <span>
+                          {word} <span className="hero-end">{end.join(" ")}</span>
+                        </span>
+                      </Fragment>
+                    );
+                  })}
+                </span>
+                {HERO_LINES.slice(1).map((line) => (
+                  <span key={line} className="hero-line-space" aria-hidden="true" data-from={heroLine(line)[0]} data-to={heroLine(line)[1]} />
+                ))}
+              </span>
             </h1>
             <div className="ctas">
               <a className="btn btn-primary" href={app(c, "/?signup")}>
@@ -651,6 +675,11 @@ function Home(c: SiteConfig) {
             <canvas data-living="hero" aria-hidden="true" />
           </div>
         </div>
+        {/* Shown by headline.ts once the headline starts to change. */}
+        <button type="button" className="hero-pause" aria-label="Pause the changing headline">
+          <PauseMark />
+          <PlayMark />
+        </button>
       </section>
 
       <section className="section wrap grid-band products-band" aria-labelledby="products">

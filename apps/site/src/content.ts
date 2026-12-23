@@ -406,8 +406,19 @@ export const WHY = [
   { art: "bom", title: "Your gear, your prices", text: "No stale catalog in charge of your quotes." },
 ] as const;
 
-/** The homepage headline (Aditya, 2026-12-21). */
-export const HERO_TITLE = "Project infrastructure for AV teams, from site walk to sign-off.";
+/** The homepage headline (Aditya, 2026-12-21): this part stays. */
+export const HERO_LEAD = "Project infrastructure for AV teams,";
+/**
+ * Its endings, shown one after the other (Aditya, 2026-12-23). The first is the one in the page, for search,
+ * screen readers and reduced motion. Each reads "from X to Y.": narrow screens break it before the "to".
+ */
+export const HERO_LINES = [
+  "from site walk to sign-off.",
+  "from site survey to signed proposal.",
+  "from first sketch to priced BOM.",
+  "from rack to room.",
+  "from first walkthrough to final invoice.",
+] as const;
 
 export const HERO_LEDE =
   "Run every job on one foundation, from the first site walk to the client's sign-off. Win more work, and send fewer mistakes to site.";

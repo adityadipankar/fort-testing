@@ -694,6 +694,34 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 /* The switching ending in Rigg teal (Aditya, 2026-12-23). */
 .hero-title-rest { color: var(--logo-tile); }
 /*
+ * The endings (headline.ts). All of them share one cell: the one shown, and hidden copies of the rest, so the
+ * headline is always as tall as its tallest ending and nothing under it moves. On narrower screens each ending
+ * breaks before its "to".
+ */
+.hero-title-lead, .hero-line > span, .hero-line-space::before, .hero-line-space::after { display: block; }
+.hero-title-rest { display: grid; }
+.hero-line, .hero-line-space { grid-area: 1 / 1; min-width: 0; text-wrap: balance; }
+.hero-line-space { visibility: hidden; }
+.hero-line-space::before { content: attr(data-from); }
+.hero-line-space::after { content: attr(data-to); }
+.hero-line .w { display: inline-block; }
+/* Its drawing (headline.ts), in the drafting sheets' lines and crosshairs and the flowmap's cable and ports. */
+.hero-title-rest { position: relative; }
+.hero-draft { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; }
+.hero-line { position: relative; z-index: var(--layer-raised); }
+.hero-draft .draft-fill { fill: var(--site-teal-faint); }
+.hero-draft .draft-line, .hero-draft .draft-edge { stroke: var(--site-teal-light); shape-rendering: crispEdges; }
+.hero-draft .draft-cross { stroke: var(--site-teal-mid); shape-rendering: crispEdges; }
+.hero-draft .draft-cable { stroke: var(--site-teal-mid); stroke-width: 2; }
+.hero-draft .draft-pulse { stroke: var(--site-teal-light); stroke-width: 4; stroke-linecap: round; }
+.hero-draft .draft-port { fill: var(--site-teal-mid); stroke: var(--site-teal-mid); stroke-width: 2; }
+/* The quiet pause button: one step of the grid, in the hero's bottom right corner. */
+.hero-pause { position: absolute; right: var(--bleed); bottom: 0; z-index: var(--layer-raised); display: grid; place-items: center; width: var(--grid-1); height: var(--grid-1); padding: 0; border: 0; background: none; color: var(--text-tertiary); cursor: pointer; visibility: hidden; }
+.hero.has-lines .hero-pause { visibility: visible; }
+.hero-pause:hover { color: var(--logo-tile); }
+.hero-pause .mark-play, .hero-pause.is-paused .mark-pause { display: none; }
+.hero-pause.is-paused .mark-play { display: block; }
+/*
  * Stripe-style: blocks pass behind the headline, and where a block's fill
  * sits under a word, that part of the word turns brand green (blocks.ts
  * redraws those letters on .hero-blocks-over, clipped to the fill).
@@ -749,6 +777,31 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .nav-panel .feature-icon { width: var(--grid-1); height: var(--grid-1); background: none; }
 .nav-panel b, .nav-panel small { line-height: var(--grid-1); }
 /* Headline in the light weight, its strokes closer to the grid's guide lines (Aditya, 2026-12-21); the second sentence stays a step lighter in colour. */
+/* Laptops and wider: every ending on one row. */
+@media (min-width: 1200px) { .hero h1.hero-title { margin-bottom: var(--grid-1); max-width: none; } .hero-line > span, .hero-line-space::before, .hero-line-space::after { display: inline; } .hero-line-space::after { content: " " attr(data-to); } }
+/* Where the cable runs under the ending it has a row of its own; between, it runs beside it. */
+@media (max-width: 640px) { .hero h1.hero-title { margin-bottom: var(--grid-1); } }
+/* Taller for the longest ending on phones, its cable and the button. */
+@media (max-width: 640px) { .hero-grid { height: calc(var(--grid-1) * 17); } }
+/* Without JavaScript: the first ending with its cable, drawn in CSS. In one row it runs from word to word; stacked, straight under them. */
+@media (scripting: none) {
+  .hero-line { position: relative; align-self: start; }
+  .hero-end { padding: 0 var(--space-2); margin: 0 calc(-1 * var(--space-1)); -webkit-box-decoration-break: clone; box-decoration-break: clone; background: var(--site-teal-faint); box-shadow: 0 0 0 1px var(--site-teal-light); }
+  .hero-line::after {
+    content: ""; position: absolute; left: 0; bottom: calc(-1 * var(--space-2)); width: var(--grid-7); height: var(--space-3);
+    background: radial-gradient(circle, var(--site-teal-mid) 0 var(--space-2), transparent 0) left / var(--space-3) 100% no-repeat, radial-gradient(circle, var(--site-teal-mid) 0 var(--space-2), transparent 0) right / var(--space-3) 100% no-repeat, linear-gradient(var(--site-teal-mid) 0 0) center / 100% 2px no-repeat;
+  }
+}
+@media (scripting: none) and (min-width: 640px) and (max-width: 1200px) { .hero .ctas { margin-top: var(--grid-1); } }
+@media (scripting: none) and (min-width: 1200px) {
+  .hero-line::after { content: none; }
+  .hero-end { position: relative; display: inline-block; }
+  .hero-end::before { content: ""; position: absolute; left: calc(50% - var(--space-2)); bottom: calc(-1 * var(--space-2)); width: calc(var(--space-2) * 2); height: calc(var(--space-2) * 2); border-radius: var(--radius-full); background: var(--site-teal-mid); }
+  .hero-end::after { content: ""; position: absolute; top: 100%; left: 50%; right: calc(-1 * var(--grid-2)); height: var(--grid-half); box-sizing: border-box; border: solid var(--site-teal-mid); border-width: 0 0 2px 2px; border-bottom-left-radius: var(--radius-lg); }
+  span + span > .hero-end::after { left: 0; right: 50%; border-width: 0 2px 2px 0; border-radius: 0 0 var(--radius-lg) 0; }
+}
+/* Phones: the endings may run half a step from the screen's edge, so none takes more than three rows. */
+@media (max-width: 720px) { .hero-title-rest { margin-right: calc(var(--grid-half) - var(--bleed)); } .hero-pause { bottom: var(--grid-1); } }
 .hero h1.hero-title { font-weight: var(--weight-extralight); }
 /* The wordmark's descenders hang over the header line: keep them above the open menu. */
 .nav-panel, .hero-nav .nav-panel { z-index: var(--layer-popover); }

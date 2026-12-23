@@ -1,6 +1,8 @@
 import {
   AppleLogoIcon,
   GooglePlayLogoIcon,
+  PauseIcon,
+  PlayIcon,
   CaretDownIcon,
   GlobeIcon,
   ArrowRightIcon,
@@ -121,6 +123,8 @@ export function PlatformIcons({ platforms }: { platforms: readonly Platform[] })
   );
 }
 export const Caret = () => <CaretDownIcon size={14} weight="bold" aria-hidden="true" className="nav-caret" />;
+export const PauseMark = () => <PauseIcon size={16} aria-hidden="true" className="mark-pause" />;
+export const PlayMark = () => <PlayIcon size={16} aria-hidden="true" className="mark-play" />;
 export const Tick = () => <CheckIcon size={16} weight="bold" aria-hidden="true" />;
 
 /** Icons for calculator inputs, by what the input measures. */

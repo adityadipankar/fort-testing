@@ -139,6 +139,7 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
   };
 
   /** Grid cells kept clear: the elements named by data-avoid (the hero's copy and logo), plus a step around them. */
+  let keep: { x: number; y: number; w: number; h: number } | null = null;
   let avoid: { x: number; y: number; w: number; h: number }[] = [];
 
   const measure = () => {
@@ -168,6 +169,13 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
           return { x, y, w: Math.ceil((e.right - r.left - ox) / PITCH) + 1 - x, h: Math.ceil((e.bottom - r.top - oy) / PITCH) + 1 - y };
         })
       : [];
+    // The headline's ending has its own drawing (headline.ts): no blocks on its rows, nor on the row its cable runs along.
+    const own = canvas.dataset.clear ? document.querySelector(canvas.dataset.clear)?.getBoundingClientRect() : null;
+    if (own) {
+      const y = Math.floor((own.top - r.top - oy) / PITCH);
+      keep = { x: Math.floor((own.left - r.left - ox) / PITCH) - 1, y, w: Math.ceil(own.width / PITCH) + 2, h: Math.ceil((own.bottom - r.top - oy) / PITCH) + 1 - y };
+      avoid.push(keep);
+    } else keep = null;
   };
   const X = (gx: number) => (ox + gx * PITCH) * dpr;
   const Y = (gy: number) => (oy + gy * PITCH) * dpr;
@@ -373,6 +381,14 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
         const out = span(now, b.at, DRAW);
         const off = span(now, b.at + b.lead + DRAW * 1.5, DRAW);
         if (out > 0 && off < 1) {
+          ctx.save();
+          if (keep) {
+            // The guides stop at the headline's ending too.
+            ctx.beginPath();
+            ctx.rect(0, 0, canvas.width, canvas.height);
+            ctx.rect(X(keep.x), Y(keep.y), px(keep.w * PITCH), px(keep.h * PITCH));
+            ctx.clip("evenodd");
+          }
           ctx.globalAlpha = 1 - off;
           ctx.strokeStyle = col.guide;
           ctx.lineWidth = px(1);
@@ -388,6 +404,7 @@ export function startBlocks(canvas: HTMLCanvasElement, still: boolean) {
             ctx.lineTo(X(gx), Y(c + (rows - c + 1) * out));
           }
           ctx.stroke();
+          ctx.restore();
         }
       }
       const at = b.at + b.lead;
