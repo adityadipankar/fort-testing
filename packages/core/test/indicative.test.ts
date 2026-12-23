@@ -231,3 +231,16 @@ describe("the list checked before sending", () => {
     expect(line(two, /65"/).quantity).toBe(1);
   });
 });
+
+describe("what we worked out", () => {
+  it("says so on its line until someone edits it", () => {
+    const d = make(survey(MEETING)).design;
+    const list = quoteLines(d, BASE_TIER, pricing).lines;
+    expect(list.filter((l) => l.assumed).map((l) => l.name)).toContain("DSP with built-in 4-channel amplifier");
+    expect(list.filter((l) => l.kind === "cable").every((l) => l.estimated)).toBe(true);
+    const dsp = list.find((l) => /DSP/.test(l.name))!;
+    const next = editQuoteLine(d, dsp, { brand: "Biamp", model: "TesiraFORTÉ" }, pricing);
+    expect(quoteLines(next, BASE_TIER, pricing).lines.find((l) => l.brand === "Biamp")).toMatchObject({ assumed: false });
+    expect(next.objects.find((o) => o.id === dsp.sourceIds[0])!.name).toBe("Audio processor");
+  });
+});

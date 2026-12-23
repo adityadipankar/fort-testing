@@ -98,6 +98,12 @@ import {
   ADVANCED_EXPORT_FORMATS,
   type PaidFeature,
   CATALOG_TERMS_VERSION,
+  BASE_TIER,
+  indicativeDesign,
+  indicativeProposalDoc,
+  nextName,
+  tierBlockers,
+  tierResults,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -354,10 +360,11 @@ import {
   teamOverview,
   endLinkSharing,
   setMemberRights,
+  snapshotSketch,
 } from "@signal/db";
 import { webhookUrlProblem } from "./webhooks";
 import { createPusher, pushFromEnv, type PushTransport } from "./push";
-import { applyChoice, proposalChoiceOffer, proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "@signal/report";
+import { isBudgetProposal, applyChoice, proposalChoiceOffer, proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "@signal/report";
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
@@ -547,7 +554,7 @@ type Env = { Variables: { session: SessionInfo; token: string; access: ProjectAc
  */
 function fileKindOf(method: string, path: string): FileKind | "flowmap_or_bom" | null {
   if (/^\/bom-sheets\//.test(path) || /^\/projects\/[^/]+\/bom-sheets$/.test(path) || /^\/options\/[^/]+\/bom$/.test(path)) return "bom";
-  if (/^\/proposals\//.test(path) || /^\/projects\/[^/]+\/proposals$/.test(path)) return "proposal";
+  if (/^\/proposals\//.test(path) || /^\/projects\/[^/]+\/proposals$/.test(path) || /^\/rooms\/[^/]+\/quick-proposal(\/preview)?$/.test(path)) return "proposal";
   if (/^\/options\/[^/]+\/(design|live|people)$/.test(path) || (method === "GET" && /^\/options\/[^/]+$/.test(path))) return "flowmap_or_bom";
   if (/^\/options\//.test(path) || /^\/rooms\/[^/]+\/options$/.test(path)) return "flowmap";
   if (/^\/rooms\//.test(path) || /^\/projects\/[^/]+\/rooms(\/from-template)?$/.test(path)) return "sketch";
@@ -1355,7 +1362,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     // Online sign-off is a paid feature. On Free the client still reads the proposal by its
     // link and accepts it with the team directly; acceptances already made stay.
     const signer = await teamOfProject(db, seen.p.projectId);
-    if (signer && !(await featureOpen(signer, "signedAcceptance")))
+    if (!seen.takesAcceptance || (signer && !(await featureOpen(signer, "signedAcceptance"))))
       throw new HTTPException(403, { message: "This proposal can't be accepted online. Reply to the team that sent it to accept it." });
     let done;
     try {
@@ -2378,6 +2385,89 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     );
     return c.json(await proposalOut(c, p), 201);
   });
+  /** The proposal as it prints, for a phone to make the PDF from. `units=points`: iOS prints CSS millimetres too small. */
+  app.get("/proposals/:id/print", async (c) => {
+    const { p, input } = await proposalInput(c, c.req.param("id"));
+    const render = renderProposal({ ...input, units: c.req.query("units") === "points" ? "points" : "css" });
+    return c.json({ name: p.name, html: render.html, widthMm: render.widthMm, heightMm: render.heightMm, pageCount: render.pages.length });
+  });
+
+  // Rigg Survey's "Create proposal": a budget proposal straight from a room's sketch. The server works
+  // out an indicative flowmap and BOM (core indicative.ts) and makes the proposal around them.
+  const QuickInput = z.object({ roomType: RoomType });
+  const QuickProposalInput = QuickInput.extend({
+    /** The budget tiers the client sees, by id; none, just Standard. */
+    tiers: z.array(z.string().max(40)).max(10).default([]),
+    paper: z.enum(PAPER_SIZE_IDS).optional(),
+    /** Made before from this sketch and not sent yet: worked out again in place, and not counted again. */
+    replace: z.object({ optionId: z.string().max(100), proposalId: z.string().max(100) }).optional(),
+  });
+  const quickDesign = async (c: Context<Env>, roomType: RoomType) => {
+    const { rights } = c.var.access;
+    if (rights && capRight(c.var.baseRole ?? c.var.access.role, rights.flowmap) !== "edit") throw new ForbiddenError("Making a proposal from a sketch adds a flowmap, and you can't edit flowmaps in this project.");
+    const room = await getRoom(db, c.req.param("id")!);
+    if (room.deletedAt) throw new NotFoundError("This sketch is in Recently Deleted. Restore it from there to open it.");
+    const [library, pricing] = await Promise.all([listLibrary(db, c.var.session.team.id), projectPricing(db, room.projectId)]);
+    const { design, drawn } = indicativeDesign({ survey: room.survey, roomType, library, pricing, newId });
+    if (!design.objects.length) throw new HTTPException(422, { message: "Add equipment to the sketch first, then create the proposal." });
+    const priced = (await featureOpen(c.var.access.teamId, "costMargin")) ? design : freezeCosts(emptyDesign(), design);
+    const tiers = tierResults(priced, () => undefined, pricing)
+      .filter((t) => t.tier.id === BASE_TIER || (!t.problems.length && !tierBlockers(priced, t.tier.id, pricing).unpriced.length))
+      .map((t) => ({ id: t.tier.id, name: t.tier.name, total: t.bom.grandTotal }));
+    return { room, design: priced, drawn, tiers, pricing };
+  };
+  /** What it would come to, by tier. Nothing is saved or counted. */
+  app.post("/rooms/:id/quick-proposal/preview", async (c) => {
+    const { roomType } = await body(c, QuickInput);
+    const { drawn, tiers } = await quickDesign(c, roomType);
+    return c.json({ drawn, tiers });
+  });
+  app.post("/rooms/:id/quick-proposal", async (c) => {
+    const input = await body(c, QuickProposalInput);
+    const made = await quickDesign(c, input.roomType);
+    const { projectId, id: roomId } = made.room;
+    const { user } = c.var.session;
+    const project = await getProjectTree(db, projectId, productLookup([]));
+    const offered = made.tiers.map((t) => t.id);
+    const tiers = offered.length > 1 ? offered.filter((t) => input.tiers.includes(t)) : [];
+    const owner = await teamOfProject(db, projectId);
+    const team = owner ? await getTeamSettings(db, owner) : undefined;
+    const docFor = (optionId: string): ProposalDoc => ({
+      ...indicativeProposalDoc({ roomId, roomName: made.room.name, roomType: input.roomType, projectName: project.name, optionId, drawn: made.drawn, tiers, paper: input.paper }, newId),
+      header: team?.proposalHeader,
+      footer: team?.proposalFooter,
+    });
+
+    if (input.replace) {
+      const { optionId, proposalId } = input.replace;
+      const [option, proposal] = await Promise.all([getOption(db, optionId), getProposal(db, proposalId)]);
+      if (option.roomId !== roomId || option.deletedAt || proposal.projectId !== projectId) throw new NotFoundError("That proposal isn't from this sketch.");
+      if (option.status === "approved" || (await activeProposalLink(db, proposalId)) || (await proposalAcceptance(db, proposalId)))
+        throw new ConflictError("This proposal has been sent or approved. Create a new one instead.", option.version);
+      await snapshotSketch(db, roomId, user.name);
+      const saved = await saveDesign(db, optionId, option.version, made.design, user.name || user.email);
+      const reviewed = await markOptionReviewed(db, optionId, undefined, user.name);
+      opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, null);
+      const p = await updateProposal(db, proposalId, { doc: docFor(optionId) });
+      if (made.room.type !== input.roomType) await renameRoom(db, roomId, { type: input.roomType });
+      return c.json({ option: { ...reviewed, pricing: made.pricing }, proposalId: p.id, drawn: made.drawn, tiers: made.tiers });
+    }
+
+    const names = project.rooms.find((r) => r.id === roomId)?.options.map((o) => o.name) ?? [];
+    const name = names.includes("Indicative") ? nextName("Indicative", [...names, "Indicative 1"]) : "Indicative";
+    const existing = await listProposals(db, projectId);
+    const { option, proposal } = await withProposalAllowance(projectId, async () => {
+      const { versionCreated, ...option } = await createOption(db, { id: newId("opt"), roomId, name, design: made.design }, user.name);
+      if (versionCreated) await audit.item(user, "sketch", roomId, "sketch.version_created", { version: option.basedOnRev });
+      const taken = new Set(existing.map((x) => x.name));
+      const base = `${made.room.name} budget`.slice(0, 190);
+      const proposal = await createProposal(db, { id: newId("pr"), projectId, name: taken.has(base) ? nextName(base, [...taken, `${base} 1`]) : base, doc: docFor(option.id), userId: user.id });
+      return { option, proposal };
+    });
+    if (made.room.type !== input.roomType) await renameRoom(db, roomId, { type: input.roomType });
+    await audit.item(user, "flowmap", option.id, "flowmap.created", { sketch: made.room.sketchName || "Sketch", version: option.basedOnRev });
+    return c.json({ option: { ...option, pricing: made.pricing }, proposalId: proposal.id, drawn: made.drawn, tiers: made.tiers }, 201);
+  });
   app.get("/proposals/:id", async (c) => c.json(await proposalOut(c, await getProposal(db, c.req.param("id")))));
   app.patch("/proposals/:id", async (c) => {
     const input = await body(c, ProposalInput);
@@ -2504,6 +2594,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     };
     return { p, input, tree, accepted, history, owner, companyName, madeWith };
   };
+  /** A budget proposal made from a sketch isn't the final design, so it can't be accepted online unless the team adds an acceptance page. */
+  const takesAcceptance = (input: ProposalDocInput) => !isBudgetProposal(input) || input.doc.blocks.some((b) => b.kind === "acceptance");
   const proposalForClient = async (c: Context, proposalId: string) => {
     const { p, input, tree, accepted, history, owner, companyName } = await proposalInput(c, proposalId);
     const render = renderProposal(input);
@@ -2517,6 +2609,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       p,
       snapshot,
       termsText,
+      takesAcceptance: takesAcceptance(input),
       out: {
         name: p.name,
         project: { name: tree.name, client: tree.client },
@@ -2532,7 +2625,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         /** The terms as safe HTML (only known rich text is drawn). */
         termsHtml: terms ? richHtml(terms) : `<p>${DEFAULT_PROPOSAL_TERMS}</p>`,
         /** False when the team's plan has no online sign-off: the client reads it and accepts with the team. */
-        canAccept: !owner || (await featureOpen(owner, "signedAcceptance")),
+        canAccept: takesAcceptance(input) && (!owner || (await featureOpen(owner, "signedAcceptance"))),
       },
     };
   };

@@ -272,6 +272,15 @@ export interface Option extends Omit<OptionSummary, "objectCount" | "connectionC
   pricing?: Pricing;
 }
 
+/** A budget proposal made from a sketch: its flowmap, and the budget tiers it can show. */
+export interface QuickProposal {
+  option: Option;
+  proposalId: string;
+  /** The flowmap is good enough to draw for the client. */
+  drawn: boolean;
+  tiers: { id: string; name: string; total: Money | null }[];
+}
+
 export interface RoomSummary extends RoomMeta {
   areaCount: number;
   objectCount: number;

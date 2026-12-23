@@ -1,5 +1,5 @@
-import { bomByProduct, generateBom, type BomLine } from "./bom";
-import { ESTIMATE_NOTE, INSTALL_LINE, isEstimated, withInstallation } from "./indicative";
+import { bomByProduct, generateBom, setLineNotes, type BomLine } from "./bom";
+import { ASSUMED_NOTE, ASSUMED_SUFFIX, ESTIMATE_NOTE, INSTALL_LINE, isEstimated, withInstallation } from "./indicative";
 import { removeObject } from "./mapping";
 import { BomItem, type Money, type Product, type RoomDesign } from "./model";
 import { updateProduct, type ProductLookup } from "./ops";
@@ -23,6 +23,8 @@ export interface QuoteLine {
   total: Money;
   /** Our rough price (or our installation share), until someone types their own. */
   estimated: boolean;
+  /** Nobody surveyed it: we added it because the room needs one. */
+  assumed: boolean;
   /** Nobody has priced it. */
   unpriced: boolean;
   /** The amount can be typed: not for ready-made leads (one per cable on the drawing) or hours. */
@@ -63,7 +65,8 @@ export function quoteLines(design: RoomDesign, tier: string, pricing?: Pricing, 
         unit: l.priceUnit,
         unitPrice: l.unitPrice,
         total: l.total,
-        estimated: k === "extra" ? l.itemId!.startsWith("est_") && l.notes === ESTIMATE_NOTE : k !== "labour" && isEstimated(d.products[l.productId]),
+        estimated: k === "extra" ? l.itemId!.startsWith("est_") && l.notes === ESTIMATE_NOTE : k !== "labour" && (isEstimated(d.products[l.productId]) || l.notes === ESTIMATE_NOTE),
+        assumed: l.notes === ASSUMED_NOTE,
         unpriced: !l.unitPrice.amount,
         canCount: k === "device" ? !l.sourceIds.some((id) => d.racks.some((r) => r.id === id)) : k === "extra" || (k === "cable" && l.priceUnit === "meter"),
         canEdit: k !== "labour",
@@ -100,8 +103,19 @@ export function editQuoteLine(design: RoomDesign, line: QuoteLine, edit: QuoteEd
     return withInstallation(d, pricing);
   }
   if (line.productId && line.canEdit && Object.keys(patch).length && d.products[line.productId]) d = updateProduct(d, line.productId, patch);
-  if (quantity !== undefined && line.canCount && quantity !== line.quantity) d = setQuantity(d, line, quantity);
+  const counted = quantity !== undefined && line.canCount && quantity !== line.quantity;
+  if (counted) d = setQuantity(d, line, quantity);
+  if (counted || Object.keys(patch).length) d = confirmed(d, line);
   return withInstallation(d, pricing);
+}
+
+/** Someone looked at a line and changed it: it no longer reads as our guess. */
+function confirmed(d: RoomDesign, line: QuoteLine): RoomDesign {
+  const ids = new Set(line.sourceIds);
+  const ours = (d.bomNotes ?? []).filter((n) => ids.has(n.id) && (n.text === ESTIMATE_NOTE || n.text === ASSUMED_NOTE)).map((n) => n.id);
+  if (!ours.length) return d;
+  const plain = <T extends { id: string; name: string }>(x: T): T => (ids.has(x.id) && x.name.endsWith(ASSUMED_SUFFIX) ? { ...x, name: x.name.slice(0, -ASSUMED_SUFFIX.length) } : x);
+  return setLineNotes({ ...d, objects: d.objects.map(plain), racks: d.racks.map(plain) }, [{ line: { sourceIds: ours }, text: "" }]);
 }
 
 function setQuantity(design: RoomDesign, line: QuoteLine, wanted: number): RoomDesign {

@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { INDICATIVE_NOTE } from "./indicative";
 import { Revision } from "./model";
+import { BASE_TIER } from "./pricing";
+import type { RoomType } from "./roomTypes";
 
 /**
  * Proposals: a project-level document that collects sketches, flowmaps and
@@ -259,8 +262,8 @@ export const ProposalDoc = z.object({
    */
   inTotal: z.record(id, z.array(id).max(100)).optional(),
   discount: ProposalDiscount.optional(),
-  /** Print the budget tiers side by side after the Investment page. `recommended`: the tier the team marks (a TeamTier id). */
-  budgetTiers: z.object({ show: z.boolean(), recommended: z.string().max(40).optional() }).optional(),
+  /** Print the budget tiers side by side after the Investment page. `recommended`: the tier the team marks (a TeamTier id). `shown`: only these, unset all; without Standard, the first is what the pages and totals show. */
+  budgetTiers: z.object({ show: z.boolean(), recommended: z.string().max(40).optional(), shown: z.array(z.string().max(40)).max(10).optional() }).optional(),
   /** The last day the client can accept it (YYYY-MM-DD); unset, it doesn't expire. */
   validUntil: z
     .string()
@@ -315,6 +318,51 @@ export function richPlainText(n: RichNode | undefined): string {
   const block = ["paragraph", "heading", "listItem", "blockquote"].includes(n.type);
   const out = n.type === "doc" || n.type === "bulletList" || n.type === "orderedList" ? inner.join("\n") : inner.join("");
   return block && n.type === "listItem" ? `• ${out.trim()}` : out;
+}
+
+/** The budget tier the proposal's pages and totals are in: Standard, unless the client isn't shown it. */
+export function leadTier(doc: Pick<ProposalDoc, "budgetTiers">): string {
+  const shown = doc.budgetTiers?.shown;
+  return !shown?.length || shown.includes(BASE_TIER) ? BASE_TIER : shown[0]!;
+}
+
+/** The cover picture for a kind of room. */
+const ROOM_COVER: Record<RoomType, CoverPresetId> = {
+  room: "waves-misty-teal",
+  meeting: "meeting-room",
+  classroom: "classroom",
+  auditorium: "auditorium",
+  venue: "town-hall",
+  stage: "auditorium",
+  studio: "video-wall",
+  outdoor: "waves-sage-teal",
+  equipment: "network-room",
+  other: "waves-misty-teal",
+};
+
+/**
+ * The budget proposal Rigg Survey makes from a sketch: a cover for the kind
+ * of room, the sketch, the indicative flowmap (when it is good enough to
+ * draw), the BOM and the total. No acceptance page: it isn't the final design.
+ */
+export function indicativeProposalDoc(
+  input: { roomId: string; roomName: string; roomType: RoomType; projectName: string; optionId: string; drawn: boolean; tiers: readonly string[]; paper?: PaperSize; hasSketch?: boolean },
+  newId: (prefix: string) => string,
+): ProposalDoc {
+  const { roomId, optionId } = input;
+  const id = () => newId("pb");
+  return ProposalDoc.parse({
+    paper: input.paper ?? "A4",
+    cover: { title: input.roomName.slice(0, 200), subtitle: input.projectName.slice(0, 200), preset: ROOM_COVER[input.roomType], imageFit: "full" },
+    blocks: [
+      { id: id(), kind: "contents" },
+      ...(input.hasSketch === false ? [] : [{ id: id(), kind: "sketch", roomId }]),
+      ...(input.drawn ? [{ id: id(), kind: "flowmap", optionId, note: INDICATIVE_NOTE }] : []),
+      { id: id(), kind: "bom", optionId },
+      { id: id(), kind: "investment" },
+    ],
+    ...(input.tiers.length ? { budgetTiers: { show: input.tiers.length > 1, shown: [...input.tiers] } } : {}),
+  });
 }
 
 /** The rooms and flowmaps a new proposal can start from. */

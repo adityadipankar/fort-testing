@@ -30,7 +30,11 @@ import {
   productLabel,
   revisionRows,
   taxLabel,
+  ASSUMED_NOTE,
   BASE_TIER,
+  ESTIMATE_NOTE,
+  hasEstimates,
+  leadTier,
   picksForTier,
   teamTiers,
   tierBlockers,
@@ -442,7 +446,7 @@ export function countedSources(sources: readonly PricedSource[], input: Pick<Pro
 export type PricedInput = Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "bomSheets" | "lookup" | "pricing" | "acceptances">;
 
 /** The BOMs the proposal's total adds up: each flowmap's linked BOM (in a budget tier, when given), each BOM sheet. */
-export function countedBoms(input: PricedInput, tier: string = BASE_TIER): { optionId: string; name: string; room: string; bom: Bom }[] {
+export function countedBoms(input: PricedInput, tier: string = leadTier(input.doc)): { optionId: string; name: string; room: string; bom: Bom }[] {
   return countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).map((src) => {
     if (src.kind === "sheet") {
       const sh = input.bomSheets![src.id]!;
@@ -509,6 +513,17 @@ export interface TierItem {
   products: Record<string, string>;
 }
 
+/**
+ * Whether this is a budget proposal worked out from a sketch: a BOM in its
+ * total still has our rough prices, or a flowmap's note calls it indicative.
+ */
+export function isBudgetProposal(input: PricedInput): boolean {
+  return (
+    input.doc.blocks.some((b) => b.kind === "flowmap" && b.note?.trimStart().startsWith("*")) ||
+    countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).some((s) => s.kind === "flowmap" && hasEstimates(input.flowmaps[s.id]!.design))
+  );
+}
+
 /** The budget tiers of the flowmaps in the proposal's total. Null when nothing in it has an alternative. */
 export function proposalTiers(input: PricedInput): { tiers: ProposalTier[]; items: TierItem[] } | null {
   const flowmaps = countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).flatMap((s) => (s.kind === "flowmap" ? [input.flowmaps[s.id]!] : []));
@@ -557,7 +572,15 @@ const choiceBlock = (url: string) =>
 const CHOICE_H = 30;
 
 /** Draw a saved proposal. */
-export function renderProposal(input: ProposalDocInput): ProposalRender {
+export function renderProposal(source: ProposalDocInput): ProposalRender {
+  // Every page is in the tier the client sees first; the tiers side by side are worked out from the flowmaps as they are.
+  const lead = leadTier(source.doc);
+  const input: ProposalDocInput =
+    lead === BASE_TIER
+      ? source
+      : { ...source, flowmaps: Object.fromEntries(Object.entries(source.flowmaps).map(([id, f]) => [id, { ...f, design: tierDesign(f.design, picksForTier(f.design, lead, source.pricing)).design }])) };
+  const budget = isBudgetProposal(source);
+  const totalWord = budget ? "Budget estimate" : "Indicative total";
   const { doc, project, lookup } = input;
   const locale = input.locale ?? "en-US";
   const portrait = doc.orientation === "portrait";
@@ -702,7 +725,11 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         : firstFlow
           ? flowSvg(firstFlow, lookup, { aspect: w / h })
           : "";
-  const scope = `${roomIds.size} ${roomIds.size === 1 ? "room" : "rooms"}, ${shownFlowmaps.length} ${shownFlowmaps.length === 1 ? "flowmap" : "flowmaps"}`;
+  // A budget proposal without a drawing has a BOM and no flowmap to speak of.
+  const drawn = !budget || blocks.some((b) => b.kind === "flowmap" || b.kind === "cables" || b.kind === "racks");
+  const scope = `${roomIds.size} ${roomIds.size === 1 ? "room" : "rooms"}, ${
+    drawn ? `${shownFlowmaps.length} ${shownFlowmaps.length === 1 ? "flowmap" : "flowmaps"}` : "bill of materials"
+  }`;
   const subLines = [[project.client, project.site].filter(Boolean).join(" · ") || project.name, "", "PROPOSAL", when.date]
     .map((l) => (l ? `<div>${esc(l)}</div>` : `<div class="gap"></div>`))
     .join("");
@@ -888,7 +915,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
     const devices = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.objects.length, 0);
     const runs = shownFlowmaps.reduce((n, id) => n + input.flowmaps[id]!.design.connections.length, 0);
     const fig = (n: number, one: string, many: string) => `<div><b>${n}</b>${n === 1 ? one : many}</div>`;
-    return `<div class="${cls}">${fig(roomIds.size, "Room", "Rooms")}${fig(shownFlowmaps.length, "Flowmap", "Flowmaps")}${fig(devices, "Device", "Devices")}${fig(runs, "Cable run", "Cable runs")}</div>`;
+    return `<div class="${cls}">${fig(roomIds.size, "Room", "Rooms")}${drawn ? fig(shownFlowmaps.length, "Flowmap", "Flowmaps") : ""}${fig(devices, "Device", "Devices")}${drawn ? fig(runs, "Cable run", "Cable runs") : ""}</div>`;
   };
 
   // A bill of materials as table pages, its taxes and total under the last one (flowmap BOMs and BOM sheets alike).
@@ -917,10 +944,14 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       row: (l, n) => {
         const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""}`;
         const item = withBrand(brands, l, esc(clip(productLabel(l), 44)));
+        // Quantities and gear we worked out say so, in place of a name the item column already has.
+        const mark = l.notes === ESTIMATE_NOTE || l.notes === ASSUMED_NOTE ? l.notes : "";
+        const same = productLabel(l) === l.name;
+        const what = mark ? (same ? mark : `${clip(l.name, 32)} · ${mark}`) : budget && same ? "" : l.name;
         const money = `<td class="num">${esc(formatMoney(l.unitPrice, locale))}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td>`;
         return narrow
-          ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(`${l.name} · ${l.location}`, 50))}</td><td class="num">${qty}</td>${money}</tr>`
-          : `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(l.name, 44))}</td><td>${esc(clip(l.location, 30))}</td><td class="num">${qty}</td>${money}</tr>`;
+          ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip([what, l.location].filter(Boolean).join(" · "), 50))}</td><td class="num">${qty}</td>${money}</tr>`
+          : `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(what, 44))}</td><td>${esc(clip(l.location, 30))}</td><td class="num">${qty}</td>${money}</tr>`;
       },
       height: (l) => {
         const scaleW = (W - 14) / (narrow ? 196 : 283);
@@ -958,7 +989,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         ];
         const fieldsHtml = fields.map(([k2, v]) => `<div><span>${esc(k2)}</span><span>${esc(v || "—")}</span></div>`).join("");
         const stats = statsHtml();
-        const total = `<div class="abs" style="left:7mm;right:7mm;bottom:${7 + LIFT}mm"><div class="rule"></div><div style="display:flex;justify-content:space-between;padding-top:${print.space[5]}mm"><span class="big" style="font-size:${print.type["lead"]}pt">Indicative total</span><span class="big mid-title">${esc(moneyList(grand, locale))}</span></div></div>`;
+        const total = `<div class="abs" style="left:7mm;right:7mm;bottom:${7 + LIFT}mm"><div class="rule"></div><div style="display:flex;justify-content:space-between;padding-top:${print.space[5]}mm"><span class="big" style="font-size:${print.type["lead"]}pt">${totalWord}</span><span class="big mid-title">${esc(moneyList(grand, locale))}</span></div></div>`;
         drafts.push({
           blockId: b.id,
           kind: "summary",
@@ -1044,7 +1075,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const facts = [
           `${d.objects.length} ${d.objects.length === 1 ? "device" : "devices"}`,
           `${d.connections.length} ${d.connections.length === 1 ? "cable run" : "cable runs"}`,
-          [f.status, f.version ? `v${f.version}` : ""].filter(Boolean).join(" "),
+          budget ? "" : [f.status, f.version ? `v${f.version}` : ""].filter(Boolean).join(" "),
         ].filter(Boolean);
         const hide = new Set(b.hide ?? []);
         const top = hide.has("kind") ? DRAW_TOP - KIND_LINE : DRAW_TOP;
@@ -1085,7 +1116,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           label: `Flowmap · ${room} · ${f.name}`,
           section: `${room} · Flowmap`,
           toc: { title: `${room} · ${f.name}` },
-          html: `${drawingTitle(room, "flowmap", hide.has("kind") ? null : `Flowmap · ${f.name}`)}${col.html}
+          html: `${drawingTitle(room, "flowmap", hide.has("kind") ? null : `Flowmap · ${f.name}${b.note?.trimStart().startsWith("*") ? "*" : ""}`)}${col.html}
                <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${top}mm;height:${mm(col.drawH)}">${flowSvg(d, lookup, { aspect: col.drawW / col.drawH, keys: !!bundled })}</div>`,
         });
         // More bundles than the page has room for: the whole list on the next one.
@@ -1119,7 +1150,11 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           label: `Bill of materials · ${room} · ${f.name}`,
           toc: `${room} · ${f.name} · Bill of materials`,
           sub: `${room} · ${f.name}`,
-          intro: `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${f.name} in ${room}, from its bill of materials${countedIds.has(b.optionId) ? "" : ". It is an alternative, so its price is not in the proposal's total"}`,
+          intro: budget
+            ? `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${room}, worked out from the site survey${
+                bom.lines.some((l) => l.notes === ASSUMED_NOTE) ? ". Items marked Assumed are what a room like this needs to run what we surveyed" : ""
+              }`
+            : `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${f.name} in ${room}, from its bill of materials${countedIds.has(b.optionId) ? "" : ". It is an alternative, so its price is not in the proposal's total"}`,
           total: `Total, ${f.name}`,
         });
         break;
@@ -1202,8 +1237,9 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       case "investment": {
         const alternatives = counted.length < priced.length;
         const taxed = !!input.pricing?.taxes.length;
-        const tiered = doc.budgetTiers?.show ? proposalTiers(input) : null;
-        const offered = tiered?.tiers.filter((t) => t.ready) ?? [];
+        const tiered = doc.budgetTiers?.show ? proposalTiers(source) : null;
+        const shown = doc.budgetTiers?.shown;
+        const offered = tiered?.tiers.filter((t) => t.ready && (!shown?.length || shown.includes(t.tier.id))) ?? [];
         // One tier on its own is nothing to compare.
         const compares = offered.length > 1;
         // The link to choose goes under the tiers, or under the total when they aren't printed.
@@ -1215,7 +1251,9 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           label: "Investment",
           toc: "Investment",
           heading: "Investment",
-          intro: `Indicative totals for each bill of materials in this proposal${
+          intro: budget
+            ? `A budget estimate from what we saw on site. Prices are confirmed by quotation once the design is final${taxed ? "" : ", and exclude taxes"}.`
+            : `Indicative totals for each bill of materials in this proposal${
             alternatives ? ". Lines marked Alternative are another choice for the same room and are not in the total" : ""
           }. Prices exclude installation and programming${taxed ? "" : ", and taxes"} unless listed, and are valid until confirmed by quotation.`,
           head: `<colgroup><col style="width:7%"><col style="width:${portrait ? 33 : 35}%"><col style="width:${portrait ? 26 : 28}%"><col style="width:${portrait ? 14 : 12}%"><col style="width:${
@@ -1231,7 +1269,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
             }</td><td class="num${countedIds.has(src.id) ? " ink" : ""}">${src.bom.grandTotal ? esc(formatMoney(src.bom.grandTotal, locale)) : "Mixed currencies"}</td></tr>`;
           },
           empty: "No bills of materials in this proposal.",
-          after: `<table><tbody>${sum ? taxRows(sum, 60) : ""}<tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table>${choice && !compares ? choiceBlock(choice) : ""}`,
+          after: `<table><tbody>${sum ? taxRows(sum, 60) : ""}<tr class="total"><td style="width:60%">${totalWord}</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table>${choice && !compares ? choiceBlock(choice) : ""}`,
           afterH: 14 + (sum ? taxRowsH(sum) : 0) + (choice && !compares ? CHOICE_H : 0),
         });
         if (tiered && compares) {
@@ -1239,7 +1277,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           const itemW = offered.length > 3 ? 22 : 28;
           const cols = `<colgroup><col style="width:${itemW}%">${offered.map(() => `<col style="width:${(100 - itemW) / offered.length}%">`).join("")}</colgroup>`;
           const chars = Math.floor((portrait ? 78 : 118) / offered.length);
-          const baseTotal = offered.find((t) => t.tier.id === BASE_TIER)?.sums?.total;
+          const baseTotal = offered.find((t) => t.tier.id === lead)?.sums?.total;
           const cells = (f: (t: ProposalTier) => string, ink = true) =>
             offered.map((t) => `<td class="${ink ? "ink" : ""}${t === best ? " best" : ""}">${f(t)}</td>`).join("");
           schedule({
@@ -1258,10 +1296,10 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
               `<tr><td class="ink">${esc(clip(i.item, 32))}${i.quantity > 1 ? ` × ${i.quantity}` : ""}<br>${esc(clip(i.where, 32))}</td>${cells((t) => esc(clip(i.products[t.tier.id] ?? "", chars)))}</tr>`,
             height: () => TABLE_ROW + 3.8,
             empty: "",
-            after: `<table class="tier-totals">${cols}<tbody><tr class="total"><td>Indicative total${input.pricing?.taxes.length ? " incl. tax" : ""}</td>${cells((t) => esc(formatMoney(t.sums!.total, locale)))}</tr>${
+            after: `<table class="tier-totals">${cols}<tbody><tr class="total"><td>${totalWord}${input.pricing?.taxes.length ? " incl. tax" : ""}</td>${cells((t) => esc(formatMoney(t.sums!.total, locale)))}</tr>${
               baseTotal
                 ? `<tr><td>Difference</td>${cells(
-                    (t) => (t.tier.id === BASE_TIER ? "—" : esc(formatMoneyDelta({ amount: t.sums!.total.amount - baseTotal.amount, currency: baseTotal.currency }, locale))),
+                    (t) => (t.tier.id === lead ? "—" : esc(formatMoneyDelta({ amount: t.sums!.total.amount - baseTotal.amount, currency: baseTotal.currency }, locale))),
                     false,
                   )}</tr>`
                 : ""

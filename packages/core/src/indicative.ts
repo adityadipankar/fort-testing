@@ -1,3 +1,4 @@
+import { setLineNotes } from "./bom";
 import { deriveOptionDesign } from "./flowmapStart";
 import { CABLE_DEFS, GENERIC_PRODUCTS } from "./generic";
 import { shapeBounds } from "./geometry";
@@ -28,7 +29,9 @@ import { alternativeTiers, matchPorts, setAlternative } from "./tiers";
 
 /** The note on a BOM line whose price or quantity we worked out. */
 export const ESTIMATE_NOTE = "Estimate";
-/** After the name of a device nobody surveyed. */
+/** The note on the BOM line of a device nobody surveyed. */
+export const ASSUMED_NOTE = "Assumed";
+/** After its name on the flowmap. */
 export const ASSUMED_SUFFIX = " (assumed)";
 /** Under the flowmap in the proposal. A note that starts with a star puts one after the drawing's title. */
 export const INDICATIVE_NOTE = "*Indicative flowmap, based on our understanding of the room. The final design may change.";
@@ -524,6 +527,9 @@ class Indicative {
     const hours = (p: Product): Product => (p.labourHours && !teamHasLabourRate(pricing) ? { ...p, labourHours: undefined } : p);
     d = { ...d, products: Object.fromEntries(Object.entries(d.products).filter(([id]) => inUse.has(id)).map(([id, p]) => [id, hours(p)])) };
     d = { ...d, bom: { name: "Indicative BOM", createdAt: (this.input.now ?? new Date()).toISOString() } };
+    // What we worked out says so on its BOM line, until someone edits the line.
+    const assumed = [...this.assumed.map((o) => o.id), ...d.racks.filter((r) => !this.input.survey.racks.some((x) => x.id === r.id)).map((r) => r.id)];
+    d = setLineNotes(d, [{ line: { sourceIds: assumed }, text: ASSUMED_NOTE }, { line: { sourceIds: d.connections.map((c) => c.id) }, text: ESTIMATE_NOTE }]);
     return RoomDesign.parse(withInstallation(d, pricing, true));
   }
 

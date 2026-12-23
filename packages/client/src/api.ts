@@ -1,7 +1,7 @@
 import type { NotificationPrefs, OnboardingAnswers, TourId } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SeatRights, SurveyStatus } from "@signal/core";
 import type { PaidFeature } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, CatalogResults, CatalogSharingInfo, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync, ProposalChoice, ClientChoice } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, CatalogResults, CatalogSharingInfo, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync, ProposalChoice, ClientChoice, QuickProposal } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -307,6 +307,15 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Proposal>("POST", `/projects/${encodeURIComponent(projectId)}/proposals`, input),
     proposal: (id: string) => call<Proposal>("GET", `/proposals/${encodeURIComponent(id)}`),
     saveProposal: (id: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc }) => call<Proposal>("PATCH", `/proposals/${encodeURIComponent(id)}`, input),
+    /** What a budget proposal from a room's sketch would come to, by budget tier. Nothing is saved. */
+    quickProposalPreview: (roomId: string, roomType: import("@signal/core").RoomType) =>
+      call<Pick<QuickProposal, "drawn" | "tiers">>("POST", `/rooms/${encodeURIComponent(roomId)}/quick-proposal/preview`, { roomType }),
+    /** A budget proposal straight from a room's sketch, with an indicative flowmap and BOM. */
+    quickProposal: (roomId: string, input: { roomType: import("@signal/core").RoomType; tiers?: string[]; paper?: import("@signal/core").PaperSize; replace?: { optionId: string; proposalId: string } }) =>
+      call<QuickProposal>("POST", `/rooms/${encodeURIComponent(roomId)}/quick-proposal`, input),
+    /** A proposal as it prints, to make a PDF from. `units`: "points" for iOS. */
+    proposalPrint: (id: string, units: "css" | "points" = "css") =>
+      call<{ name: string; html: string; widthMm: number; heightMm: number; pageCount: number }>("GET", `/proposals/${encodeURIComponent(id)}/print?units=${units}`),
     duplicateProposal: (id: string) => call<Proposal>("POST", `/proposals/${encodeURIComponent(id)}/duplicate`),
     deleteProposal: (id: string) => call<{ ok: true }>("DELETE", `/proposals/${encodeURIComponent(id)}`),
     /** A project's independent BOMs (a flowmap's own BOM is its BOM tab). */
