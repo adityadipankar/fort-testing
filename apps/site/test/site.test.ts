@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -38,6 +38,14 @@ describe("website", () => {
         expect(paths.has(path), `${p.path} links to ${href}`).toBe(true);
       }
     }
+  });
+
+  it("has every picture, video and visual its pages show", () => {
+    const missing = new Set<string>();
+    for (const p of PAGES)
+      for (const [, file] of html(p.file).matchAll(/\/site-assets\/([\w./-]+\.(?:webp|png|jpg|svg|mp4|html))/g))
+        if (!existsSync(join(__dirname, "../public", file!))) missing.add(`${p.path}: ${file}`);
+    expect([...missing]).toEqual([]);
   });
 
   it("names products without an icon (Aditya, 2026-12-23)", () => {
