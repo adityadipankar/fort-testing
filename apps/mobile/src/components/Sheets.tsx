@@ -44,9 +44,9 @@ export function AddSheet({ visible, onClose, onPick, anchor }: { visible: boolea
   );
 }
 
-export function DrawSheet({ visible, onClose, onPick, onScan, anchor }: { visible: boolean; onClose: () => void; onPick: (k: ShapeKind) => void; onScan?: () => void; anchor: Anchor }) {
+export function DrawSheet({ visible, onClose, onDismiss, onPick, onScan, anchor }: { visible: boolean; onClose: () => void; onDismiss?: () => void; onPick: (k: ShapeKind) => void; onScan?: () => void; anchor: Anchor }) {
   return (
-    <Popover visible={visible} onClose={onClose} width={size["popover-md"]} {...anchor}>
+    <Popover visible={visible} onClose={onClose} onDismiss={onDismiss} width={size["popover-md"]} {...anchor}>
       <View style={{ flexDirection: "row", gap: space[3] }}>
         <Tile icon="rect" label="Rectangle" onPress={() => onPick("rectangle")} />
         <Tile icon="polygon" label="Polygon" onPress={() => onPick("polygon")} />
@@ -139,17 +139,19 @@ export function AreaSheet({
 export function MenuSheet({
   visible,
   onClose,
+  onDismiss,
   items,
   anchor,
 }: {
   visible: boolean;
   onClose: () => void;
+  onDismiss?: () => void;
   items: { label: string; icon: IconName; onPress: () => void }[];
   /** A pop-up under the ⋯ button, like the toolbar's Draw and Objects (Aditya, 2026-12-21). */
   anchor: { top: number; right: number };
 }) {
   return (
-    <Popover visible={visible} onClose={onClose} {...anchor}>
+    <Popover visible={visible} onClose={onClose} onDismiss={onDismiss} {...anchor}>
       {items.map((i) => (
         <Pressable
           key={i.label}

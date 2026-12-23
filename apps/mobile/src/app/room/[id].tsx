@@ -202,13 +202,15 @@ export default function RoomScreen() {
     [id, store, design],
   );
 
+  const scanning = useRef(false);
   const startScan = useCallback(() => {
-    setSheet(null);
+    if (scanning.current) return; // a second tap while it opens
     setTool("select");
     setPlacing(null);
     // iPadOS keeps the camera from an app that shares the screen, and the scan would just stay black.
     const screen = Dimensions.get("screen");
     if (isPad && width * height < screen.width * screen.height) return Alert.alert("Make Rigg Survey full screen", "Scanning a room uses the camera, which needs the whole screen.");
+    scanning.current = true;
     scanRoom({ tint: colors.brand })
       .then((raw) => {
         const current = designRef.current;
@@ -222,8 +224,21 @@ export default function RoomScreen() {
         if (b) setViewport(fit(b, width, height));
         showToast(describeScan(summary));
       })
-      .catch((e: unknown) => Alert.alert("Couldn't use the scan", e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => Alert.alert("Couldn't use the scan", e instanceof Error ? e.message : String(e)))
+      .finally(() => (scanning.current = false));
   }, [apply, showToast, fit, width, height]);
+  // From a menu, the scanner opens only once that menu has closed. On top of a closing menu, iOS closes
+  // the scanner instead and leaves the menu there unseen, blocking every touch on the sketch.
+  const scanNext = useRef(false);
+  const scanFromMenu = () => {
+    scanNext.current = true;
+    setSheet(null);
+  };
+  const afterMenu = () => {
+    if (!scanNext.current) return;
+    scanNext.current = false;
+    startScan();
+  };
   const step = (fn: (h: SketchHistory) => SketchHistory) => {
     const stored = store.getState().rooms[id]?.survey;
     if (!history || !stored) return;
@@ -547,19 +562,21 @@ export default function RoomScreen() {
         {coach && <Animated.View style={[st.coachRing, { opacity: coachAnim.ring }]} pointerEvents="none" />}
         <PaletteButton icon="select" label="Select" active={tool === "select" && !popOpen} onPress={() => (setTool("select"), setPlacing(null))} />
         <PaletteButton icon="pencil" label="Draw" active={sheet === "draw" || (tool === "draw" && !popOpen)} onPress={() => setSheet("draw")} />
+        {canScan && <PaletteButton icon="scan" label="Scan room" active={false} onPress={startScan} />}
         <PaletteButton icon="cube" label="Objects" active={sheet === "add" || (tool === "place" && !popOpen)} onPress={() => setSheet("add")} />
       </View>
 
       <DrawSheet
         visible={sheet === "draw"}
         onClose={() => setSheet(null)}
+        onDismiss={afterMenu}
         onPick={(k) => {
           setDrawTool(k);
           setTool("draw");
           setSelection(null);
           setSheet(null);
         }}
-        onScan={canScan ? startScan : undefined}
+        onScan={canScan ? scanFromMenu : undefined}
         anchor={popAnchor}
       />
       <AddSheet
@@ -688,6 +705,7 @@ export default function RoomScreen() {
       <MenuSheet
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
+        onDismiss={afterMenu}
         anchor={{ top: rim + size["control-xl"] + space[3] + (syncStatus.attention ? size["control-lg"] : 0), right: space[5] + insets.right }}
         items={[
           {
@@ -703,7 +721,7 @@ export default function RoomScreen() {
             },
           },
           { label: "Units", icon: "ruler" as const, onPress: () => setSheet("units") },
-          ...(canScan ? [{ label: "Scan room", icon: "scan" as const, onPress: startScan }] : []),
+          ...(canScan ? [{ label: "Scan room", icon: "scan" as const, onPress: scanFromMenu }] : []),
           // Only when something is waiting or the last sync failed (Aditya, 2026-12-21).
           ...(syncStatus.attention ? [{ label: "Sync now", icon: "sync" as const, onPress: () => (setSheet(null), void store.sync()) }] : []),
         ]}

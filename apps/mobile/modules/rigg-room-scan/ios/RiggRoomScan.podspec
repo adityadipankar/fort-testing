@@ -19,7 +19,7 @@ Pod::Spec.new do |s|
 
   s.dependency 'ExpoModulesCore'
   # RoomPlan exists on every iOS we support (16+); it only runs on LiDAR devices (checked at runtime).
-  s.frameworks = 'RoomPlan', 'ARKit'
+  s.frameworks = 'RoomPlan', 'ARKit', 'AVFoundation'
 
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
