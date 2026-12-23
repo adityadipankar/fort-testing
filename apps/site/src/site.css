@@ -683,7 +683,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
  * the content edge, the blocks playing all around them. The living-system column is
  * gone from the layout (?hero=system still draws it, behind).
  */
-.hero-grid { grid-template-columns: minmax(0, 1fr); height: calc(var(--grid-1) * 12); }
+/* Short enough for the next section to show on a laptop (Aditya, 2026-12-23): up to ten steps, fewer in a low window. */
+.hero-grid { grid-template-columns: minmax(0, 1fr); height: clamp(var(--grid-1) * 6, round(down, 100svh - var(--grid-1) * 13, var(--grid-1)), var(--grid-1) * 10); }
 .hero { padding-bottom: var(--grid-2); }
 /* home-client centres the copy block between the logo line and the hero's foot line, in whole grid steps (Aditya, 2026-12-21). */
 .hero-grid > .hero-copy { --copy-top: 0px; margin-top: var(--copy-top); }
@@ -781,8 +782,10 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 @media (min-width: 1200px) { .hero h1.hero-title { margin-bottom: var(--grid-1); max-width: none; } .hero-line > span, .hero-line-space::before, .hero-line-space::after { display: inline; } .hero-line-space::after { content: " " attr(data-to); } }
 /* Where the cable runs under the ending it has a row of its own; between, it runs beside it. */
 @media (max-width: 640px) { .hero h1.hero-title { margin-bottom: var(--grid-1); } }
-/* Taller for the longest ending on phones, its cable and the button. */
-@media (max-width: 640px) { .hero-grid { height: calc(var(--grid-1) * 17); } }
+/* Stacked, the headline takes more rows: nine steps at least, and on phones as tall as it needs. */
+@media (max-width: 1200px) { .hero-grid { height: calc(var(--grid-1) * 8); } }
+@media (max-width: 960px) { .hero-grid { height: calc(var(--grid-1) * 9); } }
+@media (max-width: 640px) { .hero-grid { height: auto; } }
 /* Without JavaScript: the first ending with its cable, drawn in CSS. In one row it runs from word to word; stacked, straight under them. */
 @media (scripting: none) {
   .hero-line { position: relative; align-self: start; }
@@ -815,6 +818,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 @media (max-width: 720px) { .grid-band .section-title { font-size: var(--text-h2-size); } }
 /* Section heads run on one line across the content width (no measure), so the lifecycle heading doesn't break. */
 .grid-band .section-title { max-width: none; }
+/* The first heading stands in the middle of its own two steps, between the hero and the cards. */
+.products-band { padding-top: var(--grid-1); }
 /* The FAQ takes the same section heads as the bands above (Aditya, 2026-12-21), with a step before their content. */
 .grid-band .section-title + .faq { margin-top: var(--grid-1); }
 

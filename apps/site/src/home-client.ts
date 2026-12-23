@@ -164,7 +164,7 @@ function snapHero() {
       const line = logo.getBoundingClientRect().bottom - pitch / 2;
       const end = hero.getBoundingClientRect().bottom;
       const top = a.getBoundingClientRect().top;
-      const want = line + Math.round((end - line - a.offsetHeight) / 2 / pitch) * pitch;
+      const want = line + Math.floor((end - line - a.offsetHeight) / 2 / pitch) * pitch;
       a.style.setProperty("--copy-top", `${Math.max(0, want - top)}px`);
       return;
     }

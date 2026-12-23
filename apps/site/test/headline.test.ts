@@ -79,4 +79,9 @@ describe("the switching headline", () => {
     expect(script).toContain('rest.setAttribute("aria-hidden", "true")');
     expect(h1 + script).not.toContain("aria-live");
   });
+
+  it("leaves room for the next section below the hero, a whole number of steps tall", () => {
+    expect(css).toContain("round(down, 100svh - var(--grid-1) * 13, var(--grid-1))");
+    expect(rule(".products-band")).toContain("padding-top: var(--grid-1);");
+  });
 });
