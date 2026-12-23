@@ -1444,3 +1444,22 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .sheet-body h2 { right: var(--grid-2); text-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .sheet::backdrop { animation: none; } }
+
+/* Rigg with Claude: a real question on the right, as in a chat, and its answer from the cable schedule below. */
+.ask-claude { margin: 0; }
+.ask-claude-card { box-sizing: border-box; padding: var(--grid-1); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-soft); }
+.ask-claude-q { width: fit-content; max-width: var(--size-measure-sm); margin: 0 0 var(--grid-1) auto; padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--site-teal-light) 20%, transparent); }
+.ask-claude .table-scroll { margin-top: var(--space-5); }
+.ask-claude tr > :is(:first-child, :last-child) { white-space: nowrap; }
+.ask-claude tr > :last-child { text-align: right; }
+.ask-claude figcaption, .ask-claude-note { margin-top: var(--grid-half); max-width: var(--size-measure); color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); }
+.ask-claude-note { margin-top: var(--grid-1); }
+.ask-claude-note a { color: var(--text-link); text-decoration: underline dotted; text-underline-offset: 3px; }
+.compare-claims code { font-family: var(--font-mono); color: var(--text-primary); overflow-wrap: anywhere; }
+.compare-claims + .next-link { margin-top: var(--grid-1); }
+@media (max-width: 720px) {
+  .ask-claude-card { padding: var(--grid-half); }
+  .ask-claude-type { display: none; }
+  .ask-claude .calc-table :is(th, td) { padding-inline: 0 var(--space-3); }
+  .ask-claude .calc-table :is(th, td):last-child { padding-right: 0; }
+}

@@ -9,6 +9,7 @@ import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED,
 import { DevelopersContent } from "./developers";
 import { SOLUTION_PAGES } from "./solutions";
 import { HELP_PAGES } from "./help";
+import { CLAUDE_PAGE } from "./claude";
 import { SOLUTIONS } from "./solutions-content";
 import { STUDIO_WORDMARK } from "./wordmark";
 import { DraftingSheets, sheetTitle } from "./sheets";
@@ -173,6 +174,7 @@ function Footer({ c }: { c: SiteConfig }) {
           <a href={href(c, "/pricing")}>Pricing</a>
           <a href={href(c, "/download")}>Mac app</a>
           <a href={href(c, "/developers")}>API and webhooks</a>
+          <a href={href(c, "/claude")}>Rigg with Claude</a>
           {SOLUTIONS.map((x) => (
             <a key={x.path} href={href(c, x.path)}>
               {x.name}
@@ -191,7 +193,6 @@ function Footer({ c }: { c: SiteConfig }) {
           <h2>Company</h2>
           <a href={href(c, "/about")}>About</a>
           <a href={href(c, "/help")}>Help center</a>
-          <a href={href(c, "/help/connect-claude")}>Connect Claude</a>
           <a href={href(c, "/contact")}>Contact</a>
           <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
         </div>
@@ -1238,6 +1239,7 @@ export const PAGES: Page[] = [
   ...SOLUTION_PAGES,
   ...TOOL_PAGES,
   ...HELP_PAGES,
+  CLAUDE_PAGE,
   {
     path: "/developers",
     file: "developers",
