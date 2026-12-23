@@ -105,8 +105,8 @@ export async function shareSurveyPdf(store: Store, roomId: string, optionId?: st
     lookup: productLookup(state.catalog),
     photos,
     cover,
-    // iOS lays HTML out at 1px = 1pt; Android and the browser use CSS inches.
     lengthUnit: phoneUnit(local.survey),
+    // iOS shrinks what it prints (see toPoints); Android and the browser use CSS inches.
     units: Platform.OS === "ios" ? "points" : "css",
   });
   if (Platform.OS === "web") {
