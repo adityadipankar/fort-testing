@@ -35,7 +35,10 @@ export function putProduct(design: RoomDesign, product: Product): RoomDesign {
 export function updateProduct(design: RoomDesign, productId: string, patch: Partial<Omit<Product, "id">>, fallback?: ProductLookup): RoomDesign {
   const current = productOf(design, productId, fallback);
   if (!current) throw new Error(`Unknown product ${productId}`);
-  return putProduct(design, { ...current, ...patch, id: productId });
+  const next = { ...current, ...patch, id: productId };
+  // Once someone types a price it's theirs, no longer our rough estimate.
+  if (patch.unitPrice && !patch.priceBasis && current.priceBasis === "estimate" && patch.unitPrice.amount !== current.unitPrice.amount) delete next.priceBasis;
+  return putProduct(design, next);
 }
 
 /**

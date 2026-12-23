@@ -184,6 +184,8 @@ export const Product = z.object({
    * (libraryTiers.ts): what a device of that kind becomes in that tier.
    */
   budgetTier: z.string().max(40).optional(),
+  /** Its place among the items of the same kind in that tier, first choice first (0, 1, 2…). Missing: the team hasn't put them in order. */
+  tierRank: z.number().int().min(0).max(100_000).optional(),
 });
 export type Product = z.infer<typeof Product>;
 export type ProductInput = z.input<typeof Product>;

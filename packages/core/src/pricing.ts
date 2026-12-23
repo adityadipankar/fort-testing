@@ -180,6 +180,9 @@ export function labourRateFor(pricing: Pick<Pricing, "labourRates"> | undefined,
   return (rateId && rates.find((r) => r.id === rateId)) || rates.find((r) => r.default) || rates[0];
 }
 
+/** Whether install hours can be charged for: the team has a labour rate. */
+export const teamHasLabourRate = (pricing: Pick<Pricing, "labourRates"> | undefined): boolean => !!labourRateFor(pricing)?.rate;
+
 /**
  * Pricing as a client may see it: currency and taxes, and what labour is
  * charged at, but not what anything costs the team, its markup or margins, or
