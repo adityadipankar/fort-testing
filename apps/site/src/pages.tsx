@@ -911,7 +911,8 @@ function Pricing(c: SiteConfig) {
               Help importing your products and prices
             </li>
             <li>
-              <Tick />A direct line to the people building it
+              <Tick />
+              Email support from the people building it
             </li>
           </ul>
           <a className="btn btn-quiet btn-block" href={`mailto:${CONTACT}?subject=RiggStudio%20for%20our%20team`}>
