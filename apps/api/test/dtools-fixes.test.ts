@@ -120,7 +120,7 @@ describe("MCP server", () => {
 
     const listed = await (await rpc(key, { jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
     const names = listed.result.tools.map((t: { name: string }) => t.name);
-    expect(names).toEqual(["list_projects", "get_project", "get_sketch", "get_flowmap", "get_bom", "get_cable_schedule", "search_library"]);
+    expect(names).toEqual(["list_projects", "get_project", "get_sketch", "get_flowmap", "get_bom", "get_cable_schedule", "search_library", "list_device_types"]);
     expect(listed.result.tools.every((t: { annotations: { readOnlyHint: boolean } }) => t.annotations.readOnlyHint)).toBe(true);
 
     const call = async (name: string, args: Record<string, unknown> = {}) => (await (await rpc(key, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name, arguments: args } })).json()).result;

@@ -134,6 +134,12 @@ export function objectTypeFor(category: ProductCategory, where: AreaKind | "rack
   }
 }
 
+/** The prefix of a device's reference: its object type's, or its category's when the type is a generic marker. */
+export function refPrefixFor(category: ProductCategory, objectType: string): string {
+  const ot = getObjectType(objectType);
+  return ot && ot.categories.length > 0 ? ot.refPrefix : CATEGORY_PREFIX[category];
+}
+
 type Side = "north" | "south" | "east" | "west";
 /** Where an area is drawn on the sketch, as fractions of the room: x, y, width, height. */
 export type AreaBox = [number, number, number, number];
@@ -211,8 +217,7 @@ export class TemplateBuilder {
     if (!area && where !== RACK) throw new Error(`Unknown area for ${type}`);
     const place = area ? area.kind : "rack";
     const objectType = objectTypeFor(product.category, place);
-    const ot = getObjectType(objectType);
-    const prefix = o.ref ?? (ot && ot.categories.length > 0 ? ot.refPrefix : CATEGORY_PREFIX[product.category]);
+    const prefix = o.ref ?? refPrefixFor(product.category, objectType);
     const n = (this.refs.get(prefix) ?? 0) + 1;
     this.refs.set(prefix, n);
     const mount: Mount = place === "rack" ? "rack" : place === "other" ? "other" : place;

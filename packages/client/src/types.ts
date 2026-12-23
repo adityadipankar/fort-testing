@@ -636,6 +636,8 @@ export interface AgentSignInRequest {
   host: string;
   /** An app on the person's own computer, whose name nobody has checked. */
   local: boolean;
+  /** It also asks to add new flowmaps, not only to read. */
+  write: boolean;
   /** Set when the request can't go ahead: send the person here, and the app explains. */
   redirect: string | null;
 }

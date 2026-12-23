@@ -16,6 +16,8 @@ const MCP_TOOLS: [string, string][] = [
   ["get_bom", "A flowmap's bill of materials, by area, with totals."],
   ["get_cable_schedule", "Every cable on a flowmap: cable ID, both ends, signal, type and length."],
   ["search_library", "Search the team library of saved and imported products."],
+  ["list_device_types", "The built-in device types, with their ports, and the cable types a new flowmap can use."],
+  ["create_flowmap", "Adds a new flowmap to a room, or to a new room, from a plan of devices, racks and cables. Needs Sign in with Rigg. check_only=true checks the plan without saving."],
 ];
 
 const MCP_CONFIG = `{
@@ -137,22 +139,27 @@ export function DevelopersContent() {
 
       <h2>MCP server</h2>
       <p>
-        Let an AI assistant such as Claude, ChatGPT or Cursor read your projects through the Model Context Protocol. The MCP server is at{" "}
-        <code>{MCP_URL}</code> (Streamable HTTP). Every tool only reads.
+        Let an AI assistant such as Claude, ChatGPT or Cursor work with your projects through the Model Context Protocol. The MCP server is at{" "}
+        <code>{MCP_URL}</code> (Streamable HTTP). Every tool only reads, except <code>create_flowmap</code>, which adds a new flowmap. No tool changes or deletes what&apos;s
+        already there.
       </p>
       <p>
         <strong>Sign in with Rigg.</strong> In ChatGPT on the web and in Claude, add the address above and choose OAuth. You log in to Rigg, pick a team and
-        allow it. The assistant then reads what you can open in that team, and stops when you disconnect it under <strong>Connect your agent</strong> in
+        allow it. The assistant then reads what you can open in that team, adds flowmaps where you can edit, and stops when you disconnect it under <strong>Connect your agent</strong> in
         RiggStudio or leave the team. Any app on your own computer that supports MCP sign-in works the same way.
       </p>
       <p>
-        <strong>API key.</strong> Other clients can send a team API key instead, which reads every project in the team. The API&apos;s rate limit applies to
+        <strong>API key.</strong> Other clients can send a team API key instead, which reads every project in the team and can&apos;t create anything. The API&apos;s rate limit applies to
         both.
       </p>
       <p>
         For setup steps, questions to try and fixes for common problems, read <a href="/help/connect-claude">Connect Claude to Rigg</a>.
       </p>
-      <Table head={["Tool", "Returns"]} rows={MCP_TOOLS} />
+      <Table head={["Tool", "What it does"]} rows={MCP_TOOLS} />
+      <p>
+        Sign-ins use the OAuth scopes <code>read</code> and <code>write</code>. A connection made with <code>read</code> alone gets a 403 with{" "}
+        <code>insufficient_scope</code> from <code>create_flowmap</code>, and the assistant asks you to allow it.
+      </p>
       <p>For clients configured with a JSON file and an API key:</p>
       <pre className="docs-code">
         <code>{MCP_CONFIG}</code>
