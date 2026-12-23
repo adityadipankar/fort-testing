@@ -217,6 +217,36 @@ export function productBrand(p: Pick<Product, "brand" | "name">): Brand | undefi
   return undefined;
 }
 
+/** What a brand's tile shows when we have no logo for it. */
+export interface NameTile {
+  text: string;
+  /** The maker's own colors; left out = the neutral marker color. */
+  bg?: string;
+  fg?: string;
+}
+
+/**
+ * Name tiles in the maker's own color, for brands whose logo isn't in the
+ * library yet. The colors are the makers', so they are data, not design tokens.
+ */
+const NAME_TILES = new Map<string, NameTile>(
+  Object.entries({
+    aver: { bg: "#ffffff", fg: "#1f3a93", text: "AVer" },
+    biamp: { bg: "#e5482f", fg: "#ffffff", text: "biamp" },
+    middleatlantic: { bg: "#333a40", fg: "#ffffff", text: "MA" },
+    qsc: { bg: "#111111", fg: "#ffffff", text: "QSC" },
+  }),
+);
+
+/**
+ * The tile that stands in for a missing logo: the brand's name in its own
+ * color, or two letters for any other. Drawn by the app (ui/Logo.tsx) and by
+ * proposals (report proposalDoc.ts), so both show the same one.
+ */
+export function nameTile(label: string): NameTile {
+  return NAME_TILES.get(norm(label)) ?? { text: label.trim().slice(0, 2).toUpperCase() };
+}
+
 /** How many of the brands in a list we have a logo for, and the ones we don't, by name. */
 export function brandLogoCoverage(products: readonly Pick<Product, "brand" | "name">[]): { matched: number; missing: string[] } {
   const matched = new Set<string>();
