@@ -66,6 +66,18 @@ describe("website", () => {
     for (const [, selectors] of big) for (const s of selectors!.split(",").filter((x) => x.includes(".btn"))) expect(s.trim()).toMatch(/^\.home-hero /);
   });
 
+  it("draws every highlighted row's outline the same way, above the rows beside it (Aditya, 2026-12-23)", () => {
+    const dir = join(__dirname, "../public");
+    const rows = readdirSync(dir).filter((f) => f.endsWith(".html")).map((f) => [f, readFileSync(join(dir, f), "utf8")] as const).filter(([, h]) => /class="r"[^]*?class="lit"/.test(h));
+    expect(rows.map(([f]) => f)).toEqual(["sheet-follows.html", "sheet-line.html", "sheet-options.html", "sheet-priced.html"]);
+    const styles = new Set(rows.map(([, h]) => h.match(/^\.lit \{[^}]*\}/m)?.[0]));
+    expect(styles.size).toBe(1);
+    // On both of the row's dividers, and in front: the next row would cover its foot.
+    expect([...styles][0]).toMatch(/z-index: 1; inset: -1px -6px; border: /);
+    // A row with a z-index of its own would keep its outline from rising above the next one.
+    for (const [f, h] of rows) expect(h.match(/^\.r \{[^}]*\}/m)?.[0], f).not.toMatch(/z-index|overflow|opacity|transform|isolation/);
+  });
+
   it("names products without an icon (Aditya, 2026-12-23)", () => {
     const names = PRODUCTS.map((p) => p.name).join("|");
     // A mark drawn just before the name: a product icon. Ticks in lists, arrows after it, platform logos and app pictures are fine.

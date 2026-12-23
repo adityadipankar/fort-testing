@@ -11,7 +11,8 @@ body { font: 12px/16px "Geist Variable", system-ui, sans-serif; letter-spacing: 
 .hd { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #5b6770; margin-bottom: 10px; } .hd img { height: 13px; } h1 { margin: 0; font-size: 26px; line-height: 30px; font-weight: 600; color: #001e27; } .sub { margin: 2px 0 0; font-size: 13px; line-height: 18px; font-weight: 500; color: #5b6770; }
 .r { position: relative; display: grid; align-items: center; column-gap: 8px; min-height: var(--r); border-top: 1px solid #bfc3c5; color: #5b6770; font-size: 12px; } .r b { font-weight: 500; color: #001e27; } .q { text-align: right; } .r img { width: 28px; height: 14px; object-fit: contain; }
 .h { border: 0; min-height: 26px; font-size: 11px; color: #001e27; }
-.lit { position: absolute; inset: 0 -6px; border-radius: 4px; background: #0a7f581a; box-shadow: 0 0 0 1.5px #0a7f58; }
+/* The outline lies on the row's two dividers and above the rows beside it, which would paint over its foot. */
+.lit { position: absolute; z-index: 1; inset: -1px -6px; border: 1.5px solid #0a7f58; border-radius: 4px; background: #0a7f581a; }
 .fit { --r: 36px; } h1 { margin-bottom: 8px; } .r { grid-template-columns: 20px 1fr 32px 70px; }
 @media (max-width: 330px) { .r { grid-template-columns: 1fr 70px; } .r > :first-child, .l { display: none; } }
 .play { --t: calc(var(--at, 5s) + .6s); }
