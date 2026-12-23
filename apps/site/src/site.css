@@ -812,6 +812,11 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .nav-panel, .hero-nav .nav-panel { z-index: var(--layer-popover); }
 .hero-word { position: relative; z-index: var(--layer-modal); }
 .hero .ctas { align-items: center; gap: 0 var(--grid-1); }
+/* The hero's own button is two steps tall and seven wide (Aditya, 2026-12-23); every other button keeps its size. */
+.hero .ctas .btn { height: var(--grid-2); width: min(var(--grid-7), 100%); gap: var(--space-4); font-size: var(--text-h4-size); }
+.hero .ctas .btn svg { width: var(--size-icon-md); height: var(--size-icon-md); }
+/* The extra step comes out of the space under it: the headline stays where it was. */
+@media (min-width: 640px) { .hero .ctas { margin-bottom: calc(-1 * var(--grid-1)); } }
 /* Section heads in the headline's ExtraLight (Aditya, 2026-12-21). */
 /* A size up from other pages' section titles (Aditya, 2026-12-22). */
 .grid-band .section-title { font-weight: var(--weight-extralight); font-size: var(--text-h1-size); }
