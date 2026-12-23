@@ -1,5 +1,6 @@
 import type { ClientInvoice } from "@signal/client";
 import { useEffect, useState } from "react";
+import { nameFileTab } from "../analytics";
 import { ApiError, api } from "../api";
 import { BrandMark } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
@@ -18,7 +19,7 @@ export function ClientInvoicePage({ token }: { token: string }) {
     api.clientInvoice(token).then(setInv, (e) => setError(e instanceof ApiError ? e.message : "Couldn't reach the server. Check the connection and reload the page."));
   }, [token]);
   useEffect(() => {
-    if (inv) document.title = `Invoice ${inv.number} · ${inv.print.company.name}`;
+    if (inv) nameFileTab(`Invoice ${inv.number}`, inv.print.company.name);
   }, [inv]);
   const balance = inv ? Math.max(0, inv.total - inv.paid) : 0;
 

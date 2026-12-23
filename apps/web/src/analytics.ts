@@ -8,15 +8,29 @@
  * safe parameters (kinds, formats, counts: never names, emails or ids).
  */
 import type { Api, Session } from "@signal/client";
-import { identify, initAnalytics, normalizePath, setTraits, track, trackPage, type Params } from "@signal/analytics";
+import { beforePage, identify, initAnalytics, nameTab, normalizePath, setTraits, track, trackPage, type Params } from "@signal/analytics";
 
 import { setErrorUser } from "./sentry";
 
 export { track } from "@signal/analytics";
 
+/** Pages titled with a customer's file name: the files, and the links clients open. */
+export const isNamedPage = (path: string) => /^\/((options|boms|proposals|invoices|review|p|i)\/[^/]|rooms\/[^/]+\/survey)/.test(path);
+
+/** Tell analytics the address is about to change (router.ts). */
+export const leavingFor = (to: string) => beforePage(to.replace(/[?#].*$/, ""));
+
+/** Names the browser tab after the file it shows, as "Boardroom A · Flowmap", without analytics seeing the name. */
+export function nameFileTab(name: string, kind = screenName(location.pathname)) {
+  // "Lobby BOM" already says what it is.
+  const said = name.toLowerCase().includes(kind.toLowerCase());
+  if (isNamedPage(location.pathname)) nameTab(`${name} · ${said ? "RiggStudio" : kind}`);
+}
+
 export function startAnalytics() {
   initAnalytics({
     app: "web",
+    named: isNamedPage,
     gaId: import.meta.env.VITE_GA_ID as string | undefined,
     clarityId: import.meta.env.VITE_CLARITY_ID as string | undefined,
   });
@@ -38,7 +52,13 @@ export function screenName(path: string): string {
     "/join": "Join team",
     "/login": "Log in",
     "/projects/:id": "Project",
-    "/rooms/:id/survey": "Site survey",
+    "/rooms/:id/survey": "Sketch",
+    "/boms/:id": "BOM",
+    "/proposals/:id": "Proposal",
+    "/invoices": "Invoices",
+    "/invoices/:id": "Invoice",
+    "/p/:id": "Client proposal",
+    "/i/:id": "Client invoice",
     "/options/:id": "Flowmap",
     "/options/:id/bom": "BOM",
     "/options/:id/cables": "Cables",

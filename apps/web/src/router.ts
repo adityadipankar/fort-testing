@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { leavingFor } from "./analytics";
 import { desktopApp } from "./desktopApp";
 import { desktopTabs, leavesFile } from "./desktopTabs";
 import { getSession } from "./session";
@@ -65,6 +66,7 @@ const notify = () => {
 };
 if (typeof window !== "undefined")
   window.addEventListener("popstate", () => {
+    leavingFor(location.pathname);
     index = stateIndex() ?? 0;
     mark(location.pathname);
     notify();
@@ -82,6 +84,7 @@ export function goPage(dir: -1 | 1): boolean {
 export function navigate(to: string, opts: { replace?: boolean; here?: boolean } = {}) {
   const tabs = desktopTabs();
   if (tabs && !opts.replace && !opts.here && getSession() && leavesFile(location.pathname, to)) return tabs.open(to);
+  leavingFor(to);
   if (opts.replace) history.replaceState({ idx: index }, "", to);
   else {
     index += 1;
