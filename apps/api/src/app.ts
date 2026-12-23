@@ -60,6 +60,8 @@ import {
   surveyMediaKeys,
   ProposalDoc,
   defaultProposalDoc,
+  PageFooter,
+  PageHeader,
   blockOptionId,
   ProposalInclude,
   PAPER_SIZE_IDS,
@@ -436,6 +438,8 @@ const TeamSettingsInput = z.object({
     .optional(),
   linkSharing: z.boolean().nullable().optional(),
   documentFont: z.string().trim().max(80).nullable().optional(),
+  proposalHeader: PageHeader.nullable().optional(),
+  proposalFooter: PageFooter.nullable().optional(),
   cableIdPattern: z
     .string()
     .trim()
@@ -2125,10 +2129,11 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const owner = await teamOfProject(db, p.projectId);
     const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     // The owning team's logo, for the acceptance page.
-    const { logoKey } = await teamBrandOfProject(db, p.projectId);
+    const { logoKey, name: teamName } = await teamBrandOfProject(db, p.projectId);
     const logoUrl = await readLogo(logoKey);
     const font = await docFontOf(owner, false);
-    return { ...p, images, madeWith, logoUrl, font, access: accessOf(c) };
+    const company = { teamId: owner, name: teamName, details: (owner && (await getTeamSettings(db, owner)).company) || {} };
+    return { ...p, images, madeWith, logoUrl, company, font, access: accessOf(c) };
   };
   const ProposalInput = z.object({ name: z.string().trim().min(1).max(200).optional(), doc: ProposalDoc.optional() });
   const NewProposalInput = ProposalInput.extend({
@@ -2155,6 +2160,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         newId,
         input.include,
       );
+      // The team's own header and footer, copied in so a later change doesn't alter this proposal.
+      const owner = await teamOfProject(db, projectId);
+      const team = owner ? await getTeamSettings(db, owner) : undefined;
+      doc = { ...doc, header: team?.proposalHeader, footer: team?.proposalFooter };
     }
     if (input.paper) doc = { ...doc, paper: input.paper };
     if (input.orientation) doc = { ...doc, orientation: input.orientation };
@@ -2265,11 +2274,15 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const madeWith = PLANS[(owner ? (await getTeamBilling(db, owner))?.effective : undefined) ?? "free"].madeWithMark;
     const { name: companyName, logoKey } = await teamBrandOfProject(db, p.projectId);
     const companyLogo = await readLogo(logoKey);
+    const details = owner ? (await getTeamSettings(db, owner)).company : undefined;
     const input: ProposalDocInput = {
       doc: { ...p.doc, blocks: p.doc.blocks.filter((_, i) => keep[i]) },
       name: p.name,
       companyName: companyName || undefined,
       companyLogo: companyLogo || undefined,
+      companyWebsite: details?.website,
+      companyLegalName: details?.legalName,
+      companyAddress: details?.address,
       preparedBy: p.createdByName || undefined,
       project: { name: tree.name, client: tree.client, site: tree.site, description: tree.description },
       rooms,

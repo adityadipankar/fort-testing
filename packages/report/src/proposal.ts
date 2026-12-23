@@ -67,7 +67,7 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .abs { position: absolute; }
 .fig { position: absolute; display: flex; align-items: center; justify-content: center; }
 .fig svg { width: 100%; height: 100%; }
-.panel { background: ${palette.print.sand}; }
+.panel { background: ${palette.print.panel}; }
 
 /* Cover */
 .cover-sub { position: absolute; top: 5mm; left: 50%; transform: translateX(-50%); text-align: center; font-size: ${print.type["caption"]}pt; line-height: ${print.line["normal"]}; }
