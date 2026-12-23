@@ -184,10 +184,10 @@ ${preview ? DESK_CSS : ""}
 .page { width: ${mm(W)}; height: ${mm(H)}; position: relative; overflow: hidden; background: ${palette.print.paper}; ${spreads ? "flex: none;" : "page-break-after: always; break-after: page;"} }
 ${spreads ? "" : ".page:last-child { page-break-after: auto; break-after: auto; }"}
 .hd { position: absolute; top: 5mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: ${portrait ? "1fr 1fr auto" : `calc(50% - 7mm) 1fr auto`}; font-size: ${print.type["caption"]}pt; letter-spacing: ${print.tracking.caps}; z-index: 2; }
-/* The header's right part, then the team's logo at the outer edge, centred on the header's text line. */
+/* The header's right part, then the team's logo at the outer edge, centered on the header's text line. */
 .hd-end { display: flex; justify-content: flex-end; align-items: center; gap: ${print.space[6]}mm; height: 1lh; }
 .hd-logo { display: block; flex: none; height: ${print.space[7]}mm; max-width: ${print.space[12] * 2}mm; object-fit: contain; object-position: right center; }
-/* Over a full-page cover photo the logo gets a white plate, so any logo colour reads. */
+/* Over a full-page cover photo the logo gets a white plate, so any logo color reads. */
 .cover-full .hd-logo { background: ${palette.print.white}; padding: ${print.space[1]}mm; height: ${print.space[9]}mm; }
 .hd .up { text-transform: uppercase; }
 .ft { position: absolute; bottom: 4mm; left: 7mm; right: 7mm; display: grid; grid-template-columns: 1fr 1fr; column-gap: ${print.space[8]}mm; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; z-index: 1; }
@@ -906,7 +906,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
         const details = hide.has("details") ? "" : `<h3>Racks</h3><p class="ink">${esc(clip(racks, 160))}</p><p>${esc(facts.join(" · "))}</p>`;
         const noteText = b.note?.trim()
           ? b.note
-          : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.";
+          : "Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labeled with the cable and its length; dashed lines have no cable chosen yet.";
         const note = hide.has("note") ? "" : `<p class="dnote">${esc(noteText)}</p>`;
         // The legend: how lines are drawn, then every bundle with the cables in it. How wide the drawing is depends
         // on the legend's columns, and which cables meet on it depends on how wide it is, so try one column, then two.

@@ -11,9 +11,9 @@ export const LengthUnit = z.enum(["mm", "cm", "m", "ft-in", "ft", "in", "pt"]);
 export type LengthUnit = z.infer<typeof LengthUnit>;
 
 export const LENGTH_UNITS: { id: LengthUnit; label: string }[] = [
-  { id: "mm", label: "Millimetres (mm)" },
-  { id: "cm", label: "Centimetres (cm)" },
-  { id: "m", label: "Metres (m)" },
+  { id: "mm", label: "Millimeters (mm)" },
+  { id: "cm", label: "Centimeters (cm)" },
+  { id: "m", label: "Meters (m)" },
   { id: "ft-in", label: "Feet and inches (ft-in)" },
   { id: "ft", label: "Decimal feet (ft)" },
   { id: "in", label: "Inches (in)" },

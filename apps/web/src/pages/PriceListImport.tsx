@@ -387,7 +387,7 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
                                 {show === "new" && i.item.name !== title(i.item) && <div className="faint text-caption ellipsis">{i.item.name}</div>}
                                 {others.length > 0 && (
                                   <div className="faint text-caption ellipsis">
-                                    {others.map((c) => `${c.field === "labourHours" ? "Labour" : c.field === "priceUnit" ? "Unit" : c.field === "sku" ? "SKU" : c.field[0]!.toUpperCase() + c.field.slice(1)} ${c.from === "none" ? "" : `${c.from} → `}${c.to}`).join(" · ")}
+                                    {others.map((c) => `${c.field === "labourHours" ? "Labor" : c.field === "priceUnit" ? "Unit" : c.field === "sku" ? "SKU" : c.field[0]!.toUpperCase() + c.field.slice(1)} ${c.from === "none" ? "" : `${c.from} → `}${c.to}`).join(" · ")}
                                   </div>
                                 )}
                               </div>

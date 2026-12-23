@@ -474,7 +474,7 @@ function FontsSection() {
   return (
     <Section
       title="Team fonts"
-      note={`Fonts for everyone in ${session.team.name}, such as your brand typeface. Upload only fonts your team holds a licence to use on the web and in documents you share.`}
+      note={`Fonts for everyone in ${session.team.name}, such as your brand typeface. Upload only fonts your team holds a license to use on the web and in documents you share.`}
     >
       {error && (
         <div className="auth-error" role="alert">
@@ -497,7 +497,7 @@ function FontsSection() {
                 <span className="faint text-caption">
                   {weightName(f.weight)}
                   {f.style === "italic" ? " Italic" : ""} · {f.format.toUpperCase()}
-                  {` · licence confirmed by ${f.licenceConfirmedBy ? f.licenceConfirmedBy.name || f.licenceConfirmedBy.email : "a former member"} on ${new Date(f.licenceConfirmedAt).toLocaleDateString()}`}
+                  {` · license confirmed by ${f.licenceConfirmedBy ? f.licenceConfirmedBy.name || f.licenceConfirmedBy.email : "a former member"} on ${new Date(f.licenceConfirmedAt).toLocaleDateString()}`}
                   {f.licenceNote ? ` (${f.licenceNote})` : ""}
                 </span>
               </div>
@@ -525,10 +525,10 @@ function FontsSection() {
                 <option value="italic">Italic</option>
               </select>
             </div>
-            <input className="input" maxLength={500} aria-label="Licence details" placeholder="Licence details, e.g. foundry and order number (optional)" value={draft.licenceNote} onChange={(e) => setDraft({ ...draft, licenceNote: e.target.value })} />
+            <input className="input" maxLength={500} aria-label="License details" placeholder="License details, e.g. foundry and order number (optional)" value={draft.licenceNote} onChange={(e) => setDraft({ ...draft, licenceNote: e.target.value })} />
             <label className="check-label settings-licence">
               <input type="checkbox" checked={draft.licensed} onChange={(e) => setDraft({ ...draft, licensed: e.target.checked })} />
-              <span>I confirm {session.team.name} holds a licence for this font that covers use in RiggStudio and in the documents we export and share.</span>
+              <span>I confirm {session.team.name} holds a license for this font that covers use in RiggStudio and in the documents we export and share.</span>
             </label>
             <div className="row">
               <button className="btn primary" type="submit" disabled={busy || !draft.licensed || !draft.family.trim()}>
@@ -593,7 +593,7 @@ export async function deleteAccount() {
     }
     const lines = [
       ...plan.teamsDeleted.map(
-        (t) => `${t.name} is deleted too, with ${plural(t.projects, "project")}.${t.subscriptionId ? " Its subscription is cancelled now, with no refund for the rest of the period." : ""}`,
+        (t) => `${t.name} is deleted too, with ${plural(t.projects, "project")}.${t.subscriptionId ? " Its subscription is canceled now, with no refund for the rest of the period." : ""}`,
       ),
       ...plan.teamsLeft.map((t) => `You leave ${t.name}.${t.projects ? ` Your ${plural(t.projects, "project")} there pass to its owner.` : ""}`),
       "You can't undo this. Type DELETE to confirm.",
@@ -844,7 +844,7 @@ function SecurityTab({ onClose }: { onClose: () => void }) {
           </div>
         )}
       </Section>
-      <Section title="Sessions" note="Everywhere you're signed in. Sign out of any you don't recognise.">
+      <Section title="Sessions" note="Everywhere you're signed in. Sign out of any you don't recognize.">
         {!sessions ? (
           <div className="muted">Loading…</div>
         ) : (

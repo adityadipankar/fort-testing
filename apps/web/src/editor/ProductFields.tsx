@@ -172,7 +172,7 @@ export function ProductFields({
             type="number"
             mono
             disabled={readOnly}
-            placeholder="No labour"
+            placeholder="No labor"
             onCommit={(v) => {
               const n = Number(v);
               if (v.trim() === "") onChange({ labourHours: 0 });
@@ -183,11 +183,11 @@ export function ProductFields({
         </div>
       </Field>
       {rates.length > 1 && !!product.labourHours && (
-        <Field label="Labour rate">
+        <Field label="Labor rate">
           <Select
             value={rates.some((r) => r.id === product.labourRateId) ? product.labourRateId : ""}
             disabled={readOnly}
-            aria-label="Labour rate"
+            aria-label="Labor rate"
             onChange={(e) => onChange({ labourRateId: e.target.value })}
           >
             <option value="">Team default ({(rates.find((r) => r.default) ?? rates[0])!.name})</option>
@@ -204,7 +204,7 @@ export function ProductFields({
           <div className="seg" role="group" aria-label="How it is sold">
             {(["meter", "each"] as const).map((u) => (
               <button key={u} className={product.priceUnit === u ? "on" : ""} aria-pressed={product.priceUnit === u} disabled={readOnly} onClick={() => onChange({ priceUnit: u })}>
-                {u === "meter" ? "By the metre" : "Each"}
+                {u === "meter" ? "By the meter" : "Each"}
               </button>
             ))}
           </div>

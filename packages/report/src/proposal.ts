@@ -349,7 +349,7 @@ export function proposalHtml(input: ProposalInput): string {
             : `<div class="abs side" style="left:7mm;width:72mm;top:16mm"><h2 class="big" style="font-size:${print.type["title"]}pt;line-height:${print.line["title"]}">${esc(title)}<span>${esc(f.name)}</span></h2>
                  <div class="rule" style="margin-top:${print.space[10]}mm"></div><h3>Flowmap</h3>${meta}
                  <div class="rule" style="margin-top:${print.space[7]}mm"></div><h3>Racks</h3><p>${esc(racks)}</p>
-                 <div class="rule" style="margin-top:${print.space[7]}mm"></div><h3>Reading the drawing</h3><p>Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labelled with the cable and its length; dashed lines have no cable chosen yet.</p></div>
+                 <div class="rule" style="margin-top:${print.space[7]}mm"></div><h3>Reading the drawing</h3><p>Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labeled with the cable and its length; dashed lines have no cable chosen yet.</p></div>
                <div class="abs" style="left:86mm;top:16mm;bottom:0;border-left:${print.rule}pt solid ${palette.print.ink}"></div>
                <div class="fig" style="left:92mm;right:7mm;top:16mm;bottom:8mm">${flowSvg(d, lookup, { aspect: (W - 99) / (H - 24) })}</div>`,
         });

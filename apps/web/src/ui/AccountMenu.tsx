@@ -81,7 +81,7 @@ export function AccountMenu() {
               Plan and billing
             </a>
             <a className="account-item" href={HELP_CENTRE_URL} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
-              Help centre
+              Help center
             </a>
             {analyticsEnabled() && (
               <button className="account-item" data-consent-settings="" onClick={() => setOpen(false)}>

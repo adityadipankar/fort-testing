@@ -45,5 +45,5 @@ export function lengthKeyboard(unit: LengthUnit): "decimal-pad" | "numbers-and-p
 
 /** What to tell someone whose length couldn't be read. */
 export function lengthHelp(unit: LengthUnit): string {
-  return unit === "ft-in" ? `Type feet and inches, like 10'6" or 10 6. Metres work too: 3.2m.` : `Type a number, like ${lengthFieldValue(isImperial(unit) ? 3048 : 3200, unit)}. Other units work with their name, like 10'6" or 3.2m.`;
+  return unit === "ft-in" ? `Type feet and inches, like 10'6" or 10 6. Meters work too: 3.2m.` : `Type a number, like ${lengthFieldValue(isImperial(unit) ? 3048 : 3200, unit)}. Other units work with their name, like 10'6" or 3.2m.`;
 }

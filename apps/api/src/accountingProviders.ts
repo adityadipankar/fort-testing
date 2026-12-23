@@ -398,7 +398,7 @@ export const xero: Provider = {
     const res = await f("https://api.xero.com/connections", { headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const list = ((await res.json().catch(() => [])) as any[]).filter((c) => c.tenantType === "ORGANISATION");
-    if (!res.ok || !list.length) throw new AccountingError("Choose a Xero organisation to connect. Try connecting again.");
+    if (!res.ok || !list.length) throw new AccountingError("Choose a Xero organization to connect. Try connecting again.");
     // The organisation just authorised is the one updated last.
     const chosen = [...list].sort((a, b) => String(b.updatedDateUtc ?? b.createdDateUtc ?? "").localeCompare(String(a.updatedDateUtc ?? a.createdDateUtc ?? "")))[0];
     const orgRes = await f(`${XERO_API}/Organisation`, { headers: { Authorization: `Bearer ${accessToken}`, "xero-tenant-id": chosen.tenantId, Accept: "application/json" } });
@@ -406,7 +406,7 @@ export const xero: Provider = {
     const org = orgRes.ok ? ((await orgRes.json()) as any).Organisations?.[0] ?? {} : {};
     return {
       tenantId: chosen.tenantId,
-      tenantName: org.Name ?? chosen.tenantName ?? "Xero organisation",
+      tenantName: org.Name ?? chosen.tenantName ?? "Xero organization",
       meta: { country: org.CountryCode || undefined, homeCurrency: org.BaseCurrency || undefined, multiCurrency: true },
     };
   },

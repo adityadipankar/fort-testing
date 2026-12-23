@@ -467,7 +467,7 @@ const TeamSettingsInput = z.object({
   labourRates: z
     .array(LabourRate)
     .max(20)
-    .refine((rs) => new Set(rs.map((r) => r.id)).size === rs.length, "Each labour rate needs its own id")
+    .refine((rs) => new Set(rs.map((r) => r.id)).size === rs.length, "Each labor rate needs its own id")
     .nullable()
     .optional(),
 });
@@ -1108,7 +1108,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
     const code = c.req.query("code");
     if (!st || !st.state || c.req.query("state") !== st.state) return fail("Google sign-in expired. Try again.");
-    if (c.req.query("error") || !code) return fail("Google sign-in was cancelled.");
+    if (c.req.query("error") || !code) return fail("Google sign-in was canceled.");
     let profile;
     try {
       profile = await finishSignIn(google, { code, verifier: st.verifier, redirectUri: callbackUrl(c), nonce: st.nonce });
@@ -1640,7 +1640,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
         format: z.enum(FONT_FORMATS),
         fileName: z.string().max(200).default(""),
         licenceNote: z.string().trim().max(500).default(""),
-        licensed: z.literal(true, { message: "Confirm your team holds a licence for this font." }),
+        licensed: z.literal(true, { message: "Confirm your team holds a license for this font." }),
       }),
     );
     const teamId = c.var.session.team.id;

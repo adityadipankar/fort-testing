@@ -156,7 +156,7 @@ export const TOURS: Record<TourId, TourStep[]> = {
     },
     {
       title: "Add what isn't on the map",
-      body: "Type shipping, labour and services under Other items. They count towards the total.",
+      body: "Type shipping, labor and services under Other items. They count towards the total.",
       art: "extraLine",
       target: ["bom-extras"],
       side: "top",

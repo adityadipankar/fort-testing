@@ -132,10 +132,10 @@ export interface MultiActions {
 
 const ALIGN: { op: ArrangeOp; icon: "alignLeft" | "alignHCenter" | "alignRight" | "alignTop" | "alignVCenter" | "alignBottom"; label: string; key: string }[] = [
   { op: "left", icon: "alignLeft", label: "Align left", key: "A" },
-  { op: "hcenter", icon: "alignHCenter", label: "Align horizontal centres", key: "H" },
+  { op: "hcenter", icon: "alignHCenter", label: "Align horizontal centers", key: "H" },
   { op: "right", icon: "alignRight", label: "Align right", key: "D" },
   { op: "top", icon: "alignTop", label: "Align top", key: "W" },
-  { op: "vcenter", icon: "alignVCenter", label: "Align vertical centres", key: "V" },
+  { op: "vcenter", icon: "alignVCenter", label: "Align vertical centers", key: "V" },
   { op: "bottom", icon: "alignBottom", label: "Align bottom", key: "S" },
 ];
 
@@ -547,7 +547,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
           <TextField
             value={c.cable.lengthM !== undefined ? String(c.cable.lengthM) : ""}
             type="number"
-            placeholder={cable?.priceUnit === "meter" ? "metres (needed for the BOM)" : "metres"}
+            placeholder={cable?.priceUnit === "meter" ? "meters (needed for the BOM)" : "meters"}
             disabled={readOnly}
             onCommit={(v) => {
               const n = Number(v);

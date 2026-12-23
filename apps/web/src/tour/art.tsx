@@ -761,7 +761,7 @@ const SCENES = {
         [
           ["Displays", "€6,570"],
           ["Audio", "€2,140"],
-          ["Labour", "€1,520"],
+          ["Labor", "€1,520"],
         ] as const
       ).map(([a, b], i) => (
         <In key={a} t={t} a={0.34 + i * 0.1}>

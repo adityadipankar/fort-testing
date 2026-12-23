@@ -175,7 +175,7 @@ export function BillingPage() {
             {info.status === "past_due" && (
               <p className="billing-note warn">The last payment didn't go through. Paddle will try again; update the card in Manage billing to keep {PLANS[current].name}.</p>
             )}
-            {info.cancelAt && <p className="billing-note">Your plan is cancelled and moves to Free on {fmtDate(info.cancelAt)}. Everything you made stays, and you can still open and export it.</p>}
+            {info.cancelAt && <p className="billing-note">Your plan is canceled and moves to Free on {fmtDate(info.cancelAt)}. Everything you made stays, and you can still open and export it.</p>}
             {trialing && (
               <p className="billing-note">
                 {daysLeft(info.trialEndsAt)} {daysLeft(info.trialEndsAt) === 1 ? "day" : "days"} left of your free {PLANS[current].name} trial, no card needed. When it

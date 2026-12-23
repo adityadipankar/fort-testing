@@ -90,7 +90,7 @@ export const CABLING_LOCATION = "Cabling";
 /** Where a flowmap BOM's extra lines (shipping, labour, services) are listed. */
 export const EXTRAS_LOCATION = "Other items";
 /** Where labour lines (install hours added up per labour rate) are listed. */
-export const LABOUR_LOCATION = "Labour";
+export const LABOUR_LOCATION = "Labor";
 
 /** Cable length rounded up to the next 0.5 m, the usual cut length. */
 export function billableLength(lengthM: number): number {
@@ -342,7 +342,7 @@ export function labourLines(lines: BomLine[], pricing?: Pricing): BomLine[] {
     if (l.labour || !l.unitLabourHours) continue;
     const rate = labourRateFor(pricing, l.labourRateId);
     const key = rate?.id ?? "";
-    const g = byRate.get(key) ?? { name: rate?.name ?? "Labour", hours: 0, rate: rate && { amount: rate.rate, currency: base }, cost: rate?.cost !== undefined ? { amount: rate.cost, currency: base } : undefined };
+    const g = byRate.get(key) ?? { name: rate?.name ?? "Labor", hours: 0, rate: rate && { amount: rate.rate, currency: base }, cost: rate?.cost !== undefined ? { amount: rate.cost, currency: base } : undefined };
     g.hours += l.unitLabourHours * l.quantity;
     byRate.set(key, g);
   }
