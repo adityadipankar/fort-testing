@@ -42,7 +42,7 @@ const margin = (cols: number, phone: boolean) => (phone ? 1 : cols < 38 ? 2 : 3)
 /** How a sheet's visuals differ from Speed's on a phone: the first three's heights, and the fourth's least. */
 export type Shape = { column: readonly [number, number, number]; fourth: number };
 export const SHAPES: Record<string, Shape> = {
-  accuracy: { column: [12, 12, 14], fourth: 9 },
+  accuracy: { column: [12, 12, 14], fourth: 14 },
   connection: { column: [15, 14, 15], fourth: 8 },
   flexibility: { column: [15, 14, 14], fourth: 8 },
   simplicity: { column: [15, 15, 14], fourth: 8 },

@@ -54,7 +54,8 @@ describe("the sample job", () => {
         const model = item.slice(item.indexOf(" ") + 1);
         for (let i = text.indexOf(` ${model} `); i >= 0; i = text.indexOf(` ${model} `, i + 1)) {
           // A drawing names products without prices: only a price in the same row counts.
-          const near = text.slice(i, i + 110).match(AMOUNT)?.slice(0, 2);
+          // Nor does the total under a drawing ("9 cables in this room $430.25"): it is the whole area's.
+          const near = text.slice(i, i + 110).replace(/\d+ cables in this room .*/, "").match(AMOUNT)?.slice(0, 2);
           if (near) expect(near, `${model} in ${file}`).toContain(total);
         }
       }
