@@ -104,7 +104,7 @@ export function Sheet({
   const card = wide && [s.sheetCard, beside ? s.sheetBeside : s.sheetDialog];
   return (
     <Modal visible={visible} transparent animationType={wide ? "fade" : "slide"} onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={ORIENTATIONS}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
+      <KeyboardAvoidingView behavior="padding" style={s.modalRoot}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
         <View style={wide ? [s.cardArea, !beside && s.cardAreaDialog, { paddingTop: insets.top + margin, paddingBottom: bottom + margin }] : s.sheetArea} pointerEvents="box-none" onLayout={(e) => setArea(e.nativeEvent.layout.height)}>
           <View
