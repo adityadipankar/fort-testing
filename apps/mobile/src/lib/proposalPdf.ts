@@ -25,5 +25,7 @@ export async function proposalPdf(store: Store, proposalId: string): Promise<Pro
   });
   const named = new File(Paths.cache, `${p.name.replace(/[^\p{L}\p{N} ._-]+/gu, " ").trim().slice(0, 80) || "Proposal"}.pdf`);
   await new File(uri).move(named, { overwrite: true });
-  return { uri: named.uri, html: p.html, pages: p.pageCount };
+  // Android shows the page rather than the PDF. It is laid out at its printed width, so fit that to the screen.
+  const px = Math.ceil((p.widthMm * 96) / 25.4);
+  return { uri: named.uri, html: p.html.replace("width=device-width, initial-scale=1", `width=${px}`), pages: p.pageCount };
 }

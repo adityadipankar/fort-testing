@@ -290,7 +290,8 @@ p { font-size: ${print.type["body"]}pt; line-height: ${print.line["body"]}; colo
 .side .kv { display: grid; grid-template-columns: 1fr 1fr; font-size: ${print.type["body"]}pt; color: ${palette.print.grey}; line-height: ${print.line["body"]}; }
 .legend { display: grid; grid-template-columns: 14mm 1fr; font-size: ${print.type["caption"]}pt; color: ${palette.print.grey}; line-height: ${print.line["loose"]}; }
 .legend .ref { color: ${palette.print.ink}; }
-.dtitle h2 { margin: 0; font-weight: ${fontWeight.regular}; letter-spacing: ${print.tracking.display}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Room for letters such as g below the line, which overflow: hidden would cut; the margin takes it back, so nothing moves. */
+.dtitle h2 { margin: 0 0 -${print.space[4]}mm; padding-bottom: ${print.space[4]}mm; font-weight: ${fontWeight.regular}; letter-spacing: ${print.tracking.display}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dkind { display: flex; align-items: center; gap: ${print.space[3]}mm; margin-top: ${print.space[2]}mm; font-size: ${print.type["lead"]}pt; line-height: ${print.line["normal"]}; color: ${palette.print.ink}; white-space: nowrap; overflow: hidden; }
 .dkind svg { flex: none; width: 1em; height: 1em; fill: ${palette.print.ink}; }
 .dkind span { overflow: hidden; text-overflow: ellipsis; }

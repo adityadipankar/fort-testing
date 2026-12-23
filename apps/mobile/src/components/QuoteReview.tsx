@@ -99,7 +99,7 @@ export function QuoteReview({
   const unpriced = list.lines.filter((l) => l.unpriced).length;
   const preview = () => {
     if (!unpriced) return onPreview();
-    Alert.alert(unpriced === 1 ? "One item has no price" : `${unpriced} items have no price`, "They're left out of the total.", [
+    Alert.alert(unpriced === 1 ? "One item has no price" : `${unpriced} items have no price`, unpriced === 1 ? "It's left out of the total." : "They're left out of the total.", [
       { text: "Add prices", style: "cancel" },
       { text: "Preview anyway", onPress: onPreview },
     ]);
