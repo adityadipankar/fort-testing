@@ -27,6 +27,7 @@ describe("website", () => {
         if (href!.startsWith("/site-assets/help-shots/")) continue; // a shot at full size; checked in help.test.ts
         if (href!.startsWith("mailto:") || href!.startsWith("https://app.rigg.design")) continue;
         if (href!.startsWith("https://play.google.com/store/apps/details?id=design.rigg.survey")) continue;
+        if (href === "https://apps.apple.com/app/id6848754571") continue;
         // The Mac app download redirects to the newest release (scripts/vercel-build.mjs).
         if (href === `https://rigg.design${MAC_DOWNLOAD_PATH}`) continue;
         // Paddle, our reseller: the legal pages link to its buyer terms and order help.

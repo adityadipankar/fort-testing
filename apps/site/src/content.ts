@@ -227,12 +227,12 @@ export const FAQ = [
 ] as const;
 
 /**
- * Rigg Survey in the phone stores. Google Play is live (checked 2026-12-20);
- * the App Store is in review: set its link and `live` once Apple publishes it.
- * Until then the site shows that badge as "Coming soon".
+ * Rigg Survey in the phone stores: on Google Play since 2026-12-20 and on the
+ * App Store since 2026-12-23. A store with `live` off shows its badge as
+ * "Coming soon" instead of a link.
  */
 export const MOBILE_APPS: { store: "App Store" | "Google Play"; platform: string; url: string; live: boolean }[] = [
-  { store: "App Store", platform: "iPhone", url: "", live: false },
+  { store: "App Store", platform: "iPhone", url: "https://apps.apple.com/app/id6848754571", live: true },
   { store: "Google Play", platform: "Android", url: "https://play.google.com/store/apps/details?id=design.rigg.survey", live: true },
 ];
 
