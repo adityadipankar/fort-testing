@@ -14,7 +14,11 @@ import {
   type Shape,
   type ShapeKind,
   type Viewport,
-  scaleBar,
+  scaleBarIn,
+  SCALE_BAR_STEPS_MM,
+  lengthFieldValue,
+  type LengthUnit,
+  unitSuffix,
 } from "@signal/core";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
@@ -27,10 +31,11 @@ import { ObjectSheet } from "../../components/ObjectSheet";
 import { AddSheet, AreaSheet, DrawSheet, MenuSheet, type Placing } from "../../components/Sheets";
 import { FIXTURE_SNAP_PX, ROTATE_HANDLE_CLEARANCE, SketchCanvas, objectSelectionRadius, type Selection, type Tool } from "../../components/SketchCanvas";
 import { SyncBar, useSyncStatus } from "../../components/SyncBadge";
-import { CircleButton, ContextPill, PromptSheet } from "../../components/ui";
+import { CircleButton, ContextPill, OptionSheet, PromptSheet } from "../../components/ui";
 import { shareSurveyPdf } from "../../lib/pdf";
 import { lerpViewport, revealViewport } from "../../lib/reveal";
 import { newId, useStore, useStoreApi } from "../../lib/StoreContext";
+import { lengthExample, lengthHelp, lengthKeyboard, phoneUnit, readLength, unitOptions } from "../../lib/units";
 import {
   addAnnotation,
   addAreaForShape,
@@ -91,7 +96,7 @@ export default function RoomScreen() {
   const [placing, setPlacing] = useState<Placing | null>(null);
   const placingState = placing;
   const [selection, setSelection] = useState<Selection>(null);
-  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "rename" | "object" | "areaEdit" | "edge" | "annotation" | "angle">(null);
+  const [sheet, setSheet] = useState<null | "add" | "draw" | "menu" | "rename" | "object" | "areaEdit" | "edge" | "annotation" | "angle" | "units">(null);
   const [edge, setEdge] = useState<{ shapeId: string; index: number } | null>(null);
   const [pendingNote, setPendingNote] = useState<{ position: Point; kind: "text" | "info"; id?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -393,12 +398,15 @@ export default function RoomScreen() {
   const reachUp = symbolReach;
   const reachDown = symbolReach + handleRoom;
   const edgeShape = edge ? design.sketch.shapes.find((s) => s.id === edge.shapeId) : undefined;
+  const edgeStored = edge ? edgeShape?.edgeLengthsMm[String(edge.index)] : undefined;
+  const unit = phoneUnit(design);
   const editingNote = pendingNote?.id ? design.sketch.annotations.find((a) => a.id === pendingNote.id) : undefined;
 
   return (
     <View style={st.root}>
       <SketchCanvas
         design={design}
+        unit={unit}
         viewport={viewport}
         onViewport={setViewport}
         tool={tool}
@@ -484,7 +492,7 @@ export default function RoomScreen() {
       )}
 
       {/* Scale bar, bottom left, level with the bottom of the tool palette. */}
-      {!dragging && <ScaleBar scale={viewport.scale} bottom={floor} left={space[6] + insets.left} />}
+      {!dragging && <ScaleBar unit={unit} scale={viewport.scale} bottom={floor} left={space[6] + insets.left} />}
       {dragging && (
         <View style={[st.bin, overBin && st.binOver, { bottom: floor, left: width / 2 - size["m-cta"] / 2 }]} pointerEvents="none" accessibilityLabel="Drop here to delete">
           <Icon name="trash" size={overBin ? 26 : 22} color={overBin ? colors.onBrand : colors.text} />
@@ -594,14 +602,15 @@ export default function RoomScreen() {
         visible={sheet === "edge"}
         title="Measured length"
         onTop={(y) => keepInView(shapeBox(edgeShape), y)}
-        label="Length in metres"
-        keyboardType="decimal-pad"
-        initial={edgeShape && edge ? ((edgeShape.edgeLengthsMm[String(edge.index)] ?? 0) / 1000 || "").toString() : ""}
-        placeholder="e.g. 3.60"
+        label={`Length (${unitSuffix(unit)})`}
+        keyboardType={lengthKeyboard(unit)}
+        initial={edgeStored ? lengthFieldValue(edgeStored, unit) : ""}
+        placeholder={lengthExample(3600, unit)}
         onClose={() => setSheet(null)}
         onSubmit={(v) => {
-          const m = parseFloat(v.replace(",", "."));
-          if (edge && Number.isFinite(m) && m > 0) apply(setEdgeLength(design, edge.shapeId, edge.index, Math.round(m * 1000)));
+          const mm = readLength(v, unit, edgeStored);
+          if (!mm) return Alert.alert("Check the length", lengthHelp(unit));
+          if (edge && mm !== edgeStored) apply(setEdgeLength(design, edge.shapeId, edge.index, mm));
           setSheet(null);
         }}
       />
@@ -625,6 +634,17 @@ export default function RoomScreen() {
           setSheet(null);
         }}
       />
+      <OptionSheet
+        visible={sheet === "units"}
+        title="Units"
+        value={unit}
+        options={unitOptions(unit)}
+        onClose={() => setSheet(null)}
+        onChange={(next) => {
+          if (next !== design.sketch.unit) apply({ ...design, sketch: { ...design.sketch, unit: next } });
+          setSheet(null);
+        }}
+      />
       <MenuSheet
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
@@ -640,6 +660,7 @@ export default function RoomScreen() {
                 .catch((e) => Alert.alert("Couldn't create the PDF", String(e)));
             },
           },
+          { label: "Units", icon: "ruler" as const, onPress: () => setSheet("units") },
           ...(canScan ? [{ label: "Scan room", icon: "scan" as const, onPress: startScan }] : []),
           // Only when something is waiting or the last sync failed (Aditya, 2026-12-21).
           ...(syncStatus.attention ? [{ label: "Sync now", icon: "sync" as const, onPress: () => (setSheet(null), void store.sync()) }] : []),
@@ -702,8 +723,8 @@ const st = themed(() => StyleSheet.create({
 const SCALE_MAX_PT = space[9] * 2;
 
 /** A map-style scale bar: the longest round length that fits, and what it measures. */
-function ScaleBar({ scale, bottom, left }: { scale: number; bottom: number; left: number }) {
-  const { length, label } = scaleBar(scale, SCALE_MAX_PT);
+function ScaleBar({ scale, unit, bottom, left }: { scale: number; unit: LengthUnit; bottom: number; left: number }) {
+  const { length, label } = scaleBarIn(scale, SCALE_MAX_PT, unit, SCALE_BAR_STEPS_MM);
   return (
     <View style={[st.scale, { bottom, left }]} pointerEvents="none" accessibilityLabel={`Scale: bar is ${label}`}>
       <Text style={st.scaleText}>{label}</Text>

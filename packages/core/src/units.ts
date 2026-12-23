@@ -86,7 +86,8 @@ function fraction(inches: number): string {
 /**
  * A typed length in millimetres, or null when it can't be read. Any unit may
  * be typed with its suffix ("3.2m", "320 cm", "3200mm", "10'6\"", "10' 6 1/2\"",
- * "126in", "4ft", "12.5'", "36pt"); a bare number is taken in `unit` (and in feet for ft-in).
+ * "126in", "4ft", "12.5'", "36pt"); a bare number is taken in `unit` (and in feet for ft-in,
+ * where "10 6" or "10-6 1/2" is feet then inches, easier to type on a phone).
  */
 export function parseLength(text: string, unit: LengthUnit): number | null {
   const t = text.trim().toLowerCase().replace(/,/g, ".").replace(/[’′]/g, "'").replace(/[”″]/g, '"');
@@ -113,13 +114,27 @@ export function parseLength(text: string, unit: LengthUnit): number | null {
     return v * (u === "mm" ? 1 : u === "cm" ? 10 : u === "m" ? 1000 : u === "pt" ? MM_PER_PT : 25.4);
   }
   const v = num(t);
-  if (v === null) return null;
+  if (v === null) {
+    const pair = unit === "ft-in" ? t.match(/^(\d+)(?:\s*-\s*|\s+)(.+)$/) : null;
+    const inch = pair ? num(pair[2]!) : null;
+    return inch === null || inch >= 12 ? null : Number(pair![1]) * MM_PER_FT + inch * 25.4;
+  }
   return unit === "ft-in" ? v * MM_PER_FT : v * MM_PER[unit];
 }
 
 /** The value to put back in a length field for editing, without its suffix where the unit is plain. */
 export function lengthFieldValue(mm: number, unit: LengthUnit): string {
   return unit === "ft-in" || unit === "in" ? formatLength(mm, unit) : formatLength(mm, unit, { suffix: false });
+}
+
+/** True for feet and inches in any form. */
+export function isImperial(unit: LengthUnit): boolean {
+  return unit === "ft-in" || unit === "ft" || unit === "in";
+}
+
+/** A cable run's length for reading: decimal feet with imperial units ("49.2 ft"), else metres as typed ("15 m"). */
+export function formatRunLength(lengthM: number, unit: LengthUnit): string {
+  return isImperial(unit) ? `${trim((lengthM * 1000) / MM_PER_FT, 1)} ft` : `${lengthM} m`;
 }
 
 const IMPERIAL_BAR_MM = [1, 3, 6, 12, 24, 60, 120, 240, 600].map((inch) => inch * 25.4);

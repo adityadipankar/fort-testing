@@ -6,6 +6,7 @@ import {
   diffPricedSnapshots,
   formatMoney,
   formatMoneyDelta,
+  countedFlowmapIds,
   snapshotOfBoms,
   sumBomTotals,
   cableEndText,
@@ -394,14 +395,22 @@ export function pricedSources(doc: ProposalDoc, flowmaps: ProposalDocInput["flow
   return out;
 }
 
+/** Of those, the ones that add up to the total: an alternative for a room that already counts one is priced but left out. */
+export function countedSources(sources: readonly PricedSource[], input: Pick<ProposalDocInput, "doc" | "flowmaps" | "acceptances">): PricedSource[] {
+  const shown = sources.flatMap((s) => (s.kind === "flowmap" ? [{ id: s.id, roomId: input.flowmaps[s.id]!.roomId }] : []));
+  const accepted = new Set(input.acceptances?.at(-1)?.snapshot.groups.map((g) => g.optionId));
+  const counted = countedFlowmapIds(shown, input.doc.inTotal, accepted);
+  return sources.filter((s) => s.kind === "sheet" || counted.has(s.id));
+}
+
 /**
- * The proposal's priced lines, one group per BOM it prices (each flowmap's
+ * The proposal's priced lines, one group per BOM in its total (each flowmap's
  * linked BOM, each BOM sheet), with the totals the Investment page prints:
  * what an acceptance keeps, and what a change order compares with.
  */
-export function proposalPricedSnapshot(input: Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "bomSheets" | "lookup" | "pricing">): PricedSnapshot {
+export function proposalPricedSnapshot(input: Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "bomSheets" | "lookup" | "pricing" | "acceptances">): PricedSnapshot {
   return snapshotOfBoms(
-    pricedSources(input.doc, input.flowmaps, input.bomSheets).map((src) => {
+    countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).map((src) => {
       if (src.kind === "sheet") {
         const sh = input.bomSheets![src.id]!;
         return { optionId: src.id, name: sh.name, room: "", bom: sheetBom(sh.doc, input.pricing) };
@@ -496,18 +505,21 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   };
   // Every flowmap the proposal shows, once, in order: the scope and figures.
   const shownFlowmaps = shownFlowmapIds({ ...doc, blocks }, input.flowmaps);
-  // Every BOM it prices (flowmaps with a BOM, BOM sheets): what the totals add up.
-  const priced = pricedSources({ ...doc, blocks }, input.flowmaps, sheets).map((src) =>
+  // Every BOM it prices (flowmaps with a BOM, BOM sheets), and the ones the totals add up.
+  const sources = pricedSources({ ...doc, blocks }, input.flowmaps, sheets);
+  const countedIds = new Set(countedSources(sources, input).map((s) => s.id));
+  const priced = sources.map((src) =>
     src.kind === "sheet"
       ? { id: src.id, room: "", name: sheets[src.id]!.name, bom: sheetBomOf(src.id) }
       : { id: src.id, room: input.rooms[input.flowmaps[src.id]!.roomId]?.name ?? "Room", name: input.flowmaps[src.id]!.name, bom: bomOf(src.id) },
   );
+  const counted = priced.filter((s) => countedIds.has(s.id));
   let currentSnapshot: PricedSnapshot | undefined;
-  const snapshotNow = () => (currentSnapshot ??= snapshotOfBoms(priced.map((s) => ({ optionId: s.id, name: s.name, room: s.room, bom: s.bom }))));
-  const sum = sumBoms(priced.map((s) => s.bom));
+  const snapshotNow = () => (currentSnapshot ??= snapshotOfBoms(counted.map((s) => ({ optionId: s.id, name: s.name, room: s.room, bom: s.bom }))));
+  const sum = sumBoms(counted.map((s) => s.bom));
   const grand = new Map<string, number>();
   if (sum) grand.set(sum.total.currency, sum.total.amount);
-  else for (const s of priced) for (const l of s.bom.lines) if (l.total) grand.set(l.total.currency, (grand.get(l.total.currency) ?? 0) + l.total.amount);
+  else for (const s of counted) for (const l of s.bom.lines) if (l.total) grand.set(l.total.currency, (grand.get(l.total.currency) ?? 0) + l.total.amount);
   const roomIds = new Set([
     ...blocks.flatMap((b) => (b.kind === "sketch" ? [b.roomId] : [])),
     ...shownFlowmaps.map((id) => input.flowmaps[id]!.roomId),
@@ -962,7 +974,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           label: `Bill of materials · ${room} · ${f.name}`,
           toc: `${room} · ${f.name} · Bill of materials`,
           sub: `${room} · ${f.name}`,
-          intro: `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${f.name} in ${room}, from its bill of materials`,
+          intro: `${bom.lines.length} line ${bom.lines.length === 1 ? "item" : "items"} for ${f.name} in ${room}, from its bill of materials${countedIds.has(b.optionId) ? "" : ". It is an alternative, so its price is not in the proposal's total"}`,
           total: `Total, ${f.name}`,
         });
         break;
@@ -1043,7 +1055,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
       }
 
       case "investment": {
-        const multi = [...roomIds].some((r) => priced.filter((x) => x.room && input.flowmaps[x.id]?.roomId === r).length > 1);
+        const alternatives = counted.length < priced.length;
         const taxed = !!input.pricing?.taxes.length;
         schedule({
           blockId: b.id,
@@ -1053,7 +1065,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
           toc: "Investment",
           heading: "Investment",
           intro: `Indicative totals for each bill of materials in this proposal${
-            multi ? ". Where a room has more than one flowmap they are alternatives; the total adds up every one shown" : ""
+            alternatives ? ". Lines marked Alternative are another choice for the same room and are not in the total" : ""
           }. Prices exclude installation and programming${taxed ? "" : ", and taxes"} unless listed, and are valid until confirmed by quotation.`,
           head: `<colgroup><col style="width:7%"><col style="width:${portrait ? 33 : 35}%"><col style="width:${portrait ? 26 : 28}%"><col style="width:${portrait ? 14 : 12}%"><col style="width:${
             portrait ? 20 : 18
@@ -1063,9 +1075,9 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
             const f = input.flowmaps[src.id];
             const room = f ? input.rooms[f.roomId] : undefined;
             const where = f ? `${room?.name ?? "Room"}${room?.code ? ` · ${room.code}` : ""}` : "—";
-            return `<tr><td>${pad2(n)}</td><td class="ink">${esc(clip(where, 50))}</td><td>${esc(clip(src.name, 40))}</td><td class="num">${
+            return `<tr><td>${pad2(n)}</td><td class="ink">${esc(clip(where, 50))}</td><td>${esc(clip(src.name, countedIds.has(src.id) ? 40 : 26))}${countedIds.has(src.id) ? "" : " · Alternative"}</td><td class="num">${
               src.bom.lines.length
-            }</td><td class="num ink">${src.bom.grandTotal ? esc(formatMoney(src.bom.grandTotal, locale)) : "Mixed currencies"}</td></tr>`;
+            }</td><td class="num${countedIds.has(src.id) ? " ink" : ""}">${src.bom.grandTotal ? esc(formatMoney(src.bom.grandTotal, locale)) : "Mixed currencies"}</td></tr>`;
           },
           empty: "No bills of materials in this proposal.",
           after: `<table><tbody>${sum ? taxRows(sum, 60) : ""}<tr class="total"><td style="width:60%">Indicative total</td><td class="num">${esc(moneyList(grand, locale))}</td></tr></tbody></table>`,

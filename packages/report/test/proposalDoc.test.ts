@@ -459,3 +459,49 @@ describe("BOMs as the proposal's source", () => {
     expect(racks.html).toContain("<svg");
   });
 });
+
+describe("alternatives for one room", () => {
+  const two = (doc: Partial<ProposalDoc> = {}) => {
+    const i = input({ blocks: [...base.blocks, { id: "alt", kind: "bom", optionId: "o2" }], ...doc });
+    const cheap = withBom();
+    cheap.objects = cheap.objects.slice(0, 2);
+    i.flowmaps = { ...i.flowmaps, o2: { name: "Option B", roomId: "r1", design: cheap } };
+    return i;
+  };
+  const total = (i: ProposalDocInput) => proposalPricedSnapshot(i).total!.amount;
+  const only = (i: ProposalDocInput, id: string) => total({ ...i, flowmaps: { [id]: i.flowmaps[id]! } });
+
+  it("counts one flowmap per room, the first unless another is picked", () => {
+    const i = two();
+    expect(only(i, "o1")).not.toBe(only(i, "o2"));
+    expect(total(i)).toBe(only(i, "o1"));
+    const b = two({ inTotal: { r1: ["o2"] } });
+    expect(total(b)).toBe(only(b, "o2"));
+    const both = two({ inTotal: { r1: ["o1", "o2"] } });
+    expect(total(both)).toBe(only(i, "o1") + only(i, "o2"));
+    // A pick that has left the proposal falls back to the first.
+    expect(total(two({ inTotal: { r1: ["gone"] } }))).toBe(only(i, "o1"));
+  });
+
+  it("marks the alternative on the Investment page and on its BOM page", () => {
+    const pages = renderProposal(two()).pages;
+    const inv = pages.find((p) => p.kind === "investment")!.html;
+    expect(inv).toContain("Option B · Alternative");
+    expect(inv).not.toContain("Option A · Alternative");
+    expect(pages.find((p) => p.blockId === "alt")!.html).toContain("It is an alternative");
+    expect(renderProposal(input()).pages.find((p) => p.kind === "investment")!.html).not.toContain("lternative");
+  });
+
+  it("never moves a total the client signed, even one that added both", () => {
+    const signed = proposalPricedSnapshot(two({ inTotal: { r1: ["o1", "o2"] } }));
+    const acceptances = [{ id: "a1", name: "Dana", at: "2026-12-21T00:00:00Z", snapshot: signed }];
+    expect(total({ ...two(), acceptances })).toBe(signed.total!.amount);
+  });
+
+  it("prices two rooms with one flowmap each as before", () => {
+    const i = two();
+    i.rooms = { ...i.rooms, r2: { ...i.rooms.r1!, name: "Lobby" } };
+    i.flowmaps.o2 = { ...i.flowmaps.o2!, roomId: "r2" };
+    expect(total(i)).toBe(only(i, "o1") + only(i, "o2"));
+  });
+});

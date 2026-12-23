@@ -1,8 +1,9 @@
-import { clampObjectStroke, doorGaps, fixtureOpening, fixtureTransform, angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, distance, edgeLength, formatMetres, getObjectType, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
+import { clampObjectStroke, doorGaps, fixtureOpening, fixtureTransform, angleAt, areaKindLabel, snapBox, sketchSnapTargets, type SnapGuide, distance, edgeLength, getObjectType, type LengthUnit, isClosedShape, nearShapeOutline, normaliseRect, objectPosition, type Point, pointInShape, pointOnFixture, type RoomDesign, type Shape, shapeBounds, shapeEdges, type ShapeKind, shapeVertices, snapOrthogonal, toScreen, toWorld, type Viewport, zoomAt } from "@signal/core";
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
+import { PanResponder, Platform, StyleSheet, useWindowDimensions, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Circle, Defs, G, Line, Mask, Path, Pattern, Rect, Text as SvgText } from "react-native-svg";
 import { fitAreaCorner, formatRotation, formatTurn, moveFixture, moveFixtureSnapped, moveObject, moveShape, rotateShape, setObjectRotation, shapePivot, snapRotation } from "../lib/surveyOps";
+import { chipLength } from "../lib/units";
 import { colors, mono, opacity, sans, space, tracking, type, weight } from "../theme";
 import { PHOSPHOR } from "./phosphor";
 
@@ -16,6 +17,8 @@ export const FIXTURE_SNAP_PX = space[8];
 
 export interface SketchCanvasProps {
   design: RoomDesign;
+  /** The unit measurement chips read in. */
+  unit: LengthUnit;
   viewport: Viewport;
   onViewport: (v: Viewport) => void;
   tool: Tool;
@@ -200,9 +203,12 @@ export function SketchCanvas(p: SketchCanvasProps) {
   // Latest props and view state for the gesture handlers, updated after render.
   const latest = useRef(p);
   const state = useRef({ shown, vp, draft });
+  const { width } = useWindowDimensions();
+  const screenW = useRef(width);
   useLayoutEffect(() => {
     latest.current = p;
     state.current = { shown, vp, draft };
+    screenW.current = width;
   });
 
   const props0 = () => latest.current;
@@ -316,8 +322,21 @@ export function SketchCanvas(p: SketchCanvasProps) {
   const chipAt = (pt: Point): number | undefined => {
     const s = selectedShape();
     if (!s) return;
-    const i = shapeEdges(s).findIndex(([a, b], k) => distance(chipPos(a, b, state.current.vp, edgeChipText(s, k), s), pt) <= 18);
+    // The whole label is the target: "19'-8 1/4\"" is much wider than "6.00 m".
+    const i = shapeEdges(s).findIndex(([a, b], k) => {
+      const text = edgeChipText(s, k, props0().unit);
+      const at = chipPos(a, b, state.current.vp, text, s, screenW.current);
+      return Math.abs(at.x - pt.x) <= Math.max(CHIP_H, chipWidth(text) / 2) && Math.abs(at.y - pt.y) <= CHIP_H;
+    });
     return i >= 0 ? i : undefined;
+  };
+
+  /** A tap: a measurement chip of the selected shape edits its length, even outside the shape; otherwise select. */
+  const tapSelect = (pt: Point, item?: Selection) => {
+    const { selection: sel, onEdgeTap, onSelect } = props0();
+    const chip = chipAt(pt);
+    if (chip !== undefined && sel?.kind === "shape") onEdgeTap(sel.id, chip);
+    else onSelect(item ?? null);
   };
 
   const applyVertex = (d: RoomDesign, vx: { shapeId: string; index: number }, w: Point): RoomDesign => ({
@@ -527,7 +546,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
             setLiveViewport(null);
             if (!cur.moved) {
               if (props.tool === "place") props.onPlace(toWorld(pt, view));
-              else if (props.tool === "select") props.onSelect(cur.item ?? null);
+              else if (props.tool === "select") tapSelect(pt, cur.item);
             }
             return;
           }
@@ -563,11 +582,7 @@ export function SketchCanvas(p: SketchCanvasProps) {
                 if (next !== props.design) props.onChange(next);
               } else lastVertexTap.current = { ...vx, at: now };
             } else if (cur.mode === "drag-item") {
-              // A tap: a measurement chip of the selected shape edits its length; otherwise select.
-              const chip = chipAt(pt);
-              const sel = props.selection;
-              if (chip !== undefined && sel?.kind === "shape") props.onEdgeTap(sel.id, chip);
-              else props.onSelect(cur.item ?? null);
+              tapSelect(pt, cur.item);
             }
             setLive(null);
             return;
@@ -841,9 +856,9 @@ export function SketchCanvas(p: SketchCanvasProps) {
             </G>
           );
         })()}
-        {selShape && <Measurements shape={selShape} v={vp} />}
+        {selShape && <Measurements shape={selShape} v={vp} unit={p.unit} width={width} />}
         {draft?.kind === "polygon" && <PolygonGuides draft={draft} v={vp} />}
-        {draft && <DraftView draft={draft} v={vp} />}
+        {draft && <DraftView draft={draft} v={vp} unit={p.unit} />}
       </Svg>
     </View>
   );
@@ -852,9 +867,10 @@ export function SketchCanvas(p: SketchCanvasProps) {
 /**
  * Where an edge's length label goes: off the middle of the edge, on the side
  * outside the shape when it is closed, and far enough out that
- * the whole label clears the line, whichever way the edge runs.
+ * the whole label clears the line, whichever way the edge runs. A label that
+ * would run off the side of the screen (width) goes on the inside instead.
  */
-function chipPos(a: Point, b: Point, v: Viewport, text = "", shape?: Shape): Point {
+function chipPos(a: Point, b: Point, v: Viewport, text = "", shape?: Shape, width?: number): Point {
   const sa = toScreen(a, v);
   const sb = toScreen(b, v);
   const m = edgeMid(sa, sb);
@@ -869,7 +885,11 @@ function chipPos(a: Point, b: Point, v: Viewport, text = "", shape?: Shape): Poi
     }
   }
   const off = Math.abs(nx) * (chipWidth(text) / 2) + Math.abs(ny) * (CHIP_H / 2) + space[3];
-  return { x: m.x + nx * off, y: m.y + ny * off };
+  const x = m.x + nx * off;
+  const half = chipWidth(text) / 2;
+  const onScreen = (cx: number) => cx - half >= 0 && cx + half <= (width ?? Infinity);
+  const side = width !== undefined && !onScreen(x) && onScreen(m.x - nx * off) ? -1 : 1;
+  return { x: m.x + nx * off * side, y: m.y + ny * off * side };
 }
 
 /** Length labels are a fixed size on screen, so they read the same at every zoom. */
@@ -878,9 +898,9 @@ function chipWidth(text: string): number {
   return text.length * 6.8 + 10;
 }
 
-function edgeChipText(shape: Shape, i: number): string {
+function edgeChipText(shape: Shape, i: number, unit: LengthUnit): string {
   const len = edgeLength(shape, i);
-  return `${formatMetres(len.mm)}${len.measured ? "" : "~"}`;
+  return `${chipLength(len.mm, unit)}${len.measured ? "" : "~"}`;
 }
 
 function ChipSvg({ at, text, live }: { at: Point; text: string; live?: boolean }) {
@@ -931,17 +951,17 @@ function SelectionHandles({ shape, v }: { shape: Shape; v: Viewport }) {
   );
 }
 
-function Measurements({ shape, v }: { shape: Shape; v: Viewport }) {
+function Measurements({ shape, v, unit, width }: { shape: Shape; v: Viewport; unit: LengthUnit; width: number }) {
   if (shape.kind === "circle") {
     const [c, e] = shape.points as [Point, Point];
     const at = toScreen(e, v);
-    return <ChipSvg at={{ x: at.x, y: at.y - 18 }} text={`⌀ ${formatMetres(distance(c, e) * 2)}`} />;
+    return <ChipSvg at={{ x: at.x, y: at.y - 18 }} text={`⌀ ${chipLength(distance(c, e) * 2, unit)}`} />;
   }
   return (
     <G>
       {shapeEdges(shape).map(([a, b], i) => {
-        const text = edgeChipText(shape, i);
-        return <ChipSvg key={i} at={chipPos(a, b, v, text, shape)} text={text} />;
+        const text = edgeChipText(shape, i, unit);
+        return <ChipSvg key={i} at={chipPos(a, b, v, text, shape, width)} text={text} />;
       })}
     </G>
   );
@@ -1015,7 +1035,7 @@ function GuideLines({ guides, v }: { guides: SnapGuide[]; v: Viewport }) {
   );
 }
 
-function DraftView({ draft, v }: { draft: Draft; v: Viewport }) {
+function DraftView({ draft, v, unit }: { draft: Draft; v: Viewport; unit: LengthUnit }) {
   const pts = draft.points;
   if (draft.kind === "polygon") {
     const all = draft.cursor ? [...pts, draft.cursor] : pts;
@@ -1030,7 +1050,7 @@ function DraftView({ draft, v }: { draft: Draft; v: Viewport }) {
           <Line x1={fixed[fixed.length - 1]!.x} y1={fixed[fixed.length - 1]!.y} x2={s[s.length - 1]!.x} y2={s[s.length - 1]!.y} stroke={colors.ink} strokeWidth={1.5} strokeDasharray="4 3" />
         )}
         {all.slice(1).map((p, i) => (
-          <ChipSvg key={i} at={chipPos(all[i]!, p, v)} text={formatMetres(distance(all[i]!, p))} live={!!draft.cursor && i === all.length - 2} />
+          <ChipSvg key={i} at={chipPos(all[i]!, p, v)} text={chipLength(distance(all[i]!, p), unit)} live={!!draft.cursor && i === all.length - 2} />
         ))}
         {fixed.map((p, i) => (
           <Circle key={i} cx={p.x} cy={p.y} r={i === 0 && pts.length >= 3 ? 8 : 4} fill={i === 0 && pts.length >= 3 ? colors.surface : colors.ink} stroke={colors.ink} strokeWidth={1.5} />
@@ -1048,8 +1068,8 @@ function DraftView({ draft, v }: { draft: Draft; v: Viewport }) {
   const shape: Shape = { id: "draft", kind: draft.kind, points: draft.kind === "rectangle" ? normaliseRect(a, b) : [a, b], closed: false, edgeLengthsMm: {} };
   if (draft.kind === "rectangle") {
     const [tl, br] = shape.points as [Point, Point];
-    const w = formatMetres(br.x - tl.x);
-    const h = formatMetres(br.y - tl.y);
+    const w = chipLength(br.x - tl.x, unit);
+    const h = chipLength(br.y - tl.y, unit);
     const at = toScreen({ x: (tl.x + br.x) / 2, y: br.y }, v);
     return (
       <G>
@@ -1062,7 +1082,7 @@ function DraftView({ draft, v }: { draft: Draft; v: Viewport }) {
   return (
     <G>
       <ShapeView shape={shape} v={v} selected={false} />
-      <ChipSvg at={{ x: sb.x, y: sb.y - 20 }} text={draft.kind === "circle" ? `⌀ ${formatMetres(distance(a, b) * 2)}` : formatMetres(distance(a, b))} live />
+      <ChipSvg at={{ x: sb.x, y: sb.y - 20 }} text={draft.kind === "circle" ? `⌀ ${chipLength(distance(a, b) * 2, unit)}` : chipLength(distance(a, b), unit)} live />
     </G>
   );
 }

@@ -3,6 +3,7 @@ import {
   cableSchedule,
   designLookup,
   formatMoney,
+  formatRunLength,
   generateBom,
   getObjectType,
   looseObjects,
@@ -11,6 +12,7 @@ import {
   signalName,
   taxLabel,
   type DeviceObject,
+  type LengthUnit,
   type Pricing,
   type ProductLookup,
   type RoomDesign,
@@ -52,6 +54,8 @@ export interface SurveyReportInput {
    * lays out HTML; mm and pt are rewritten to px so the page still fills A4.
    */
   units?: "css" | "points";
+  /** How cable lengths read; unset, the sketch's own unit, else metres. */
+  lengthUnit?: LengthUnit;
 }
 
 const AREA_KIND_LABEL: Record<string, string> = { wall: "Wall", floor: "Floor", ceiling: "Ceiling", table: "Table", other: "Area" };
@@ -314,7 +318,7 @@ export function surveyReportHtml(input: SurveyReportInput): string {
         const end = (e: typeof r.from) => `${esc(clip(cableEndText(e), 46))}${e.location ? `<br>${esc(clip(e.location, 40))}` : ""}`;
         return `<tr><td class="ink">${esc(r.id)}</td><td>${end(r.from)}</td><td>${end(r.to)}</td><td>${esc(signalName(r.signal))}</td><td>${esc(
           clip(r.cableType || "Not chosen", 34),
-        )}</td><td class="num">${r.lengthM ? `${r.lengthM} m` : "—"}</td></tr>`;
+        )}</td><td class="num">${r.lengthM ? formatRunLength(r.lengthM, input.lengthUnit ?? survey.sketch.unit ?? "m") : "—"}</td></tr>`;
       },
       height: () => 12,
       empty: "No cable runs yet.",

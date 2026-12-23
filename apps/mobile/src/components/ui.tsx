@@ -184,6 +184,34 @@ export function Input(props: TextInputProps) {
   return <TextInput placeholderTextColor={colors.textFaint} {...props} style={[s.input, props.multiline && { minHeight: size["m-tile"], textAlignVertical: "top" }, props.style]} />;
 }
 
+/** A sheet with one choice to make: the options in a list, the current one ticked. */
+export function OptionSheet<T extends string>({
+  visible,
+  title,
+  value,
+  options,
+  onChange,
+  onClose,
+}: {
+  visible: boolean;
+  title: string;
+  value: T | undefined;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet visible={visible} title={title} onClose={onClose} maxHeight="70%">
+      {options.map((o) => (
+        <Pressable key={o.value} onPress={() => onChange(o.value)} style={s.option} accessibilityRole="radio" accessibilityState={{ checked: o.value === value }}>
+          <Text style={{ flex: 1, fontFamily: sans, fontSize: type.callout, color: colors.text }}>{o.label}</Text>
+          {o.value === value && <Icon name="check" size={18} color={colors.brand} />}
+        </Pressable>
+      ))}
+    </Sheet>
+  );
+}
+
 /** A select that opens a list in a sheet. */
 export function Select<T extends string>({
   value,
@@ -210,21 +238,17 @@ export function Select<T extends string>({
           <Icon name="chevron" size={14} color={colors.textMuted} />
         </View>
       </Pressable>
-      <Sheet visible={open} title={title} onClose={() => setOpen(false)} maxHeight="70%">
-        {options.map((o) => (
-          <Pressable
-            key={o.value}
-            onPress={() => {
-              onChange(o.value);
-              setOpen(false);
-            }}
-            style={s.option}
-          >
-            <Text style={{ flex: 1, fontFamily: sans, fontSize: type.callout, color: colors.text }}>{o.label}</Text>
-            {o.value === value && <Icon name="check" size={18} color={colors.brand} />}
-          </Pressable>
-        ))}
-      </Sheet>
+      <OptionSheet
+        visible={open}
+        title={title}
+        value={value}
+        options={options}
+        onClose={() => setOpen(false)}
+        onChange={(v) => {
+          onChange(v);
+          setOpen(false);
+        }}
+      />
     </>
   );
 }
