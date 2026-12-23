@@ -20,7 +20,9 @@ import {
   type ChangeLine,
   type PagePart,
   type PricedSnapshot,
+  type PricedTotals,
   generateBom,
+  marginPercent,
   nameTile,
   paperMm,
   productBrand,
@@ -420,22 +422,53 @@ export function countedSources(sources: readonly PricedSource[], input: Pick<Pro
   return sources.filter((s) => s.kind === "sheet" || counted.has(s.id));
 }
 
+type PricedInput = Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "bomSheets" | "lookup" | "pricing" | "acceptances">;
+
+/** The BOMs the proposal's total adds up: each flowmap's linked BOM, each BOM sheet. */
+function countedBoms(input: PricedInput): { optionId: string; name: string; room: string; bom: Bom }[] {
+  return countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).map((src) => {
+    if (src.kind === "sheet") {
+      const sh = input.bomSheets![src.id]!;
+      return { optionId: src.id, name: sh.name, room: "", bom: sheetBom(sh.doc, input.pricing) };
+    }
+    const f = input.flowmaps[src.id]!;
+    return { optionId: src.id, name: f.name, room: input.rooms[f.roomId]?.name ?? "Room", bom: generateBom(f.design, input.lookup, input.pricing) };
+  });
+}
+
 /**
- * The proposal's priced lines, one group per BOM in its total (each flowmap's
- * linked BOM, each BOM sheet), with the totals the Investment page prints:
- * what an acceptance keeps, and what a change order compares with.
+ * The proposal's priced lines, one group per BOM in its total, with the
+ * totals the Investment page prints: what an acceptance keeps, and what a
+ * change order compares with.
  */
-export function proposalPricedSnapshot(input: Pick<ProposalDocInput, "doc" | "rooms" | "flowmaps" | "bomSheets" | "lookup" | "pricing" | "acceptances">): PricedSnapshot {
-  return snapshotOfBoms(
-    countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).map((src) => {
-      if (src.kind === "sheet") {
-        const sh = input.bomSheets![src.id]!;
-        return { optionId: src.id, name: sh.name, room: "", bom: sheetBom(sh.doc, input.pricing) };
-      }
-      const f = input.flowmaps[src.id]!;
-      return { optionId: src.id, name: f.name, room: input.rooms[f.roomId]?.name ?? "Room", bom: generateBom(f.design, input.lookup, input.pricing) };
-    }),
-  );
+export function proposalPricedSnapshot(input: PricedInput): PricedSnapshot {
+  return snapshotOfBoms(countedBoms(input), input.doc.discount);
+}
+
+/** The proposal's totals with what it costs the team and the margin left after any discount. Team only. */
+export interface ProposalSums extends PricedTotals {
+  subtotal: Money;
+  total: Money;
+  cost: Money;
+  margin: Money;
+  marginPercent: number | null;
+  /** Priced lines with no cost. */
+  uncosted: number;
+}
+
+export function proposalSums(input: PricedInput): ProposalSums | null {
+  const boms = countedBoms(input).map((g) => g.bom);
+  const sum = sumBomTotals(boms, input.doc.discount);
+  if (!sum) return null;
+  const cost = boms.reduce((n, b) => n + (b.cost?.amount ?? 0), 0);
+  const { currency, amount } = sum.subtotal;
+  return {
+    ...sum,
+    cost: { currency, amount: cost },
+    margin: { currency, amount: amount - cost },
+    marginPercent: marginPercent(amount, cost),
+    uncosted: boms.reduce((n, b) => n + b.uncosted, 0),
+  };
 }
 
 /** Draw a saved proposal. */
@@ -534,8 +567,8 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   );
   const counted = priced.filter((s) => countedIds.has(s.id));
   let currentSnapshot: PricedSnapshot | undefined;
-  const snapshotNow = () => (currentSnapshot ??= snapshotOfBoms(counted.map((s) => ({ optionId: s.id, name: s.name, room: s.room, bom: s.bom }))));
-  const sum = sumBoms(counted.map((s) => s.bom));
+  const snapshotNow = () => (currentSnapshot ??= snapshotOfBoms(counted.map((s) => ({ optionId: s.id, name: s.name, room: s.room, bom: s.bom })), doc.discount));
+  const sum = sumBoms(counted.map((s) => s.bom), doc.discount);
   const grand = new Map<string, number>();
   if (sum) grand.set(sum.total.currency, sum.total.amount);
   else for (const s of counted) for (const l of s.bom.lines) if (l.total) grand.set(l.total.currency, (grand.get(l.total.currency) ?? 0) + l.total.amount);
@@ -546,13 +579,21 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
   const firstSketch = blocks.flatMap((b) => (b.kind === "sketch" ? [input.rooms[b.roomId]!.survey] : [])).find((s) => !isBlankSketch(s));
   const firstFlow = shownFlowmaps[0] ? input.flowmaps[shownFlowmaps[0]]!.design : undefined;
   const roomName = (roomId: string) => input.rooms[roomId]?.name ?? "Room";
-  const taxRows = (b: { subtotal: Money | null; taxes: { name: string; percent: number; amount: Money }[] }, width: number) =>
-    b.subtotal && b.taxes.length
-      ? `<tr><td style="width:${width}%">Subtotal</td><td class="num">${esc(formatMoney(b.subtotal, locale))}</td></tr>${b.taxes
+  type Steps = Omit<PricedTotals, "total">;
+  // The steps from the lines to the total: a discount, when there is one, then tax on what's left.
+  const taxRows = (b: Steps, width: number) =>
+    b.subtotal && (b.taxes.length || b.discount)
+      ? `${
+          b.discount
+            ? `<tr><td style="width:${width}%">Before discount</td><td class="num">${esc(formatMoney(b.discount.before, locale))}</td></tr><tr><td>Discount${
+                b.discount.percent !== undefined ? ` (${Number(b.discount.percent.toFixed(2))}%)` : ""
+              }</td><td class="num">${esc(formatMoneyDelta({ amount: -b.discount.amount.amount, currency: b.discount.amount.currency }, locale))}</td></tr>`
+            : ""
+        }${b.taxes.length ? `<tr><td style="width:${width}%">Subtotal</td><td class="num">${esc(formatMoney(b.subtotal, locale))}</td></tr>` : ""}${b.taxes
           .map((t) => `<tr><td>${esc(taxLabel(t))}</td><td class="num">${esc(formatMoney(t.amount, locale))}</td></tr>`)
           .join("")}`
       : "";
-  const taxRowsH = (b: { subtotal: Money | null; taxes: unknown[] }) => (b.subtotal && b.taxes.length ? 7 * (1 + b.taxes.length) : 0);
+  const taxRowsH = (b: Steps) => (b.subtotal ? 7 * ((b.taxes.length ? 1 + b.taxes.length : 0) + (b.discount ? 2 : 0)) : 0);
 
   const drafts: Draft[] = [];
 
@@ -1185,7 +1226,7 @@ export function renderProposal(input: ProposalDocInput): ProposalRender {
             : money((l.after ?? l.before)!.unitPrice);
         const after = diff
           ? `<table><tbody><tr><td style="width:60%">Accepted total · ${esc(formatDate(base!.at, locale).date)}</td><td class="num">${money(diff.before.total)}</td></tr>${
-              diff.after.subtotal && diff.after.taxes.length ? taxRows(diff.after, 60) : ""
+              taxRows(diff.after, 60)
             }<tr><td>Change</td><td class="num">${delta(diff.delta)}</td></tr><tr class="total"><td>New total</td><td class="num">${
               diff.after.total ? money(diff.after.total) : esc(moneyList(grand, locale))
             }</td></tr></tbody></table>`

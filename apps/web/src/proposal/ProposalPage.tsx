@@ -25,12 +25,13 @@ import {
   type CoverPresetId,
   type PageBackground,
   type PaperSize,
+  type Pricing,
   type Product,
   type ProposalBlock,
   type ProposalDoc,
   type RichNode,
 } from "@signal/core";
-import { DESK_CSS, proposalPricedSnapshot, renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
+import { DESK_CSS, proposalPricedSnapshot, proposalSums, renderProposal, type ProposalSums, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
 import { palette, print, size } from "@signal/tokens";
 import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
@@ -55,6 +56,7 @@ import { toast } from "../ui/Toast";
 import { CompanyPanel } from "../ui/CompanyPanel";
 import { useTeamChanged } from "../ui/SettingsDialog";
 import { PageFooterFields, PageHeaderFields } from "./PageLineFields";
+import { DiscountSettings } from "./DiscountSettings";
 import { RichTextEditor } from "./RichTextEditor";
 import { revisionsDialog } from "../ui/RevisionsDialog";
 
@@ -263,6 +265,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     return diff.changed ? diff : null;
   }, [baseline, drawn, shownDoc, arrived]);
   const render = drawn?.render;
+  const sums = useMemo(() => (drawn ? proposalSums(drawn.input) : null), [drawn]);
 
   // ── Downloads ───────────────────────────────────────────────────────────
   const [busy, setBusy] = useState(false);
@@ -584,6 +587,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
               inTotal={doc.inTotal}
               accepted={baseline?.snapshot.groups.map((g) => g.optionId)}
               setInTotal={(roomId, ids) => update((d) => ({ ...d, inTotal: { ...d.inTotal, [roomId]: ids } }))}
+              discount={doc.discount}
+              sums={selectedBlock.kind === "investment" ? sums : null}
+              pricing={tree.resolvedPricing}
+              setDiscount={(discount) => update((d) => ({ ...d, discount }))}
               canEdit={canEdit}
               patch={(p) => patchBlock(selectedBlock.id, p)}
               remove={() => removeBlock(selectedBlock.id)}
@@ -1270,6 +1277,10 @@ function BlockSettings({
   inTotal,
   accepted,
   setInTotal,
+  discount,
+  sums,
+  pricing,
+  setDiscount,
   canEdit,
   patch,
   remove,
@@ -1289,6 +1300,11 @@ function BlockSettings({
   inTotal: ProposalDoc["inTotal"];
   accepted?: string[];
   setInTotal: (roomId: string, optionIds: string[]) => void;
+  /** The proposal's discount, and its totals with the team's margin (Investment page). */
+  discount: ProposalDoc["discount"];
+  sums: ProposalSums | null;
+  pricing?: Pricing;
+  setDiscount: (d: ProposalDoc["discount"]) => void;
   canEdit: boolean;
   patch: (p: Partial<ProposalBlock>) => void;
   remove: () => void;
@@ -1457,6 +1473,7 @@ function BlockSettings({
         </div>
       )}
       {block.kind === "investment" && <TotalPicks tree={tree} blocks={blocks} inTotal={inTotal} accepted={accepted} canEdit={canEdit} setInTotal={setInTotal} />}
+      {block.kind === "investment" && <DiscountSettings discount={discount} sums={sums} pricing={pricing} canEdit={canEdit} onChange={setDiscount} />}
       {about[block.kind] && (
         <div className="section">
           <p className="faint pp-note">{about[block.kind]}</p>

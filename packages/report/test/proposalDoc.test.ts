@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { starterTemplateContent, assignCableIds, BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, surveyOnly, type RichNode } from "@signal/core";
-import { bookletOrder, paginateRich, proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "../src";
+import { bookletOrder, paginateRich, proposalPricedSnapshot, proposalSums, renderProposal, richHtml, type ProposalDocInput } from "../src";
 import { palette } from "@signal/tokens";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
@@ -549,5 +549,21 @@ describe("alternatives for one room", () => {
     i.rooms = { ...i.rooms, r2: { ...i.rooms.r1!, name: "Lobby" } };
     i.flowmaps.o2 = { ...i.flowmaps.o2!, roomId: "r2" };
     expect(total(i)).toBe(only(i, "o1") + only(i, "o2"));
+  });
+});
+
+describe("a discount", () => {
+  const investment = (i: ProposalDocInput) => renderProposal(i).pages.find((p) => p.kind === "investment")!.html;
+  it("prints the steps to the total, and only then", () => {
+    expect(investment(input())).not.toContain("discount");
+    const i = input({ discount: { kind: "percent", value: 12.5 } });
+    const html = investment(i);
+    expect(html).toContain("Before discount");
+    expect(html).toContain("Discount (12.5%)");
+    const sums = proposalSums(i)!;
+    expect(sums.total.amount).toBe(sums.discount!.before.amount - sums.discount!.amount.amount);
+    expect(proposalPricedSnapshot(i).total).toEqual(sums.total);
+    // What it costs doesn't move, so the margin takes all of it.
+    expect(proposalSums(input())!.margin.amount - sums.margin.amount).toBe(sums.discount!.amount.amount);
   });
 });
