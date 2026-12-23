@@ -113,8 +113,7 @@ export const PLANS: Record<PlanId, PlanInfo> = {
     features: [
       "Everything in Pro",
       "Unlimited editors",
-      "Priority support",
-      "An onboarding call for your team",
+      "Priority email support",
       "Help moving your existing drawings over",
       "Audit log and admin controls",
     ],
