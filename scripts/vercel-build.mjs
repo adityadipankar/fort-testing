@@ -95,6 +95,8 @@ const siteRoutes = [
   { src: "^/(robots\\.txt|sitemap\\.xml|llms\\.txt)$", has: onMarketing, dest: "/_site/$1" },
   // Where to report a security problem (RFC 9116), on every host.
   { src: "^/(\\.well-known/)?security\\.txt$", dest: "/_site/security.txt" },
+  // Link previews and directories ask for favicon.ico by name; without this they get the web app's page.
+  { src: "^/favicon\\.ico$", status: 302, headers: { Location: "/site-assets/icon-512.png" } },
   // The Mac app's download button: the newest RiggStudio for Mac release (.github/workflows/desktop-release.yml).
   { src: "^/download/mac/?$", has: onMarketing, status: 302, headers: { Location: MAC_DOWNLOAD_URL, "Cache-Control": "no-store" } },
   // Paddle checkout runs here, on the domain Paddle approved: the web app's /checkout and /pay pages.

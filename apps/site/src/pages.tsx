@@ -2,7 +2,7 @@ import { colors } from "@signal/tokens";
 import { Fragment, type ReactNode } from "react";
 import { LAUNCH_OFFER, PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN, firstYearPrice, launchOfferOn, usd, type PaidPlanId } from "@signal/core";
 import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_LEAD, HERO_LINES, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
-import { Apple, Arrow, ArrowUpRight, Caret, Close, GooglePlay, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
+import { Apple, Arrow, ArrowUpRight, Caret, Close, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
 import { Phone } from "./phone";
 import { TOOL_PAGES } from "./tools/pages";
 import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
@@ -191,6 +191,7 @@ function Footer({ c }: { c: SiteConfig }) {
           <h2>Company</h2>
           <a href={href(c, "/about")}>About</a>
           <a href={href(c, "/help")}>Help center</a>
+          <a href={href(c, "/help/connect-claude")}>Connect Claude</a>
           <a href={href(c, "/contact")}>Contact</a>
           <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
         </div>
@@ -209,7 +210,13 @@ function Footer({ c }: { c: SiteConfig }) {
           )}
         </div>
       </div>
-      <div className="wrap site-foot-base">© 2026 RiggStudio</div>
+      <div className="wrap site-foot-base">
+        <p>© 2026 RiggStudio</p>
+        <p>
+          Apple, the Apple logo and App Store are trademarks of Apple Inc., registered in the U.S. and other countries. Google Play and the Google
+          Play logo are trademarks of Google LLC.
+        </p>
+      </div>
     </footer>
   );
 }
@@ -308,28 +315,26 @@ function Frame({ name, size, selected = false, className = "", children }: { nam
   );
 }
 
-/** Rigg Survey's store badges; a store that isn't live yet shows "Coming soon" instead of a link. */
+/**
+ * The stores' own badges, as they supply them. Apple's and Google's rules: never recolor, restyle, animate or crop one;
+ * at least 40px tall, both the same height, Apple's first, a quarter of the height clear all round (.stores in site.css).
+ * Artwork: developer.apple.com/app-store/marketing/guidelines and Google's Partner Marketing Hub.
+ */
+const STORE_BADGES = {
+  "App Store": { file: "app-store.svg", alt: "Download on the App Store", width: 120, height: 40 },
+  "Google Play": { file: "google-play.png", alt: "Get it on Google Play", width: 134, height: 40 },
+};
+
+/** Rigg Survey's store badges, for the stores it is live in. */
 export function StoreBadges({ only }: { only?: "App Store" | "Google Play" } = {}) {
   return (
     <div className="stores">
-      {MOBILE_APPS.filter((a) => !only || a.store === only).map((a) => {
-        const inner = (
-          <>
-            {a.store === "App Store" ? <Apple /> : <GooglePlay />}
-            <span>
-              <small>{a.live ? (a.store === "App Store" ? "Download on the" : "Get it on") : "Coming soon to"}</small>
-              {a.store}
-            </span>
-          </>
-        );
-        return a.live && a.url ? (
+      {MOBILE_APPS.filter((a) => a.live && (!only || a.store === only)).map((a) => {
+        const b = STORE_BADGES[a.store];
+        return (
           <a key={a.store} className="store" href={a.url} rel="noopener">
-            {inner}
+            <img src={`${ASSETS}/badges/${b.file}`} alt={b.alt} width={b.width} height={b.height} />
           </a>
-        ) : (
-          <span key={a.store} className="store is-soon" title={`Rigg Survey for ${a.platform} is in review`}>
-            {inner}
-          </span>
         );
       })}
     </div>
@@ -978,7 +983,7 @@ function Pricing(c: SiteConfig) {
           <div>
             <dt>Where is my data stored?</dt>
             <dd>
-              On our hosting and database providers, Vercel and Amazon Web Services. Read the <a href={href(c, "/privacy")}>privacy policy</a> for
+              In Singapore, in our database at Neon and file storage at Amazon Web Services. Read the <a href={href(c, "/privacy")}>privacy policy</a> for
               the details.
             </dd>
           </div>

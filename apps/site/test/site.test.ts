@@ -154,6 +154,15 @@ describe("website", () => {
     expect(readFileSync(join(dir, "llms.txt"), "utf8")).toContain("## Quick answers");
   });
 
+  it("shows the stores' own badges, both on every page, with the credit lines they ask for", () => {
+    for (const p of PAGES) {
+      const h = html(p.file);
+      for (const alt of ["Download on the App Store", "Get it on Google Play"]) expect(h, p.path).toContain(`alt="${alt}"`);
+      expect(h, p.path).toContain("trademarks of Apple Inc.");
+      expect(h, p.path).toContain("trademarks of Google LLC");
+    }
+  });
+
   it("welcomes AI crawlers and dates the sitemap by content, not by build", () => {
     const robots = readFileSync(join(dir, "robots.txt"), "utf8");
     for (const bot of ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"]) expect(robots).toContain(`User-agent: ${bot}`);
