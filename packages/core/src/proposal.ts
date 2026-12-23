@@ -144,7 +144,7 @@ export const COVER_PHOTOS: readonly CoverPresetId[] = [
 ];
 /** The built-in pictures that come as a hand sketch, served from /proposal-covers/<id>-sketch.webp. */
 export const COVER_SKETCHES: readonly CoverPresetId[] = [
-  "meeting-room", "auditorium", "classroom", "residential", "access-control", "camera-system", "paging-sound-masking",
+  "meeting-room", "classroom", "residential", "access-control", "camera-system", "paging-sound-masking",
   "huddle-room", "large-conference-room", "boardroom", "executive-office", "open-plan-office", "office-lounge", "office-cafe",
 ];
 /** The file name (no extension) of a built-in picture in the style asked for, or in the one style it has. */
