@@ -691,7 +691,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .hero-copy { align-items: flex-start; text-align: left; } /* left again for the longer headline (Aditya, 2026-12-21) */
 .hero h1.hero-title { max-width: var(--size-measure-lg); }
 .hero h1.hero-title { margin-bottom: 0; } /* one grid step closer to the button (Aditya, 2026-12-21) */
-.hero-title-rest { color: var(--text-secondary); }
+/* The switching ending in Rigg teal (Aditya, 2026-12-23). */
+.hero-title-rest { color: var(--logo-tile); }
 /*
  * Stripe-style: blocks pass behind the headline, and where a block's fill
  * sits under a word, that part of the word turns brand green (blocks.ts
