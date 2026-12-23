@@ -39,7 +39,16 @@ function auditQuery(f: AuditFilter, format?: "csv") {
   return s ? `?${s}` : "";
 }
 
-/** Thin client for apps/api. Network failures surface as TypeError from fetch. */
+/**
+ * The request never got an answer: no connection, server unreachable, or timed out.
+ * Browsers and Node throw a TypeError or an AbortError; Expo's fetch on iOS and Android
+ * throws its own FetchError, a plain Error whose message starts with "fetch failed:".
+ */
+export function isNetworkError(e: unknown): boolean {
+  return e instanceof TypeError || (e instanceof Error && !(e instanceof ApiError) && (e.name === "AbortError" || e.message.startsWith("fetch failed:")));
+}
+
+/** Thin client for apps/api. Network failures are recognised by isNetworkError. */
 export function createApi(baseUrl: string, opts: ApiOptions = {}) {
   const base = baseUrl.replace(/\/+$/, "");
   async function call<T>(method: string, path: string, body?: unknown, raw = false): Promise<T> {
