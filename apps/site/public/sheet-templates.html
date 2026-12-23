@@ -9,6 +9,8 @@ body { font: 12px/16px "Geist Variable", system-ui, sans-serif; letter-spacing: 
 .fit { --u: max(.94, min(1.1, tan(atan2(100vw - 72px, 324px)))); position: absolute; inset: 0; margin: auto; width: calc((100vw - 72px) / var(--u)); height: max-content; zoom: var(--u); display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 8px; margin-bottom: 10px; } b { display: block; font-size: 13px; line-height: 18px; font-weight: 500; } p { margin: 2px 0 0; font-size: 12px; line-height: 17px; color: #5d6f69; text-wrap: balance; }
 @media (max-width: 300px) { .fit { gap: 10px; } }
+/* A tall frame: one over the other, as wide as the frame's inside, or as its height allows. */
+@media (min-width: 290px) and (max-aspect-ratio: 9/10) { .fit { --u: 1; width: min(360px, 100vw - 72px, (100vh - 190px) * .75); grid-template-columns: 1fr; gap: 24px; } p { white-space: nowrap; } }
 .wait .fit { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .play * { animation: none !important; } }
 </style></head><body><div class="fit"><div><img src="sheet-template-residential.webp" alt=""><b>Residential</b><p>24 devices · 36 cables · 24U rack</p></div><div><img src="sheet-template-network-room.webp" alt=""><b>Network room</b><p>17 devices · 28 cables · 24U rack</p></div></div></body></html>
