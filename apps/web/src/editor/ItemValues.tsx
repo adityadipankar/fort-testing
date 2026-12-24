@@ -20,7 +20,7 @@ export function ItemValues({ label = "Price and details", startOpen, onStarted, 
     const r = button.current!.getBoundingClientRect();
     const above = window.innerHeight - r.bottom < ROOM;
     // Its right edge under the button's; Popover keeps it on screen.
-    setAt({ x: r.right - size["popover-md"], y: above ? r.top : r.bottom + gap.xs, above, held: !above });
+    setAt({ x: r.right - size["popover-w"], y: above ? r.top : r.bottom + gap.xs, above, held: !above });
   };
   const close = useCallback(() => {
     // Keep what was being typed: a field saves when it's left.
@@ -55,7 +55,7 @@ export function ItemValues({ label = "Price and details", startOpen, onStarted, 
       </button>
       {at &&
         createPortal(
-          <Popover anchor={at} onClose={close} width="md">
+          <Popover anchor={at} onClose={close}>
             <div ref={body} className="item-values" role="dialog" aria-label={label} tabIndex={-1}>
               {children}
             </div>
