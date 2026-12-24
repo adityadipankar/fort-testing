@@ -8,8 +8,8 @@ import { palette, print } from "@signal/tokens";
  */
 
 export const DROP_CSS =
-  `.plan-drop.over{border-color:${palette.azure[600]};outline:${print.rule * 2}pt solid ${palette.azure[600]};}` +
-  `.plan-drop button:hover{border-color:${palette.print.grey};}.plan-drop button:focus-visible{outline:${print.rule * 2}pt solid ${palette.azure[600]};outline-offset:${print.rule * 2}pt;}`;
+  `.plan-drop.over{outline:${print.rule * 2}pt solid ${palette.azure[600]};}.plan-drop.over p{color:${palette.azure[600]};}` +
+  `.plan-drop button:hover{color:${palette.print.ink};}.plan-drop button:focus-visible{outline:${print.rule * 2}pt solid ${palette.azure[600]};outline-offset:${print.rule * 2}pt;}`;
 
 const hasFile = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
 
