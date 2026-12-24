@@ -603,6 +603,27 @@ export const libraryItems = pgTable(
   (t) => [index("library_items_team_idx").on(t.teamId)],
 );
 
+/**
+ * A flowmap's copy of a library item that was edited since: `before` is the
+ * item as this flowmap last reviewed it (libraryUpdates.ts).
+ */
+export const libraryUpdates = pgTable(
+  "library_updates",
+  {
+    optionId: text("option_id")
+      .notNull()
+      .references(() => roomOptions.id, { onDelete: "cascade" }),
+    /** The copy's key in the design's products. */
+    productId: text("product_id").notNull(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => libraryItems.id, { onDelete: "cascade" }),
+    before: jsonb("before").$type<Product>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.optionId, t.productId] }), index("library_updates_item_idx").on(t.itemId)],
+);
+
 // ------------------------------------------------------------- the Rigg catalog
 
 /**

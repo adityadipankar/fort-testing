@@ -27,8 +27,8 @@ export function ProductPicker({
   tier,
   anchor,
   onPick,
-  onRemoveFromLibrary,
   onTake,
+  onOpenCatalog,
   onClose,
 }: {
   object: DeviceObject;
@@ -40,9 +40,10 @@ export function ProductPicker({
   tier?: TeamTier;
   anchor: Anchor;
   onPick: (p: Product) => void;
-  onRemoveFromLibrary: (id: string) => void;
   /** Add a Rigg catalog product to the library and use it. */
   onTake: (catalogId: string) => Promise<void>;
+  /** Open the team's catalog, on this item when one is given. Left out for people who can't change it. */
+  onOpenCatalog?: (id?: string) => void;
   onClose: () => void;
 }) {
   const [q, setQ] = useState("");
@@ -62,7 +63,7 @@ export function ProductPicker({
   const groups: [string, Product[], "lib" | "own" | "type"][] = [
     ["In this flowmap", devices(inDesign).filter((p) => !libIds.has(p.id)).filter(f), "own"],
     // Discontinued items last: still there for repairs and matching, but not the first choice.
-    ["Team library", devices(library).filter(f).sort((a, b) => Number(!!a.discontinued) - Number(!!b.discontinued)), "lib"],
+    ["Team catalog", devices(library).filter(f).sort((a, b) => Number(!!a.discontinued) - Number(!!b.discontinued)), "lib"],
     [types.others.length ? `Item types · ${getObjectType(object.objectType)?.label ?? object.name}` : "Item types", types.matches.filter(f), "type"],
     ["Other item types", types.others.filter(f), "type"],
   ];
@@ -111,13 +112,9 @@ export function ProductPicker({
         </div>
       </span>
       {kind !== "type" && <span className="price">{productPrice(p)}</span>}
-      {kind === "lib" && (
-        <button
-          className="icon-btn"
-          title="Remove from team library (flowmaps that use it keep their copy)"
-          onClick={(e) => (e.stopPropagation(), onRemoveFromLibrary(p.id))}
-        >
-          <Icon name="trash" size="xs" />
+      {kind === "lib" && onOpenCatalog && (
+        <button type="button" className="icon-btn small" title="Edit in the catalog" aria-label={`Edit ${productTitle(p)} in the catalog`} onClick={(e) => (e.stopPropagation(), onOpenCatalog(p.id))} onKeyDown={(e) => e.stopPropagation()}>
+          <Icon name="pencil" size="xs" />
         </button>
       )}
     </div>
@@ -168,7 +165,7 @@ export function ProductPicker({
               <span className="count">{offered.length}</span>
             </div>
             {offered.map((c) => (
-              <div key={c.id} className="popover-item product-row" role="button" tabIndex={0} aria-disabled={taking} title="Adds it to your team library without a price" onClick={() => take(c)} onKeyDown={(e) => e.key === "Enter" && take(c)}>
+              <div key={c.id} className="popover-item product-row" role="button" tabIndex={0} aria-disabled={taking} title="Adds it to your team catalog without a price" onClick={() => take(c)} onKeyDown={(e) => e.key === "Enter" && take(c)}>
                 <Logo brand={c.facts.brand} name={c.facts.model} size="row" />
                 <span className="grow">
                   <div className="model ellipsis">
@@ -187,9 +184,16 @@ export function ProductPicker({
         <span>
           {total} option{total === 1 ? "" : "s"}
         </span>
-        <span>
-          <kbd>esc</kbd> to close
-        </span>
+        {onOpenCatalog ? (
+          <button type="button" className="btn ghost small" onClick={() => onOpenCatalog()}>
+            <Icon name="library" size="xs" />
+            Open catalog
+          </button>
+        ) : (
+          <span>
+            <kbd>esc</kbd> to close
+          </span>
+        )}
       </div>
     </Popover>
   );

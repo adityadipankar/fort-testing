@@ -156,7 +156,10 @@ export function assignProduct(
   if (!obj) throw new Error(`Unknown object ${objectId}`);
   const ports = portsFromProduct(product, obj.ports, newId);
   const portIds = new Set(ports.map((p) => p.id));
-  const updated: DeviceObject = { ...obj, productId: product.id, ports };
+  // The product's standard quantity, unless someone already set another one on this device.
+  const standard = (obj.productId && design.products[obj.productId]?.defaultQuantity) || 1;
+  const bomQuantity = obj.productId !== product.id && obj.bomQuantity === standard ? (product.defaultQuantity ?? 1) : obj.bomQuantity;
+  const updated: DeviceObject = { ...obj, productId: product.id, ports, bomQuantity };
   const removedConnectionIds: string[] = [];
   const connections = design.connections.filter((c) => {
     const broken =

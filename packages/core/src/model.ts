@@ -153,6 +153,8 @@ export const Product = z.object({
   labourHours: z.number().min(0).max(1000).optional(),
   /** Which of the team's labour rates the hours are charged at; missing or "" = the team's default. */
   labourRateId: z.string().max(40).optional(),
+  /** The standard BOM quantity (team library): what a device starts with when this product is picked for it. Missing: 1. */
+  defaultQuantity: z.number().int().positive().max(10_000).optional(),
   ports: z.array(PortSpec).default([]),
   /** Height in rack units, for rack-mountable devices. */
   rackUnits: z.number().int().positive().optional(),

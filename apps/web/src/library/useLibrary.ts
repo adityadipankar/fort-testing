@@ -1,6 +1,7 @@
 import { DEFAULT_CURRENCY, DEFAULT_TIERS, PRICE_STALE_DAYS, type Product, type TeamTier } from "@signal/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { announceLibraryChange } from "./libraryNews";
 import type { SaveState } from "../editor/useEditor";
 
 /** Most items one save may hold (the API's limit). */
@@ -51,6 +52,7 @@ export function useLibrary() {
       if (!save.length && !remove.length) return;
       setSaveState("saving");
       const saved = await api.saveLibraryItems(save, remove);
+      announceLibraryChange();
       const sent = new Map(save.map((p, i) => [p, saved[i]!]));
       // The server dates new prices: take that in, unless the row has changed again since.
       setItems(latest.current.map((p) => sent.get(p) ?? p));

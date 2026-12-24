@@ -10,6 +10,7 @@ import { reportError } from "./sentry";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import {
+  LIBRARY_ATTRIBUTES,
   OptionStatus,
   SurveyStatus,
   OBJECT_TYPES,
@@ -269,6 +270,8 @@ import {
   listProducts,
   listLibrary,
   importLibraryItems,
+  listLibraryUpdates,
+  reviewLibraryUpdate,
   LIBRARY_SAVE_LIMIT,
   mergeLibrary,
   CATALOG_PAGE,
@@ -3370,6 +3373,23 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { versionCreated, ...row } = await markOptionReviewed(db, c.req.param("id"), rev, user.name);
     if (versionCreated) await audit.item(user, "sketch", row.roomId, "sketch.version_created", { version: row.basedOnRev });
     return c.json(row);
+  });
+  // Library items used here that were edited since, for whoever can change the flowmap to review.
+  app.get("/options/:id/library-updates", async (c) => {
+    const { access, session } = c.var;
+    // The library belongs to the team: someone from another team doesn't see into it.
+    if (access.role !== "edit" || access.teamId !== session.team.id) return c.json([]);
+    const updates = await listLibraryUpdates(db, c.req.param("id"));
+    // Without cost and margin on the plan a flowmap's costs can't change, so there is nothing to ask.
+    const costs = await featureOpen(access.teamId, "costMargin");
+    return c.json(costs ? updates : updates.map((u) => ({ ...u, item: { ...u.item, unitCost: u.before.unitCost } })));
+  });
+  // Accepted (the change itself is saved with the design) or ignored: either way, not asked again.
+  app.post("/options/:id/library-updates", async (c) => {
+    const input = await body(c, z.object({ productId: z.string().min(1).max(100), attributes: z.array(z.enum(LIBRARY_ATTRIBUTES)).min(1), seen: Product }));
+    if (c.var.access.teamId !== c.var.session.team.id) throw new NotFoundError("Library item not found");
+    await reviewLibraryUpdate(db, c.req.param("id"), input.productId, input.attributes, input.seen);
+    return c.json({ ok: true });
   });
   // Live editing: a one-use ticket to join this map's room over a WebSocket.
   // url null = connect to /api/live on the page's own host (local development).

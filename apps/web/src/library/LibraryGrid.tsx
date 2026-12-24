@@ -89,7 +89,7 @@ interface Choice {
   value: string;
 }
 
-const NUMERIC = new Set<LibraryField>(["size", "cost", "price", "hours"]);
+const NUMERIC = new Set<LibraryField>(["size", "cost", "price", "hours", "margin", "quantity"]);
 /** Fields where the text has to be one of the choices, so Enter takes the first match. */
 const STRICT = new Set<LibraryField>(["type", "tier", "unit"]);
 
@@ -173,8 +173,8 @@ export function LibraryGrid(p: Props) {
   useEffect(() => {
     const r = p.start ? cells.findIndex((x) => x.id === p.start!.id) : -1;
     if (r < 0) return;
-    setActive({ r, c: 0 });
     setAnchor(null);
+    setActive({ r, c: 0 });
     setEditing({ text: "", typed: false, pick: -1 });
     reveal({ r, c: 0 });
   }, [p.start]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -221,7 +221,7 @@ export function LibraryGrid(p: Props) {
 
   // ── Editing ────────────────────────────────────────────────────────────
   const blocked = (f: LibraryField) =>
-    readOnly ? "You can view the library, not change it." : LIBRARY_COMPUTED.has(f) ? "Rigg fills this in when the price changes." : f === "cost" ? p.costLocked : undefined;
+    readOnly ? "You can view the library, not change it." : LIBRARY_COMPUTED.has(f) ? "Rigg fills this in when the price changes." : f === "cost" || f === "margin" ? p.costLocked : undefined;
 
   const startEdit = (initial?: string) => {
     if (!current || !field) return;

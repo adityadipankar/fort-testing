@@ -23,6 +23,7 @@ import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import type { Anchor } from "../ui/Popover";
 import { Select } from "../ui/Select";
+import { ItemValues } from "./ItemValues";
 import { ProductFields, productPrice, productTitle } from "./ProductFields";
 import { Field, TextField } from "./PropertiesPanel";
 
@@ -41,11 +42,14 @@ interface Props {
   /** Open the product picker for a tier. */
   pick: (tier: string, at: Anchor) => void;
   saveToLibrary: (p: Product) => void;
+  /** The product just started from scratch, whose values open by themselves. */
+  fillIn?: string;
+  onFillIn?: () => void;
 }
 
 /**
  * The selected device in each of the team's budget tiers, worked like the BOM:
- * the tiers as a switch beside the title, and one set of details below for the
+ * the tiers as a switch above the product, and one set of details below for the
  * tier chosen. The drawing's own tier shows `children`; the others show what
  * the device becomes there. Hidden while there's nothing to show and nothing
  * to edit, which leaves the children alone.
@@ -89,8 +93,8 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
   const other = tier.id === BASE_TIER ? undefined : chosen(tier);
   return (
     <>
+      <h3>Device</h3>
       <div className="tier-head">
-        <h3>Device</h3>
         <div className="seg" role="group" aria-label="Budget tier">
           {tiers.map((t) => {
             const x = t.id === BASE_TIER ? product : chosen(t);
@@ -111,10 +115,7 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
         </div>
       </div>
       {tier.id === BASE_TIER ? (
-        <>
-          {p.children}
-          {p.lineTotal(product)}
-        </>
+        p.children
       ) : other ? (
         <TierDetails key={tier.id} {...p} tier={tier} base={base} other={other} problems={trouble(tier)} />
       ) : (
@@ -133,11 +134,11 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
         <div className="tier-fill">
           {here.length > 0 && (
             <button className="btn" onClick={() => apply(applyTierFill(design, here))} title={here.map((f) => `${f.tier.name}: ${productTitle(f.product)}, ${productPrice(f.product)}`).join("\n")}>
-              <Icon name="library" size="xs" /> Fill tiers from the library
+              <Icon name="library" size="xs" /> Fill tiers from the catalog
             </button>
           )}
           {fills.length > here.length && (
-            <button className="btn ghost" onClick={() => apply(applyTierFill(design, fills))} title="Give every device on this flowmap your library's first choice in each tier it has none for. Alternatives you chose stay.">
+            <button className="btn ghost" onClick={() => apply(applyTierFill(design, fills))} title="Give every device on this flowmap your team catalog's first choice in each tier it has none for. Alternatives you chose stay.">
               Fill the whole flowmap ({fills.length})
             </button>
           )}
@@ -182,7 +183,7 @@ export function TierFillSection({ design, library, lookup, pricing, readOnly, ap
     <div className="section">
       <h3>Budget tiers</h3>
       <p className="hint">
-        Your library has products for {devices} product{devices === 1 ? "" : "s"} on this flowmap. The drawing stays as it is, and alternatives you chose are kept.
+        Your team catalog has products for {devices} product{devices === 1 ? "" : "s"} on this flowmap. The drawing stays as it is, and alternatives you chose are kept.
       </p>
       <div className="tier-fill">
         <button className="btn" onClick={() => apply(applyTierFill(design, fills))}>
@@ -204,36 +205,40 @@ function TierDetails(p: Props & { tier: TeamTier; base: TeamTier; other: Product
   const uses = productUseCount(design, other.id);
   return (
     <>
-      <button className="product-btn" disabled={readOnly} title={readOnly ? undefined : `Pick another product for ${tier.name}`} onClick={(e) => p.pick(tier.id, anchorAt(e))}>
-        <Logo brand={other.brand} name={other.name} size="md" />
-        <span className="grow">
-          <div className="sku ellipsis">{productTitle(other)}</div>
-          <div className={`sub ellipsis ${other.unitPrice.amount ? "" : "unset"}`} title={diff ? `Compared with ${p.base.name}` : undefined}>
-            {productPrice(other)}
-            {!!diff && ` (${diff > 0 ? "+" : "−"}${formatMoney({ ...other.unitPrice, amount: Math.abs(diff) }).replace(/\.00$/, "")})`}
-          </div>
-        </span>
-        {!readOnly && <Icon name="chevron" />}
-      </button>
+      <div className="item-pick">
+        <button className="product-btn" disabled={readOnly} title={readOnly ? undefined : `Pick another product for ${tier.name}`} onClick={(e) => p.pick(tier.id, anchorAt(e))}>
+          <Logo brand={other.brand} name={other.name} size="md" />
+          <span className="grow">
+            <div className="sku ellipsis">{productTitle(other)}</div>
+            <div className={`sub ellipsis ${other.unitPrice.amount ? "" : "unset"}`} title={diff ? `Compared with ${p.base.name}` : undefined}>
+              {productPrice(other)}
+              {!!diff && ` (${diff > 0 ? "+" : "−"}${formatMoney({ ...other.unitPrice, amount: Math.abs(diff) }).replace(/\.00$/, "")})`}
+            </div>
+          </span>
+          {!readOnly && <Icon name="chevron" />}
+        </button>
+        <ItemValues startOpen={p.fillIn === other.id} onStarted={p.onFillIn}>
+          <ProductFields
+            product={other}
+            design={design}
+            readOnly={readOnly}
+            currency={p.currency}
+            pricing={p.pricing}
+            rackUnits={p.object.placement.kind === "rack"}
+            loads={other.poeBudgetW || other.category === "network" ? "poe-supply" : other.poeDrawW ? "poe-draw" : "device"}
+            onChange={(patch) => apply(updateProduct(design, other.id, patch, p.lookup))}
+            library={p.library}
+            onSaveToLibrary={() => p.saveToLibrary(other)}
+          />
+          {uses === 1 && <div className="muted text-caption">Also used on the drawing. Changes here apply there too.</div>}
+          {p.lineTotal(other, extras)}
+        </ItemValues>
+      </div>
       {p.problems.map((m) => (
         <div key={m} className="tier-note text-caption" role="status">
           <Icon name="alert" size="xs" /> <span>{m}. The cable is still counted.</span>
         </div>
       ))}
-      <ProductFields
-        product={other}
-        design={design}
-        readOnly={readOnly}
-        currency={p.currency}
-        pricing={p.pricing}
-        rackUnits={p.object.placement.kind === "rack"}
-        loads={other.poeBudgetW || other.category === "network" ? "poe-supply" : other.poeDrawW ? "poe-draw" : "device"}
-        onChange={(patch) => apply(updateProduct(design, other.id, patch, p.lookup))}
-        library={p.library}
-        inLibrary={p.library.some((x) => x.id === other.id)}
-        onSaveToLibrary={() => p.saveToLibrary(other)}
-      />
-      {uses === 1 && <div className="muted text-caption">Also used on the drawing. Changes here apply there too.</div>}
       {(extras.length > 0 || !readOnly) && (
         <div className="tier-extras">
           <div className="text-caption muted">Comes with, per device</div>
@@ -274,7 +279,6 @@ function TierDetails(p: Props & { tier: TeamTier; base: TeamTier; other: Product
           )}
         </div>
       )}
-      {p.lineTotal(other, extras)}
       {!readOnly && (
         <button className="btn ghost" onClick={() => apply(setAlternative(design, product.id, tier.id, undefined))} title={`${tier.name} goes back to the same as ${p.base.name}`}>
           <Icon name="trash" size="xs" /> Remove from {tier.name}

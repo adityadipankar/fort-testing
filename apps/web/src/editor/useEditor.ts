@@ -1,5 +1,5 @@
 import { ApiError, mergeDesigns, type Option, type ProjectTree, type Room } from "@signal/client";
-import {
+import { acceptLibraryChanges, libraryChanges, takeAttributes, type LibraryAttribute, type LibraryUpdate,
   DEFAULT_CABLE_ID_PATTERN,
   resolvePricing,
   type Pricing,
@@ -20,8 +20,10 @@ import {
   type OptionStatus,
   type Comment,
   type Product,
+  updateProduct,
 } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onLibraryNews } from "../library/libraryNews";
 import { api, newId } from "../api";
 import { LiveRoom, type LiveStatus, type Peer, type ServerMessage } from "./live";
 
@@ -444,12 +446,55 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
         const saved = await api.saveLibraryItem({ ...product, id: own });
         if (own !== product.id && latest.current) apply(rekeyProduct(latest.current, product.id, own));
         setLibrary((l) => [...l.filter((x) => x.id !== saved.id), saved]);
-        flash(`Saved ${[saved.brand, saved.model].filter(Boolean).join(" ") || saved.name} to your team library`);
+        flash(`Saved ${[saved.brand, saved.model].filter(Boolean).join(" ") || saved.name} to your team catalog`);
       } catch {
-        flash("Couldn't save to the library");
+        flash("Couldn't save to the catalog");
       }
     },
     [flash, library, apply],
+  );
+  /**
+   * Library items used here that were edited since this flowmap last took or
+   * turned down their values. Only for someone who can change the flowmap.
+   */
+  const [libraryUpdates, setLibraryUpdates] = useState<LibraryUpdate[]>([]);
+  const canReview = loaded && kind === "flowmap" && !readOnly;
+  const loadLibraryUpdates = useCallback(async () => {
+    if (!canReview) return setLibraryUpdates([]);
+    // Not worth a message: they're asked for again when the window is next looked at.
+    await api.libraryUpdates(optionId).then(setLibraryUpdates, () => undefined);
+  }, [canReview, optionId]);
+  useEffect(() => {
+    void loadLibraryUpdates();
+    // Edited in another tab, or by a teammate while this one was out of sight.
+    return onLibraryNews(() => {
+      void loadLibraryUpdates();
+      void api.library().then(setLibrary, () => undefined);
+    });
+  }, [loadLibraryUpdates]);
+  const rates = option?.pricing?.labourRates;
+  const libraryChanged = useMemo(() => (design && canReview ? libraryChanges(design, libraryUpdates, rates) : []), [design, canReview, libraryUpdates, rates]);
+  /** Accept changes made in the catalog (one step undo takes back), or ignore them: this flowmap isn't asked about them again. */
+  const reviewLibrary = useCallback(
+    async (picks: { update: LibraryUpdate; attributes: LibraryAttribute[] }[], accept: boolean) => {
+      if (!latest.current) return;
+      if (accept) apply(picks.reduce((d, p) => acceptLibraryChanges(d, p.update, p.attributes), latest.current));
+      setLibraryUpdates((all) =>
+        all.map((u) => {
+          const pick = picks.find((p) => p.update.productId === u.productId);
+          return pick ? { ...u, before: takeAttributes(u.before, pick.update.item, pick.attributes) } : u;
+        }),
+      );
+      try {
+        // Accepted values are saved first, so they can't be marked as reviewed and then lost.
+        if (accept && !(await flush())) throw new Error("not saved");
+        await Promise.all(picks.map((p) => api.reviewLibraryUpdate(optionId, { productId: p.update.productId, attributes: p.attributes, seen: p.update.item })));
+      } catch {
+        flash("Couldn't save your answer. Check the connection and try again.");
+        await loadLibraryUpdates();
+      }
+    },
+    [apply, flush, optionId, flash, loadLibraryUpdates],
   );
   /** Put a Rigg catalog product in the team's library and hand back the item, or null when it failed. */
   const takeFromCatalog = useCallback(
@@ -465,17 +510,6 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     },
     [flash],
   );
-  const removeFromLibrary = useCallback(
-    async (id: string) => {
-      try {
-        await api.deleteLibraryItem(id);
-        setLibrary((l) => l.filter((x) => x.id !== id));
-      } catch {
-        flash("Couldn't remove it from the library");
-      }
-    },
-    [flash],
-  );
 
   return {
     option,
@@ -484,8 +518,9 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     catalog,
     library,
     saveToLibrary,
+    libraryChanged,
+    reviewLibrary,
     takeFromCatalog,
-    removeFromLibrary,
     lookup,
     design,
     cableIdPattern,

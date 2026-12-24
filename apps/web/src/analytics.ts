@@ -15,7 +15,7 @@ import { setErrorUser } from "./sentry";
 export { track } from "@signal/analytics";
 
 /** Pages titled with a customer's file name: the files, and the links clients open. */
-export const isNamedPage = (path: string) => /^\/((options|boms|proposals|invoices|review|p|i)\/[^/]|rooms\/[^/]+\/survey)/.test(path);
+export const isNamedPage = (path: string) => /^\/((options|boms|proposals|invoices|review|p|i)\/[^/]|library\/items\/|rooms\/[^/]+\/survey)/.test(path);
 
 /** Tell analytics the address is about to change (router.ts). */
 export const leavingFor = (to: string) => beforePage(to.replace(/[?#].*$/, ""));
@@ -56,6 +56,7 @@ export function screenName(path: string): string {
     "/rooms/:id/survey": "Sketch",
     "/boms/:id": "BOM",
     "/proposals/:id": "Proposal",
+    "/library/items/:id": "Catalog item",
     "/invoices": "Invoices",
     "/invoices/:id": "Invoice",
     "/p/:id": "Client proposal",
@@ -203,6 +204,7 @@ export const API_EVENTS: Record<string, Mapper> = {
   markReviewed: () => ["sketch_changes_reviewed"],
   saveLibraryItem: () => ["library_item_save"],
   deleteLibraryItem: () => ["library_item_delete"],
+  reviewLibraryUpdate: (args) => ["library_update_review", { changes: a<{ attributes?: unknown[] }>(args, 1)?.attributes?.length ?? 0 }],
   takeFromCatalog: () => ["catalog_product_add"],
   setCatalogSharing: (args) => ["catalog_sharing", { on: Boolean(a<{ on?: boolean }>(args, 0)?.on) }],
   // Sharing and approval

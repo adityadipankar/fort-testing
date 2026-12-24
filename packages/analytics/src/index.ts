@@ -91,6 +91,7 @@ export function normalizePath(path: string): string {
       const prev = all[i - 1];
       // One of a flowmap's other BOMs: /options/:id/bom/:id.
       if (prev === "bom" && all[i - 3] === "options") return ":id";
+      if (prev === "items" && all[i - 2] === "library") return ":id";
       if (prev && ["projects", "rooms", "options", "boms", "proposals", "invoices", "review", "p", "i", "join"].includes(prev)) return ":id";
       return s;
     })

@@ -111,6 +111,7 @@ import {
   Bell,
   Signpost,
   GearSix,
+  SlidersHorizontal,
   Monitor,
   DeviceMobile,
   At,
@@ -274,6 +275,8 @@ const ICONS = {
   /** Notifications inbox. */
   bell: Bell,
   settings: GearSix,
+  /** An item's price and other values for this job. */
+  sliders: SlidersHorizontal,
   monitor: Monitor,
   phone: DeviceMobile,
   /** An @mention. */

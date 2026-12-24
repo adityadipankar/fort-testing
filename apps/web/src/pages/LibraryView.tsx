@@ -18,6 +18,7 @@ import { MergeLibraryDialog } from "./MergeLibraryDialog";
 import { api, newId } from "../api";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { LibraryGrid, type GridSection, type GridSort } from "../library/LibraryGrid";
+import { libraryItemPath } from "../library/libraryNews";
 import { useLibrary } from "../library/useLibrary";
 import { linkProps, navigate } from "../router";
 import { useSession } from "../session";
@@ -45,6 +46,7 @@ const sortValue = (p: Product, f: LibraryField, text: (p: Product) => string): s
   f === "price" ? p.unitPrice.amount || null
   : f === "cost" ? p.unitCost?.amount || null
   : f === "hours" ? p.labourHours || null
+  : f === "margin" || f === "quantity" ? Number(text(p)) || null
   : f === "size" ? (guessScreenInches(p) ?? null)
   : text(p) || null;
 
@@ -155,7 +157,7 @@ export function LibraryView() {
   // Grouped by type, each tier's items sit together in that order, unless a column is sorted.
   // Then the tier sits beside the name, so the order can be read without scrolling sideways.
   const fields = useMemo(() => {
-    const shown = costs ? LIBRARY_FIELDS : LIBRARY_FIELDS.filter((f) => f !== "cost" && f !== "hours");
+    const shown = costs ? LIBRARY_FIELDS : LIBRARY_FIELDS.filter((f) => f !== "cost" && f !== "margin" && f !== "hours");
     return byKind ? (["name", "tier", ...shown.filter((f) => f !== "name" && f !== "tier")] as const) : shown;
   }, [costs, byKind]);
   const inOrder = byKind && !sort && filter !== "duplicates";
@@ -251,6 +253,7 @@ export function LibraryView() {
     const all = one ? "" : ` ${list.length} items`;
     const spot = one ? places.get(p.id) : undefined;
     return [
+      ...(one ? [{ label: "Open item", icon: "pencil" as const, onSelect: () => void lib.flush().then(() => navigate(libraryItemPath(p.id))) }] : []),
       ...(spot
         ? [
             ...(spot.at > 0 ? [{ label: `Make first choice in ${spot.tier}`, onSelect: () => place(p.id, 0) }, { label: `Move up in ${spot.tier}`, icon: "arrowUp" as const, onSelect: () => place(p.id, spot.at - 1) }] : []),

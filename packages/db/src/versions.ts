@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { keepLockedIds, type RoomDesign } from "@signal/core";
 import type { Db } from "./client";
+import { copyLibraryUpdates } from "./libraryUpdates";
 import { ConflictError, NotFoundError, getOption, sameJson, saveDesign, type RoomOptionRow } from "./repo";
 import { flowmapVersions, roomOptions, type FlowmapVersionReason } from "./schema";
 
@@ -162,5 +163,6 @@ export async function copyFlowmapVersion(db: Db, optionId: string, id: string, n
     .insert(roomOptions)
     .values({ id: newId, roomId: option.roomId, name: name || `${option.name} (${version.name || "copy"})`, design: version.design, basedOnRev: version.basedOnRev, editedAt: new Date(), editedBy: by })
     .returning();
+  await copyLibraryUpdates(db, optionId, newId);
   return row!;
 }

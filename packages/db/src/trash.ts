@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import type { Db } from "./client";
 import { type ProjectPricing, ProposalDoc, remapProposalDoc } from "@signal/core";
+import { copyLibraryUpdates } from "./libraryUpdates";
 import { NotFoundError, nextSketchName, type ProjectRow, type RoomOptionRow, type RoomRow } from "./repo";
 import { bomSheets, projects, proposals, roomOptions, rooms, sketchRevisions, userItems } from "./schema";
 
@@ -148,6 +149,7 @@ export async function duplicateOption(db: Db, id: string, newId: string): Promis
   const [o] = await db.select().from(roomOptions).where(eq(roomOptions.id, id));
   if (!o) throw new NotFoundError(`Option ${id} not found`);
   const [row] = await db.insert(roomOptions).values({ id: newId, roomId: o.roomId, name: copyName(o.name), design: o.design, basedOnRev: o.basedOnRev }).returning();
+  await copyLibraryUpdates(db, id, newId);
   return row!;
 }
 
@@ -190,7 +192,11 @@ export async function duplicateRoom(db: Db, roomId: string, newId: (prefix: stri
     .from(roomOptions)
     .where(and(eq(roomOptions.roomId, roomId), isNull(roomOptions.deletedAt)))
     .orderBy(asc(roomOptions.createdAt));
-  for (const o of os) await db.insert(roomOptions).values({ id: newId("opt"), roomId: row!.id, name: o.name, design: o.design, basedOnRev: o.basedOnRev });
+  for (const o of os) {
+    const optionId = newId("opt");
+    await db.insert(roomOptions).values({ id: optionId, roomId: row!.id, name: o.name, design: o.design, basedOnRev: o.basedOnRev });
+    await copyLibraryUpdates(db, o.id, optionId);
+  }
   return row!;
 }
 
@@ -260,6 +266,7 @@ export async function duplicateProject(db: Db, id: string, newId: (prefix: strin
       const optionId = newId("opt");
       optionIds.set(o.id, optionId);
       await db.insert(roomOptions).values({ id: optionId, roomId, name: o.name, status: o.status, design: o.design, basedOnRev: o.basedOnRev });
+      await copyLibraryUpdates(db, o.id, optionId);
     }
   }
   // Independent BOMs: copies keep pointing at the copied flowmap they were unlinked from.

@@ -56,6 +56,7 @@ export * from "./choice";
 export * from "./invoice";
 export * from "./idLock";
 export * from "./libraryTidy";
+export * from "./libraryUse";
 export * from "./brands";
 export * from "./sharedCatalog";
 export * from "./revisions";

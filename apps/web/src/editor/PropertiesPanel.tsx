@@ -22,9 +22,6 @@ import {
   updateProduct,
   detachProduct,
   putProduct,
-  isPin,
-  type Comment,
-  type CommentThread,
   type DeviceObject,
   type Issue,
   type BomItem,
@@ -36,9 +33,7 @@ import {
 } from "@signal/core";
 import { formatLength, mapLockOf, rackMinSize, resizeRack, setMapLocked } from "@signal/core";
 import { useLengthUnit } from "../survey/unit";
-import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { Avatar } from "../ui/Avatar";
-import { MentionPeople, ThreadView, timeAgo, useThreads, type CommentActions } from "./Comments";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
@@ -47,6 +42,8 @@ import { SeverityIcon } from "./ChecksPanel";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
+import { standardValues } from "./libraryItem";
+import { ItemValues } from "./ItemValues";
 import { LoadRows } from "./Loads";
 import { DeviceTiers } from "./TierAlternatives";
 import type { Anchor } from "../ui/Popover";
@@ -62,6 +59,8 @@ interface Props {
   /** The team's library. */
   library: Product[];
   saveToLibrary: (p: Product) => void;
+  /** Open an item in the team's catalog. Left out for people who can't change it. */
+  openCatalog?: (id: string) => void;
   lookup: (id: string) => Product | undefined;
   newId: (prefix: string) => string;
   selection: Selection;
@@ -79,12 +78,10 @@ interface Props {
   /** `tier`: pick what the device becomes in that budget tier, not what's on the drawing. */
   openProductPicker: (objectId: string, at: Anchor, tier?: string) => void;
   openPortPicker: (objectId: string, portId: string, at: Anchor) => void;
+  /** A device just started from scratch: open its values, since everything is still to fill in. */
+  fillIn?: string;
+  onFillIn?: () => void;
   summary: ReactNode;
-  comments: CommentActions;
-  /** Open a pinned thread on the map. */
-  showThread: (id: string) => void;
-  showResolved: boolean;
-  setShowResolved: (v: boolean) => void;
   /** Several things selected at once: align, space, group and delete them together. */
   multi?: MultiActions;
 }
@@ -303,7 +300,6 @@ export function PropertiesPanel(p: Props) {
   return (
     <aside className="panel right">
       {p.summary}
-      <Comments {...p} />
     </aside>
   );
 }
@@ -365,7 +361,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
     <button
       className="product-btn"
       disabled={readOnly}
-      title={readOnly ? undefined : "Pick from this flowmap, your team library or the item types"}
+      title={readOnly ? undefined : "Pick from this flowmap, your team catalog or the item types"}
       onClick={(e) => p.openProductPicker(o.id, { x: e.clientX - 380, y: e.clientY - 40 })}
     >
       {product ? (
@@ -503,22 +499,30 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             pick={(tier, at) => p.openProductPicker(o.id, at, tier)}
             saveToLibrary={p.saveToLibrary}
             lineTotal={lineTotal}
+            fillIn={p.fillIn}
+            onFillIn={p.onFillIn}
           >
-            {pickButton}
-            <ProductFields
-              product={product}
-              design={design}
-              readOnly={readOnly}
-              currency={p.currency}
-              pricing={p.pricing}
-              rackUnits={o.placement.kind === "rack"}
-              loads={product.poeBudgetW || product.category === "network" ? "poe-supply" : product.poeDrawW || o.ports.some((x) => x.signal === "poe" && x.direction === "in") ? "poe-draw" : "device"}
-              onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
-              library={p.library}
-              inLibrary={p.library.some((x) => x.id === product.id)}
-              onSaveToLibrary={() => p.saveToLibrary({ ...product, ports: o.ports.map(({ id: _id, ...spec }) => spec) })}
-              onDetach={() => apply(detachProduct(design, o.id, p.newId("pd"), lookup))}
-            />
+            <div className="item-pick">
+              {pickButton}
+              <ItemValues startOpen={p.fillIn === product.id} onStarted={p.onFillIn}>
+                <ProductFields
+                  product={product}
+                  design={design}
+                  readOnly={readOnly}
+                  currency={p.currency}
+                  pricing={p.pricing}
+                  rackUnits={o.placement.kind === "rack"}
+                  loads={product.poeBudgetW || product.category === "network" ? "poe-supply" : product.poeDrawW || o.ports.some((x) => x.signal === "poe" && x.direction === "in") ? "poe-draw" : "device"}
+                  onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
+                  library={p.library}
+                  quantity={o.bomQuantity}
+                  onUseStandard={(item) => apply(updateObject(updateProduct(design, product.id, standardValues(item), lookup), o.id, { bomQuantity: item.defaultQuantity ?? 1 }))}
+                  onSaveToLibrary={() => p.saveToLibrary({ ...product, ports: o.ports.map(({ id: _id, ...spec }) => spec) })}
+                  onDetach={() => apply(detachProduct(design, o.id, p.newId("pd"), lookup))}
+                />
+                {lineTotal(product)}
+              </ItemValues>
+            </div>
           </DeviceTiers>
         ) : (
           <>
@@ -623,38 +627,42 @@ function ConnectionProps(p: Props & { connectionId: string }) {
           />
         </Field>
         <Field label="Cable">
-          <Select
-            disabled={readOnly}
-            value={c.cable.productId ?? ""}
-            onChange={(e) => {
-              const k = cables.find((x) => x.id === e.target.value) ?? (e.target.value ? lookup(e.target.value) : undefined);
-              const next = k && !design.products[k.id] ? putProduct(design, k) : design;
-              apply(updateConnection(next, c.id, { cable: { ...c.cable, productId: k?.id } }));
-            }}
-          >
-            <option value="">No cable chosen</option>
-            {cable && !cables.some((k) => k.id === cable.id) && <option value={cable.id}>{productTitle(cable)}</option>}
-            {cables.map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.brand || k.model ? `${productTitle(k)} · ${k.name}` : k.name}
-              </option>
-            ))}
-          </Select>
+          <div className="item-pick">
+            <Select
+              disabled={readOnly}
+              value={c.cable.productId ?? ""}
+              onChange={(e) => {
+                const k = cables.find((x) => x.id === e.target.value) ?? (e.target.value ? lookup(e.target.value) : undefined);
+                const next = k && !design.products[k.id] ? putProduct(design, k) : design;
+                apply(updateConnection(next, c.id, { cable: { ...c.cable, productId: k?.id } }));
+              }}
+            >
+              <option value="">No cable chosen</option>
+              {cable && !cables.some((k) => k.id === cable.id) && <option value={cable.id}>{productTitle(cable)}</option>}
+              {cables.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.brand || k.model ? `${productTitle(k)} · ${k.name}` : k.name}
+                </option>
+              ))}
+            </Select>
+            {cable && (
+              <ItemValues>
+                <ProductFields
+                  product={cable}
+                  design={design}
+                  readOnly={readOnly}
+                  currency={p.currency}
+                  pricing={p.pricing}
+                  priceUnit
+                  onChange={(patch) => apply(updateProduct(design, cable.id, patch, lookup))}
+                  library={p.library}
+                  onOpenCatalog={p.openCatalog}
+                  onSaveToLibrary={() => p.saveToLibrary(cable)}
+                />
+              </ItemValues>
+            )}
+          </div>
         </Field>
-        {cable && (
-          <ProductFields
-            product={cable}
-            design={design}
-            readOnly={readOnly}
-            currency={p.currency}
-            pricing={p.pricing}
-            priceUnit
-            onChange={(patch) => apply(updateProduct(design, cable.id, patch, lookup))}
-            library={p.library}
-            inLibrary={p.library.some((x) => x.id === cable.id)}
-            onSaveToLibrary={() => p.saveToLibrary(cable)}
-          />
-        )}
         <Field label="Length">
           <TextField
             value={c.cable.lengthM !== undefined ? String(c.cable.lengthM) : ""}
@@ -761,38 +769,42 @@ function RackProps(p: Props & { rack: Rack }) {
           <TextField value={rack.ref} mono disabled={readOnly || !!design.idLock} title={design.idLock ? ID_LOCKED : undefined} onCommit={(v) => v.trim() && set({ ref: v.trim().toUpperCase() })} />
         </Field>
         <Field label="Rack type">
-          <Select
-            disabled={readOnly}
-            value={rack.productId ?? ""}
-            onChange={(e) => {
-              const prod = racks.find((r) => r.id === e.target.value);
-              const next = prod && !design.products[prod.id] ? putProduct(design, prod) : design;
-              apply(resizeRack(updateRack(next, rack.id, { productId: prod?.id }), rack.id, prod?.capacityU ?? rack.sizeU, lookup));
-            }}
-          >
-            <option value="">Not on the BOM</option>
-            {product && !racks.some((r) => r.id === product.id) && <option value={product.id}>{productTitle(product)}</option>}
-            {racks.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.brand || r.model ? `${productTitle(r)} · ${r.name}` : r.name}
-              </option>
-            ))}
-          </Select>
+          <div className="item-pick">
+            <Select
+              disabled={readOnly}
+              value={rack.productId ?? ""}
+              onChange={(e) => {
+                const prod = racks.find((r) => r.id === e.target.value);
+                const next = prod && !design.products[prod.id] ? putProduct(design, prod) : design;
+                apply(resizeRack(updateRack(next, rack.id, { productId: prod?.id }), rack.id, prod?.capacityU ?? rack.sizeU, lookup));
+              }}
+            >
+              <option value="">Not on the BOM</option>
+              {product && !racks.some((r) => r.id === product.id) && <option value={product.id}>{productTitle(product)}</option>}
+              {racks.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.brand || r.model ? `${productTitle(r)} · ${r.name}` : r.name}
+                </option>
+              ))}
+            </Select>
+            {product && (
+              <ItemValues>
+                <ProductFields
+                  product={product}
+                  design={design}
+                  readOnly={readOnly}
+                  currency={p.currency}
+                  pricing={p.pricing}
+                  loads="rack"
+                  onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
+                  library={p.library}
+                  onOpenCatalog={p.openCatalog}
+                  onSaveToLibrary={() => p.saveToLibrary(product)}
+                />
+              </ItemValues>
+            )}
+          </div>
         </Field>
-        {product && (
-          <ProductFields
-            product={product}
-            design={design}
-            readOnly={readOnly}
-            currency={p.currency}
-            pricing={p.pricing}
-            loads="rack"
-            onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
-            library={p.library}
-            inLibrary={p.library.some((x) => x.id === product.id)}
-            onSaveToLibrary={() => p.saveToLibrary(product)}
-          />
-        )}
         <RackSizeField key={rack.id} rack={rack} design={design} lookup={lookup} disabled={readOnly} apply={apply} />
         <Field label="Location">
           <TextField value={rack.location} disabled={readOnly} placeholder="e.g. AV closet" onCommit={(v) => set({ location: v })} />
@@ -907,91 +919,6 @@ export function IssuesList({ issues, design, select, title = "Checks" }: { issue
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-/**
- * Comments in the side panel, with nothing selected: every thread on the
- * flowmap, newest activity first; a pin's thread opens on the map. Comments
- * belong to the map, so objects, cables and areas have none of their own.
- */
-function Comments(p: Props) {
-  const { design, comments: actions } = p;
-  const [open, setOpen] = useState<string | null>(null);
-  const people = useContext(MentionPeople);
-  const threads = useThreads(design.comments);
-  const shown = threads.filter((t) => !t.root.resolved || p.showResolved || open === t.root.id);
-  const resolvedCount = threads.filter((t) => t.root.resolved).length;
-  const where = (c: Comment) => {
-    if (!isPin(c)) return "flowmap";
-    const { areaId } = c.target;
-    return areaId ? `map · ${design.areas.find((a) => a.id === areaId)?.name ?? "area"}` : "map";
-  };
-  const show = (c: Comment) => {
-    if (isPin(c)) p.showThread(c.id);
-    else setOpen(open === c.id ? null : c.id);
-  };
-  const last = (t: CommentThread) => (t.replies.length ? t.replies[t.replies.length - 1]!.createdAt : t.root.createdAt);
-  return (
-    <div className="section">
-      <h3>
-        <span>
-          Comments {threads.length > 0 && <span className="muted">· {threads.length - resolvedCount} open</span>}
-        </span>
-        <span className="grow" />
-        {resolvedCount > 0 && (
-          <label className="check-label muted">
-            <input type="checkbox" checked={p.showResolved} onChange={(e) => p.setShowResolved(e.target.checked)} /> Resolved ({resolvedCount})
-          </label>
-        )}
-      </h3>
-      {[...shown]
-        .sort((a, b) => last(b).localeCompare(last(a)))
-        .map((t) =>
-          open === t.root.id ? (
-            <ThreadView key={t.root.id} thread={t} actions={actions} compact />
-          ) : (
-            <button key={t.root.id} className={`comment-item${t.root.resolved ? " resolved" : ""}`} onClick={() => show(t.root)}>
-              <Avatar id={t.root.authorId} name={t.root.author} avatar={people.find((p) => p.id === t.root.authorId)?.avatar} size="small" />
-              <span className="comment-item-main">
-                <span className="comment-msg-head">
-                  <span className="comment-author ellipsis">{t.root.author}</span>
-                  <span className="comment-time">{timeAgo(t.root.createdAt)}</span>
-                </span>
-                <span className="comment-item-text">{t.root.text}</span>
-                <span className="comment-item-meta">
-                  on {where(t.root)}
-                  {t.replies.length ? ` · ${t.replies.length} ${t.replies.length === 1 ? "reply" : "replies"}` : ""}
-                  {t.root.resolved ? " · resolved" : ""}
-                </span>
-              </span>
-            </button>
-          ),
-        )}
-      {threads.length === 0 && (
-        <p className="muted comment-empty">
-          Press <kbd>C</kbd> and click anywhere on the map to leave a comment.
-        </p>
-      )}
-      <NewGeneral placeholder="Comment on the whole flowmap…" onPost={(text) => actions.post({ kind: "canvas", position: { x: 0, y: 0 } }, text)} />
-    </div>
-  );
-}
-
-function NewGeneral({ placeholder, onPost }: { placeholder: string; onPost: (text: string) => void }) {
-  const [text, setText] = useState("");
-  const add = () => {
-    if (!text.trim()) return;
-    onPost(text);
-    setText("");
-  };
-  return (
-    <div className="row mt-sm">
-      <input className="input" placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
-      <button className="btn" onClick={add} disabled={!text.trim()}>
-        Post
-      </button>
     </div>
   );
 }

@@ -3,13 +3,15 @@ import { Product, mergeLibraryItems } from "@signal/core";
 import type { Db } from "./client";
 import { libraryItems } from "./schema";
 import { NotFoundError } from "./repo";
+import { noteLibraryEdits } from "./libraryUpdates";
 import { syncContributions, withdrawItems } from "./sharedCatalog";
 
 /**
  * A team's private library: devices, racks and cables the team entered once
  * and reuses in later designs. Other teams never see it; if the team opted in,
  * product facts (never prices) also go to the Rigg catalog, so every write
- * here ends with syncContributions or withdrawItems (sharedCatalog.ts).
+ * here ends with syncContributions or withdrawItems (sharedCatalog.ts). An
+ * edit is also noted for the flowmaps that use the item (libraryUpdates.ts).
  */
 export async function listLibrary(db: Db, teamId: string): Promise<Product[]> {
   const rows = await db
@@ -29,8 +31,8 @@ async function saveItem(db: Db, teamId: string, item: Product, userId?: string):
   let data = Product.parse(item);
   const [existing] = await db.select({ teamId: libraryItems.teamId, data: libraryItems.data }).from(libraryItems).where(eq(libraryItems.id, data.id));
   if (existing && existing.teamId !== teamId) throw new NotFoundError(`Library item ${data.id} not found`);
-  // Tier picks are set in the library's own grid (saveLibraryItems): a flowmap's copy, or an older app, doesn't know the current ones.
-  data = { ...stampHandPrice(existing?.data, data), budgetTier: existing?.data.budgetTier, tierRank: existing?.data.tierRank };
+  // Tier picks are set in the library's own grid (saveLibraryItems): a flowmap's copy, or an older app, doesn't know the current ones. An older app leaves out the standard quantity too.
+  data = { ...stampHandPrice(existing?.data, data), budgetTier: existing?.data.budgetTier, tierRank: existing?.data.tierRank, defaultQuantity: data.defaultQuantity ?? existing?.data.defaultQuantity };
   if (existing) {
     await db
       .update(libraryItems)
@@ -39,6 +41,7 @@ async function saveItem(db: Db, teamId: string, item: Product, userId?: string):
   } else {
     await db.insert(libraryItems).values({ id: data.id, teamId, category: data.category, data, createdBy: userId ?? null });
   }
+  if (existing) await noteLibraryEdits(db, teamId, [{ before: existing.data, after: data }]);
   await syncContributions(db, teamId, [data.id]);
   return data;
 }
@@ -86,7 +89,7 @@ export async function importLibraryItems(db: Db, teamId: string, items: Product[
   if (new Set(ids).size !== ids.length) throw new Error("The same item is in the import twice");
   return db.transaction(async (tx) => {
     const existing = ids.length
-      ? await tx.select({ id: libraryItems.id, teamId: libraryItems.teamId }).from(libraryItems).where(inArray(libraryItems.id, ids))
+      ? await tx.select({ id: libraryItems.id, teamId: libraryItems.teamId, data: libraryItems.data }).from(libraryItems).where(inArray(libraryItems.id, ids))
       : [];
     const owner = new Map(existing.map((r) => [r.id, r.teamId]));
     let added = 0;
@@ -105,6 +108,8 @@ export async function importLibraryItems(db: Db, teamId: string, items: Product[
         added++;
       }
     }
+    const after = new Map(parsed.map((p) => [p.id, p]));
+    await noteLibraryEdits(tx, teamId, existing.map((r) => ({ before: r.data, after: after.get(r.id)! })));
     await syncContributions(tx, teamId, ids);
     return { added, updated };
   });
@@ -162,6 +167,7 @@ export async function mergeLibrary(db: Db, teamId: string, keepId: string, other
     await withdrawItems(tx, teamId, [keepId, ...ids]);
     await tx.update(libraryItems).set({ data, category: data.category, keepPrivate, updatedAt: new Date() }).where(and(eq(libraryItems.id, keepId), eq(libraryItems.teamId, teamId)));
     await tx.delete(libraryItems).where(and(eq(libraryItems.teamId, teamId), inArray(libraryItems.id, ids)));
+    await noteLibraryEdits(tx, teamId, [{ before: keep, after: data }]);
     await syncContributions(tx, teamId, [keepId]);
     return data;
   });

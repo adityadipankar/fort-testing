@@ -1,6 +1,6 @@
 import type { NotificationPrefs, OnboardingAnswers, TourId } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SeatRights, SurveyStatus } from "@signal/core";
-import type { PaidFeature } from "@signal/core";
+import type { LibraryAttribute, LibraryUpdate, PaidFeature } from "@signal/core";
 import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, CatalogResults, CatalogSharingInfo, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync, ProposalChoice, ClientChoice, QuickProposal } from "./types";
 
 export class ApiError extends Error {
@@ -281,6 +281,11 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     mergeLibrary: (keepId: string, ids: string[]) => call<Product>("POST", "/library/merge", { keepId, ids }),
     /** Save the new and changed items of a supplier price list together (see core planPriceListImport). */
     importLibrary: (input: { source: string; fileName?: string; items: Product[] }) => call<{ added: number; updated: number }>("POST", "/library/import", input),
+    /** Library items a flowmap uses that were edited since it last reviewed them (core libraryChanges). */
+    libraryUpdates: (optionId: string) => call<LibraryUpdate[]>("GET", `/options/${encodeURIComponent(optionId)}/library-updates`),
+    /** These changes were accepted or ignored in the flowmap. `seen`: the item as it was shown. */
+    reviewLibraryUpdate: (optionId: string, input: { productId: string; attributes: LibraryAttribute[]; seen: Product }) =>
+      call<{ ok: true }>("POST", `/options/${encodeURIComponent(optionId)}/library-updates`, input),
     /** The Rigg catalog: product facts teams chose to share. Not available on every server. */
     catalogStatus: () => call<{ available: boolean }>("GET", "/shared-catalog/status"),
     searchCatalog: (q: string, opts: { category?: string; offset?: number; limit?: number } = {}) =>

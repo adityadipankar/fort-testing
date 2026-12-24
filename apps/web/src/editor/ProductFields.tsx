@@ -1,4 +1,4 @@
-import { formatMoney, marginPercent, percentText, priceAge, priceAgeText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
+import { formatMoney, libraryItemOf, marginPercent, percentText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
 import { useMemo } from "react";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { linkProps } from "../router";
@@ -6,21 +6,27 @@ import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { BrandField } from "./BrandField";
+import { hasStandardValues, standardValues } from "./libraryItem";
 import { Field, TextField } from "./PropertiesPanel";
+
+export type ProductLoads = "device" | "poe-draw" | "poe-supply" | "rack";
 
 /**
  * The editable details of a product used in a design: what it is, brand,
  * model, part number and price (Rigg has no catalog; the team types these in
  * or starts from an item type or its library). Edits go to the design's copy
- * of the product, so every item that uses it changes together.
+ * of the product, so every item that uses it changes together. A product from
+ * the team library shows only what is decided per job.
  */
 export function ProductFields({
   product,
   design,
   readOnly,
   onChange,
-  inLibrary,
   onSaveToLibrary,
+  onOpenCatalog,
+  quantity,
+  onUseStandard,
   onDetach,
   rackUnits,
   priceUnit,
@@ -33,11 +39,16 @@ export function ProductFields({
   design: RoomDesign;
   readOnly: boolean;
   onChange: (patch: Partial<Omit<Product, "id">>) => void;
-  /** The team library already has this product (saving updates it). */
-  inLibrary: boolean;
+  /** Offered for a product typed in by hand, until the library has it. */
   onSaveToLibrary?: () => void;
+  /** Open the product's item in the catalog. For cables and racks only: a device's dropdown has it on every row. */
+  onOpenCatalog?: (id: string) => void;
   /** Give the selected item its own copy (shown when others share the product). */
   onDetach?: () => void;
+  /** The device's BOM quantity, to compare with the library's standard one. */
+  quantity?: number;
+  /** Take the library's standard values, for a device with its quantity. Without it they go through onChange. */
+  onUseStandard?: (item: Product) => void;
   /** Show the rack-units field (rack-mounted devices). */
   rackUnits?: boolean;
   /** Show "each / per metre" (cables). */
@@ -47,16 +58,57 @@ export function ProductFields({
    * device ("poe-draw" when it is fed over Ethernet, "poe-supply" for a PoE
    * switch), weight alone for a rack.
    */
-  loads?: "device" | "poe-draw" | "poe-supply" | "rack";
+  loads?: ProductLoads;
   /** The project's currency: a product priced for the first time takes it. */
   currency?: string;
-  /** The project's pricing: the team's markup, minimum margin, labour rates and when a price counts as old. */
+  /** The project's pricing: the team's markup, minimum margin and labour rates. */
   pricing?: Pricing;
   /** The team's library: its brands are offered first in the brand field. */
   library?: readonly Product[];
 }) {
   const brands = useMemo(() => [...Object.values(design.products ?? {}), ...library].map((p) => p.brand), [design.products, library]);
+  // A library product's facts are the same on every job, so they're hidden here
+  // and corrected in the library (Aditya, 2026-12-24). What's decided per job stays.
+  const libraryItem = libraryItemOf(product, library);
   const uses = productUseCount(design, product.id);
+  return (
+    <>
+      {libraryItem && !readOnly && onOpenCatalog && (
+        <div className="product-actions">
+          <button className="btn" onClick={() => onOpenCatalog(libraryItem.id)} title="Change its details in the catalog">
+            Edit in catalog
+          </button>
+        </div>
+      )}
+      {!libraryItem && <ProductIdentity product={product} readOnly={readOnly} brands={brands} onChange={onChange} />}
+      <ProductPricing product={product} readOnly={readOnly} currency={currency} pricing={pricing} priceUnit={priceUnit} onChange={onChange} />
+      {libraryItem && !readOnly && !hasStandardValues(product, libraryItem, quantity) && (
+        <button className="btn ghost" onClick={() => (onUseStandard ? onUseStandard(libraryItem) : onChange(standardValues(libraryItem)))} title="Put back the standard price, cost, install time and quantity from your team's catalog">
+          <Icon name="library" size="xs" /> Reset to catalog values
+        </button>
+      )}
+      {!libraryItem && <ProductSpecs product={product} readOnly={readOnly} rackUnits={rackUnits} loads={loads} onChange={onChange} />}
+      {uses > 1 && (
+        <div className="product-shared muted text-caption">
+          Used by {uses} items in this flowmap. Changes apply to all of them.
+          {!readOnly && onDetach && (
+            <button className="link-btn" onClick={onDetach}>
+              Make this one separate
+            </button>
+          )}
+        </div>
+      )}
+      {!readOnly && !libraryItem && onSaveToLibrary && (
+        <button className="btn ghost" onClick={onSaveToLibrary} title="Reuse it in this team's other designs">
+          <Icon name="plus" size="xs" /> Save to team catalog
+        </button>
+      )}
+    </>
+  );
+}
+
+/** What it sells for, costs and takes to install. */
+export function ProductPricing({ product, readOnly, currency, pricing, priceUnit, onChange }: Facts & { currency?: string; pricing?: Pricing; priceUnit?: boolean }) {
   // Cost and margin are on paid plans; a cost already entered still shows.
   const costOpen = usePlanIncludes("costMargin");
   const price = product.unitPrice.amount ? String(product.unitPrice.amount / 100) : "";
@@ -69,18 +121,6 @@ export function ProductFields({
   const rates = pricing?.labourRates ?? [];
   return (
     <>
-      <Field label="Item">
-        <TextField value={product.name} disabled={readOnly} placeholder="What it is" onCommit={(v) => v.trim() && onChange({ name: v.trim() })} />
-      </Field>
-      <Field label="Brand">
-        <BrandField value={product.brand} name={product.name} disabled={readOnly} own={brands} onCommit={(brand) => onChange({ brand })} />
-      </Field>
-      <Field label="Model">
-        <TextField value={product.model} mono disabled={readOnly} placeholder="Model" onCommit={(v) => onChange({ model: v.trim() })} />
-      </Field>
-      <Field label="Part no.">
-        <TextField value={product.sku} mono disabled={readOnly} placeholder="SKU / order code" onCommit={(v) => onChange({ sku: v.trim() })} />
-      </Field>
       <Field label={priceUnit && product.priceUnit === "meter" ? "Price per m" : "Unit price"}>
         <div className="row">
           <TextField
@@ -112,7 +152,6 @@ export function ProductFields({
             onChange={(code) => onChange({ unitPrice: { ...product.unitPrice, currency: code }, ...(product.unitCost ? { unitCost: { ...product.unitCost, currency: code } } : {}) })}
           />
         </div>
-        <PriceDate product={product} staleDays={pricing?.priceStaleDays} />
       </Field>
       <Field label={perM ? "Cost per m" : "Unit cost"}>
         <div className="row">
@@ -210,6 +249,36 @@ export function ProductFields({
           </div>
         </Field>
       )}
+    </>
+  );
+}
+
+type Facts = { product: Product; readOnly: boolean; onChange: (patch: Partial<Omit<Product, "id">>) => void };
+
+/** What the product is: item, brand, model and part number. */
+export function ProductIdentity({ product, readOnly, brands, onChange }: Facts & { brands: string[] }) {
+  return (
+    <>
+      <Field label="Item">
+        <TextField value={product.name} disabled={readOnly} placeholder="What it is" onCommit={(v) => v.trim() && onChange({ name: v.trim() })} />
+      </Field>
+      <Field label="Brand">
+        <BrandField value={product.brand} name={product.name} disabled={readOnly} own={brands} onCommit={(brand) => onChange({ brand })} />
+      </Field>
+      <Field label="Model">
+        <TextField value={product.model} mono disabled={readOnly} placeholder="Model" onCommit={(v) => onChange({ model: v.trim() })} />
+      </Field>
+      <Field label="Part no.">
+        <TextField value={product.sku} mono disabled={readOnly} placeholder="SKU / order code" onCommit={(v) => onChange({ sku: v.trim() })} />
+      </Field>
+    </>
+  );
+}
+
+/** What its data sheet says: rack units, power, weight and the sheet itself. */
+export function ProductSpecs({ product, readOnly, rackUnits, loads, onChange }: Facts & { rackUnits?: boolean; loads?: ProductLoads }) {
+  return (
+    <>
       {rackUnits && (
         <Field label="Rack units">
           <TextField
@@ -257,21 +326,6 @@ export function ProductFields({
           )}
         </div>
       </Field>
-      {uses > 1 && (
-        <div className="product-shared muted text-caption">
-          Used by {uses} items in this flowmap. Changes apply to all of them.
-          {!readOnly && onDetach && (
-            <button className="link-btn" onClick={onDetach}>
-              Make this one separate
-            </button>
-          )}
-        </div>
-      )}
-      {!readOnly && onSaveToLibrary && (
-        <button className="btn ghost" onClick={onSaveToLibrary} title="Reuse it in this team's other designs">
-          <Icon name="plus" size="xs" /> {inLibrary ? "Update in team library" : "Save to team library"}
-        </button>
-      )}
     </>
   );
 }
@@ -307,20 +361,4 @@ export function productTitle(p: Product): string {
 /** Price for display, or "No price" while it is zero. */
 export function productPrice(p: Product): string {
   return p.unitPrice.amount ? formatMoney(p.unitPrice).replace(/\.00$/, "") + (p.priceUnit === "meter" ? "/m" : "") : "No price";
-}
-
-/** Under a price: where it came from and how old it is, in the warning colour once it's older than the team allows. */
-export function PriceDate({ product, staleDays }: { product: Product; staleDays?: number }) {
-  const age = product.unitPrice.amount ? priceAge(product, undefined, staleDays) : null;
-  if (!age) return null;
-  const when = age.days < 1 ? "dated today" : priceAgeText(age.days);
-  return (
-    <div className={`price-date text-caption ${age.stale ? "stale" : "faint"}`} title={new Date(product.priceUpdatedAt!).toLocaleString()}>
-      {age.stale && <Icon name="alert" size="xs" />}
-      <span className="ellipsis">
-        {product.priceSource ? `${product.priceSource} · ` : ""}
-        {when}
-      </span>
-    </div>
-  );
 }

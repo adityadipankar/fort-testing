@@ -5,7 +5,7 @@ import { CABLE_TYPES, ITEM_TYPES } from "./itemTypes";
 import { libraryGroup } from "./libraryTiers";
 import type { Product, ProductCategory } from "./model";
 import { guessField, parseCategoryText, type PriceListField } from "./priceList";
-import type { TeamTier } from "./pricing";
+import { marginPercent, priceForMargin, type TeamTier } from "./pricing";
 
 /**
  * The team library as a spreadsheet: what each cell shows, and what typing or
@@ -13,9 +13,9 @@ import type { TeamTier } from "./pricing";
  * grid itself is apps/web/src/library/LibraryGrid.tsx.
  */
 
-export type LibraryField = "name" | "brand" | "model" | "sku" | "type" | "size" | "tier" | "cost" | "price" | "unit" | "hours" | "updated" | "source";
+export type LibraryField = "name" | "brand" | "model" | "sku" | "type" | "size" | "tier" | "cost" | "price" | "unit" | "hours" | "margin" | "quantity" | "updated" | "source";
 
-export const LIBRARY_FIELDS: readonly LibraryField[] = ["name", "brand", "model", "type", "size", "tier", "price", "cost", "unit", "hours", "sku", "updated", "source"];
+export const LIBRARY_FIELDS: readonly LibraryField[] = ["name", "brand", "model", "type", "size", "tier", "price", "cost", "margin", "hours", "quantity", "unit", "sku", "updated", "source"];
 
 export const LIBRARY_FIELD_LABEL: Record<LibraryField, string> = {
   name: "Item",
@@ -29,6 +29,8 @@ export const LIBRARY_FIELD_LABEL: Record<LibraryField, string> = {
   price: "Price",
   unit: "Unit",
   hours: "Labor hours",
+  margin: "Margin %",
+  quantity: "BOM quantity",
   updated: "Price updated",
   source: "Source",
 };
@@ -71,6 +73,13 @@ export function libraryCellText(p: Product, f: LibraryField, tiers: readonly Tea
       return p.priceUnit === "meter" ? "m" : "ea";
     case "hours":
       return p.labourHours ? String(p.labourHours) : "";
+    case "margin": {
+      const margin = p.unitCost?.amount && p.unitPrice.amount ? marginPercent(p.unitPrice.amount, p.unitCost.amount) : null;
+      return margin === null ? "" : String(Number(margin.toFixed(1)));
+    }
+    case "quantity":
+      // Cables are counted by the runs on the drawing.
+      return p.category === "cable" ? "" : String(p.defaultQuantity ?? 1);
     case "updated":
       return p.priceUpdatedAt?.slice(0, 10) ?? "";
     case "source":
@@ -117,6 +126,20 @@ export function setLibraryCell(p: Product, f: LibraryField, text: string, tiers:
     case "hours": {
       const h = t ? parseHoursText(t) : 0;
       return h === null ? { error: `"${t}" isn't a number of hours` } : { ...p, labourHours: h || undefined };
+    }
+    case "margin": {
+      // Typing a margin sets the price from the cost, as on the flowmap.
+      if (!t) return p;
+      const n = Number(t.replace(/%\s*$/, "").replace(",", ".").trim());
+      if (!Number.isFinite(n) || n >= 100) return { error: `"${t}" isn't a margin` };
+      if (!p.unitCost?.amount) return { error: "Enter a cost first, then its margin" };
+      return { ...p, unitPrice: { currency: p.unitCost.currency, amount: priceForMargin(p.unitCost.amount, n) } };
+    }
+    case "quantity": {
+      if (p.category === "cable") return t ? { error: "Cables are counted by the runs on the drawing" } : p;
+      // Back to 1 is kept as 1 (not removed), so an older app's save can be told apart.
+      const n = t ? Number(t) : 1;
+      return Number.isInteger(n) && n >= 1 && n <= 10_000 ? { ...p, defaultQuantity: n } : { error: `"${t}" isn't a whole quantity` };
     }
     default:
       return p;

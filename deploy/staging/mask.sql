@@ -189,6 +189,7 @@ update flowmap_versions set design = staging_mask.scrub(design), name = case whe
   description = staging_mask.lorem(description), edited_by = staging_mask.person(edited_by);
 update room_templates set data = staging_mask.scrub(data);
 update library_items set data = staging_mask.scrub(data);
+update library_updates set before = staging_mask.scrub(before);
 update bom_sheets set doc = staging_mask.scrub(doc);
 update proposals set doc = staging_mask.scrub(doc), name = 'Proposal ' || staging_mask.tag(id);
 update billing_schedules set schedule = staging_mask.scrub(schedule);
