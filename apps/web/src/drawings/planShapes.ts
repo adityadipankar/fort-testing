@@ -30,6 +30,8 @@ interface Shape {
   layer?: string;
   /** Shapes with the same one are picked together: a door, a chair, a dimension. */
   group?: string;
+  /** Which of its group's pieces it is, counted from the first. */
+  nth?: number;
 }
 export interface PlanShapes {
   width: number;
@@ -41,6 +43,7 @@ export interface PlanShapes {
   shapes: Shape[];
 }
 
+const NO_GROUPS: ReadonlySet<string> = new Set();
 const EMPTY: Box = [Infinity, Infinity, -Infinity, -Infinity];
 const meet = (a: Box, b: Box): Box => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
 const join = (a: Box, b: Box): Box => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
@@ -126,7 +129,8 @@ export function readPlanShapes(svg: string): PlanShapes | null {
       }
       const style = attrsOf(el, ["d"]);
       const words = el.getAttribute("class") === "t";
-      const whole = words || el.getAttribute("class") === "g";
+      // Lines that belong together are still read one by one, to be ungrouped.
+      const whole = words || (el.getAttribute("class") === "g" && !(el.hasAttribute("data-g") && el.getAttribute("fill") === "none"));
       const line = el.getAttribute("stroke") ? Number(el.getAttribute("stroke-width")) || thin : 0;
       const look = lookOf(el, words ? "words" : attrsOf(el, ["d", "clip-path", "data-g"]));
       const d = el.getAttribute("d") ?? "";
@@ -138,6 +142,12 @@ export function readPlanShapes(svg: string): PlanShapes | null {
     }
   };
   walk(root, "", page);
+  const pieces = new Map<string, number>();
+  for (const s of shapes)
+    if (s.group !== undefined) {
+      s.nth = pieces.get(s.group) ?? 0;
+      pieces.set(s.group, s.nth + 1);
+    }
   return { width, height: Number(root.getAttribute("height")), steps: w / width, open: `<svg ${attrsOf(root, ["xmlns"])} xmlns="http://www.w3.org/2000/svg">`, defs: defs ? bare(defs) : "", shapes };
 }
 
@@ -165,24 +175,27 @@ export function writePlanShapes({ open, defs, shapes }: PlanShapes, gone: Readon
 export const thinFor = (svg: string, crop: Crop, { steps }: PlanShapes): string =>
   svg.replace(/^(<svg [^>]*?stroke-width=")\d+(?:\.\d+)?"/, (_, start: string) => `${start}${Math.max(1, Math.round(Math.max(crop.width, crop.height) * CAD_LINE * steps))}"`);
 
-/** A drawing's layers by name, with how many shapes each has and whether any of them show. */
+/** A drawing's layers by name, with how many things each has, a door or a chair being one, and whether any of them show. */
 export function layersOf({ shapes }: PlanShapes, gone: ReadonlySet<number>): { name: string; count: number; on: boolean }[] {
   const layers = new Map<string, { name: string; count: number; on: boolean }>();
-  for (const [i, { layer }] of shapes.entries()) {
+  const counted = new Set<string>();
+  for (const [i, { layer, group }] of shapes.entries()) {
     if (layer === undefined) continue;
     let l = layers.get(layer);
     if (!l) layers.set(layer, (l = { name: layer, count: 0, on: false }));
-    l.count++;
+    const key = `${group} ${layer}`;
+    if (group === undefined || !counted.has(key)) l.count++;
+    if (group !== undefined) counted.add(key);
     if (!gone.has(i)) l.on = true;
   }
   return [...layers.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 
-/** These shapes with the rest of the things they are part of. */
-export function togetherWith({ shapes }: PlanShapes, gone: ReadonlySet<number>, these: readonly number[]): number[] {
-  const groups = new Set(these.flatMap((i) => shapes[i]!.group ?? []));
+/** These shapes with the rest of the things they are part of, except those taken apart. */
+export function togetherWith({ shapes }: PlanShapes, gone: ReadonlySet<number>, these: readonly number[], apart: ReadonlySet<string> = NO_GROUPS): number[] {
+  const groups = new Set(these.flatMap((i) => shapes[i]!.group ?? []).filter((g) => !apart.has(g)));
   if (!groups.size) return [...these];
-  return shapes.flatMap((s, i) => (!gone.has(i) && s.group !== undefined && groups.has(s.group) ? [i] : [])).concat(these.filter((i) => shapes[i]!.group === undefined));
+  return shapes.flatMap((s, i) => (!gone.has(i) && s.group !== undefined && groups.has(s.group) ? [i] : [])).concat(these.filter((i) => !groups.has(shapes[i]!.group ?? "")));
 }
 
 /** The part of the page that what is left takes up, in page units. Null when nothing is. */
@@ -195,18 +208,39 @@ export function keptPart({ shapes, steps, width, height }: PlanShapes, gone: Rea
 }
 
 /** Everything wholly inside a box drawn on the page, in page units. */
-export function shapesIn({ shapes, steps }: PlanShapes, gone: ReadonlySet<number>, a: Point, b: Point): number[] {
+export function shapesIn({ shapes, steps }: PlanShapes, gone: ReadonlySet<number>, a: Point, b: Point, apart: ReadonlySet<string> = NO_GROUPS): number[] {
   const [x0, x1, y0, y1] = [Math.min(a.x, b.x) * steps, Math.max(a.x, b.x) * steps, Math.min(a.y, b.y) * steps, Math.max(a.y, b.y) * steps];
   const inside = (s: Shape) => s.box[0] >= x0 && s.box[2] <= x1 && s.box[1] >= y0 && s.box[3] <= y1;
   // A thing that is partly out of the box isn't in it.
-  const out = new Set(shapes.flatMap((s, i) => (s.group !== undefined && !gone.has(i) && !inside(s) ? [s.group] : [])));
+  const out = new Set(shapes.flatMap((s, i) => (s.group !== undefined && !apart.has(s.group) && !gone.has(i) && !inside(s) ? [s.group] : [])));
   return shapes.flatMap((s, i) => (!gone.has(i) && inside(s) && !(s.group !== undefined && out.has(s.group)) ? [i] : []));
 }
 
-/** Everything that looks like what is picked: the same line or fill, or all words. */
-export function shapesLike({ shapes }: PlanShapes, gone: ReadonlySet<number>, picked: ReadonlySet<number>): Set<number> {
-  const looks = new Set([...picked].map((i) => shapes[i]!.look));
-  return new Set(shapes.flatMap((s, i) => (!gone.has(i) && looks.has(s.look) ? [i] : [])));
+/** The groups that are picked as a whole, as far as they are still there. */
+export function wholeGroups({ shapes }: PlanShapes, gone: ReadonlySet<number>, picked: ReadonlySet<number>): Set<string> {
+  const groups = new Set([...picked].flatMap((i) => shapes[i]!.group ?? []));
+  const pieces = new Map<string, number>();
+  for (const [i, { group }] of shapes.entries()) {
+    if (group === undefined || !groups.has(group) || gone.has(i)) continue;
+    pieces.set(group, (pieces.get(group) ?? 0) + 1);
+    if (!picked.has(i)) groups.delete(group);
+  }
+  // One line by itself is nothing to take apart.
+  return new Set([...groups].filter((g) => pieces.get(g)! > 1));
+}
+
+/** Everything that looks like what is picked: the same line or fill, or all words. For a piece of a block, that piece of every copy of it. */
+export function shapesLike(lines: PlanShapes, gone: ReadonlySet<number>, picked: ReadonlySet<number>): Set<number> {
+  const whole = wholeGroups(lines, gone, picked);
+  const piece = (s: Shape) => `${s.nth} ${s.look}`;
+  const looks = new Set<string>();
+  const pieces = new Set<string>();
+  for (const i of picked) {
+    const s = lines.shapes[i]!;
+    if (s.group === undefined || whole.has(s.group) || !s.look.startsWith("block ")) looks.add(s.look);
+    else pieces.add(piece(s));
+  }
+  return new Set(lines.shapes.flatMap((s, i) => (!gone.has(i) && (looks.has(s.look) || (s.group !== undefined && pieces.has(piece(s)))) ? [i] : [])));
 }
 
 const paths = new WeakMap<Shape, Path2D>();

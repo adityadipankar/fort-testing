@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cadSvg, heightsOf, plainLeaders, readCad } from "../src/drawings/cadSvg";
-import { layerOutline, layersOf, shapesIn, thinFor, togetherWith, type PlanShapes } from "../src/drawings/planShapes";
+import { layerOutline, layersOf, shapesIn, shapesLike, thinFor, togetherWith, wholeGroups, type PlanShapes } from "../src/drawings/planShapes";
 
 /** A DXF of these entities, with a block "DOOR" of a line and an arc. */
 const dxf = (entities: string, units = 1) =>
@@ -82,7 +82,7 @@ describe("a CAD drawing's layers and things", () => {
 
   it("lists layers in order, off once nothing of them shows", () => {
     expect(layersOf(page, new Set([0, 1]))).toEqual([
-      { name: "A-9", count: 3, on: true },
+      { name: "A-9", count: 2, on: true },
       { name: "A-10", count: 1, on: false },
     ]);
   });
@@ -98,6 +98,18 @@ describe("a CAD drawing's layers and things", () => {
     expect(togetherWith(page, new Set(), [3])).toEqual([3]);
     expect(shapesIn(page, new Set(), { x: 0, y: 0 }, { x: 4, y: 4 })).toEqual([0, 3]);
     expect(shapesIn(page, new Set(), { x: 0, y: 0 }, { x: 9, y: 4 })).toEqual([0, 1, 2, 3]);
+  });
+
+  it("lets go of a group that was taken apart, and finds its pieces in the block's other copies", () => {
+    const [a] = page.shapes;
+    const piece = (group: string, nth: number) => ({ ...a!, group, nth, look: "block DOOR" });
+    const doors = { ...page, shapes: [piece("1", 0), piece("1", 1), piece("2", 0), piece("2", 1)] };
+    const none = new Set<number>();
+    expect(togetherWith(doors, none, [1])).toEqual([0, 1]);
+    expect(togetherWith(doors, none, [1], new Set(["1"]))).toEqual([1]);
+    expect([...wholeGroups(doors, none, new Set([0, 1, 2]))]).toEqual(["1"]);
+    expect([...shapesLike(doors, none, new Set([0, 1]))]).toEqual([0, 1, 2, 3]);
+    expect([...shapesLike(doors, none, new Set([1]))]).toEqual([1, 3]);
   });
 
   it("thins lines for a smaller crop, and leaves a PDF's alone", () => {

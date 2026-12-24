@@ -391,6 +391,11 @@ export function FloorPlanDialog({
                       <button type="button" className="btn" title="Pick everything drawn the same way: all words, or all lines of this kind" onClick={lines.similar}>
                         Select similar
                       </button>
+                      {lines.ungroup && (
+                        <button type="button" className="btn" title="Pick its lines one by one (⇧⌘G). Double-click does it for a single line" onClick={lines.ungroup}>
+                          Ungroup
+                        </button>
+                      )}
                       <button type="button" className="btn" title="Delete everything else" onClick={lines.keepPicked}>
                         Keep only this
                       </button>
@@ -838,6 +843,7 @@ function Stage({
       ref={box}
       className={`fp-stage${step === "crop" ? "" : step === "lines" ? " pick" : " aim"}${looking ? " busy" : ""}`}
       onPointerDown={press}
+      onDoubleClick={(e) => step === "lines" && view && lines.pickAt(toPage(e), LINE_PX / view.k, false, true)}
       onPointerMove={(e) => {
         if (!drawing || !view || e.buttons) return;
         setHover(step === "room" ? next(toPage(e), e).point : straight(toPage(e), ends[0], e.shiftKey));
