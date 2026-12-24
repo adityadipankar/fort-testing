@@ -430,7 +430,7 @@ export const ARTICLES: Article[] = [
     who: { plans: ALL, access: EDIT, on: DESK },
     body: [
       { h2: "Devices and ports" },
-      { p: "Select a device to see its brand, model, ports and price in the right panel. Add, rename or remove ports there. Inputs sit on one side of the device and outputs on the other." },
+      { p: "Select a device to see its product and ports in the right panel. The **Price and details** button beside the product opens its brand, model, price, cost and install time. Add, rename or remove ports in the panel. Inputs sit on one side of the device and outputs on the other." },
       { shot: "map-device" },
       { h2: "Draw a cable" },
       { steps: [
@@ -658,7 +658,7 @@ export const ARTICLES: Article[] = [
     body: [
       { p: "Give each product a cost, a sell price and an install time. Rigg works out labor from your team's labor rates and shows the margin on every line." },
       { steps: [
-        "Select a product and fill in its **Unit price**, **Unit cost** and **Install time** in the right panel.",
+        "Select a device, click **Price and details** beside its product, and fill in **Unit price**, **Unit cost** and **Install time**.",
         "Owners and admins set labor rates, markup and a minimum margin on the Team page, under **Settings** > **Pricing**.",
         "Open the BOM to see the labor lines and the margin. To hide them, right-click the table's header and untick **Unit cost**, **Margin** and **Hrs/unit**.",
       ] },

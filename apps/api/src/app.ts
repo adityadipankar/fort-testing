@@ -3401,7 +3401,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // Accepted (the change itself is saved with the design) or ignored: either way, not asked again.
   app.post("/options/:id/library-updates", async (c) => {
     const input = await body(c, z.object({ productId: z.string().min(1).max(100), attributes: z.array(z.enum(LIBRARY_ATTRIBUTES)).min(1), seen: Product }));
-    if (c.var.access.teamId !== c.var.session.team.id) throw new NotFoundError("Library item not found");
+    if (c.var.access.teamId !== c.var.session.team.id) throw new NotFoundError("Catalog item not found");
     await reviewLibraryUpdate(db, c.req.param("id"), input.productId, input.attributes, input.seen);
     return c.json({ ok: true });
   });

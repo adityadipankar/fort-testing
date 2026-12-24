@@ -39,7 +39,7 @@ const SCENES: Record<string, Scene[][]> = {
   bom: [
     [
       { size: "wide", title: "Quantities and prices from the drawing", shot: "bom", w: 1280, h: 890, alt: "A bill of materials grouped by area, with quantities, unit prices and totals.", instead: { ...MAP, title: "Devices and cables, counted as you draw" } },
-      { size: "narrow", title: "Your price on every device", shot: "price", w: 300, h: 575, alt: "A display's details: brand, model, part number, unit price, cost, margin and install time." },
+      { size: "narrow", title: "Your price on every device", shot: "price", w: 360, h: 556, alt: "A display's price and details: brand, model, part number, unit price, cost, margin and install time." },
     ],
   ],
   proposals: [
