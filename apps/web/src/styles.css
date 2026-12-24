@@ -99,6 +99,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .btn.ghost { background: transparent; }
 .btn.ghost:hover:not(:disabled) { background: var(--bg-hover); }
 .btn.ghost:active:not(:disabled) { background: var(--bg-pressed); }
+/* Next to gray fields, where a gray button reads as one more of them. */
+.btn.outline { background: var(--bg-surface); border-color: var(--border-selected); color: var(--text-selected); }
+.btn.outline:hover:not(:disabled), .btn.outline:active:not(:disabled) { background: var(--bg-selected); }
 .btn.danger { color: var(--text-error); }
 .btn.danger-solid { background: var(--bg-error-subtle); color: var(--text-error); box-shadow: inset 0 0 0 1px var(--border-error); }
 /* A one-field prompt (New room, Rename…) is three-quarters of a standard modal. */

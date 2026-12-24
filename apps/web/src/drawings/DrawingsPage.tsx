@@ -627,7 +627,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                           <span className="grow ellipsis" title={r.name}>
                             {r.name}
                           </span>
-                          <button className="btn" aria-label={`Add floor plan for ${r.name}`} onClick={() => void addPlan(r)}>
+                          <button className="btn outline" aria-label={`Add floor plan for ${r.name}`} onClick={() => void addPlan(r)}>
                             <Icon name="plus" size="sm" /> Add floor plan
                           </button>
                         </div>
