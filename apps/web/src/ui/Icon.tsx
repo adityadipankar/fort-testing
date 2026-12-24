@@ -47,6 +47,7 @@ import {
   ArrowClockwise,
   Broadcast,
   FileImage,
+  Crop,
   Ruler,
   Blueprint,
   Circle,
@@ -242,6 +243,7 @@ const ICONS = {
   cloudError: CloudWarning,
   /** Import a floor plan (PDF or image) under the sketch. */
   plan: FileImage,
+  crop: Crop,
   ruler: Ruler,
   /** Speaker and camera coverage. */
   coverage: Broadcast,

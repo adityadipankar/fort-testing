@@ -1,0 +1,62 @@
+import { formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
+import { Icon } from "../ui/Icon";
+import type { PlanStep } from "./FloorPlanDialog";
+import type { usePlanCrop } from "./usePlanCrop";
+
+/** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
+export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void }) {
+  const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
+  if (now)
+    return (
+      <>
+        <p className="faint">Pull the frame's sides, or drag inside it to move it. Your devices and the scale stay as they are.</p>
+        <p>
+          {formatLength(now.width * plan.mmPerUnit, unit)} wide, {formatLength(now.height * plan.mmPerUnit, unit)} high
+        </p>
+        <div className="btn-row">
+          <button className="btn primary" title="Keep this crop (Enter)" onClick={() => cropper.finish(true)}>
+            Done
+          </button>
+          <button className="btn" title="Show the whole page" onClick={cropper.wholePage}>
+            Whole page
+          </button>
+          <button className="btn" title="Leave it as it was (Esc)" onClick={() => cropper.finish(false)}>
+            Cancel
+          </button>
+        </div>
+      </>
+    );
+  if (!plan.unlocked)
+    return (
+      <>
+        <button className="btn" onClick={() => onLock(false)}>
+          <Icon name="unlock" size="sm" /> Unlock floor plan
+        </button>
+        <p className="faint">Locked, so only devices move. Unlock it to crop it or change its scale.</p>
+      </>
+    );
+  return (
+    <>
+      <p className="faint">Press the drawing on the sheet to crop it.</p>
+      <div className="btn-row">
+        <button className="btn" onClick={() => cropper.start(part)}>
+          <Icon name="crop" size="sm" /> Crop
+        </button>
+        <button className="btn" title="Change the length between two points, which sets the scale" onClick={() => onEdit("scale")}>
+          <Icon name="ruler" size="sm" /> Set length
+        </button>
+        <button className="btn" title="Move, add or remove the room's corners" onClick={() => onEdit("room")}>
+          <Icon name="pencil" size="sm" /> Room outline
+        </button>
+      </div>
+      <div className="btn-row">
+        <button className="btn" onClick={onReplace}>
+          <Icon name="upload" size="sm" /> Replace file
+        </button>
+        <button className="btn" onClick={() => onLock(true)}>
+          <Icon name="lock" size="sm" /> Lock
+        </button>
+      </div>
+    </>
+  );
+}

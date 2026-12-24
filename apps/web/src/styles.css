@@ -2667,6 +2667,12 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-knob { fill: var(--bg-page); stroke: var(--border-canvas); stroke-width: 2; }
 .fp-corner { cursor: move; }
 .fp-corner.first .fp-knob { fill: var(--border-canvas); }
+.fp-wall { cursor: copy; }
+.fp-wall-hit { stroke: transparent; }
+.fp-wall-dot { fill: var(--bg-page); stroke: var(--border-canvas); }
+.fp-wall:hover .fp-wall-dot { fill: var(--border-canvas); }
+.fp-step { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.fp-step:hover { color: var(--text-primary); }
 .fp-handle.n, .fp-handle.s { cursor: ns-resize; }
 .fp-handle.e, .fp-handle.w { cursor: ew-resize; }
 .fp-handle.nw, .fp-handle.se { cursor: nwse-resize; }

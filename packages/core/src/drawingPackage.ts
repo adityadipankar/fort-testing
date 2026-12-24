@@ -88,6 +88,10 @@ export const FloorPlan = z.object({
   crop: z.object({ x: at, y: at, width: size, height: size }),
   /** Real millimetres to one unit. */
   mmPerUnit: size,
+  /** Both ends of the length the scale was set from, to change it later. */
+  measure: z.array(z.object({ x: at, y: at })).length(2).optional(),
+  /** Open to changes of its crop, scale and outline. Locked when absent, so moving devices never moves it. */
+  unlocked: z.boolean().optional(),
   /** The room's corners, in order. Empty when nobody has outlined it. */
   room: z.array(z.object({ x: at, y: at })).max(500).default([]),
   /** Which way of the drawing the front wall is: 0 up, 1 right, 2 down, 3 left. Absent until a device tells, or someone does (planPlaces.ts). */

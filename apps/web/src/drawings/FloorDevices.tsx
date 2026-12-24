@@ -66,7 +66,7 @@ export function FloorDevices({ part, unit, placing }: { part: string; unit: Leng
       {devices.items.length > 0 && (
         <div className="section">
           <h3>To place</h3>
-          <p className="faint">{left.length ? `Drag a device onto the plan, or press it to put it in the middle.${outlined ? " Near a wall it goes against it." : " Outline the room under Edit floor plan and they line up with its walls."}` : "Everything is on the plan. Drag a device there to move it."}</p>
+          <p className="faint">{left.length ? `Drag a device onto the plan, or press it to put it in the middle.${outlined ? " Near a wall it goes against it." : " Unlock the floor plan and outline the room, and they line up with its walls."}` : "Everything is on the plan. Drag a device there to move it."}</p>
           {left.length > 0 && (
             <div className="dp-place-list">
               {left.map((i) => (

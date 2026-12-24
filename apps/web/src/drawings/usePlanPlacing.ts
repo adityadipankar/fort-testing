@@ -83,7 +83,7 @@ export function usePlanPlacing({
       const part = content?.doc.parts.find((p) => p.id === id);
       const f = part && content?.flowmaps[part.optionId];
       if (!content || !part?.plan || !f) return null;
-      return { part, plan: part.plan, design: f.design, team: content.deviceTypes, ...planSheet(part.plan, part.optionId, content) };
+      return { part, plan: part.plan, design: f.design, team: content.deviceTypes, unit: content.doc.unit, ...planSheet(part.plan, part.optionId, content) };
     },
     [content],
   );
@@ -383,5 +383,5 @@ export function usePlanPlacing({
     const d = s?.devices?.placed.find((x) => x.key === device!.key);
     return s && d ? { sheet: s, device: d } : null;
   }, [device, sheetOf]);
-  return { picked: now, device, setDevice, carried, fromList, remove, turn, onKey, onDraw, sheetOf, commit };
+  return { picked: now, device, setDevice, carried, fromList, remove, turn, onKey, onDraw, sheetOf, commit, svgOf, drawingBox };
 }
