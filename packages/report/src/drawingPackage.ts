@@ -9,6 +9,7 @@ import {
   issuePurposeLabel,
   packageCables,
   packagePart,
+  planOfPart,
   SHEET_SIZES,
   sheetNumber,
   SIGNAL_SYSTEMS,
@@ -116,10 +117,14 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
   const { design } = f;
   const { unit, paper } = content.doc;
   switch (part.kind) {
-    case "floor": {
-      if (!part.plan) return [];
-      const { space, below, legend, devices, frame } = planSheet(part.plan, part.optionId, content);
-      return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key, devices?.placed, content, below), kind: "Floor plan", name: "", scale: frame.scaleLabel, legend, file: isClean(part.plan) ? undefined : part.plan.key }];
+    case "floor":
+    case "ceiling": {
+      const plan = planOfPart(content.doc, part);
+      if (!plan) return [];
+      const { space, below, legend, devices, frame } = planSheet(plan, part.optionId, content, part.kind);
+      // Without anything on its ceiling, a room has no use for a drawing of it.
+      if (part.kind === "ceiling" && !devices?.items.length) return [];
+      return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind), kind: packagePart(part.kind).label, name: "", scale: frame.scaleLabel, legend, file: isClean(plan) ? undefined : plan.key }];
     }
     case "elevations":
       return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name, dims: part.dims });

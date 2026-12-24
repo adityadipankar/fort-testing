@@ -208,3 +208,32 @@ describe("devices on a floor plan sheet", () => {
     expect([p.x, p.y].map((v) => +v.toFixed(6))).toEqual([123, 456]);
   });
 });
+
+describe("a room's ceiling plan", () => {
+  const withCeiling = (objects: object[], placed: FloorPlan["placed"] = [], dims: FloorPlan["dims"] = []) => {
+    const c = content();
+    c.flowmaps.o!.design = RoomDesign.parse({ objects });
+    c.doc.parts = [{ id: "a", kind: "floor", optionId: "o", plan: { ...plan, placed, dims } }, { id: "c", kind: "ceiling", optionId: "o" }];
+    return renderPackage({ content: c, name: "D", issues: [], draft: true, plans: { [plan.key]: "https://x/a" } });
+  };
+  const speakers = obj("cs", "ceiling_speaker", { bomQuantity: 2 });
+
+  it("takes a sheet only when something hangs from the ceiling", () => {
+    expect(withCeiling([obj("fb", "floor_box")]).pages.map((p) => p.number)).toEqual(["AV-001", "AV-101"]);
+    expect(withCeiling([speakers]).pages.map((p) => [p.number, p.title])).toEqual([["AV-001", "Cover and sheet index"], ["AV-101", "Floor plan"], ["AV-201", "Ceiling plan"]]);
+  });
+
+  it("shows the ceiling's devices and dimensions, and the floor plan its own", () => {
+    const dim = { a: { x: 100, y: 100 }, b: { x: 700, y: 100 }, off: 5 };
+    const pages = withCeiling([speakers, obj("fb", "floor_box")], [{ key: "cs", x: 300, y: 300, angle: 0 }, { key: "fb", x: 400, y: 300, angle: 0 }], [dim, { ...dim, b: { x: 500, y: 100 }, wall: "ceiling" }]).pages;
+    const on = (i: number) => [...pages[i]!.html.matchAll(/data-(?:key|dim)="([^"]+)"/g)].map((m) => m[1]);
+    expect([on(1), on(2)]).toEqual([["fb", "0"], ["cs", "1"]]);
+    expect(pages[2]!.html).toContain("https://x/a");
+  });
+
+  it("lies over the floor plan, at the same scale and in the same place", () => {
+    const pages = withCeiling([speakers, ...["f1", "f2", "f3", "f4", "f5"].map((id) => obj(id, "floor_box"))]).pages;
+    const frame = (i: number) => /<svg x="[^>]+preserveAspectRatio="none"/.exec(pages[i]!.html)![0];
+    expect(frame(2)).toBe(frame(1));
+  });
+});

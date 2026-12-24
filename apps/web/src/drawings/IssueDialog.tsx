@@ -125,6 +125,7 @@ export function IssueDialog({
                       w.noPlan && "has no floor plan yet, so that sheet is left out",
                       w.toChoose > 0 && `has ${devices(w.toChoose)} with no product`,
                       w.toPlace > 0 && `has ${devices(w.toPlace)} not on the floor plan`,
+                      w.toHang > 0 && `has ${devices(w.toHang)} not on the ceiling plan`,
                       w.typical > 0 && `has ${devices(w.typical)} drawn at a typical size`,
                     ].filter((x) => x !== false),
                   )}

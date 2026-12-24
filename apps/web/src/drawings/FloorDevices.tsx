@@ -10,14 +10,15 @@ import type { usePlanPlacing } from "./usePlanPlacing";
 const wallLabel = (side: WallSide) => WALL_SIDES.find((w) => w.id === side)!.label;
 const sizeText = (s: DeviceSize, unit: LengthUnit) => (s.round ? `${formatSize(s.widthMm, unit)} round` : `${formatSize(s.widthMm, unit)} wide, ${formatSize(s.depthMm, unit)} deep`);
 
-/** A floor plan sheet's settings: what is still to go on it, which wall is the front, and the device picked on it. */
+/** A floor plan or ceiling plan sheet's settings: what is still to go on it, which wall is the front, and the device picked on it. */
 export function FloorDevices({ part, unit, placing }: { part: string; unit: LengthUnit; placing: ReturnType<typeof usePlanPlacing> }) {
   const sheet = placing.sheetOf(part);
   if (!sheet?.devices) return null;
   const { devices, plan, design, team } = sheet;
+  const ceiling = sheet.layer === "ceiling";
   const lookup = designLookup(design);
-  const outlined = plan.room.length > 0;
-  const clashes = wallClashes(plan, design);
+  const outlined = plan.room.length > 0 && !ceiling;
+  const clashes = ceiling ? [] : wallClashes(plan, design);
   const left = devices.items.filter((i) => i.left.length);
   const now = placing.picked?.sheet.part.id === part ? placing.picked.device : null;
   const place = now && unitOf(now.key);
@@ -66,7 +67,7 @@ export function FloorDevices({ part, unit, placing }: { part: string; unit: Leng
       {devices.items.length > 0 && (
         <div className="section">
           <h3>To place</h3>
-          <p className="faint">{left.length ? `Drag a device onto the plan, or press it to put it in the middle.${outlined ? " Near a wall it goes against it." : " Unlock the floor plan and outline the room, and they line up with its walls."}` : "Everything is on the plan. Drag a device there to move it."}</p>
+          <p className="faint">{left.length ? `Drag a device onto the plan, or press it to put it in the middle.${ceiling ? "" : outlined ? " Near a wall it goes against it." : " Unlock the floor plan and outline the room, and they line up with its walls."}` : "Everything is on the plan. Drag a device there to move it."}</p>
           {left.length > 0 && (
             <div className="dp-place-list">
               {left.map((i) => (
@@ -79,7 +80,7 @@ export function FloorDevices({ part, unit, placing }: { part: string; unit: Leng
               ))}
             </div>
           )}
-          {devices.ceiling > 0 && <p className="faint">{devices.ceiling === 1 ? "One device is on the ceiling, so it isn't listed here." : `${devices.ceiling} devices are on the ceiling, so they aren't listed here.`}</p>}
+          {devices.ceiling > 0 && <p className="faint">{devices.ceiling === 1 ? "One device is on the ceiling. It goes on the ceiling plan." : `${devices.ceiling} devices are on the ceiling. They go on the ceiling plan.`}</p>}
         </div>
       )}
       {outlined && devices.items.length > 0 && (

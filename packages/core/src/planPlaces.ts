@@ -17,7 +17,13 @@ import type { FloorPlan } from "./drawingPackage";
  * that is on the drawing, from the room's outline and which of its sides is
  * the front wall. Everything else (a floor box, a table mic, a rack) has its
  * place on the plan itself, in the plan's own units.
+ *
+ * What is on the ceiling has its place there too, and is drawn on the ceiling
+ * plan instead.
  */
+
+/** Which of a room's two plans: what stands on the floor or is on the walls, or what is on the ceiling. */
+export type PlanLayer = "floor" | "ceiling";
 
 /** Which way of the drawing something is: up, right, down or left, as far as a turned room allows. */
 export type PlanWay = 0 | 1 | 2 | 3;
@@ -131,7 +137,7 @@ export interface PlanDevices {
   placed: PlanDevice[];
   /** Everything that belongs on the plan, by tag. */
   items: PlanItem[];
-  /** How many of the room's devices are on the ceiling: they go on the ceiling plan. */
+  /** On a floor plan: how many of the room's devices are on the ceiling. They go on the ceiling plan. */
   ceiling: number;
 }
 
@@ -178,20 +184,19 @@ export function moveOnWall(design: RoomDesign, key: string, to: WallMove): RoomD
   };
 }
 
-/** What goes on a plan by itself: not in a rack, not a blank panel, and not something that is behind or part of another device. */
+/** What goes on a room's plans by itself: not in a rack, not a blank panel, and not something that is behind or part of another device. */
 function onPlan(design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceTypes) {
   const walls = areaWalls(design, lookup);
-  let ceiling = 0;
-  const devices = design.objects.flatMap((o) => {
+  const all = design.objects.flatMap((o) => {
     if (o.placement.kind === "rack" || isBlankPanel(o)) return [];
     const product = o.productId ? lookup(o.productId) : undefined;
     if (product?.category === "mount" || product?.category === "cable") return [];
     const surface = objectSurface(design, o, lookup, walls);
-    if (surface?.kind === "ceiling") return (ceiling += o.bomQuantity), [];
     return [{ o, icon: deviceIcon(product, o.objectType), product, surface, size: deviceSize(product, o.objectType, team) }];
   });
   const racks = design.racks.map((r) => ({ r, size: rackSize(r, r.productId ? lookup(r.productId) : undefined, team) }));
-  return { devices, racks, ceiling };
+  const above = all.filter((d) => d.surface?.kind === "ceiling");
+  return { devices: all.filter((d) => !above.includes(d)), racks, above };
 }
 
 /** The room's extent along a wall, and what the flowmap says its length is. */
@@ -224,14 +229,14 @@ const against = (at: Point, edge: Edge, depthMm: number, mmPerUnit: number): Pla
 
 const byTag = (a: { ref: string }, b: { ref: string }) => a.ref.localeCompare(b.ref, undefined, { numeric: true, sensitivity: "base" });
 
-/** What is on a floor plan and where, and what isn't yet. */
-export function planDevices(plan: Drawn, design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceTypes): PlanDevices {
+/** What is on a floor plan, or on the room's ceiling plan, and where, and what isn't yet. */
+export function planDevices(plan: Drawn, design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceTypes, layer: PlanLayer = "floor"): PlanDevices {
   const room = planRoom(plan);
   const spots = new Map((plan.placed ?? []).map((p) => [p.key, p]));
-  const { devices, racks, ceiling } = onPlan(design, lookup, team);
+  const { devices, racks, above } = onPlan(design, lookup, team);
   const placed: PlanDevice[] = [];
   const items: PlanItem[] = [];
-  for (const { o, icon, surface, size } of devices) {
+  for (const { o, icon, surface, size } of layer === "ceiling" ? above : devices) {
     const what = { icon, id: o.id, ref: o.ref, name: o.name, size };
     const left: string[] = [];
     for (let unit = 1; unit <= Math.min(o.bomQuantity, UNITS_MOST); unit++) {
@@ -252,13 +257,13 @@ export function planDevices(plan: Drawn, design: RoomDesign, lookup: ProductLook
     }
     items.push({ ...what, quantity: o.bomQuantity, left });
   }
-  for (const { r, size } of racks) {
+  for (const { r, size } of layer === "ceiling" ? [] : racks) {
     const what = { icon: "rack" as const, id: r.id, ref: r.ref, name: r.name, size };
     const spot = spots.get(r.id);
     if (spot) placed.push({ ...what, key: r.id, x: spot.x, y: spot.y, angle: spot.angle });
     items.push({ ...what, quantity: 1, left: spot ? [] : [r.id] });
   }
-  return { placed, items: items.sort(byTag), ceiling };
+  return { placed, items: items.sort(byTag), ceiling: layer === "ceiling" ? 0 : above.reduce((n, { o }) => n + o.bomQuantity, 0) };
 }
 
 /** A plan and its room's flowmap, which change together. */
@@ -377,11 +382,13 @@ function hang({ plan, design }: Placing, o: DeviceObject, unit: number, spot: Pl
  * wall it goes against it. A device that hangs there is then on that wall on
  * the flowmap too, so its elevation moves with it. The first one also tells
  * which wall is the front: the display's, or the one that agrees with the side
- * the flowmap already has for the device.
+ * the flowmap already has for the device. One on the ceiling stays right where
+ * it is put.
  */
 export function placeOnPlan(now: Placing, key: string, to: PlanSpot, reach: number, lookup: ProductLookup, team?: TeamDeviceTypes): Placing {
   const { id, unit } = unitOf(key);
-  const { devices, racks } = onPlan(now.design, lookup, team);
+  const { devices, racks, above } = onPlan(now.design, lookup, team);
+  if (above.some((x) => x.o.id === id)) return { ...now, plan: withSpot(now.plan, key, to) };
   const rack = racks.find((x) => x.r.id === id);
   if (rack) {
     const { edge: _edge, ...spot } = landing(now.plan, rack.size, to, reach);
@@ -448,6 +455,14 @@ export function carryPlan(before: FloorPlan, after: FloorPlan, design: RoomDesig
   if (!same || next.front === undefined || !planRoom(next)) return { plan: next, design: sized };
   const on = planDevices(before, design, lookup, team).placed.filter((p) => p.side);
   return { plan: next, design: hangAll({ plan: next, design: sized }, lookup, on) };
+}
+
+/** A room's plan with what is on the ceiling where another plan of it has that, going by the corner of the room on both. */
+export function takeCeiling(plan: FloorPlan, from: FloorPlan, design: RoomDesign, lookup: ProductLookup): FloorPlan {
+  const above = new Set(onPlan(design, lookup).above.map((x) => x.o.id));
+  const there = (from.placed ?? []).filter((p) => above.has(unitOf(p.key).id));
+  const moved = carryPlan({ ...from, placed: there }, { ...plan, placed: undefined }, design, lookup).plan.placed ?? [];
+  return { ...plan, placed: [...(plan.placed ?? []).filter((p) => !above.has(unitOf(p.key).id)), ...moved] };
 }
 
 /** Leave out what the room no longer has. */

@@ -180,6 +180,8 @@ export function usePlanCrop({
           return `<g data-side="${side}">${box(p.x - w / 2, p.y - h / 2, w, h, "fp-crop-hit")}${corner ? `<circle class="fp-crop-knob" cx="${p.x}" cy="${p.y}" r="${CORNER_HANDLE_R}"/>` : ""}</g>`;
         }).join("")}</g>`;
     } else {
+      // On its room's floor plan, a ceiling plan is changed there.
+      if (!s.part.plan) return;
       const f = s.frame;
       const open = !!s.plan.unlocked;
       svg.closest(".page")?.classList.toggle("unlocked", open);

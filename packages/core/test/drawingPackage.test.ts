@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FloorPlan, PackageDoc, packagePlanKeys, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertParts, packageDesign, packageParts, packageWarnings, productLookup, remapPackageDoc, sampleDesign, withFloorParts } from "../src/index";
+import { FloorPlan, PackageDoc, packagePlanKeys, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertParts, packageDesign, packageParts, packageWarnings, productLookup, remapPackageDoc, planOfPart, sampleDesign, withCeilingParts, withFloorParts, withPlanOfPart } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -55,6 +55,25 @@ describe("drawing packages", () => {
     const flowmap = { name: "A", roomName: "Room", roomCode: "", status: "approved", design: { ...sampleDesign(), objects: [] } };
     const content = { doc, project: { name: "P", client: "", site: "" }, companyName: "", flowmaps: { a: flowmap } };
     expect(packageWarnings(content)).toMatchObject([{ optionId: "a", noPlan: true, toPlace: 0 }]);
+  });
+
+  it("draw a room's ceiling plan on its floor plan until it has a page of its own", () => {
+    const plan = FloorPlan.parse({ key: "plans/p/1.svg", width: 842, height: 595, crop: { x: 0, y: 0, width: 842, height: 595 }, mmPerUnit: 23, unlocked: true });
+    const start = withCeilingParts(withFloorParts(PackageDoc.parse({ parts: packageParts(["a", "b"], newId) }), ["a", "b"], newId), newId);
+    expect(start.parts.slice(0, 5).map((p) => p.kind)).toEqual(["floor", "floor", "ceiling", "ceiling", "elevations"]);
+    expect(withCeilingParts(start, newId).parts).toEqual(start.parts);
+    const [floor, , above, other] = start.parts;
+    const doc = withPlanOfPart(start, floor!, plan);
+    expect([planOfPart(doc, above!)?.key, planOfPart(doc, above!)?.unlocked, planOfPart(doc, other!)]).toEqual([plan.key, undefined, undefined]);
+    // What is put on it is kept with the floor plan, which stays unlocked.
+    const placed = [{ key: "cs", x: 1, y: 2, angle: 0 }];
+    const now = withPlanOfPart(doc, above!, { ...planOfPart(doc, above!)!, placed });
+    expect([now.parts[0]!.plan, now.parts[2]!.plan]).toEqual([{ ...plan, placed }, undefined]);
+    const own = { ...above!, plan: { ...plan, key: "plans/p/2.svg" } };
+    const swapped = { ...now, parts: now.parts.map((p) => (p.id === own.id ? own : p)) };
+    expect(planOfPart(swapped, own)!.key).toBe("plans/p/2.svg");
+    expect(PackageDoc.parse(swapped)).toEqual(swapped);
+    expect(packagePlanKeys(swapped)).toEqual(["plans/p/1.svg", "plans/p/2.svg"]);
   });
 
   it("keep a room's floor plan ahead of the elevations, in a copied project too", () => {

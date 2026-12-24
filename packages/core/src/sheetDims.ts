@@ -26,8 +26,8 @@ export const SheetDim = z.object({
   way: z.enum(["x", "y"]).optional(),
   /** From `a` to the line, in millimetres of paper. */
   off: z.number().finite().min(-2000).max(2000),
-  /** On an elevation: which wall's sheet it is on. */
-  wall: WallSide.optional(),
+  /** On an elevation: which wall's sheet it is on. On a plan, that it is on the ceiling plan and not on the floor plan. */
+  wall: z.union([WallSide, z.literal("ceiling")]).optional(),
 });
 export type SheetDim = z.infer<typeof SheetDim>;
 

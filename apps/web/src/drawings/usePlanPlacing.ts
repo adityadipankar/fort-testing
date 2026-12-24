@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { designLookup, formatRotation, landing, normaliseDeg, placeOnPlan, prunePlan, SHEET_SIZES, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanSpot, type SnapGuide } from "@signal/core";
+import { designLookup, formatRotation, landing, normaliseDeg, placeOnPlan, planOfPart, prunePlan, SHEET_SIZES, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanLayer, type PlanSpot, type SnapGuide } from "@signal/core";
 import { paperToPlan, planOutline, planSheet, planToPaper } from "@signal/report";
 import { palette, print } from "@signal/tokens";
 import { PX_PER_MM } from "../ui/PageView";
@@ -93,13 +93,15 @@ export function usePlanPlacing({
   const spin = useRef<Spin | null>(null);
   const taps = useSnapTaps();
 
-  /** One floor plan, as its sheet lays it out. */
+  /** One floor plan or ceiling plan, as its sheet lays it out. */
   const sheetOf = useCallback(
     (id: string) => {
       const part = content?.doc.parts.find((p) => p.id === id);
       const f = part && content?.flowmaps[part.optionId];
-      if (!content || !part?.plan || !f) return null;
-      return { part, plan: part.plan, design: f.design, team: content.deviceTypes, unit: content.doc.unit, ...planSheet(part.plan, part.optionId, content) };
+      const plan = content && part && planOfPart(content.doc, part);
+      if (!content || !plan || !f) return null;
+      const layer: PlanLayer = part.kind === "ceiling" ? "ceiling" : "floor";
+      return { part, plan, layer, design: f.design, team: content.deviceTypes, unit: content.doc.unit, ...planSheet(plan, part.optionId, content, layer) };
     },
     [content],
   );
@@ -194,7 +196,8 @@ export function usePlanPlacing({
     if (s && drop && t.moved && t.to !== t.from) commit(s, turnOnPlan(s, t.key, t.to));
     mark();
   };
-  const reach = (s: Sheet) => REACH_MM / s.frame.perUnit;
+  /** On the ceiling no wall takes hold of a device. */
+  const reach = (s: Sheet) => (s.layer === "ceiling" ? -Infinity : REACH_MM / s.frame.perUnit);
 
   const commit = useCallback(
     (s: Sheet, next: Placing) => {

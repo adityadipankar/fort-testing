@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SHEET_SIZES, type PackageContent, type PackagePart, type Placing, type SheetDim, type SheetDimEnd } from "@signal/core";
+import { planOfPart, SHEET_SIZES, type PackageContent, type PackagePart, type Placing, type SheetDim, type SheetDimEnd } from "@signal/core";
 import { dimsSvg, elevationFrame, elevationLayout, planDims, wallDims, type DimSheet, type Pt } from "@signal/report";
 import { palette, print } from "@signal/tokens";
 import { PX_PER_MM } from "../ui/PageView";
@@ -56,8 +56,6 @@ export interface PickedDim {
   i: number;
 }
 
-const dimsOf = (p: PackagePart | undefined) => (p?.kind === "floor" ? p.plan?.dims : p?.dims) ?? [];
-
 export function useSheetTools({
   content,
   on,
@@ -89,6 +87,7 @@ export function useSheetTools({
   const heard = useRef<Document | null>(null);
 
   const partOf = (id: string | undefined) => content?.doc.parts.find((p) => p.id === id);
+  const dimsOf = (p: PackagePart | undefined) => (p && content && (planOfPart(content.doc, p) ?? p).dims) || [];
   const sheetAt = (id: string, page: number): Sheet | null => {
     const part = partOf(id);
     const el = [...(frame.current?.contentDocument?.querySelectorAll<HTMLElement>(".page") ?? [])].filter((p) => p.dataset.block === id)[page];
@@ -97,10 +96,10 @@ export function useSheetTools({
     const { paper, unit } = content.doc;
     let dims: DimSheet;
     let wide: number;
-    if (part.kind === "floor") {
+    if (part.kind === "floor" || part.kind === "ceiling") {
       const s = placing.sheetOf(id);
       if (!s) return null;
-      [dims, wide] = [planDims(s.plan, s.frame, s.devices?.placed ?? []), s.space.width];
+      [dims, wide] = [planDims(s.plan, s.frame, s.devices?.placed ?? [], s.layer), s.space.width];
     } else if (part.kind === "elevations") {
       const wall = hanging.partOf(id)?.walls[page];
       if (!wall) return null;
@@ -197,12 +196,12 @@ export function useSheetTools({
         if (!s) return true;
         if (g) return remove(s.part.id, i), true;
         const key = t.closest<SVGGElement>(".fp-device")?.dataset.key;
-        const plan = s.part.kind === "floor" ? placing.sheetOf(s.part.id) : null;
+        const plan = s.part.kind === "elevations" ? null : placing.sheetOf(s.part.id);
         if (key && plan) {
           const [part, was] = [plan.part, { plan: plan.plan, design: plan.design }];
           placing.remove({ part: s.part.id, key });
           toast("Back on the To place list.", { label: "Undo", run: () => onPlace(part, was) });
-        } else if (plan && !plan.plan.picture && !plan.plan.clean && t.closest("image")) {
+        } else if (plan?.part.plan && !plan.plan.picture && !plan.plan.clean && t.closest("image")) {
           toast("The architect's own lines are erased in Clean up.", { label: "Open it", run: () => (choose("select"), onCleanUp(plan.part)) });
         }
         return true;

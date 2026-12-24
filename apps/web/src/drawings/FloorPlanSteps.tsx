@@ -72,6 +72,7 @@ export function FloorPlanSteps({
   source,
   start = "crop",
   replacing,
+  noun = "floor plan",
   panel,
   onClose,
   onDone,
@@ -84,6 +85,8 @@ export function FloorPlanSteps({
   start?: PlanStep;
   /** The room has a floor plan and this file takes its place. */
   replacing?: boolean;
+  /** What the sheet is called: a ceiling plan can have a page of its own too. */
+  noun?: "floor plan" | "ceiling plan";
   /** Where what to do next goes: the settings beside the sheet. */
   panel: HTMLElement | null;
   onClose: () => void;
@@ -577,7 +580,7 @@ export function FloorPlanSteps({
       // Read the page again next time, in case that was what failed.
       making.current = null;
       setBusy(false);
-      setError(e instanceof Error ? e.message : "Couldn't add the floor plan. Try again.");
+      setError(e instanceof Error ? e.message : `Couldn't add the ${noun}. Try again.`);
     }
   };
 
@@ -630,7 +633,7 @@ export function FloorPlanSteps({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const action = stored ? "Save" : replacing ? "Replace floor plan" : "Add to package";
+  const action = stored ? "Save" : replacing ? `Replace ${noun}` : "Add to package";
   const settings = (
     <div className="fp-settings" role="group" aria-labelledby="fp-title">
       <div className="panel-head">
@@ -640,7 +643,7 @@ export function FloorPlanSteps({
           </button>
         )}
         <span id="fp-title" className="grow ellipsis">
-          {stored ? "Edit" : replacing ? "Replace" : "Add"} floor plan
+          {stored ? "Edit" : replacing ? "Replace" : "Add"} {noun}
         </span>
         <button type="button" className="icon-btn" onClick={onClose} disabled={busy} title={step === "page" ? "Close (Esc)" : "Close"} aria-label="Close">
           <Icon name="close" size="sm" />
