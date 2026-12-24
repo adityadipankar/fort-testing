@@ -1,8 +1,8 @@
-import { comparable, libraryGroups, portsMissing, sameItem, type LibraryGroup } from "./libraryTiers";
+import { comparable, libraryGroups, portsMissing, sameItem, withoutTierIds, type LibraryGroup } from "./libraryTiers";
 import type { DeviceObject, Product, RoomDesign } from "./model";
 import type { ProductLookup } from "./ops";
 import { BASE_TIER, type Pricing } from "./pricing";
-import { chooseWith, matchPorts, setAlternative, teamTiers } from "./tiers";
+import { chooseWith, keepStandard, matchPorts, setAlternative, teamTiers, tiersMovedTo } from "./tiers";
 
 /**
  * Picking another product on a BOM line: the ones the team's library files
@@ -13,7 +13,7 @@ import { chooseWith, matchPorts, setAlternative, teamTiers } from "./tiers";
  */
 
 export interface LinePick {
-  /** Missing: the same product as on the drawing. */
+  /** Missing: the same product as on the drawing. Not current until someone chose it: the device needs a pick. */
   product?: Product;
   current: boolean;
   /** Ports in use that this product has nothing for. On the drawing's own tier such a product can't be picked here. */
@@ -36,7 +36,8 @@ export function linePicks(design: RoomDesign, tier: string, sourceIds: readonly 
   const ids = drawnOn(design, sourceIds);
   const drawn = ids[0] ? get(ids[0]) : undefined;
   if (!drawn) return [];
-  const altId = tier === BASE_TIER ? undefined : design.tiers?.[ids[0]!]?.alternatives[tier]?.productId;
+  const chosen = tier === BASE_TIER ? undefined : design.tiers?.[ids[0]!]?.alternatives[tier]?.productId;
+  const altId = chosen === ids[0] ? undefined : chosen;
   const now = (altId ? get(altId) : undefined) ?? drawn;
   const using = design.objects.filter((o) => o.productId && ids.includes(o.productId));
   const listed = (comparable(drawn, groups)?.order[tier] ?? []).filter((p) => !p.discontinued);
@@ -45,7 +46,7 @@ export function linePicks(design: RoomDesign, tier: string, sourceIds: readonly 
   const out = listed.filter((p) => tier === BASE_TIER || !sameItem(p, drawn)).map(pick);
   // Something chosen by hand stays in the list, so it's clear what is picked.
   if ((tier === BASE_TIER || altId) && !out.some((x) => x.current)) out.unshift({ product: now, current: true, missingPorts: [] });
-  if (tier !== BASE_TIER) out.push({ current: !altId, missingPorts: [] });
+  if (tier !== BASE_TIER) out.push({ current: chosen === ids[0], missingPorts: [] });
   return out.some((x) => !x.current) ? out : [];
 }
 
@@ -53,13 +54,12 @@ export function linePicks(design: RoomDesign, tier: string, sourceIds: readonly 
 export function pickForLine(design: RoomDesign, tier: string, sourceIds: readonly string[], product: Product | undefined): { design: RoomDesign; devices: DeviceObject[] } {
   const ids = drawnOn(design, sourceIds);
   const devices = design.objects.filter((o) => o.productId && ids.includes(o.productId));
-  const { budgetTier: _tier, tierRank: _rank, ...clean } = product ?? ({} as Product);
-  if (tier !== BASE_TIER) return { design: ids.reduce((d, id) => setAlternative(d, id, tier, product && clean), design), devices };
-  return { design: product ? ids.reduce((d, id) => swapDrawn(d, id, clean), design) : design, devices };
+  if (tier !== BASE_TIER) return { design: product ? ids.reduce((d, id) => setAlternative(d, id, tier, withoutTierIds(product)), design) : ids.reduce((d, id) => keepStandard(d, tier, id), design), devices };
+  return { design: product ? ids.reduce((d, id) => swapDrawn(d, id, withoutTierIds(product)), design) : design, devices };
 }
 
 /** Every device with one product gets another, its cables staying on. Its other tiers go with it. */
-function swapDrawn(design: RoomDesign, from: string, product: Product): RoomDesign {
+export function swapDrawn(design: RoomDesign, from: string, product: Product): RoomDesign {
   if (from === product.id) return design;
   const next = design.products[product.id] ?? product;
   const used = new Set(design.connections.flatMap((c) => [`${c.from.objectId}|${c.from.portId}`, `${c.to.objectId}|${c.to.portId}`]));
@@ -72,10 +72,9 @@ function swapDrawn(design: RoomDesign, from: string, product: Product): RoomDesi
   };
   const old = d.tiers?.[from];
   if (!old) return d;
-  // A product that has tiers of its own keeps those; the one now drawn is no longer an alternative to itself.
-  const alternatives = Object.fromEntries(Object.entries(old.alternatives).filter(([, a]) => a.productId !== next.id));
-  const moves = !d.tiers![next.id] && Object.keys(alternatives).length > 0;
+  // A product that has tiers of its own keeps those.
+  const moves = !d.tiers![next.id];
   if (!moves) d = chooseWith(d, from, undefined);
   const { [from]: _gone, ...rest } = d.tiers!;
-  return { ...d, tiers: moves ? { ...rest, [next.id]: { ...old, alternatives } } : rest };
+  return { ...d, tiers: moves ? { ...rest, [next.id]: tiersMovedTo(old, from, next.id) } : rest };
 }

@@ -1,4 +1,4 @@
-import { ITEM_TYPES, catalogKey, getObjectType, priceAge, priceAgeText, productsFor, type CatalogProduct, type DeviceObject, type Product, type RoomDesign, type TeamTier } from "@signal/core";
+import { BASE_TIER, ITEM_TYPES, catalogKey, comparable, getObjectType, itemTiers, kindChoice, pickGroups, priceAge, priceAgeText, productsFor, teamTiers, type CatalogProduct, type DeviceObject, type Pricing, type Product, type RoomDesign, type TeamTier } from "@signal/core";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { CatalogStatusChip, factsText, factsType, useRiggCatalog } from "../ui/catalogFacts";
@@ -8,14 +8,20 @@ import { Logo } from "../ui/Logo";
 import { Popover, type Anchor } from "../ui/Popover";
 import { productPrice, productTitle } from "./ProductFields";
 
+/** The tier being picked for: the drawing's own when none is given. */
+const pricingTier = (pricing: Pricing, tier?: TeamTier): TeamTier => tier ?? teamTiers(pricing).find((t) => t.id === BASE_TIER)!;
+
 const humanize = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace(/[-_]/g, " ");
 
 /**
  * "Choose a device" dropdown (layout of Figma "Dropdown - Add Product",
  * 8472:19616). Rigg has no product catalog, so the list is what the team
- * owns: devices already in this flowmap, the team's private library, then
+ * owns: for a device already chosen, the catalog's products of that kind in
+ * the tier being picked, in the team's order; then devices already in this
+ * flowmap, the rest of the team's private library, and
  * the built-in item types (brand-neutral, with typical ports). Types that
- * suit the object's type come first. "New device" starts a blank one. A search
+ * suit the object's type come first, and picking one takes the team's first
+ * choice of that kind when the catalog has one (core placeKind.ts). "New device" starts a blank one. A search
  * also looks in the Rigg catalog (facts other teams shared, no prices);
  * picking one adds it to the team's library first.
  */
@@ -23,7 +29,7 @@ export function ProductPicker({
   object,
   design,
   library,
-  priceStaleDays,
+  pricing,
   tier,
   anchor,
   onPick,
@@ -34,8 +40,8 @@ export function ProductPicker({
   object: DeviceObject;
   design: RoomDesign;
   library: Product[];
-  /** The team's age for flagging old prices; missing = the default. */
-  priceStaleDays?: number;
+  /** The team's tiers, and its age for flagging old prices. */
+  pricing: Pricing;
   /** Picking what the device becomes in this budget tier, rather than what's on the drawing. */
   tier?: TeamTier;
   anchor: Anchor;
@@ -60,10 +66,17 @@ export function ProductPicker({
   const f = (p: Product) =>
     (!q || `${p.brand} ${p.model} ${p.name} ${p.sku}`.toLowerCase().includes(q.toLowerCase())) && (!category || p.category === category);
   const libIds = new Set(library.map((p) => p.id));
+  // This kind of device in the tier being picked. What is on the drawing can be the pick in another tier too.
+  const at = pricingTier(pricing, tier);
+  const drawn = object.productId ? (design.products?.[object.productId] ?? ITEM_TYPES.find((t) => t.id === object.productId)) : undefined;
+  const kind = useMemo(() => drawn && comparable(drawn, pickGroups(library, pricing)), [drawn, library, pricing]);
+  const listed = (kind?.order[at.id] ?? []).filter((p) => !p.discontinued);
+  const listedIds = new Set(listed.map((p) => p.id));
   const groups: [string, Product[], "lib" | "own" | "type"][] = [
+    [`${at.name} · ${kind?.label ?? ""}`, listed.filter(f), "lib"],
     ["In this flowmap", devices(inDesign).filter((p) => !libIds.has(p.id)).filter(f), "own"],
     // Discontinued items last: still there for repairs and matching, but not the first choice.
-    ["Team catalog", devices(library).filter(f).sort((a, b) => Number(!!a.discontinued) - Number(!!b.discontinued)), "lib"],
+    [listed.length ? "Rest of the team catalog" : "Team catalog", devices(library).filter((p) => !listedIds.has(p.id)).filter(f).sort((a, b) => Number(!!a.discontinued) - Number(!!b.discontinued)), "lib"],
     [types.others.length ? `Item types · ${getObjectType(object.objectType)?.label ?? object.name}` : "Item types", types.matches.filter(f), "type"],
     ["Other item types", types.others.filter(f), "type"],
   ];
@@ -97,16 +110,21 @@ export function ProductPicker({
     ports: [],
   };
   const oldPrice = (p: Product) => {
-    const age = priceAge(p, undefined, priceStaleDays);
+    const age = priceAge(p, undefined, pricing.priceStaleDays);
     return age?.stale ? priceAgeText(age.days) : null;
   };
-  const row = (p: Product, kind: "lib" | "own" | "type") => (
+  const row = (p: Product, kind: "lib" | "own" | "type") => {
+    const first = kind === "type" && !tier ? kindChoice(p, library, pricing) : undefined;
+    // In another tier's list it matters which other tiers it is in.
+    const also = kind === "lib" && !listedIds.has(p.id) && listed.length > 0 ? itemTiers(p, teamTiers(pricing)).map((t) => t.name).join(", ") : "";
+    return (
     <div key={p.id} className={`popover-item product-row ${p.id === current ? "active" : ""}`} role="button" tabIndex={0} onClick={() => onPick(p)} onKeyDown={(e) => e.key === "Enter" && onPick(p)}>
       <Logo brand={p.brand} name={p.name} size="row" />
       <span className="grow">
         <div className="model ellipsis">{kind === "type" ? p.name : productTitle(p)}</div>
         <div className="sub ellipsis">
-          {kind === "type" ? `${p.ports.length} typical port${p.ports.length === 1 ? "" : "s"}${p.rackUnits ? ` · ${p.rackUnits}U` : ""}` : `${p.name} · ${p.ports.length} ports`}
+          {first ? `Takes your first choice, ${productTitle(first)}` : kind === "type" ? `${p.ports.length} typical port${p.ports.length === 1 ? "" : "s"}${p.rackUnits ? ` · ${p.rackUnits}U` : ""}` : `${p.name} · ${p.ports.length} ports`}
+          {also && ` · ${also}`}
           {p.discontinued && <span className="stale"> · discontinued</span>}
           {kind === "lib" && !p.discontinued && oldPrice(p) && <span className="stale"> · price {oldPrice(p)}</span>}
         </div>
@@ -118,11 +136,12 @@ export function ProductPicker({
         </button>
       )}
     </div>
-  );
+    );
+  };
   return (
     <Popover anchor={anchor} onClose={onClose}>
       <div className="popover-head">
-        <div className="eyebrow">{tier ? `${tier.name} alternative` : object.productId ? "Change device" : "Choose a device"}</div>
+        <div className="eyebrow">{tier ? `Pick for ${tier.name}` : object.productId ? "Change device" : "Choose a device"}</div>
         <div className="title">
           {object.ref} · <span className="name">{object.name}</span>
         </div>

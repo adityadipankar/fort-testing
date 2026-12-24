@@ -1,4 +1,5 @@
 import { RoomDesign, type BomItem, type DeviceObject, type Port, type Product, type Rack } from "./model";
+import { tiersMovedTo } from "./tiers";
 
 export type ProductLookup = (id: string) => Product | undefined;
 
@@ -53,7 +54,7 @@ export function detachProduct(design: RoomDesign, objectId: string, newProductId
   const alternatives = design.tiers?.[product.id]?.alternatives;
   return {
     ...putProduct(design, { ...structuredClone(product), id: newProductId }),
-    ...(alternatives ? { tiers: { ...design.tiers, [newProductId]: { alternatives: structuredClone(alternatives) } } } : {}),
+    ...(alternatives ? { tiers: { ...design.tiers, [newProductId]: tiersMovedTo({ alternatives: structuredClone(alternatives) }, product.id, newProductId) } } : {}),
     objects: design.objects.map((o) => (o.id === objectId ? { ...o, productId: newProductId } : o)),
   };
 }
@@ -174,12 +175,10 @@ export function assignProduct(
   const old = before && before !== product.id ? design.tiers?.[before] : undefined;
   const moves = old && !design.tiers?.[product.id] && design.products[before!]?.category === product.category && !design.objects.some((o) => o.id !== objectId && o.productId === before);
   const { [before ?? ""]: _old, ...others } = design.tiers ?? {};
-  // The product picked may be the one a tier had: that tier is the drawing now.
-  const alternatives = moves ? Object.fromEntries(Object.entries(old.alternatives).filter(([, a]) => a.productId !== product.id)) : {};
   return {
     design: {
       ...design,
-      ...(moves ? { tiers: Object.keys(alternatives).length ? { ...others, [product.id]: { ...old, alternatives } } : others } : {}),
+      ...(moves ? { tiers: { ...others, [product.id]: tiersMovedTo(old, before!, product.id) } } : {}),
       objects: design.objects.map((o) => (o.id === objectId ? updated : o)),
       connections,
       // The design's own copy wins: it may carry edits the picked source doesn't.

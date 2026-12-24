@@ -90,7 +90,7 @@ export const SHEETS: readonly Sheet[] = [
   { slug: "flexibility", name: "Flexibility", title: "Changes, handled once",
     // The swap in the first carries on through the other three.
     hero: [
-      { file: "sheet-swap", is: "swap", alt: "A display on the flowmap, changed from an NEC P501 to a Sony FW-65BZ40L picked from the team library." },
+      { file: "sheet-swap", is: "swap", alt: "A display on the flowmap, changed from an NEC P501 to a Sony FW-65BZ40L picked from the team catalog." },
       { file: "sheet-follows", is: "follows", alt: "The bill of materials linked to the flowmap: the new display at $2,600.00, and the grand total going from $21,690.25 to $21,800.25." },
       { file: "sheet-line", is: "line", alt: "The proposal's bill of materials page, with the same new display on its third line." },
       { file: "sheet-options", is: "options", alt: "The proposal's investment page: Option A, Standard, going from $21,690.25 to $21,800.25 with the new display, and Option B, Premium, at $24,700.25." },

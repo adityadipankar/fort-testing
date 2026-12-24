@@ -8,7 +8,7 @@ const title = (p: Product) => (p.brand || p.model ? `${p.brand} ${p.model}`.trim
 const money = (p: Product) => (p.unitPrice.amount ? formatMoney(p.unitPrice) : "No price");
 
 /**
- * Merge library items that are the same product into one (core
+ * Merge catalog items that are the same product into one (core
  * mergeLibraryItems). Pick the one to keep; it takes what it lacks from the
  * others and the newest dated price, and the others are removed. Opened with
  * a set of likely duplicates, or with one item to find its twins by search.
@@ -58,7 +58,7 @@ export function MergeLibraryDialog({ items, library, onClose, onMerged }: { item
         <div className="modal-head">
           <div className="grow">
             <h2 id="merge-title" className="text-h4">
-              Merge library items
+              Merge catalog items
             </h2>
             <span className="muted text-caption">Pick the one to keep. It fills its blanks from the others and takes the newest dated price; the others are removed.</span>
           </div>

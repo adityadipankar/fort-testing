@@ -139,30 +139,30 @@ function item(id: string, over: Record<string, unknown> = {}): Product {
 describe("products from the library", () => {
   it("follows the team's order in each tier, then the cheapest", () => {
     const lib = [
-      item("a", { budgetTier: "standard", unitPrice: { amount: 100, currency: "USD" } }),
-      item("b", { budgetTier: "standard", tierRank: 1 }),
-      item("c", { budgetTier: "standard", tierRank: 0 }),
-      item("gone", { budgetTier: "standard", tierRank: 0, discontinued: true }),
-      item("free", { budgetTier: "standard", tierRank: 0, unitPrice: { amount: 0, currency: "USD" } }),
-      item("d", { budgetTier: "standard", unitPrice: { amount: 50, currency: "USD" } }),
+      item("a", { tierIds: ["standard"], unitPrice: { amount: 100, currency: "USD" } }),
+      item("b", { tierIds: ["standard"], tierRanks: { ["standard"]: 1 } }),
+      item("c", { tierIds: ["standard"], tierRanks: { ["standard"]: 0 } }),
+      item("gone", { tierIds: ["standard"], tierRanks: { ["standard"]: 0 }, discontinued: true }),
+      item("free", { tierIds: ["standard"], tierRanks: { ["standard"]: 0 }, unitPrice: { amount: 0, currency: "USD" } }),
+      item("d", { tierIds: ["standard"], unitPrice: { amount: 50, currency: "USD" } }),
     ];
     expect(rankedPicks(lib, "standard").map((p) => p.id)).toEqual(["c", "b", "d", "a"]);
     const { design: d } = make(survey(MEETING), { library: lib });
     expect(new Set(d.objects.filter((o) => o.objectType === "flat_panel_display").map((o) => o.productId))).toEqual(new Set(["c"]));
-    expect(d.products.c).not.toHaveProperty("tierRank");
-    expect(d.products.c).not.toHaveProperty("budgetTier");
+    expect(d.products.c).not.toHaveProperty("tierRanks");
+    expect(d.products.c).not.toHaveProperty("tierIds");
     expect(errors(d)).toEqual([]);
   });
 
   it("moves on when the first choice lacks a connection the room needs", () => {
-    const lib = [item("no-hdmi", { budgetTier: "standard", tierRank: 0, ports: [PORTS[2], PORTS[3]] }), item("ok", { budgetTier: "standard", tierRank: 1 })];
+    const lib = [item("no-hdmi", { tierIds: ["standard"], tierRanks: { ["standard"]: 0 }, ports: [PORTS[2], PORTS[3]] }), item("ok", { tierIds: ["standard"], tierRanks: { ["standard"]: 1 } })];
     expect(make(survey(MEETING), { library: lib }).design.products).toHaveProperty("ok");
     // The only one there is still beats a guess.
     expect(make(survey(MEETING), { library: [lib[0]!] }).design.products).toHaveProperty("no-hdmi");
   });
 
   it("prices every tier the library has a pick for, and leaves one that doesn't fit out", () => {
-    const lib = [item("std", { budgetTier: "standard" }), item("lux", { budgetTier: "premium", unitPrice: { amount: 500000, currency: "USD" } }), item("cheap", { budgetTier: "essential", ports: [PORTS[3]] })];
+    const lib = [item("std", { tierIds: ["standard"] }), item("lux", { tierIds: ["premium"], unitPrice: { amount: 500000, currency: "USD" } }), item("cheap", { tierIds: ["essential"], ports: [PORTS[3]] })];
     const { design: d } = make(survey(MEETING), { library: lib });
     const results = tierResults(d, () => undefined, pricing);
     expect(results.map((r) => r.tier.id)).toEqual(["standard", "premium"]);
@@ -222,7 +222,7 @@ describe("the list checked before sending", () => {
   });
 
   it("edits one tier's product without touching the others", () => {
-    const lib = [item("std", { budgetTier: "standard" }), item("lux", { budgetTier: "premium" })];
+    const lib = [item("std", { tierIds: ["standard"] }), item("lux", { tierIds: ["premium"] })];
     const d = make(survey(MEETING), { library: lib }).design;
     const next = editQuoteLine(d, line(d, /65"/, "premium"), { unitPrice: { amount: 1, currency: "USD" } }, pricing);
     expect(line(next, /65"/, "premium").unitPrice.amount).toBe(1);

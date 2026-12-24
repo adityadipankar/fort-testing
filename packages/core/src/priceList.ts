@@ -318,7 +318,7 @@ export function planPriceListImport(library: Product[], entries: PriceListEntry[
       const list = byModel.get(norm(e.model)) ?? [];
       if (list.length === 1) match = list[0];
       else if (list.length > 1) {
-        skipped.push({ row: e.row, reason: `Model ${e.model} is in the library under ${list.length} brands; add a brand column` });
+        skipped.push({ row: e.row, reason: `Model ${e.model} is in the catalog under ${list.length} brands; add a brand column` });
         continue;
       }
     }

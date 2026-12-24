@@ -187,7 +187,7 @@ export function flowmapFromPlan(
       continue;
     }
     if (!source) {
-      problems.push(p.type ? `${at}: there is no device type or library item "${p.type}". list_device_types gives the types, search_library the team's own items.` : `${at}: give a type.`);
+      problems.push(p.type ? `${at}: there is no device type or catalog item "${p.type}". list_device_types gives the types, search_library the team's own items.` : `${at}: give a type.`);
       continue;
     }
     const product = useProduct(source, p);

@@ -48,12 +48,12 @@ const VIEWS: { view: HomeView; path: string; label: string; icon: IconName }[] =
   { view: "projects", path: "/projects", label: "Projects", icon: "folder" },
   { view: "templates", path: "/templates", label: "Templates", icon: "template" },
   { view: "shared", path: "/shared", label: "Shared with me", icon: "users" },
-  { view: "library", path: "/library", label: "Library", icon: "library" },
+  { view: "library", path: "/library", label: "Catalog", icon: "library" },
   { view: "invoices", path: "/invoices", label: "Invoices", icon: "invoice" },
   { view: "agent", path: "/connect-agent", label: "Connect your agent", icon: "plugs" },
   { view: "trash", path: "/trash", label: "Recently Deleted", icon: "trash" },
 ];
-const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", templates: "Templates", shared: "Shared with me", library: "Library", invoices: "Invoices", agent: "Connect your agent", favorites: "Favorites", search: "Search", trash: "Recently Deleted" };
+const TITLES: Record<HomeView, string> = { recent: "Recent", projects: "Projects", templates: "Templates", shared: "Shared with me", library: "Catalog", invoices: "Invoices", agent: "Connect your agent", favorites: "Favorites", search: "Search", trash: "Recently Deleted" };
 
 /** Where a starred file opens. */
 const filePath = (f: MyFile) => (f.kind === "survey" ? `/rooms/${f.id}/survey` : `/options/${f.id}`);

@@ -1,5 +1,5 @@
 import type { TeamSettings } from "@signal/client";
-import { BASE_TIER, CURRENCIES, DEFAULT_CURRENCY, DEFAULT_TIERS, MAX_TIERS, PRICE_STALE_DAYS, PriceStaleDays, rateText, type LabourRate, type TaxRate, type TeamTier } from "@signal/core";
+import { BASE_TIER, CURRENCIES, DEFAULT_CURRENCY, DEFAULT_TIERS, MAX_SHOWN_TIERS, MAX_TIERS, PRICE_STALE_DAYS, PriceStaleDays, TIER_DESCRIPTION_MAX, rateText, type LabourRate, type TaxRate, type TeamTier } from "@signal/core";
 import { useState } from "react";
 import { api } from "../api";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
@@ -25,7 +25,9 @@ const addTier = (tiers: TeamTier[]): TeamTier[] => {
   if (!back) return [...tiers, { id: newTierId(), name: "" }];
   return back.id === "essential" ? [{ ...back }, ...tiers] : [...tiers, { ...back }];
 };
-const sameTiers = (a: readonly TeamTier[], b: readonly TeamTier[]) => a.length === b.length && a.every((x, i) => x.id === b[i]!.id && x.name.trim() === b[i]!.name);
+const sameTiers = (a: readonly TeamTier[], b: readonly TeamTier[]) => a.length === b.length && a.every((x, i) => x.id === b[i]!.id && x.name.trim() === b[i]!.name && (x.description?.trim() ?? "") === (b[i]!.description ?? ""));
+/** What a description could say, shown in the empty box. */
+const EXAMPLE: Record<string, string> = { essential: "Does the job at the lowest price", [BASE_TIER]: "What we recommend for most rooms", premium: "Better picture, sound and finish" };
 
 /**
  * The team's pricing: the currency BOMs are shown in unless a project picks
@@ -98,7 +100,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
             )
           : null,
         // The three it starts with are stored as "missing".
-        tiers: sameTiers(v.tiers, DEFAULT_TIERS) ? null : v.tiers.map((x) => ({ id: x.id, name: x.name.trim() })),
+        tiers: sameTiers(v.tiers, DEFAULT_TIERS) ? null : v.tiers.map((x) => ({ id: x.id, name: x.name.trim(), ...(x.description?.trim() ? { description: x.description.trim() } : {}) })),
       });
       setDraft(null);
     });
@@ -285,11 +287,22 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
         <span className="pricing-label">Budget tiers</span>
         <div className="pricing-rows">
           <span className="muted text-caption">
-            Offer the same job at several budgets, lowest first. Devices on a flowmap can have an alternative in each tier.
+            Offer the same job at several budgets, lowest first. You can have {MAX_TIERS} tiers, and a proposal shows up to {MAX_SHOWN_TIERS} of them. Clients see the descriptions, so write them for your clients.
           </span>
           {v.tiers.map((x, i) => (
-            <div key={x.id} className="row">
+            <div key={x.id} className="row pricing-tier">
               <input className="input pricing-name" disabled={!canEdit} value={x.name} maxLength={24} placeholder="Name, e.g. Premium" aria-label="Tier name" onChange={(e) => setTier(i, { name: e.target.value })} />
+              {(canEdit || x.description) && (
+                <input
+                  className="input grow"
+                  disabled={!canEdit}
+                  value={x.description ?? ""}
+                  maxLength={TIER_DESCRIPTION_MAX}
+                  placeholder={EXAMPLE[x.id] ? `For clients, e.g. ${EXAMPLE[x.id]}` : "For clients, e.g. Best available, for flagship rooms"}
+                  aria-label={`Description of ${x.name || "this tier"}`}
+                  onChange={(e) => setTier(i, { description: e.target.value })}
+                />
+              )}
               {canEdit && (
                 <>
                   <button type="button" className="icon-btn" title="Move up" aria-label={`Move ${x.name || "tier"} up`} disabled={i === 0} onClick={() => moveTier(i, -1)}>
@@ -342,7 +355,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
                 onChange={(e) => edit({ staleDays: e.target.value })}
               />
               <span className="muted">days</span>
-              <span className="muted text-caption">Library prices not updated for longer than this are flagged as old.</span>
+              <span className="muted text-caption">Catalog prices not updated for longer than this are flagged as old.</span>
             </div>
           </>
         )}

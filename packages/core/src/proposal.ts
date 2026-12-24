@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { INDICATIVE_NOTE } from "./indicative";
 import { Revision } from "./model";
-import { BASE_TIER } from "./pricing";
+import { BASE_TIER, MAX_SHOWN_TIERS } from "./pricing";
 import type { RoomType } from "./roomTypes";
 
 /**
@@ -263,7 +263,7 @@ export const ProposalDoc = z.object({
    */
   inTotal: z.record(id, z.array(id).max(100)).optional(),
   discount: ProposalDiscount.optional(),
-  /** Print the budget tiers side by side after the Investment page. `recommended`: the tier the team marks (a TeamTier id). `shown`: only these, unset all; without Standard, the first is what the pages and totals show. */
+  /** Print the budget tiers side by side after the Investment page. `recommended`: the tier the team marks (a TeamTier id). `shown`: only these, unset all (never more than MAX_SHOWN_TIERS, see shownTiers); without Standard, the first is what the pages and totals show. */
   budgetTiers: z.object({ show: z.boolean(), recommended: z.string().max(40).optional(), shown: z.array(z.string().max(40)).max(10).optional() }).optional(),
   /** The last day the client can accept it (YYYY-MM-DD); unset, it doesn't expire. */
   validUntil: z
@@ -319,6 +319,16 @@ export function richPlainText(n: RichNode | undefined): string {
   const block = ["paragraph", "heading", "listItem", "blockquote"].includes(n.type);
   const out = n.type === "doc" || n.type === "bulletList" || n.type === "orderedList" ? inner.join("\n") : inner.join("");
   return block && n.type === "listItem" ? `• ${out.trim()}` : out;
+}
+
+/** Which of these tiers (ids, lowest first) the proposal shows: the ones the team ticked, and never more than fit. */
+export function shownTiers(doc: Pick<ProposalDoc, "budgetTiers">, ids: readonly string[]): string[] {
+  const ticked = doc.budgetTiers?.shown;
+  const all = ticked?.length ? ids.filter((id) => ticked.includes(id)) : [...ids];
+  if (all.length <= MAX_SHOWN_TIERS) return all;
+  // The drawing's own tier is what the others are compared with, so it stays.
+  const others = all.filter((id) => id !== BASE_TIER).slice(0, all.includes(BASE_TIER) ? MAX_SHOWN_TIERS - 1 : MAX_SHOWN_TIERS);
+  return all.filter((id) => id === BASE_TIER || others.includes(id));
 }
 
 /** The budget tier the proposal's pages and totals are in: Standard, unless the client isn't shown it. */

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BASE_TIER, choiceTotals, setAlternative, setAlternativeExtras, type ChoiceOffer, type RoomDesign } from "@signal/core";
+import { BASE_TIER, choiceTotals, keepStandard, setAlternative, setAlternativeExtras, undecided, type ChoiceOffer, type RoomDesign } from "@signal/core";
 import { demoSignIn, openDb, seed, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
 
@@ -30,6 +30,8 @@ const save = async (f: (d: RoomDesign) => RoomDesign) => {
   const o = await design();
   return ok("PUT", `/options/${OPTION}/design`, { baseVersion: o.version, design: f(o.design) });
 };
+/** The devices left in these tiers stay as on the drawing. */
+const rest = (d: RoomDesign, ...tiers: string[]) => tiers.reduce((x, t) => keepStandard(x, t, ...undecided(x, t).map((n) => n.productId)), d);
 const usd = (n: number) => ({ amount: n * 100, currency: "USD" });
 
 /** A proposal of the demo flowmap, with a cheaper and a dearer display and a dearer camera. */
@@ -42,7 +44,7 @@ async function proposal() {
     let n = alt({ ...d, tiers: {} }, "prd_nec_p501", "essential", "Small", 900);
     n = alt(n, "prd_nec_p501", "premium", "Big", 3400);
     n = setAlternativeExtras(n, "prd_nec_p501", "premium", [{ id: "x1", name: "Wall mount", quantity: 1, unitPrice: usd(180) } as never]);
-    return alt(n, "prd_aver_cam310", "premium", "Cam", 3950);
+    return rest(alt(n, "prd_aver_cam310", "premium", "Cam", 3950), "essential", "premium");
   });
   const p = await ok("POST", "/projects/prj_frankfurt_hq_demo/proposals", {});
   const doc = { ...p.doc, blocks: [{ id: "b1", kind: "flowmap", optionId: OPTION }, { id: "b2", kind: "investment" }], discount: { kind: "percent", value: 10 } };

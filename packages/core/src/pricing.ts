@@ -84,13 +84,19 @@ export const PriceStaleDays = z.number().int().min(1).max(3650);
 
 /** The tier whose products are on the drawing. Every team has it; it can be renamed but not removed. */
 export const BASE_TIER = "standard";
-/** More than this and a proposal can't show them side by side. */
-export const MAX_TIERS = 5;
+/** How many tiers a team can have. */
+export const MAX_TIERS = 10;
+/** How many of them one proposal shows: more don't fit side by side. */
+export const MAX_SHOWN_TIERS = 5;
+/** The longest a tier's description can be. */
+export const TIER_DESCRIPTION_MAX = 80;
 
 /** A budget tier the team prices jobs in, e.g. "Premium". */
 export const TeamTier = z.object({
   id: z.string().min(1).max(40),
   name: z.string().trim().min(1).max(24),
+  /** What sets it apart, in the team's words for its clients: "Best available, for flagship rooms". */
+  description: z.string().trim().max(TIER_DESCRIPTION_MAX).optional(),
 });
 export type TeamTier = z.infer<typeof TeamTier>;
 

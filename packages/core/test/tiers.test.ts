@@ -8,8 +8,10 @@ import {
   detachProduct,
   freezeCosts,
   generateBom,
+  keepStandard,
   keepTiers,
   matchPorts,
+  needsPick,
   picksForTier,
   Product,
   productLookup,
@@ -17,6 +19,7 @@ import {
   RoomDesign,
   setAlternative,
   setAlternativeExtras,
+  shownTiers,
   TeamTiers,
   tierBlockers,
   tierDesign,
@@ -138,8 +141,8 @@ describe("budget tiers", () => {
     expect(tierResults(d, none, pricing).map((r) => r.tier.name)).toEqual(["Core", "Flagship"]);
     expect(picksForTier(d, "t4", pricing)).toEqual({ tv: "t4" });
     const ok = (names: string[]) => TeamTiers.safeParse(names.map((n, i) => ({ id: i ? `t${i}` : "standard", name: n }))).success;
-    expect(ok(["A", "B", "C", "D", "E"])).toBe(true);
-    expect(ok(["A", "B", "C", "D", "E", "F"])).toBe(false);
+    expect(ok([..."ABCDEFGHIJ"])).toBe(true);
+    expect(ok([..."ABCDEFGHIJK"])).toBe(false);
     expect(ok(["A", "a"])).toBe(false);
     expect(TeamTiers.safeParse([{ id: "premium", name: "Premium" }]).success).toBe(false);
   });
@@ -169,8 +172,8 @@ describe("budget tiers", () => {
     const id = () => `n${n++}`;
     // A different display: both alternatives move to it.
     expect(assignProduct(d, "d1", product("tv-2", 1100), id).design.tiers).toEqual({ "tv-2": d.tiers!.tv });
-    // The premium one goes on the drawing: only Essential is left.
-    expect(Object.keys(assignProduct(d, "d1", product("tv-max", 1800), id).design.tiers!["tv-max"]!.alternatives)).toEqual(["essential"]);
+    // The premium one goes on the drawing: Premium stays the same as it.
+    expect(assignProduct(d, "d1", product("tv-max", 1800), id).design.tiers!["tv-max"]!.alternatives).toEqual({ essential: { productId: "tv-lite" }, premium: { productId: "tv-max" } });
     // Another kind of device doesn't inherit them.
     expect(assignProduct(d, "d1", product("cam", 500, { category: "camera" }), id).design.tiers).toEqual(d.tiers);
     // Nor does one of several devices sharing the product.
@@ -185,5 +188,26 @@ describe("budget tiers", () => {
     const r = pasteClip(RoomDesign.parse({}), clip, { newId: (p) => `${p}${n++}`, lookup: none, offset: 0, areaId: null });
     if ("error" in r) throw new Error(r.error);
     expect(subtotal(r.design, "premium")).toBe(1800_00);
+  });
+
+  it("needs a pick where nobody decided, once the flowmap uses the tier", () => {
+    expect(needsPick(room(), "premium")).toEqual([]);
+    const d = setAlternative(room(), "tv", "premium", product("tv-max", 1800));
+    expect(needsPick(d, "premium").map((n) => n.productId)).toEqual(["codec"]);
+    expect(tierBlockers(d, "premium").needs).toHaveLength(1);
+    expect([needsPick(d, "essential"), needsPick(d, "standard")]).toEqual([[], []]);
+    const same = keepStandard(d, "premium", "codec");
+    expect(needsPick(same, "premium")).toEqual([]);
+    // It is priced as drawn, and isn't something to choose.
+    expect(subtotal(same, "premium")).toBe(subtotal(d, "premium"));
+    expect(tierGroups(same).map((g) => g.id)).toEqual(["tv"]);
+    // A copy of the device stays the same too.
+    expect(detachProduct(same, "c", "own").tiers!.own!.alternatives).toEqual({ premium: { productId: "own" } });
+  });
+
+  it("shows five tiers at most on a proposal, always with the drawing's own", () => {
+    const ids = ["a", "b", "c", "d", "e", "standard", "f"];
+    expect(shownTiers({}, ids)).toEqual(["a", "b", "c", "d", "standard"]);
+    expect(shownTiers({ budgetTiers: { show: true, shown: ["f", "a"] } }, ids)).toEqual(["a", "f"]);
   });
 });

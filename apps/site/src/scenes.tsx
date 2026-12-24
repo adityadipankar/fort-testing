@@ -104,7 +104,7 @@ const PARTS: Record<string, (() => ReactNode)[]> = {
   "rigg-bom": [
     () => part("bom-swap", "The display's card on a flowmap and its lines on the linked bill of materials, before and after: NEC P501 at $2,490.00 becomes Sony FW-65BZ40L at $2,600.00, and the grand total goes from $21,690.25 to $21,800.25.", true),
     () => part("bom-margin", "A bill of materials with costs shown: unit cost, unit price and margin on each line, one line under the team's minimum margin marked in red, and the whole room's cost and margin."),
-    () => part("bom-library", "The team library: each product's price, how old it is and the price list it came from, with two old prices flagged."),
+    () => part("bom-library", "The team catalog: each product's price, how old it is and the price list it came from, with two old prices flagged."),
   ],
   "rigg-proposals": [
     () => part("proposal-from-bom", "A bill of materials in Rigg BOM beside the page it becomes in the proposal: the same lines and prices, with the makers' logos and Northline AV's own.", true),

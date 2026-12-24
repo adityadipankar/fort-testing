@@ -107,6 +107,7 @@ import {
   indicativeProposalDoc,
   nextName,
   tierBlockers,
+  shownTiers,
   tierResults,
   addLinkedBom,
   bomView,
@@ -2429,7 +2430,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const priced = (await featureOpen(c.var.access.teamId, "costMargin")) ? design : freezeCosts(emptyDesign(), design);
     const tiers = tierResults(priced, () => undefined, pricing)
       .filter((t) => t.tier.id === BASE_TIER || (!t.problems.length && !tierBlockers(priced, t.tier.id, pricing).unpriced.length))
-      .map((t) => ({ id: t.tier.id, name: t.tier.name, total: t.bom.grandTotal }));
+      .map((t) => ({ id: t.tier.id, name: t.tier.name, ...(t.tier.description ? { description: t.tier.description } : {}), total: t.bom.grandTotal }));
     return { room, design: priced, drawn, tiers, pricing };
   };
   /** What it would come to, by tier. Nothing is saved or counted. */
@@ -2445,7 +2446,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { user } = c.var.session;
     const project = await getProjectTree(db, projectId, productLookup([]));
     const offered = made.tiers.map((t) => t.id);
-    const tiers = offered.length > 1 ? offered.filter((t) => input.tiers.includes(t)) : [];
+    const tiers = offered.length > 1 && input.tiers.length ? shownTiers({ budgetTiers: { show: true, shown: input.tiers } }, offered) : [];
     const owner = await teamOfProject(db, projectId);
     const team = owner ? await getTeamSettings(db, owner) : undefined;
     const docFor = (optionId: string): ProposalDoc => ({
@@ -2720,7 +2721,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const { p, input } = await proposalInput(c, c.req.param("id"));
     if (proposalExpired(p.doc.validUntil)) throw new HTTPException(409, { message: "This proposal has expired. Set a new valid-until date first." });
     const offer = proposalChoiceOffer(input);
-    if (!offer) throw new HTTPException(409, { message: "There's nothing for the client to choose yet. Add an alternative with a price to a device on a flowmap in this proposal." });
+    if (!offer) throw new HTTPException(409, { message: "There's nothing for the client to choose yet. A tier needs a pick for every device on the flowmaps in this proposal, and a price for each." });
     const { link, created } = await sendChoiceOffer(db, { proposalId: p.id, offer, createdBy: { id: user.id, name: user.name || user.email } });
     await audit.item(user, "project", p.projectId, created ? "project.choice_link_created" : "project.choice_link_updated", { proposalId: p.id, proposal: p.name, linkId: link.id });
     return c.json(await choiceOut(c), created ? 201 : 200);

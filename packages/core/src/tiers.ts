@@ -9,8 +9,10 @@ import { signalsCompatible, validateDesign, type Issue } from "./validate";
  *
  * The products on the drawing are the base tier ("Standard" unless the team
  * renamed it). A product can name what it becomes in each of the team's other
- * tiers; one without alternatives is the same in every tier. Alternatives
- * belong to the product, so the devices that share it always change together.
+ * tiers, or that it stays the same there. One that says neither is priced as
+ * drawn, and in a tier the flowmap uses it needs a pick (`needsPick`): that
+ * tier isn't offered to a client until someone decides. Alternatives belong
+ * to the product, so the devices that share it always change together.
  * Nothing here edits the drawing: `tierDesign` works out the design a set of
  * picks would give, to price and check it.
  *
@@ -38,9 +40,12 @@ export interface TierGroup {
   tiers: string[];
 }
 
-/** A product's alternative in a tier, when the design has its details. */
+/** Whether someone decided that a product stays the same in a tier. */
+export const keepsStandard = (design: RoomDesign, productId: string, tier: string): boolean => design.tiers?.[productId]?.alternatives[tier]?.productId === productId;
+
+/** A product's alternative in a tier, when it differs there and the design has its details. */
 function alternativeOf(design: RoomDesign, productId: string, tier: string): { alt: TierAlternative; product: Product } | undefined {
-  const alt = tier === BASE_TIER ? undefined : design.tiers?.[productId]?.alternatives[tier];
+  const alt = tier === BASE_TIER || keepsStandard(design, productId, tier) ? undefined : design.tiers?.[productId]?.alternatives[tier];
   const product = alt && design.products[alt.productId];
   return alt && product ? { alt, product } : undefined;
 }
@@ -63,6 +68,56 @@ export function tierGroups(design: RoomDesign, pricing?: Pick<Pricing, "tiers">)
     groups.set(key, g);
   }
   return [...groups.values()];
+}
+
+/** A product on the drawing that nobody has decided on in a tier. */
+export interface NeedsPick {
+  productId: string;
+  objects: DeviceObject[];
+}
+
+/** The products a tier still needs a pick for. Empty while nothing on the flowmap differs in that tier: it isn't in use there. */
+export function needsPick(design: RoomDesign, tier: string, pricing?: Pick<Pricing, "tiers">): NeedsPick[] {
+  if (!tierGroups(design, pricing).some((g) => g.tiers.includes(tier))) return [];
+  return undecided(design, tier);
+}
+
+/** The products nobody has decided on in a tier, whether or not the flowmap uses it. */
+export function undecided(design: RoomDesign, tier: string): NeedsPick[] {
+  if (tier === BASE_TIER) return [];
+  const out = new Map<string, NeedsPick>();
+  for (const o of design.objects) {
+    if (!o.productId || !o.bomQuantity || alternativeOf(design, o.productId, tier) || keepsStandard(design, o.productId, tier)) continue;
+    const n = out.get(o.productId) ?? { productId: o.productId, objects: [] };
+    n.objects.push(o);
+    out.set(o.productId, n);
+  }
+  return [...out.values()];
+}
+
+/** "Use the Standard one": these products stay the same in a tier. */
+export function keepStandard(design: RoomDesign, tier: string, ...productIds: string[]): RoomDesign {
+  if (tier === BASE_TIER) return design;
+  return productIds.reduce((d, id) => {
+    const current: ProductTiers = d.tiers?.[id] ?? { alternatives: {} };
+    return { ...d, tiers: { ...d.tiers, [id]: { ...current, alternatives: { ...current.alternatives, [tier]: { productId: id } } } } };
+  }, design);
+}
+
+/** Devices that need a pick, as checks: one for each product, naming the tiers. */
+export function needsPickIssues(design: RoomDesign, pricing?: Pick<Pricing, "tiers">): Issue[] {
+  const byProduct = new Map<string, { objects: DeviceObject[]; tiers: string[] }>();
+  for (const t of alternativeTiers(pricing))
+    for (const n of needsPick(design, t.id, pricing)) {
+      const entry = byProduct.get(n.productId) ?? { objects: n.objects, tiers: [] };
+      entry.tiers.push(t.name);
+      byProduct.set(n.productId, entry);
+    }
+  return [...byProduct.values()].map(({ objects, tiers }) => {
+    const refs = objects.map((o) => o.ref);
+    const who = refs.length > 3 ? `${refs.slice(0, 2).join(", ")} and ${refs.length - 2} more` : refs.join(", ");
+    return { severity: "warning", code: "needs_pick", message: `${who} ${refs.length > 1 ? "need" : "needs"} a pick in ${tiers.join(", ")}`, refs: objects.map((o) => o.id), group: "products" };
+  });
 }
 
 /** The whole flowmap in one tier. */
@@ -209,6 +264,12 @@ export function setAlternative(design: RoomDesign, productId: string, tier: stri
   };
 }
 
+/** A product's tiers when another one takes its place on the drawing: kept, with the new one standing in where the old one stayed the same. */
+export const tiersMovedTo = (tiers: ProductTiers, from: string, to: string): ProductTiers => ({
+  ...tiers,
+  alternatives: Object.fromEntries(Object.entries(tiers.alternatives).map(([tier, a]) => [tier, a.productId === from || a.productId === to ? { productId: to } : a])),
+});
+
 /** The lines that come with an alternative. */
 export function setAlternativeExtras(design: RoomDesign, productId: string, tier: string, extras: BomItem[]): RoomDesign {
   const current = design.tiers?.[productId];
@@ -284,13 +345,13 @@ export function withoutTiers(design: RoomDesign): RoomDesign {
   return { ...rest, products: Object.fromEntries(Object.entries(design.products ?? {}).filter(([id]) => !hide.has(id))) };
 }
 
-/** What stops a tier being offered to a client: alternatives with no price, and cables with nowhere to go. */
-export function tierBlockers(design: RoomDesign, tier: string, pricing?: Pick<Pricing, "tiers">): { unpriced: string[]; problems: TierProblem[] } {
+/** What stops a tier being offered to a client: devices that need a pick, alternatives with no price, and cables with nowhere to go. */
+export function tierBlockers(design: RoomDesign, tier: string, pricing?: Pick<Pricing, "tiers">): { needs: NeedsPick[]; unpriced: string[]; problems: TierProblem[] } {
   const unpriced = tierGroups(design, pricing)
     .flatMap((g) => g.productIds)
     .flatMap((id) => {
       const a = alternativeOf(design, id, tier);
       return a && !a.product.unitPrice.amount ? [productLabel(a.product)] : [];
     });
-  return { unpriced, problems: tierDesign(design, picksForTier(design, tier, pricing)).problems };
+  return { needs: needsPick(design, tier, pricing), unpriced, problems: tierDesign(design, picksForTier(design, tier, pricing)).problems };
 }

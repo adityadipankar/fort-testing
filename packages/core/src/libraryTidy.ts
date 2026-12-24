@@ -1,4 +1,5 @@
 import type { Product } from "./model";
+import { withTierIds } from "./libraryTiers";
 import { libraryKey } from "./priceList";
 
 /**
@@ -46,13 +47,14 @@ const blank = (v: unknown) => v === undefined || v === null || v === "" || (Arra
 const dated = (p: Product) => (p.unitPrice.amount > 0 && p.priceUpdatedAt ? p.priceUpdatedAt : "");
 
 /**
- * One item made of several: `keep` keeps its id, names and everything it
+ * One item made of several: `kept` keeps its id, names and everything it
  * has; what it leaves blank (SKU, description, ports, rack units, power,
  * cost, install hours…) is filled from the others in order. The price is
- * the most recently dated one among them, or `keep`'s when none is dated.
- * Discontinued only when `keep` is.
+ * the most recently dated one among them, or `kept`'s when none is dated.
+ * Discontinued only when `kept` is.
  */
-export function mergeLibraryItems(keep: Product, others: readonly Product[]): Product {
+export function mergeLibraryItems(kept: Product, rest: readonly Product[]): Product {
+  const [keep, others] = [withTierIds(kept), rest.map(withTierIds)];
   const merged: Record<string, unknown> = { ...keep };
   for (const o of others) {
     for (const [k, v] of Object.entries(o)) {
@@ -60,8 +62,8 @@ export function mergeLibraryItems(keep: Product, others: readonly Product[]): Pr
       if (blank(merged[k]) && !blank(v)) merged[k] = v;
     }
   }
-  // A place in one tier's order means nothing in another.
-  if (keep.budgetTier) merged.tierRank = keep.tierRank;
+  // Its own tiers go with its own places in them.
+  if (keep.tierIds) merged.tierRanks = keep.tierRanks;
   const all = [keep, ...others];
   const newest = all.filter((p) => dated(p)).sort((a, b) => dated(b).localeCompare(dated(a)))[0];
   const priced = newest ?? (keep.unitPrice.amount > 0 ? keep : all.find((p) => p.unitPrice.amount > 0));

@@ -60,7 +60,7 @@ describe("a flowmap from a plan", () => {
 
   it("lists every problem at once, and what would work instead", () => {
     const text = problems(plan({ devices: [...plan().devices, { key: "x", type: "hologram" }, { key: "mic", type: "display_65" }, { key: "y", type: "display_65", area: "Balcony" }, { key: "z", type: "display_65", rack: "Side rack" }] })).join("\n");
-    expect(text).toContain('no device type or library item "hologram"');
+    expect(text).toContain('no device type or catalog item "hologram"');
     expect(text).toContain('Device "mic": the key is used by more than one device');
     expect(text).toMatch(/no area "Balcony".*Front wall, Ceiling, Table/);
     expect(text).toMatch(/no rack "Side rack".*Main rack/);

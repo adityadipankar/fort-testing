@@ -106,6 +106,16 @@ function Options({ offer, picks, open, onPick }: { offer: ChoiceOffer; picks: Ch
           <Tiers offer={offer} picks={picks} label="Everything" onPick={onPick} />
         </div>
       )}
+      {offer.tiers.some((t) => t.description) && (
+        <dl className="choice-about">
+          {offer.tiers.map((t) => (
+            <div key={t.id}>
+              <dt>{t.name}</dt>
+              <dd>{t.description}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {rooms.map((r) => (
         <section key={r.id} className="choice-room" aria-label={r.name}>
           <div className="choice-room-head">

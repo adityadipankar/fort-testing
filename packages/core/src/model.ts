@@ -182,11 +182,15 @@ export const Product = z.object({
    */
   discontinued: z.boolean().optional(),
   /**
-   * The team tier the library files this under, among items of the same kind
-   * (libraryTiers.ts): what a device of that kind can become in that tier.
+   * The team tiers the catalog files this under, among items of the same kind
+   * (libraryTiers.ts): what a device of that kind can become in those tiers.
+   * Missing: nobody has said, which counts as Standard.
    */
+  tierIds: z.array(z.string().max(40)).max(50).optional(),
+  /** Its place among the items of the same kind in each of those tiers, first choice first (0, 1, 2…). A tier left out: not put in order yet. */
+  tierRanks: z.record(z.string().max(40), z.number().int().min(0).max(100_000)).optional(),
+  /** From when an item had one tier. Read through `withTierIds`, never written. */
   budgetTier: z.string().max(40).optional(),
-  /** Its place among the items of the same kind in that tier, first choice first (0, 1, 2…). Missing: the team hasn't put them in order. */
   tierRank: z.number().int().min(0).max(100_000).optional(),
 });
 export type Product = z.infer<typeof Product>;
@@ -268,7 +272,9 @@ export type TierAlternative = z.infer<typeof TierAlternative>;
 
 /**
  * A product's budget tiers. The product on the drawing is the "standard" tier;
- * a tier left out keeps it. Every device that uses the product changes with it.
+ * a tier left out hasn't been decided (it needs a pick), and one with the
+ * product's own id keeps the drawing's product on purpose. Every device that
+ * uses the product changes with it.
  */
 export const ProductTiers = z.object({
   /** By the id of the team's tier (pricing.ts, TeamTier), never "standard". */

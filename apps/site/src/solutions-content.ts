@@ -78,7 +78,7 @@ export const SOLUTIONS: Solution[] = [
       },
       {
         q: "Do I need a product catalog to start?",
-        a: "No. Every object has its own brand, model, ports and price that you can edit, and your team keeps a private library of the products it uses so you only enter each one once.",
+        a: "No. Every object has its own brand, model, ports and price that you can edit, and your team keeps its own private catalog of the products it uses so you only enter each one once.",
       },
       {
         q: "Can the whole team work on one design at once?",

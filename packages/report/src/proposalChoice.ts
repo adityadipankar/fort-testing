@@ -1,7 +1,9 @@
 import {
   BASE_TIER,
+  needsPick,
   newIssues,
   productLabel,
+  shownTiers,
   teamTiers,
   tierDesign,
   tierGroups,
@@ -32,15 +34,19 @@ const settled = (design: RoomDesign, picks: TierPicks) => {
 };
 
 /**
- * What the client can choose from, priced as the proposal is now. An
- * alternative with no price, or that leaves a cable with nowhere to go, isn't
- * offered. Null when that leaves nothing to choose.
+ * What the client can choose from, priced as the proposal is now, in the tiers
+ * the proposal shows. A tier where a device still needs a pick isn't offered,
+ * nor is an alternative with no price or that leaves a cable with nowhere to
+ * go. Null when that leaves nothing to choose.
  */
 export function proposalChoiceOffer(input: PricedInput): ChoiceOffer | null {
   const boms = countedBoms(input, BASE_TIER);
   const currency = boms.find((b) => b.bom.lines.length)?.bom.subtotal?.currency;
   if (!currency || boms.some((b) => b.bom.lines.length && b.bom.subtotal?.currency !== currency)) return null;
   const flowmaps = new Map(countedFlowmaps(input).map((f) => [f.id, f]));
+  const decided = teamTiers(input.pricing).filter((t) => ![...flowmaps.values()].some((f) => needsPick(f.design, t.id, input.pricing).length));
+  const differs = decided.filter((t) => t.id === BASE_TIER || [...flowmaps.values()].some((f) => tierGroups(f.design, input.pricing).some((g) => g.tiers.includes(t.id))));
+  const shown = new Set(shownTiers(input.doc, differs.map((t) => t.id)));
   const rooms = boms.map((b): ChoiceRoom => {
     const subtotal = b.bom.subtotal?.amount ?? 0;
     const f = flowmaps.get(b.optionId);
@@ -56,7 +62,7 @@ export function proposalChoiceOffer(input: PricedInput): ChoiceOffer | null {
       const options = teamTiers(input.pricing).flatMap((t) => {
         const products = g.productIds.map((id) => ({ product: label(t.id === BASE_TIER ? id : (f.design.tiers?.[id]?.alternatives[t.id]?.productId ?? id)), quantity: quantity(id) }));
         if (t.id === BASE_TIER) return [{ tier: t.id, products, delta: 0 }];
-        if (!g.tiers.includes(t.id)) return [];
+        if (!shown.has(t.id) || !g.tiers.includes(t.id)) return [];
         const unpriced = g.productIds.some((id) => {
           const alt = f.design.tiers?.[id]?.alternatives[t.id];
           return alt && !f.design.products[alt.productId]?.unitPrice.amount;
@@ -86,7 +92,7 @@ export function proposalChoiceOffer(input: PricedInput): ChoiceOffer | null {
   const recommended = input.doc.budgetTiers?.recommended;
   return {
     currency,
-    tiers: teamTiers(input.pricing).filter((t) => used.has(t.id)).map(({ id, name }) => ({ id, name })),
+    tiers: teamTiers(input.pricing).filter((t) => used.has(t.id)).map(({ id, name, description }) => ({ id, name, ...(description ? { description } : {}) })),
     ...(recommended && used.has(recommended) ? { recommended } : {}),
     rooms,
     ...(input.doc.discount?.value ? { discount: input.doc.discount } : {}),

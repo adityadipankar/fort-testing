@@ -208,7 +208,7 @@ export function quoteLineForLibrary(design: RoomDesign, line: Pick<QuoteLine, "p
   const builtIn = isItemType(product.id);
   const id = builtIn ? newId() : product.id;
   const basis = product.priceBasis === "estimate" ? { priceBasis: undefined } : {};
-  const item: Product = { ...product, ...basis, id, itemType: product.itemType ?? (builtIn ? product.id : undefined), budgetTier: product.budgetTier ?? tier };
+  const item: Product = { ...product, ...basis, id, itemType: product.itemType ?? (builtIn ? product.id : undefined), tierIds: product.tierIds ?? [tier] };
   const d = rekeyProduct(design, product.id, id);
   return { design: { ...d, products: { ...d.products, [id]: { ...d.products[id]!, ...basis } } }, item };
 }

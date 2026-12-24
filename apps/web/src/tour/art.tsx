@@ -232,12 +232,12 @@ const SCENES = {
       <Pointer t={t} path={[[0, 300, 168], [0.04, 300, 168], [0.22, 186, 58], [0.36, 186, 58], [0.52, 178, 176]]} clicks={[0.24]} />
     </>
   ),
-  /** A product kept once in the library is ready for every project. */
+  /** A product kept once in the catalog is ready for every project. */
   library: (t) => (
     <>
       <Box x={24} y={24} w={136} h={152} r={radius.lg} />
       <T x={40} y={48}>
-        Library
+        Catalog
       </T>
       {(["monitor", "device", "rack"] as const).map((ic, i) => (
         <g key={ic}>

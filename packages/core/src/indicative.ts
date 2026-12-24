@@ -4,14 +4,14 @@ import { CABLE_DEFS, GENERIC_PRODUCTS } from "./generic";
 import { shapeBounds } from "./geometry";
 import { guessItemType } from "./itemTypeGuess";
 import { CABLE_TYPES, ITEM_TYPES } from "./itemTypes";
-import { libraryGroup, rankedPicks } from "./libraryTiers";
+import { libraryGroup, rankedPicks, withoutTierIds } from "./libraryTiers";
 import { BomItem, Product, RoomDesign, type Connection, type DeviceObject, type Money, type Port, type Rack, type SignalType } from "./model";
 import { getObjectType } from "./objectTypes";
 import { nextRef, portsFromProduct } from "./ops";
 import { BASE_TIER, convertMoney, exchangeRate, teamHasLabourRate, type Pricing } from "./pricing";
 import type { RoomType } from "./roomTypes";
 import { CATEGORY_PREFIX, LOCAL_CABLE, RUN_CABLE, objectTypeFor } from "./starterBuilder";
-import { alternativeTiers, matchPorts, setAlternative } from "./tiers";
+import { alternativeTiers, keepStandard, matchPorts, needsPick, setAlternative } from "./tiers";
 
 /**
  * An indicative flowmap and BOM worked out from a survey sketch, for a budget
@@ -521,6 +521,8 @@ class Indicative {
     for (const id of new Set(d.objects.flatMap((o) => (o.productId ? [o.productId] : [])))) d = this.fromLibrary(d, id, groups);
     d = this.racksFromLibrary(d, groups);
     d = this.cablesFromLibrary(d, groups);
+    // An estimate can't stop to ask: what the library has nothing for in a tier stays as in Standard.
+    for (const t of alternativeTiers(pricing)) d = keepStandard(d, t.id, ...needsPick(d, t.id, pricing).map((n) => n.productId));
     if (!drawn) d = cablesAsLines(d);
     const inUse = usedProducts(d);
     // Hours nobody can charge for would print as a line at zero: the installation share covers those instead.
@@ -557,9 +559,7 @@ class Indicative {
     let d = design;
     let base = productId;
     if (productId.startsWith("type_")) {
-      // Nothing marked Standard: the cheapest item of this kind the team hasn't filed under another tier.
-      const marked = rankedPicks(items, BASE_TIER, this.input.pricing);
-      const picks = marked.length ? marked : rankedPicks(items.filter((p) => !p.budgetTier).map((p) => ({ ...p, budgetTier: BASE_TIER })), BASE_TIER, this.input.pricing);
+      const picks = rankedPicks(items, BASE_TIER, this.input.pricing);
       const pick = picks.find(fits) ?? picks[0];
       if (pick) {
         base = pick.id;
@@ -572,8 +572,8 @@ class Indicative {
     }
     for (const tier of alternativeTiers(this.input.pricing)) {
       // One that doesn't fit would keep the whole tier out of the proposal.
-      const pick = rankedPicks(items, tier.id, this.input.pricing).find((p) => p.id !== base && fits(p));
-      if (pick) d = setAlternative(d, base, tier.id, inDesign(pick));
+      const pick = rankedPicks(items, tier.id, this.input.pricing).find(fits);
+      if (pick && pick.id !== base) d = setAlternative(d, base, tier.id, inDesign(pick));
     }
     return d;
   }
@@ -605,16 +605,11 @@ class Indicative {
   }
 
   private standard(items: Product[] | undefined): Product | undefined {
-    if (!items) return undefined;
-    return rankedPicks(items, BASE_TIER, this.input.pricing)[0] ?? rankedPicks(items.filter((p) => !p.budgetTier).map((p) => ({ ...p, budgetTier: BASE_TIER })), BASE_TIER, this.input.pricing)[0];
+    return items && rankedPicks(items, BASE_TIER, this.input.pricing)[0];
   }
 }
 
-/** A library item as a design keeps it: where the library files it says nothing about its place here. */
-function inDesign(p: Product): Product {
-  const { budgetTier: _tier, tierRank: _rank, ...product } = structuredClone(p);
-  return product;
-}
+const inDesign = (p: Product): Product => withoutTierIds(structuredClone(p));
 
 function usedProducts(d: RoomDesign): Set<string> {
   const ids = new Set<string>();

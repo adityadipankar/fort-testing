@@ -1,4 +1,4 @@
-import { editLibrary, libraryCellText, libraryTypeChoices, type LibraryField, type Pricing, type Product, type TeamTier } from "@signal/core";
+import { editLibrary, itemTiers, libraryCellText, libraryTypeChoices, setItemTiers, type LibraryField, type Pricing, type Product, type TeamTier } from "@signal/core";
 import { useEffect, useMemo, useState } from "react";
 import { nameFileTab } from "../analytics";
 import { api } from "../api";
@@ -11,6 +11,7 @@ import { useSession } from "../session";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
+import { TierChips } from "../ui/TierChips";
 import { toast } from "../ui/Toast";
 
 /**
@@ -123,13 +124,8 @@ function ItemForm({ items, tiers, draft, busy, currency, pricing, onChange }: { 
             <TextField value={text("size")} type="number" mono disabled={busy} placeholder="Not set" onCommit={cell("size")} />
           </Field>
         ) : null}
-        <Field label="Tier">
-          <Select value={text("tier")} disabled={busy} aria-label="Tier" onChange={(e) => cell("tier")(e.target.value)}>
-            <option value="">No tier</option>
-            {tiers.map((t) => (
-              <option key={t.id}>{t.name}</option>
-            ))}
-          </Select>
+        <Field label="Tiers">
+          <TierChips tiers={tiers} value={itemTiers(draft, tiers).map((t) => t.id)} disabled={busy} onChange={(ids) => onChange(setItemTiers(draft, ids, tiers))} />
         </Field>
       </section>
       <section>
