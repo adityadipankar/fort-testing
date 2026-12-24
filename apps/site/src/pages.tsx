@@ -2,10 +2,10 @@ import { colors } from "@signal/tokens";
 import { Fragment, type ReactNode } from "react";
 import { LAUNCH_OFFER, PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN, firstYearPrice, launchOfferOn, usd, type PaidPlanId } from "@signal/core";
 import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_LEAD, HERO_LINES, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
-import { Apple, Arrow, ArrowUpRight, Caret, Close, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
+import { Lock, Apple, Arrow, ArrowUpRight, Caret, Close, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
 import { Phone } from "./phone";
 import { TOOL_PAGES } from "./tools/pages";
-import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
+import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PRIVACY_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "./legal";
 import { DevelopersContent } from "./developers";
 import { SOLUTION_PAGES } from "./solutions";
 import { HELP_PAGES } from "./help";
@@ -147,6 +147,50 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
   );
 }
 
+/** One five-pointed star, 4 units from its center to its tips. */
+const STAR = Array.from({ length: 10 }, (_, i) => {
+  const r = i % 2 ? 1.6 : 4;
+  return `${(r * Math.sin((i * Math.PI) / 5)).toFixed(2)},${(-r * Math.cos((i * Math.PI) / 5)).toFixed(2)}`;
+}).join(" ");
+
+/**
+ * GDPR in a ring of twelve upright stars, the usual form of this mark. Drawn here, not taken from another site.
+ * It opens our own summary of what we do. Never word it as a certification: we don't hold one.
+ */
+function GdprMark({ c }: { c: SiteConfig }) {
+  return (
+    <a className="trust-mark" href={href(c, "/privacy#gdpr")}>
+      <span className="trust-seal">
+        <svg className="trust-ring" viewBox="7 7 58 58" aria-hidden="true">
+          {Array.from({ length: 12 }, (_, i) => (
+            <polygon key={i} points={STAR} transform={`translate(${(36 + 25 * Math.sin((i * Math.PI) / 6)).toFixed(2)} ${(36 - 25 * Math.cos((i * Math.PI) / 6)).toFixed(2)})`} />
+          ))}
+        </svg>
+        <strong>GDPR</strong>
+      </span>
+      <span>How we handle EU data</span>
+    </a>
+  );
+}
+
+/**
+ * Who takes the payment: Paddle, our merchant of record. Its terms (5.1) let sellers show its current logo
+ * on their site for the checkout. The file is paddle.com/svg/paddle-logo.svg unchanged: it is drawn for dark
+ * backgrounds, and site.css inverts it for ours, as paddle.com does on its own light pages.
+ */
+function PaddleMark() {
+  return (
+    <a className="trust-mark" href="https://www.paddle.com" rel="noopener">
+      <span className="trust-seal">
+        <Lock />
+      </span>
+      <span>
+        Payments secured by <img className="paddle-logo" src={`${ASSETS}/badges/paddle.svg`} alt="Paddle" width={175} height={51} />
+      </span>
+    </a>
+  );
+}
+
 function Footer({ c }: { c: SiteConfig }) {
   return (
     <footer className="site-foot">
@@ -162,6 +206,10 @@ function Footer({ c }: { c: SiteConfig }) {
           </a>
           <p>Site survey, signal flow and BOM for AV teams.</p>
           <StoreBadges />
+          <div className="trust-marks">
+            <GdprMark c={c} />
+            <PaddleMark />
+          </div>
         </div>
         <div>
           <h2>Product</h2>
@@ -1167,11 +1215,11 @@ function Download(c: SiteConfig) {
   );
 }
 
-function Legal(title: string, body: ReactNode) {
+function Legal(title: string, body: ReactNode, updated = LEGAL_UPDATED) {
   return (
     <section className="section wrap prose legal-doc">
       <h1>{title}</h1>
-      <p className="legal-updated">Last updated {LEGAL_UPDATED}</p>
+      <p className="legal-updated">Last updated {updated}</p>
       {body}
     </section>
   );
@@ -1180,7 +1228,8 @@ function Legal(title: string, body: ReactNode) {
 // ------------------------------------------------------------------ registry
 
 /** "19 December 2026" -> "2026-12-19". */
-const LEGAL_UPDATED_ISO = new Date(`${LEGAL_UPDATED} UTC`).toISOString().slice(0, 10);
+const isoDay = (day: string) => new Date(`${day} UTC`).toISOString().slice(0, 10);
+const LEGAL_UPDATED_ISO = isoDay(LEGAL_UPDATED);
 
 const PRODUCT_PAGES: Page[] = PRODUCTS.map((p) => ({
   path: `/products/${p.slug}`,
@@ -1256,10 +1305,10 @@ export const PAGES: Page[] = [
   {
     path: "/privacy",
     file: "privacy",
-    updated: LEGAL_UPDATED_ISO,
+    updated: isoDay(PRIVACY_UPDATED),
     title: "Privacy policy | RiggStudio",
     description: "What RiggStudio and Rigg Survey collect, why, and what you can ask us to do with it.",
-    render: () => Legal(LEGAL_TITLES.privacy, <PrivacyContent />),
+    render: () => Legal(LEGAL_TITLES.privacy, <PrivacyContent />, PRIVACY_UPDATED),
   },
   {
     path: "/terms",

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "../../../site/src/legal";
+import { DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED, PRIVACY_UPDATED, PrivacyContent, RefundContent, SubprocessorsContent, TermsContent } from "../../../site/src/legal";
 import { BrandMark } from "../ui/Brand";
 
 /**
@@ -8,7 +8,7 @@ import { BrandMark } from "../ui/Brand";
  * at rigg.design, which Google's consent screen and Google Play link to.
  */
 
-function LegalLayout({ title, children }: { title: string; children: ReactNode }) {
+function LegalLayout({ title, updated = LEGAL_UPDATED, children }: { title: string; updated?: string; children: ReactNode }) {
   return (
     <div className="legal">
       <header className="legal-head">
@@ -24,7 +24,7 @@ function LegalLayout({ title, children }: { title: string; children: ReactNode }
       </header>
       <main className="legal-body">
         <h1>{title}</h1>
-        <p className="legal-updated">Last updated {LEGAL_UPDATED}</p>
+        <p className="legal-updated">Last updated {updated}</p>
         {children}
       </main>
     </div>
@@ -33,7 +33,7 @@ function LegalLayout({ title, children }: { title: string; children: ReactNode }
 
 export function PrivacyPage() {
   return (
-    <LegalLayout title={LEGAL_TITLES.privacy}>
+    <LegalLayout title={LEGAL_TITLES.privacy} updated={PRIVACY_UPDATED}>
       <PrivacyContent />
     </LegalLayout>
   );

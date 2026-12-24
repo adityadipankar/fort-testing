@@ -168,6 +168,15 @@ describe("website", () => {
     expect(readFileSync(join(dir, "llms.txt"), "utf8")).toContain("## Quick answers");
   });
 
+  it("points the footer's GDPR mark at our summary, and never claims to be compliant", () => {
+    expect(html("privacy")).toContain('id="gdpr"');
+    for (const p of PAGES) {
+      expect(html(p.file), p.path).toContain('<a class="trust-mark" href="/privacy#gdpr">');
+      expect(html(p.file), p.path).not.toMatch(/(?:GDPR|SOC ?2|ISO ?27001)[- ](?:compliant|certified)/i);
+      expect(html(p.file), p.path).toMatch(/Payments secured by <img class="paddle-logo" [^>]*alt="Paddle"/);
+    }
+  });
+
   it("shows the stores' own badges, both on every page, with the credit lines they ask for", () => {
     for (const p of PAGES) {
       const h = html(p.file);
