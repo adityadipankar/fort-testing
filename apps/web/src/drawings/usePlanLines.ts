@@ -91,6 +91,8 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     /** Take away everything like what is there. */
     removeAt: (p: Point, near: number) => (picked.size ? setPicked(NONE) : remove(alikeAt(p, near))),
     start,
+    /** The same lines on a page that was turned. What is gone stays gone. */
+    swap: (l: PlanShapes) => (setLines(l), setPicked(NONE), setAimed(NONE)),
     /** `piece`: only the line itself, not the block it is in. */
     pickAt: (p: Point, near: number, more: boolean, piece = false) => {
       const i = lines && shapeAt(lines, gone, p, near);

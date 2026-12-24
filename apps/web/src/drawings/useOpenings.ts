@@ -77,6 +77,8 @@ export function useOpenings({ active, page, crop, mmPerUnit, room, stored }: { a
     return { kind, a: onWall(line, Math.min(s.along, t)), b: onWall(line, Math.max(s.along, t)) };
   };
 
+  /** Everything marked, on a page that was turned. */
+  const turn = (to: (p: Point) => Point) => (setFirst(null), setHover(null), setList(list.map((o) => ({ ...o, a: to(o.a), b: to(o.b) }))));
   const press = (at: Point, reach: Reach, free: boolean) => {
     const spot = spotAt(at, reach, free);
     setPicked(null);
@@ -144,6 +146,7 @@ export function useOpenings({ active, page, crop, mmPerUnit, room, stored }: { a
     pointAt: (s: WallSpot) => onWall(wallLine(room, s.wall)!, s.along),
     move: (p: Point | null, reach: Reach, free: boolean) => setHover(p && spotAt(p, reach, free)),
     press,
+    turn,
     pull,
     widthMm,
     setWidth,
