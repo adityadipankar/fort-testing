@@ -112,8 +112,9 @@ export function flowmapFromPlan(
     d.areas.push(area);
     areaByName.set(norm(a.name), area);
   }
-  // The empty rack a new flowmap starts with gives way to the plan's own.
-  if (plan.racks.length && !survey.racks.length) {
+  // Only racks that were surveyed or planned: the empty one a new flowmap
+  // starts with would be a line on the bill of materials nobody asked for.
+  if (!survey.racks.length) {
     for (const r of d.racks) if (r.productId) delete d.products[r.productId];
     d.racks = [];
   }
@@ -146,6 +147,8 @@ export function flowmapFromPlan(
         ...(p.brand !== undefined ? { brand: p.brand } : {}),
         ...(p.model !== undefined ? { model: p.model } : {}),
         ...(p.ports ? { ports: p.ports } : {}),
+        // "Table microphone array, Dante" with other ports isn't the Dante one.
+        ...(p.ports && builtIn ? { name: source.name.replace(/,[^()]*$/, "") } : {}),
       };
     }
     return d.products[id]!;
