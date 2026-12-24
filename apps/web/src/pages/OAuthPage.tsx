@@ -9,7 +9,7 @@ const failure = (e: unknown) => (e instanceof ApiError ? e.message : "Couldn't r
 
 /**
  * Sign in with Rigg: ChatGPT, Claude or another agent asks to read a team's
- * work, and the person allows it or not. The request is in the address and the
+ * work, and usually to add flowmaps to it, and the person allows it or not. The request is in the address and the
  * API checks it (apps/api/src/oauth.ts); either answer goes back to the app.
  */
 export function OAuthPage({ search }: { search: string }) {
@@ -57,12 +57,12 @@ export function OAuthPage({ search }: { search: string }) {
     );
   return (
     <AuthLayout>
-      <h1 className="auth-title">Let {app.name} read your Rigg projects?</h1>
+      <h1 className="auth-title">{app.write ? `Let ${app.name} read your Rigg projects and add flowmaps?` : `Let ${app.name} read your Rigg projects?`}</h1>
       <p className="auth-sub">You&apos;re signed in as {session.user.email}.</p>
       <div className="auth-form">
         {session.teams.length > 1 ? (
           <label className="auth-field">
-            <span className="auth-label">Team it can read</span>
+            <span className="auth-label">{app.write ? "Team it can work in" : "Team it can read"}</span>
             <select className="input" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
               {session.teams.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -79,9 +79,15 @@ export function OAuthPage({ search }: { search: string }) {
               Reads the projects, sketches, flowmaps, BOMs and cable schedules you can open in {session.teams.find((t) => t.id === teamId)?.name ?? "your team"}, and its library
             </span>
           </li>
+          {app.write && (
+            <li>
+              <Icon name="plus" size="sm" />
+              <span>Adds new flowmaps, and rooms for them, in projects you can edit</span>
+            </li>
+          )}
           <li>
             <Icon name="lock" size="sm" />
-            <span>Can&apos;t change, share or delete anything</span>
+            <span>{app.write ? "Can't change, share or delete anything that's already there" : "Can't change, share or delete anything"}</span>
           </li>
           <li>
             <Icon name="plugs" size="sm" />

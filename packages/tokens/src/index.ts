@@ -14,7 +14,7 @@
 
 export const palette = {
   primary: { 50: "#f4fbf9", 100: "#e7f9f3", 150: "#d8f6ec", 200: "#c9f3e5", 250: "#b3eeda", 300: "#9be9cf", 350: "#85e1c2", 400: "#6ed8b5", 450: "#53d7a9", 500: "#29d69c", 550: "#21ca91", 600: "#18bf87", 650: "#13af7b", 700: "#0da06f", 750: "#0c8f63", 800: "#0a7f58", 850: "#0a6e4c", 900: "#095d41", 950: "#063727" },
-  neutral: { 0: "#ffffff", 50: "#f9fbfa", 75: "#f4f7f6", 100: "#f0f4f3", 150: "#eef1f0", 200: "#e2e9e7", 225: "#d7e0dd", 250: "#d1d9d6", 300: "#ccd7d3", 350: "#b3c1bc", 400: "#9aaca6", 450: "#879b94", 500: "#748b83", 550: "#647771", 600: "#5d6f69", 650: "#53645e", 700: "#495a54", 750: "#3a4741", 800: "#313f3a", 825: "#303d38", 850: "#2f3b36", 875: "#28332f", 900: "#212c28", 925: "#1a2320", 950: "#111815" },
+  neutral: { 0: "#ffffff", 50: "#f9fbfa", 75: "#f4f7f6", 100: "#f0f4f3", 150: "#eef1f0", 200: "#e2e9e7", 225: "#d7e0dd", 250: "#d1d9d6", 300: "#ccd7d3", 350: "#b3c1bc", 400: "#9aaca6", 450: "#879b94", 500: "#748b83", 550: "#647771", 575: "#5f726c", 600: "#5d6f69", 650: "#53645e", 700: "#495a54", 750: "#3a4741", 800: "#313f3a", 825: "#303d38", 850: "#2f3b36", 875: "#28332f", 900: "#212c28", 925: "#1a2320", 950: "#111815" },
   success: { 50: "#f4fbf6", 100: "#e7f9ed", 150: "#d8f6e2", 200: "#c9f3d8", 250: "#b3eec8", 300: "#9be9b7", 350: "#85e1a6", 400: "#6ed895", 450: "#53d77f", 500: "#29d668", 550: "#21ca5e", 600: "#18bf55", 650: "#13af4c", 700: "#0da043", 750: "#0c8f3c", 800: "#0a7f35", 850: "#0a6e2e", 900: "#095d28", 950: "#063718" },
   warning: { 50: "#fbf8f4", 100: "#f9f2e7", 150: "#f6ebd8", 200: "#f3e4c9", 250: "#eed8b2", 300: "#e9cc9b", 350: "#e1be85", 400: "#d8b16e", 450: "#d7a450", 500: "#d69729", 550: "#ca8c21", 600: "#bf8118", 650: "#af7513", 700: "#a06a0d", 750: "#8f5f0c", 800: "#7f540a", 850: "#6e490a", 900: "#5d3e09", 950: "#372506" },
   error: { 50: "#fbf4f4", 100: "#f9e7e7", 150: "#f6d8d8", 200: "#f3c9c9", 250: "#efb2b2", 300: "#e99b9b", 350: "#e18584", 400: "#d86e6e", 450: "#d8514e", 500: "#d62929", 550: "#ca2121", 600: "#bf1818", 650: "#af1313", 700: "#a00d0d", 750: "#8f0c0c", 800: "#7f0a0a", 850: "#6e0a0a", 900: "#5d0909", 950: "#370606" },
@@ -56,8 +56,14 @@ const semanticRefs = {
   // Hover and the selected row in lists, trees and menus: a quiet grey, so
   // colour stays for the one primary action and the content (code only).
   "bg-hover": ["neutral.100", "neutral.850"],
+  /** The item under the pointer in any dropdown or menu: clearly darker than the menu, in both themes (code only). */
+  "bg-menu-hover": ["neutral.200", "neutral.900"],
   /** Hover on the floating canvas toolbars (raised surface), a step darker than bg-hover so it reads. */
   "bg-toolbar-hover": ["neutral.200", "neutral.900"],
+  /** A table's column headings: a step away from both its rows and its group rows, in either theme (code only). */
+  "bg-table-head": ["neutral.200", "neutral.900"],
+  /** The rows that add a table up (subtotal, tax, total): a quiet teal (code only). */
+  "bg-table-total": ["primary.50", "neutral.750"],
   "bg-row-selected": ["neutral.150", "neutral.800"],
   "bg-pressed": ["neutral.200", "neutral.750"],
   "bg-rail": ["neutral.225", "neutral.825"],
@@ -96,14 +102,17 @@ const semanticRefs = {
   "bg-stage-billing": ["primary.800", "primary.800"],
   "bg-stage-project": ["warning.600", "warning.600"],
   "bg-stage-proposal": ["info.900", "info.900"], // proposal file tile: the navy ink of the printed proposal
-  "bg-desk": ["print.desk", "print.desk"], // the desk around proposal and invoice pages on screen: a quiet teal in both themes (code only)
+  "bg-desk": ["print.desk", "neutral.950"], // the desk around BOM, proposal and invoice pages on screen: a quiet teal, dark in dark mode (code only)
   "bg-page": ["print.paper", "print.paper"], // the paper of proposals and invoices, where a logo is previewed as it prints: white in both themes (code only)
   // Text
   "text-primary": ["neutral.900", "neutral.50"],
   "text-secondary": ["neutral.600", "neutral.300"],
-  "text-tertiary": ["neutral.450", "neutral.400"],
+  "text-tertiary": ["neutral.575", "neutral.400"], // the quietest text that still reads: 4.5:1 or more on the page and on surfaces, in both themes
   "text-disabled": ["neutral.300", "neutral.700"],
   "text-inverse": ["neutral.50", "neutral.900"],
+  "text-on-desk": ["neutral.900", "neutral.50"], // headings straight on the desk (code only)
+  "text-on-desk-muted": ["neutral.700", "neutral.300"], // hints there (code only)
+  "text-on-menu-hover": ["neutral.650", "neutral.300"], // quieter text on bg-menu-hover: 4.5:1 or more in both themes (code only)
   "text-link": ["primary.700", "primary.300"],
   "text-selected": ["primary.900", "primary.300"],
   "text-on-primary": ["neutral.50", "neutral.50"],
@@ -117,6 +126,10 @@ const semanticRefs = {
   // Borders and lines
   "border-default": ["neutral.150", "neutral.800"],
   "border-subtle": ["neutral.100", "neutral.800"],
+  /** Ends a group of rows in a table: seen on a raised surface in dark, quieter than border-strong (code only). */
+  "border-group": ["neutral.300", "neutral.600"],
+  /** Between rows of a table: the faintest line that still shows on a raised surface in dark (code only). */
+  "border-row": ["neutral.100", "neutral.750"],
   "border-strong": ["neutral.400", "neutral.500"],
   "border-focus": ["info.600", "info.400"],
   "border-selected": ["primary.700", "primary.500"],
@@ -257,6 +270,8 @@ export const size = {
   "row-sm": 20,
   "row-md": 28,
   "row-lg": 32,
+  /** A table's row-number column: room for three digits. */
+  "col-number": 48,
   "tile-sm": 24,
   "tile-row": 28,
   "tile-md": 32,
@@ -278,6 +293,9 @@ export const size = {
   "pane-tight-w": 400,
   "pane-left-max-w": 450,
   "pane-right-max-w": 500,
+  /** What resizable panes leave free for a canvas, and for a page preview that scales to fit. */
+  "canvas-min-w": 720,
+  "preview-min-w": 540,
   "sidebar-w": 260,
   "page-w": 880,
   /** Wide data pages (the staff admin dashboard). */
@@ -290,11 +308,12 @@ export const size = {
   "popover-md": 300,
   "popover-w": 360,
   "popover-max-h": 560,
-  "modal-w": 720,
+  /** Every ordinary dialog: confirmations, forms, sharing, pricing (Aditya: one standard width, not too wide). */
+  "modal-w": 480,
+  /** Dialogs that hold a table or two columns: Settings, Revisions, price list import, shortcuts. */
+  "modal-wide-w": 720,
   /** A starter template card (picture, name, counts) in the dashboard's template strip. */
   "template-card-w": 180,
-  /** The Share dialog: a list of people, narrower than other modals. */
-  "share-modal-w": 540,
   /** The Settings dialog (Account, Notifications, Security tabs): fixed height so tabs don't jump. */
   "settings-modal-h": 640,
   /** Profile picture in Settings > Account. */
@@ -535,6 +554,37 @@ export const print = {
   /** How strongly the picture behind a text page shows, so the text reads on it. */
   "backdrop-opacity": 0.22,
 } as const;
+
+/**
+ * A top-to-bottom fade like `cover-shade`, clear somewhere in the middle, as flat see-through layers
+ * for a renderer that can't print one. Each layer reaches from its edge to where the fade gets
+ * lighter, so there are no gaps between them to show as lines.
+ */
+export function fadeSteps(gradient: string, steps = 32): { edge: "top" | "bottom"; height: string; color: string }[] {
+  const stops = [...gradient.matchAll(/rgba\(([\d.]+),([\d.]+),([\d.]+),([\d.]+)\) ([\d.]+)%/g)].map((m) => ({ rgb: m.slice(1, 4).join(","), a: Number(m[4]), at: Number(m[5]) }));
+  const clear = stops.findIndex((s) => s.a === 0);
+  const clearEnd = stops.length - 1 - [...stops].reverse().findIndex((s) => s.a === 0);
+  if (clear < 0) return [];
+  const alpha = (y: number) => {
+    const i = Math.max(1, stops.findIndex((s) => s.at >= y));
+    const [p, q] = [stops[i - 1]!, stops[i]!];
+    return p.a + ((q.a - p.a) * (y - p.at)) / (q.at - p.at);
+  };
+  /** Layers from one edge towards the clear middle, the longest and lightest first. */
+  const side = (from: number, to: number, edge: "top" | "bottom") => {
+    const out: { edge: "top" | "bottom"; height: string; color: string }[] = [];
+    let under = 0;
+    for (let i = steps - 1; i >= 0 && from !== to; i--) {
+      // The colour halfway through the step.
+      const a = alpha(from + ((to - from) * (i + 0.5)) / steps);
+      const layer = under >= 1 ? 0 : 1 - (1 - a) / (1 - under);
+      under = Math.max(under, a);
+      if (layer > 0) out.push({ edge, height: ((Math.abs(to - from) * (i + 1)) / steps).toFixed(2), color: `rgba(${stops[0]!.rgb},${layer.toFixed(4)})` });
+    }
+    return out;
+  };
+  return [...side(0, stops[clear]!.at, "top"), ...side(100, stops[clearEnd]!.at, "bottom")];
+}
 
 /** Mobile letter spacing in pt (code only): tight titles, wide uppercase eyebrows. */
 export const mobileTracking = { tighter: -0.4, tight: -0.3, wide: 0.5, wider: 0.8 } as const;

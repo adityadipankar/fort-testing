@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { GeneralAccess, ProjectRole, ProjectSharing } from "@signal/client";
 import { ApiError, api } from "../api";
-import { initials } from "../editor/Comments";
 import { useSession } from "../session";
+import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import { Select } from "./Select";
 import { toast } from "./Toast";
@@ -162,7 +162,7 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
             <ul className="share-people">
               {sharing.owner && !sharing.admins.some((a) => a.email === sharing.owner!.email) && (
                 <li className="share-person">
-                  <span className="avatar">{initials(sharing.owner.name || sharing.owner.email)}</span>
+                  <Avatar id={sharing.owner.id} name={sharing.owner.name || sharing.owner.email} avatar={sharing.owner.avatar} />
                   <div className="share-who">
                     <span className="ellipsis">
                       {sharing.owner.name || sharing.owner.email}
@@ -175,7 +175,7 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
               )}
               {sharing.admins.map((a) => (
                 <li key={`admin:${a.email}`} className="share-person">
-                  <span className="avatar">{initials(a.name || a.email)}</span>
+                  <Avatar id={a.id} name={a.name || a.email} avatar={a.avatar} />
                   <div className="share-who">
                     <span className="ellipsis">
                       {a.name || a.email}
@@ -190,7 +190,7 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
                 .filter((m) => !sharing.admins.some((a) => a.email === m.email))
                 .map((m) => (
                   <li key={m.email} className="share-person">
-                    <span className="avatar">{initials(m.name || m.email)}</span>
+                    <Avatar id={m.id} name={m.name || m.email} avatar={m.avatar} />
                     <div className="share-who">
                       <span className="ellipsis">
                         {m.name || m.email}

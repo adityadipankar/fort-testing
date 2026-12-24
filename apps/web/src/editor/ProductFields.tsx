@@ -238,6 +238,25 @@ export function ProductFields({
         <LoadField label="PoE budget" unit="W" value={product.poeBudgetW} readOnly={readOnly} max={10000} onChange={(poeBudgetW) => onChange({ poeBudgetW })} />
       )}
       {loads && <LoadField label="Weight" unit="kg" value={product.weightKg} readOnly={readOnly} max={2000} onChange={(weightKg) => onChange({ weightKg })} />}
+      <Field label="Data sheet">
+        <div className="row">
+          <TextField
+            value={product.source?.url ?? ""}
+            disabled={readOnly}
+            placeholder="Link to the maker's page"
+            onCommit={(v) => {
+              const url = v.trim();
+              if (!url) onChange({ source: undefined });
+              else if (/^https?:\/\/\S+$/i.test(url) && URL.canParse(url)) onChange({ source: { url, checked: new Date().toISOString().slice(0, 10) } });
+            }}
+          />
+          {product.source && (
+            <a className="icon-btn" href={product.source.url} target="_blank" rel="noreferrer noopener" title="Open the data sheet" aria-label="Open the data sheet">
+              <Icon name="link" size="sm" />
+            </a>
+          )}
+        </div>
+      </Field>
       {uses > 1 && (
         <div className="product-shared muted text-caption">
           Used by {uses} items in this flowmap. Changes apply to all of them.

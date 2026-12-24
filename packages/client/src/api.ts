@@ -1,7 +1,7 @@
 import type { NotificationPrefs, OnboardingAnswers, TourId } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SeatRights, SurveyStatus } from "@signal/core";
 import type { PaidFeature } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, CatalogResults, CatalogSharingInfo, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync, ProposalChoice, ClientChoice, QuickProposal } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -274,11 +274,24 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** The team's private library of devices, racks and cables. */
     library: () => call<Product[]>("GET", "/library"),
     saveLibraryItem: (item: Product) => call<Product>("PUT", `/library/${encodeURIComponent(item.id)}`, item),
+    /** Save cells edited in the library's grid: at most 500 items a call. Returns them as saved, with prices dated. */
+    saveLibraryItems: (items: Product[], remove: string[] = []) => call<Product[]>("POST", "/library/save", { items, remove }),
     deleteLibraryItem: (id: string) => call<{ ok: true }>("DELETE", `/library/${encodeURIComponent(id)}`),
     /** Merge duplicates into `keepId`, which takes what it lacks from the others; they are removed. */
     mergeLibrary: (keepId: string, ids: string[]) => call<Product>("POST", "/library/merge", { keepId, ids }),
     /** Save the new and changed items of a supplier price list together (see core planPriceListImport). */
     importLibrary: (input: { source: string; fileName?: string; items: Product[] }) => call<{ added: number; updated: number }>("POST", "/library/import", input),
+    /** The Rigg catalog: product facts teams chose to share. Not available on every server. */
+    catalogStatus: () => call<{ available: boolean }>("GET", "/shared-catalog/status"),
+    searchCatalog: (q: string, opts: { category?: string; offset?: number; limit?: number } = {}) =>
+      call<CatalogResults>("GET", `/shared-catalog?${new URLSearchParams({ q, ...(opts.category ? { category: opts.category } : {}), offset: String(opts.offset ?? 0), ...(opts.limit ? { limit: String(opts.limit) } : {}) })}`),
+    /** Add a catalog product to the team's library without a price, or fill in the blanks of the one they have. */
+    takeFromCatalog: (id: string) => call<{ item: Product; added: boolean }>("POST", `/shared-catalog/${encodeURIComponent(id)}/take`),
+    /** Owners and admins: whether the team shares its product facts. */
+    catalogSharing: () => call<CatalogSharingInfo>("GET", "/team/catalog-sharing"),
+    /** `terms` is the wording shown when turning it on. Turning it off takes back everything shared. */
+    setCatalogSharing: (input: { on: true; terms: string } | { on: false }) => call<CatalogSharingInfo>("PUT", "/team/catalog-sharing", input),
+    setLibraryItemPrivate: (id: string, keepPrivate: boolean) => call<{ ok: true }>("PUT", `/library/${encodeURIComponent(id)}/keep-private`, { keepPrivate }),
     /** The team's room templates: a room's sketch and flowmaps, saved to start new rooms from. */
     templates: () => call<RoomTemplate[]>("GET", "/templates"),
     saveRoomAsTemplate: (roomId: string, name: string) => call<RoomTemplate>("POST", `/rooms/${encodeURIComponent(roomId)}/template`, { name }),
@@ -294,6 +307,15 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Proposal>("POST", `/projects/${encodeURIComponent(projectId)}/proposals`, input),
     proposal: (id: string) => call<Proposal>("GET", `/proposals/${encodeURIComponent(id)}`),
     saveProposal: (id: string, input: { name?: string; doc?: import("@signal/core").ProposalDoc }) => call<Proposal>("PATCH", `/proposals/${encodeURIComponent(id)}`, input),
+    /** What a budget proposal from a room's sketch would come to, by budget tier. Nothing is saved. */
+    quickProposalPreview: (roomId: string, roomType: import("@signal/core").RoomType) =>
+      call<Pick<QuickProposal, "drawn" | "tiers">>("POST", `/rooms/${encodeURIComponent(roomId)}/quick-proposal/preview`, { roomType }),
+    /** A budget proposal straight from a room's sketch, with an indicative flowmap and BOM. */
+    quickProposal: (roomId: string, input: { roomType: import("@signal/core").RoomType; tiers?: string[]; paper?: import("@signal/core").PaperSize; replace?: { optionId: string; proposalId: string } }) =>
+      call<QuickProposal>("POST", `/rooms/${encodeURIComponent(roomId)}/quick-proposal`, input),
+    /** A proposal as it prints, to make a PDF from. `units`: "points" for iOS. */
+    proposalPrint: (id: string, units: "css" | "points" = "css") =>
+      call<{ name: string; html: string; widthMm: number; heightMm: number; pageCount: number }>("GET", `/proposals/${encodeURIComponent(id)}/print?units=${units}`),
     duplicateProposal: (id: string) => call<Proposal>("POST", `/proposals/${encodeURIComponent(id)}/duplicate`),
     deleteProposal: (id: string) => call<{ ok: true }>("DELETE", `/proposals/${encodeURIComponent(id)}`),
     /** A project's independent BOMs (a flowmap's own BOM is its BOM tab). */
@@ -304,9 +326,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     saveBomSheet: (id: string, input: { name?: string; doc?: import("@signal/core").BomSheetDoc }) => call<BomSheet>("PATCH", `/bom-sheets/${encodeURIComponent(id)}`, input),
     duplicateBomSheet: (id: string) => call<BomSheet>("POST", `/bom-sheets/${encodeURIComponent(id)}/duplicate`),
     deleteBomSheet: (id: string) => call<{ ok: true }>("DELETE", `/bom-sheets/${encodeURIComponent(id)}`),
-    /** Link a sheet back to the flowmap it came from; `choices` by RelinkRow id (core relinkDiff). */
-    relinkBomSheet: (id: string, choices: Record<string, import("@signal/core").RelinkChoice>) =>
-      call<{ optionId: string; option: Option; differences: number }>("POST", `/bom-sheets/${encodeURIComponent(id)}/relink`, { choices }),
+    /** Link a sheet back to the flowmap it came from, or to `optionId` when it has none; `choices` by RelinkRow id (core relinkDiff, linkDiff). */
+    relinkBomSheet: (id: string, choices: Record<string, import("@signal/core").RelinkChoice>, optionId?: string) =>
+      call<{ optionId: string; /** Set when the flowmap had a BOM already: this one is beside it. */ bomId?: string; option: Option; differences: number }>("POST", `/bom-sheets/${encodeURIComponent(id)}/relink`, { choices, optionId }),
     proposalImageUpload: (id: string, contentType: string) =>
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/proposals/${encodeURIComponent(id)}/images/upload`, { contentType }),
     proposalImage: (id: string, key: string) => call<{ url: string }>("GET", `/proposals/${encodeURIComponent(id)}/image?key=${encodeURIComponent(key)}`),
@@ -409,6 +431,14 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     createProposalClientLink: (id: string) => call<ProposalClientLinkStatus>("POST", `/proposals/${encodeURIComponent(id)}/client-link`),
     revokeProposalClientLink: (id: string) => call<ProposalClientLinkStatus>("DELETE", `/proposals/${encodeURIComponent(id)}/client-link`),
     /** Public: a proposal by its client link (no account). */
+    proposalChoice: (id: string) => call<ProposalChoice>("GET", `/proposals/${encodeURIComponent(id)}/choice`),
+    /** Make the choice link, or put today's prices on the one there is. */
+    sendProposalChoice: (id: string) => call<ProposalChoice>("POST", `/proposals/${encodeURIComponent(id)}/choice`),
+    revokeProposalChoice: (id: string) => call<ProposalChoice>("DELETE", `/proposals/${encodeURIComponent(id)}/choice`),
+    approveProposalChoice: (id: string, answerId: string) => call<ProposalChoice>("POST", `/proposals/${encodeURIComponent(id)}/choice/${encodeURIComponent(answerId)}/approve`),
+    sendBackProposalChoice: (id: string, answerId: string, note: string) => call<ProposalChoice>("POST", `/proposals/${encodeURIComponent(id)}/choice/${encodeURIComponent(answerId)}/send-back`, { note }),
+    clientChoice: (token: string) => call<ClientChoice>("GET", `/c/${encodeURIComponent(token)}`),
+    sendClientChoice: (token: string, input: { revision: number; picks: Record<string, string>; name: string; email?: string; note?: string }) => call<ClientChoice>("POST", `/c/${encodeURIComponent(token)}`, input),
     clientProposal: (token: string) => call<ClientProposal>("GET", `/p/${encodeURIComponent(token)}`),
     acceptProposal: (token: string, input: { name: string; initials: string; email?: string; signature: string; agree: true }) => call<ClientProposal>("POST", `/p/${encodeURIComponent(token)}/accept`, input),
     // Invoices
@@ -423,7 +453,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<Invoice>("PATCH", `/invoices/${encodeURIComponent(id)}`, patch),
     invoiceSources: (projectId: string) => call<InvoiceSources>("GET", `/projects/${encodeURIComponent(projectId)}/invoice-sources`),
     /** Replace a draft's lines (and taxes, currency) with a flowmap's BOM or a standalone BOM, at client prices. */
-    fillInvoice: (id: string, input: { kind: InvoiceSourceKind; id: string; detail: "lines" | "areas" | "total" }) =>
+    fillInvoice: (id: string, input: { kind: InvoiceSourceKind; id: string; bomId?: string; detail: "lines" | "areas" | "total" }) =>
       call<Invoice & { skipped: number }>("POST", `/invoices/${encodeURIComponent(id)}/fill`, input),
     deleteInvoice: (id: string) => call<null>("DELETE", `/invoices/${encodeURIComponent(id)}`),
     sendInvoice: (id: string, input: { email?: boolean; message?: string } = {}) => call<Invoice>("POST", `/invoices/${encodeURIComponent(id)}/send`, input),

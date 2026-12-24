@@ -1,4 +1,4 @@
-import type { Area, Connection, DeviceObject, LayoutBox, Point, Product, Rack, RackBay, RoomDesign } from "./model";
+import type { Area, Connection, DeviceObject, LayoutBox, Point, Product, ProductTiers, Rack, RackBay, RoomDesign } from "./model";
 import { freeRuns } from "./mapping";
 import { designLookup, nextName, nextRef, type ProductLookup } from "./ops";
 
@@ -18,6 +18,8 @@ export interface Clip {
   layout: Record<string, LayoutBox>;
   /** The products the copied things use, so they paste into another flowmap intact. */
   products?: Record<string, Product>;
+  /** The budget tiers of those products (the alternatives are in `products`). */
+  tiers?: Record<string, ProductTiers>;
 }
 
 export type ClipTarget = { kind: "object" | "area" | "rack"; id: string };
@@ -26,9 +28,11 @@ export type ClipTarget = { kind: "object" | "area" | "rack"; id: string };
 export function copySelection(design: RoomDesign, sel: { kind: string; id: string }): Clip | null {
   const clip = copyRecords(design, sel);
   if (!clip) return null;
-  const ids = [...clip.objects.map((o) => o.productId), clip.rack?.productId, ...clip.connections.map((c) => c.cable.productId)];
+  const tiers = Object.fromEntries(clip.objects.flatMap((o) => (o.productId && design.tiers?.[o.productId] ? [[o.productId, design.tiers[o.productId]!]] : [])));
+  const alternatives = Object.values(tiers).flatMap((t) => Object.values(t.alternatives).map((a) => a.productId));
+  const ids = [...clip.objects.map((o) => o.productId), clip.rack?.productId, ...clip.connections.map((c) => c.cable.productId), ...alternatives];
   const products = Object.fromEntries(ids.filter((id): id is string => !!id && !!design.products?.[id]).map((id) => [id, design.products[id]!]));
-  return { ...clip, products };
+  return { ...clip, products, ...(alternatives.length ? { tiers } : {}) };
 }
 
 function copyRecords(design: RoomDesign, sel: { kind: string; id: string }): Clip | null {
@@ -109,6 +113,7 @@ const copyCable = (c: Connection, ids: PasteIds, newId: PasteOptions["newId"]): 
 export function pasteClip(design: RoomDesign, clip: Clip, opts: PasteOptions): { design: RoomDesign; select: ClipTarget; ids: PasteIds } | { error: string } {
   // Products the clip brought from another flowmap; ones this design already has stay as they are.
   let next: RoomDesign = { ...design, layout: { ...(design.layout ?? {}) }, products: { ...(clip.products ?? {}), ...(design.products ?? {}) } };
+  if (clip.tiers) next = { ...next, tiers: { ...clip.tiers, ...design.tiers } };
   const layout = next.layout!;
   const ids: PasteIds = { objects: new Map(), ports: new Map() };
 

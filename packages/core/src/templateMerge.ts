@@ -107,6 +107,7 @@ export function addTemplateToDesign(
       objects: merged.objects,
       connections: [...target.connections, ...connections],
       products,
+      ...(source.tiers ? { tiers: { ...source.tiers, ...target.tiers } } : {}),
       layout: { ...target.layout, ...layout },
       groups,
     },

@@ -46,7 +46,7 @@ const ORIENTATIONS: ModalProps["supportedOrientations"] = isPad ? ["portrait", "
 /** A sheet with less height than this above the keyboard (an iPad mini in landscape) scrolls its buttons with the form, to leave room to type. */
 const SHORT = 420;
 
-function useKeyboardOpen(): boolean {
+export function useKeyboardOpen(): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const ios = Platform.OS === "ios";
@@ -104,7 +104,7 @@ export function Sheet({
   const card = wide && [s.sheetCard, beside ? s.sheetBeside : s.sheetDialog];
   return (
     <Modal visible={visible} transparent animationType={wide ? "fade" : "slide"} onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={ORIENTATIONS}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalRoot}>
+      <KeyboardAvoidingView behavior="padding" style={s.modalRoot}>
         <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
         <View style={wide ? [s.cardArea, !beside && s.cardAreaDialog, { paddingTop: insets.top + margin, paddingBottom: bottom + margin }] : s.sheetArea} pointerEvents="box-none" onLayout={(e) => setArea(e.nativeEvent.layout.height)}>
           <View
@@ -139,6 +139,7 @@ export function Popover({
   visible,
   title,
   onClose,
+  onDismiss,
   bottom,
   top,
   right,
@@ -148,6 +149,8 @@ export function Popover({
   visible: boolean;
   title?: string;
   onClose: () => void;
+  /** As on Sheet: after the pop-up has finished closing (iOS). */
+  onDismiss?: () => void;
   /** Distance from the screen's bottom (a pop-up above a toolbar) or top (a menu under a button). */
   bottom?: number;
   top?: number;
@@ -157,7 +160,7 @@ export function Popover({
   children: ReactNode;
 }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={ORIENTATIONS}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={onDismiss} supportedOrientations={ORIENTATIONS}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
       <View style={[s.popover, { bottom, top, right, width, maxHeight: size["popover-max-h"] }]}>
         {title ? <Text style={s.popoverTitle}>{title}</Text> : null}

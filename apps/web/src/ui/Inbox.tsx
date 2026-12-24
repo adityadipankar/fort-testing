@@ -115,6 +115,8 @@ function describe(n: InboxItem): { verb: string; icon: IconName } {
       return { verb: "Asked for changes", icon: "comment" };
     case "proposal_accepted":
       return { verb: "Accepted the proposal", icon: "check" };
+    case "client_choice":
+      return { verb: "Sent their choice of options", icon: "check" };
   }
 }
 

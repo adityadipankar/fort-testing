@@ -1,4 +1,4 @@
-import { fontWeight } from "@signal/tokens";
+import { fadeSteps, fontWeight } from "@signal/tokens";
 import { REPORT_FONT_WOFF2 } from "./font";
 
 // Shared print helpers for the survey report, proposals and invoices.
@@ -18,11 +18,27 @@ export function toPoints(css: string): string {
   });
 }
 
+/**
+ * A see-through gradient as flat layers (tokens' fadeSteps): iOS prints the gradient as solid colour,
+ * but keeps flat see-through fills.
+ */
+export const fadeLayers = (gradient: string) =>
+  fadeSteps(gradient)
+    .map((s) => `<i style="position:absolute;left:0;right:0;${s.edge}:0;height:${s.height}%;background:${s.color}"></i>`)
+    .join("");
+
+/** The cover's shade is drawn in fadeLayers instead of its gradient. */
+export const IOS_SHADE_CSS = `.cover-full .shade, .cover-full.cover-sketch .shade { background: none; }`;
+
 /** Page size: A4 landscape, in millimetres and in PDF points (for expo-print). */
 export const REPORT_PAGE = { widthMm: 297, heightMm: 210, widthPt: 842, heightPt: 595 } as const;
 
 /** Each page in whole px, just inside the paper: a fraction over would spill onto an extra, blank page. */
-export const IOS_PAGE_CSS = `.page { width: ${Math.floor(REPORT_PAGE.widthPt * IOS_PRINT_SHRINK)}px; height: ${Math.floor(REPORT_PAGE.heightPt * IOS_PRINT_SHRINK)}px; }`;
+export function iosPageCss(widthMm: number, heightMm: number): string {
+  // The phone prints on paper of whole points.
+  const px = (mm: number) => Math.floor(Math.round((mm * 72) / 25.4) * IOS_PRINT_SHRINK);
+  return `.page { width: ${px(widthMm)}px; height: ${px(heightMm)}px; }`;
+}
 
 // Editorial look (Aditya's reference deck, 2026-12-18; white since 2026-12-22): white paper,
 // deep navy ink, grey body copy, hairline rules, large uppercase headings.

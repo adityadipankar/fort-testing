@@ -1,4 +1,4 @@
-import type { NotificationPrefs, NotificationReason, PageFooter, PageHeader, PricedSnapshot, RoomType, SeatRights, TourId } from "@signal/core";
+import type { ChoiceChange, ChoiceOffer, ChoicePicks, Money, NotificationPrefs, NotificationReason, PageFooter, PageHeader, PricedSnapshot, RoomType, SeatRights, TourId } from "@signal/core";
 import { relations } from "drizzle-orm";
 import {
   bigint,
@@ -27,6 +27,9 @@ import type {
   SurveyStatus,
   BillingSchedule,
   BillTo,
+  CatalogFacts,
+  CatalogStatus,
+  CatalogFactField,
   CompanyDetails,
   InvoiceLine,
   InvoiceSettings,
@@ -87,7 +90,7 @@ export const users = pgTable(
     welcomeSentAt: timestamp("welcome_sent_at", { withTimezone: true }),
     /** The guided tours RiggStudio has shown them (each shows by itself once; the ? menu replays it). */
     toursSeen: jsonb("tours_seen").$type<TourId[]>().notNull().default([]),
-    /** Profile picture in the media store (avatars/<userId>/…). Null = initials. */
+    /** Profile picture in the media store (avatars/<userId>/…), or a built-in one (preset:<id>, core DEFAULT_AVATARS). Null = initials. */
     avatarKey: text("avatar_key"),
     /** Settings > Notifications. Missing keys take the defaults in @signal/core (notifications.ts). */
     notificationPrefs: jsonb("notification_prefs").$type<Partial<NotificationPrefs>>().notNull().default({}),
@@ -102,6 +105,8 @@ export const teams = pgTable("teams", {
   name: text("name").notNull(),
   /** Team-wide preferences, e.g. the cable ID pattern. See TeamSettings. */
   settings: jsonb("settings").$type<TeamSettings>().notNull().default({}),
+  /** Consent to share product facts with the Rigg catalog (core sharedCatalog.ts); null = off. A column, so saving other settings can never bring a withdrawn consent back. */
+  catalogSharing: jsonb("catalog_sharing").$type<CatalogSharing>(),
   /** The team's logo in media storage (teams/<id>/logo-…); shown on its proposals. Null for none. */
   logoKey: text("logo_key"),
   /** The number the team's next sent invoice gets; taken and bumped in one statement so there are no gaps or repeats. */
@@ -153,6 +158,14 @@ export interface TeamSettings extends TeamPricing {
   /** The header and footer new proposals start with; unset, the app's own. */
   proposalHeader?: PageHeader;
   proposalFooter?: PageFooter;
+}
+
+/** A team's consent to share product facts: when, by whom, and the wording they agreed to. */
+export interface CatalogSharing {
+  since: string;
+  /** User id. */
+  by: string;
+  terms: string;
 }
 
 export const teamMembers = pgTable(
@@ -582,10 +595,71 @@ export const libraryItems = pgTable(
       .references(() => teams.id, { onDelete: "cascade" }),
     category: text("category").$type<ProductCategory>().notNull(),
     data: jsonb("data").$type<Product>().notNull(),
+    /** An admin keeps this item out of the Rigg catalog, even while the team shares. */
+    keepPrivate: boolean("keep_private").notNull().default(false),
     createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
     ...timestamps,
   },
   (t) => [index("library_items_team_idx").on(t.teamId)],
+);
+
+// ------------------------------------------------------------- the Rigg catalog
+
+/**
+ * The facts each sharing team gives for its own items. Never shown to other
+ * teams as such: `catalog_products` is what they see. A row goes when its
+ * item, its team or the team's consent does.
+ */
+export const catalogContributions = pgTable(
+  "catalog_contributions",
+  {
+    itemId: text("item_id")
+      .primaryKey()
+      .references(() => libraryItems.id, { onDelete: "cascade" }),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    /** Which product it is (core catalogKey). */
+    key: text("key").notNull(),
+    facts: jsonb("facts").$type<CatalogFacts>().notNull(),
+    ...timestamps,
+  },
+  (t) => [index("catalog_contributions_key_idx").on(t.key), index("catalog_contributions_team_idx").on(t.teamId)],
+);
+
+/** The Rigg catalog: one row per product, worked out from the contributions (core mergeCatalogFacts). Holds no team. */
+export const catalogProducts = pgTable("catalog_products", {
+  /** Made from the key, so a product that leaves and comes back keeps its id. */
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  brand: text("brand").notNull(),
+  model: text("model").notNull(),
+  category: text("category").$type<ProductCategory>().notNull(),
+  facts: jsonb("facts").$type<CatalogFacts>().notNull(),
+  status: text("status").$type<CatalogStatus>().notNull(),
+  unconfirmed: jsonb("unconfirmed").$type<CatalogFactField[]>().notNull(),
+  differs: jsonb("differs").$type<CatalogFactField[]>().notNull(),
+  /** Lowercase text searches look in. */
+  search: text("search").notNull(),
+  ...timestamps,
+});
+
+/**
+ * Facts a team took from the catalog, so they aren't counted again as that
+ * team's own word (core ownCatalogFacts). Kept per product, not per item: it
+ * still holds when the item is deleted and saved again.
+ */
+export const catalogTakes = pgTable(
+  "catalog_takes",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    facts: jsonb("facts").$type<CatalogFacts>().notNull(),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.key] })],
 );
 
 // ------------------------------------------------------------- room templates
@@ -712,6 +786,64 @@ export const proposalAcceptances = pgTable(
     acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("proposal_acceptances_proposal_idx").on(t.proposalId, t.acceptedAt)],
+);
+
+/**
+ * The page where a proposal's client chooses between budget tiers, opened by
+ * its token without an account. `offer` is what they choose from, copied when
+ * it's sent so its prices hold; sending new prices replaces it and moves
+ * `revision` on. Withdrawing the link keeps the answers.
+ */
+export const choiceLinks = pgTable(
+  "choice_links",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull(),
+    proposalId: text("proposal_id")
+      .notNull()
+      .references(() => proposals.id, { onDelete: "cascade" }),
+    offer: jsonb("offer").$type<ChoiceOffer>().notNull(),
+    revision: integer("revision").notNull().default(1),
+    /** When the prices on it were last sent. */
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull().default(""),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("choice_links_token_idx").on(t.token), index("choice_links_proposal_idx").on(t.proposalId)],
+);
+
+/** Where a client's choice stands: waiting for the team, replaced by a newer one, or answered. */
+export type ChoiceState = "pending" | "replaced" | "approved" | "sent_back";
+
+/** A choice a client sent, kept whatever happens to it. */
+export const choiceAnswers = pgTable(
+  "choice_answers",
+  {
+    id: text("id").primaryKey(),
+    linkId: text("link_id")
+      .notNull()
+      .references(() => choiceLinks.id, { onDelete: "cascade" }),
+    /** The link's revision they chose from. */
+    revision: integer("revision").notNull(),
+    picks: jsonb("picks").$type<ChoicePicks>().notNull(),
+    /** What it changes from the drawing, and the totals they saw. */
+    changes: jsonb("changes").$type<ChoiceChange[]>().notNull(),
+    total: jsonb("total").$type<Money>().notNull(),
+    name: text("name").notNull(),
+    email: text("email").notNull().default(""),
+    note: text("note").notNull().default(""),
+    ip: text("ip").notNull().default(""),
+    userAgent: text("user_agent").notNull().default(""),
+    state: text("state").$type<ChoiceState>().notNull().default("pending"),
+    /** The team's note when they sent it back. */
+    reply: text("reply").notNull().default(""),
+    answeredByName: text("answered_by_name").notNull().default(""),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("choice_answers_link_idx").on(t.linkId, t.createdAt)],
 );
 
 // ------------------------------------------------------------- BOM sheets

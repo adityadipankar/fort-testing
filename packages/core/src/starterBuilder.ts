@@ -37,7 +37,7 @@ function itemType(key: string): Product {
 }
 
 /** Cables for a link inside one rack or one area, by signal. */
-const LOCAL_CABLE: Record<SignalType, string> = {
+export const LOCAL_CABLE: Record<SignalType, string> = {
   hdmi: "hdmi",
   hdbaset: "cat6a_patch",
   displayport: "displayport",
@@ -57,7 +57,7 @@ const LOCAL_CABLE: Record<SignalType, string> = {
   other: "fiber_om3_lc",
 };
 /** Cables for a run between areas, or from the room back to the rack. */
-const RUN_CABLE: Record<SignalType, string> = {
+export const RUN_CABLE: Record<SignalType, string> = {
   hdmi: "hdmi_aoc",
   hdbaset: "bulk_cat6a",
   displayport: "displayport",
@@ -78,7 +78,7 @@ const RUN_CABLE: Record<SignalType, string> = {
 };
 
 /** Reference prefixes for devices whose object type is a generic marker. */
-const CATEGORY_PREFIX: Record<ProductCategory, string> = {
+export const CATEGORY_PREFIX: Record<ProductCategory, string> = {
   display: "FP",
   projector: "PR",
   screen: "SC",
@@ -100,7 +100,7 @@ const CATEGORY_PREFIX: Record<ProductCategory, string> = {
 };
 
 /** The survey object type a device of this category starts as, where it sits. */
-function objectTypeFor(category: ProductCategory, where: AreaKind | "rack"): string {
+export function objectTypeFor(category: ProductCategory, where: AreaKind | "rack"): string {
   const generic = where === "wall" ? "wall_object" : where === "ceiling" ? "ceiling_object" : "floor_object";
   switch (category) {
     case "display":
@@ -132,6 +132,12 @@ function objectTypeFor(category: ProductCategory, where: AreaKind | "rack"): str
     default:
       return generic;
   }
+}
+
+/** The prefix of a device's reference: its object type's, or its category's when the type is a generic marker. */
+export function refPrefixFor(category: ProductCategory, objectType: string): string {
+  const ot = getObjectType(objectType);
+  return ot && ot.categories.length > 0 ? ot.refPrefix : CATEGORY_PREFIX[category];
 }
 
 type Side = "north" | "south" | "east" | "west";
@@ -211,8 +217,7 @@ export class TemplateBuilder {
     if (!area && where !== RACK) throw new Error(`Unknown area for ${type}`);
     const place = area ? area.kind : "rack";
     const objectType = objectTypeFor(product.category, place);
-    const ot = getObjectType(objectType);
-    const prefix = o.ref ?? (ot && ot.categories.length > 0 ? ot.refPrefix : CATEGORY_PREFIX[product.category]);
+    const prefix = o.ref ?? refPrefixFor(product.category, objectType);
     const n = (this.refs.get(prefix) ?? 0) + 1;
     this.refs.set(prefix, n);
     const mount: Mount = place === "rack" ? "rack" : place === "other" ? "other" : place;

@@ -88,6 +88,30 @@ describe("team library", () => {
     expect(await (await b("/library")).json()).toEqual([]);
   });
 
+  it("saves grid edits together: prices dated, tiers kept, rows removed, teams apart", async () => {
+    const a = await signUp("grid-a@one.test");
+    const b = await signUp("grid-b@two.test");
+    const amp = { id: "grid_amp", name: "Amp", brand: "Acme", model: "A1", category: "dsp", budgetTier: "premium", tierRank: 2 };
+    const saved = await (await a("/library/save", "POST", { items: [{ ...speaker, id: "grid_spk" }, amp] })).json();
+    expect(saved).toHaveLength(2);
+    expect(saved[0]).toMatchObject({ id: "grid_spk", priceSource: "Edited by hand" });
+    expect(saved[0].priceUpdatedAt).toBeTruthy();
+    // A save from a flowmap doesn't know the item's tier, so it keeps it.
+    const { budgetTier: _tier, tierRank: _rank, ...old } = amp;
+    expect(await (await a("/library/grid_amp", "PUT", { ...old, budgetTier: "essential", name: "Amplifier" })).json()).toMatchObject({ name: "Amplifier", budgetTier: "premium", tierRank: 2 });
+    // The grid can take it away.
+    expect((await (await a("/library/save", "POST", { items: [old], remove: ["grid_spk"] })).json())[0].budgetTier).toBeUndefined();
+    expect((await (await a("/library")).json()).map((p: { id: string }) => p.id)).toEqual(["grid_amp"]);
+
+    // Another team can't write or remove it, and one bad item saves nothing.
+    expect((await b("/library/save", "POST", { items: [{ ...speaker, id: "grid_new" }, old] })).status).toBe(404);
+    expect((await b("/library/save", "POST", { remove: ["grid_amp"] })).status).toBe(200);
+    expect(await (await b("/library")).json()).toEqual([]);
+    expect(await (await a("/library")).json()).toHaveLength(1);
+    expect((await a("/library/save", "POST", { items: [old, old] })).status).toBe(400);
+    expect((await a("/library/save", "POST", { items: [old], remove: ["grid_amp"] })).status).toBe(400);
+  });
+
   it("serves brand-free item types with typical ports", async () => {
     const a = await signUp("types@one.test");
     const { devices, cables } = await (await a("/catalog/item-types")).json();

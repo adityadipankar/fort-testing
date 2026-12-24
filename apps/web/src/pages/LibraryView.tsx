@@ -1,123 +1,310 @@
-import { CATEGORY_LABEL, PRICE_STALE_DAYS, formatMoney, libraryDuplicates, priceAge, priceAgeText, type Product } from "@signal/core";
+import {
+  LIBRARY_FIELDS,
+  Product,
+  editLibrary,
+  guessScreenInches,
+  libraryCellText,
+  libraryDuplicates,
+  libraryReadiness,
+  orderTier,
+  suggestTierPicks,
+  type LibraryCellEdit,
+  type LibraryField,
+  type LibraryGroup,
+} from "@signal/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { MergeLibraryDialog } from "./MergeLibraryDialog";
-import { api } from "../api";
+import { api, newId } from "../api";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
-import { navigate } from "../router";
+import { LibraryGrid, type GridSection, type GridSort } from "../library/LibraryGrid";
+import { useLibrary } from "../library/useLibrary";
+import { linkProps, navigate } from "../router";
 import { useSession } from "../session";
+import { useRiggCatalog } from "../ui/catalogFacts";
 import { confirmDialog } from "../ui/Dialog";
-import { Icon } from "../ui/Icon";
-import { Logo } from "../ui/Logo";
+import { Icon, type IconName } from "../ui/Icon";
+import { SaveStatus } from "../ui/SaveStatus";
 import { toast } from "../ui/Toast";
 import { PriceListImport } from "./PriceListImport";
 
-type Filter = "all" | "stale" | "duplicates" | "discontinued";
-const itemTitle = (p: Product) => (p.brand || p.model ? `${p.brand} ${p.model}`.trim() : p.name);
+type Filter = "all" | "picks" | "untyped" | "unpriced" | "stale" | "duplicates" | "discontinued";
+const itemTitle = (p: Product) => (p.brand || p.model ? `${p.brand} ${p.model}`.trim() : p.name || "This item");
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-const priceText = (p: Product) => (p.unitPrice.amount ? `${formatMoney(p.unitPrice)}${p.priceUnit === "meter" ? " / m" : ""}` : "No price");
+const COSTS_KEY = "signal.library.costs";
+const GROUP_KEY = "signal.library.group";
+/** A view choice kept on this device. */
+function useKept(key: string, first: boolean): [boolean, () => void] {
+  const [on, setOn] = useState(() => (localStorage.getItem(key) ?? (first ? "on" : "off")) === "on");
+  return [on, () => setOn((v) => (localStorage.setItem(key, v ? "off" : "on"), !v))];
+}
+
+/** What a column sorts by: numbers as numbers, everything else as its text. Blanks go last either way. */
+const sortValue = (p: Product, f: LibraryField, text: (p: Product) => string): string | number | null =>
+  f === "price" ? p.unitPrice.amount || null
+  : f === "cost" ? p.unitCost?.amount || null
+  : f === "hours" ? p.labourHours || null
+  : f === "size" ? (guessScreenInches(p) ?? null)
+  : text(p) || null;
 
 /**
- * The team's library as a list: every device, rack and cable the team saved
- * or imported from a supplier price list, with when each price was last
- * confirmed and where it came from. Prices older than the
- * team allows (Team > Settings > Pricing) are flagged so the team knows to ask their supplier for a fresh list.
+ * The team's library as a spreadsheet: every device, rack and cable the team
+ * typed in, saved from a flowmap or imported from a supplier price list. The
+ * filters above it are what still needs doing before a flowmap can fill its
+ * budget tiers from here: items without a type or a price, old prices,
+ * duplicates, and kinds of item with nothing in a tier.
  */
 export function LibraryView() {
-  const viewerSeat = useSession()?.seat === "viewer";
-  const [items, setItems] = useState<Product[] | null>(null);
-  const [staleDays, setStaleDays] = useState(PRICE_STALE_DAYS);
-  const [failed, setFailed] = useState(false);
+  const session = useSession();
+  const viewerSeat = session?.seat === "viewer";
+  const isAdmin = !!session && session.role !== "member";
+  const riggCatalog = useRiggCatalog();
+  // Items an admin keeps out of the Rigg catalog; null while the team doesn't share (or to members).
+  const [keptOut, setKeptOut] = useState<Set<string> | null>(null);
+  const lib = useLibrary();
+  const { items, latest, loads } = lib;
+  const { tiers, staleDays, currency } = lib.settings;
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [menu, setMenu] = useState<{ at: { x: number; y: number }; item: Product } | null>(null);
+  const [sort, setSort] = useState<GridSort | null>(null);
+  const [grouped, toggleGrouped] = useKept(GROUP_KEY, false);
+  const [costs, toggleCosts] = useKept(COSTS_KEY, true);
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; ids: string[] } | null>(null);
   const [merging, setMerging] = useState<Product[] | null>(null);
   const [importing, setImporting] = useState(false);
+  const [start, setStart] = useState<{ id: string } | null>(null);
   // Importing supplier price lists is on paid plans: on Free the button says so and offers the plans.
   const canImport = usePlanIncludes("priceListImport");
-  // The team's age for old prices comes with the items, so none flash as old first.
-  const load = useCallback(
-    () =>
-      Promise.all([api.library(), api.team().then((t) => t.settings?.priceStaleDays, () => undefined)]).then(
-        ([list, days]) => {
-          setStaleDays(days ?? PRICE_STALE_DAYS);
-          setItems(list);
-        },
-        () => setFailed(true),
-      ),
-    [],
-  );
-  useEffect(() => void load(), [load]);
-
-  const now = useMemo(() => new Date(), [items]); // eslint-disable-line react-hooks/exhaustive-deps
-  const stale = useMemo(() => (items ?? []).filter((p) => priceAge(p, now, staleDays)?.stale), [items, now, staleDays]);
-  const discontinued = useMemo(() => (items ?? []).filter((p) => p.discontinued), [items]);
-  // The same product saved more than once (by brand and model, or SKU): core libraryTidy.ts.
-  const dupGroups = useMemo(() => libraryDuplicates(items ?? []), [items]);
-  const groupOf = useMemo(() => new Map(dupGroups.flatMap((g, i) => g.map((p) => [p.id, i] as const))), [dupGroups]);
-  const shown = useMemo(() => {
-    const words = q.trim().toLowerCase();
-    const pool = filter === "stale" ? stale : filter === "discontinued" ? discontinued : filter === "duplicates" ? dupGroups.flat() : (items ?? []);
-    const byName = (a: Product, b: Product) => a.brand.localeCompare(b.brand) || a.model.localeCompare(b.model) || a.name.localeCompare(b.name);
-    return pool
-      .filter((p) => !words || `${p.brand} ${p.model} ${p.name} ${p.sku} ${p.priceSource ?? ""}`.toLowerCase().includes(words))
-      .sort((a, b) => (filter === "duplicates" ? groupOf.get(a.id)! - groupOf.get(b.id)! : 0) || byName(a, b));
-  }, [items, stale, discontinued, dupGroups, groupOf, filter, q]);
-  // A filter whose items are all gone goes back to everything.
+  const canCost = usePlanIncludes("costMargin");
   useEffect(() => {
-    if ((filter === "stale" && !stale.length) || (filter === "discontinued" && !discontinued.length) || (filter === "duplicates" && !dupGroups.length)) setFilter("all");
-  }, [filter, stale.length, discontinued.length, dupGroups.length]);
-
-  const setDiscontinued = (p: Product, on: boolean) => {
-    const next: Product = { ...p, discontinued: on || undefined };
-    setItems((cur) => cur?.map((x) => (x.id === p.id ? next : x)) ?? null);
-    api.saveLibraryItem(next).then(
-      (saved) => setItems((cur) => cur?.map((x) => (x.id === saved.id ? saved : x)) ?? null),
+    if (isAdmin && riggCatalog) api.catalogSharing().then((s) => setKeptOut(s.sharing ? new Set(s.privateIds) : null), () => undefined);
+  }, [isAdmin, riggCatalog]);
+  const setKeepOut = (p: Product, out: boolean) =>
+    api.setLibraryItemPrivate(p.id, out).then(
       () => {
-        setItems((cur) => cur?.map((x) => (x.id === p.id ? p : x)) ?? null);
-        toast("Couldn't save that. Check the connection and try again.");
+        setKeptOut((cur) => cur && new Set(out ? [...cur, p.id] : [...cur].filter((id) => id !== p.id)));
+        toast(out ? `${itemTitle(p)} is out of the Rigg catalog` : `${itemTitle(p)} can be in the Rigg catalog`);
       },
+      () => toast("Couldn't save that. Check the connection and try again."),
     );
+
+  const now = useMemo(() => new Date(), [loads]); // eslint-disable-line react-hooks/exhaustive-deps
+  const named = useMemo(() => (items ?? []).filter((p) => p.name), [items]);
+  const ready = useMemo(() => libraryReadiness(named, tiers, now, staleDays), [named, tiers, now, staleDays]);
+  const discontinued = useMemo(() => named.filter((p) => p.discontinued), [named]);
+  // The same product saved more than once (by brand and model, or SKU): core libraryTidy.ts.
+  const duplicates = useMemo(() => libraryDuplicates(named), [named]);
+  const suggested = useMemo(() => suggestTierPicks(ready.missing, tiers), [ready.missing, tiers]);
+  const left: Record<Filter, number> = {
+    all: named.length,
+    picks: ready.missing.length,
+    untyped: ready.untyped.length,
+    unpriced: ready.unpriced.length,
+    stale: ready.stale.length,
+    duplicates: duplicates.length,
+    discontinued: discontinued.length,
   };
-  const menuItems = (p: Product): MenuItem[] => {
-    const group = groupOf.has(p.id) ? dupGroups[groupOf.get(p.id)!]! : null;
+  // A filter whose last item was dealt with goes back to everything.
+  const done = filter !== "all" && !left[filter];
+  useEffect(() => {
+    if (done) setFilter("all");
+  }, [done]);
+
+  // ── Which rows, in which order ─────────────────────────────────────────
+  // Worked out when the view changes, not on every edit: a row keeps its place while someone works on it.
+  const byKind = grouped || filter === "picks";
+  const layout = useMemo((): { key: string; ids: string[] }[] => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = (p: Product) => {
+      const text = `${p.brand} ${p.model} ${p.name} ${p.sku} ${p.priceSource ?? ""}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    };
+    const byName = (a: Product, b: Product) => a.brand.localeCompare(b.brand) || a.model.localeCompare(b.model, undefined, { numeric: true }) || a.name.localeCompare(b.name);
+    const order = (list: readonly Product[]) => {
+      const kept = list.filter(hit).sort(byName);
+      if (!sort) return kept;
+      const value = new Map(kept.map((p) => [p.id, sortValue(p, sort.field, (x) => libraryCellText(x, sort.field, tiers))]));
+      return kept.sort((a, b) => {
+        const [x, y] = [value.get(a.id)!, value.get(b.id)!];
+        if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+        const d = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
+        return sort.down ? -d : d;
+      });
+    };
+    const ids = (list: readonly Product[]) => order(list).map((p) => p.id);
+    if (filter === "duplicates") return duplicates.map((g) => ({ key: `dup:${g[0]!.id}`, ids: ids(g) })).filter((g) => g.ids.length);
+    const pool = filter === "untyped" ? ready.untyped : filter === "unpriced" ? ready.unpriced : filter === "stale" ? ready.stale : filter === "discontinued" ? discontinued : named;
+    if (!byKind) return [{ key: "", ids: ids(pool) }];
+    const inPool = new Set(pool.map((p) => p.id));
+    return (filter === "picks" ? ready.missing : ready.groups).map((g) => ({ key: g.key, ids: ids(g.items.filter((p) => inPool.has(p.id))) })).filter((g) => g.ids.length);
+  }, [q, filter, sort, byKind, loads, !items]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Rows added since then, at the end. */
+  const [fresh, setFresh] = useState<string[]>([]);
+  /** Items of a kind that share a tier, in the team's order: what autofill tries first. */
+  const places = useMemo(() => {
+    const out = new Map<string, { at: number; ids: string[]; tier: string }>();
+    for (const g of ready.groups)
+      if (g.known)
+        for (const t of tiers) {
+          const ids = (g.order[t.id] ?? []).map((p) => p.id);
+          if (ids.length > 1) ids.forEach((id, at) => out.set(id, { at, ids, tier: t.name }));
+        }
+    return out;
+  }, [ready.groups, tiers]);
+  // Grouped by type, each tier's items sit together in that order, unless a column is sorted.
+  // Then the tier sits beside the name, so the order can be read without scrolling sideways.
+  const fields = useMemo(() => {
+    const shown = costs ? LIBRARY_FIELDS : LIBRARY_FIELDS.filter((f) => f !== "cost" && f !== "hours");
+    return byKind ? (["name", "tier", ...shown.filter((f) => f !== "name" && f !== "tier")] as const) : shown;
+  }, [costs, byKind]);
+  const inOrder = byKind && !sort && filter !== "duplicates";
+  useEffect(() => setFresh([]), [layout]);
+
+  const sections = useMemo((): GridSection[] => {
+    const byId = new Map((items ?? []).map((p) => [p.id, p]));
+    const groups = new Map(ready.groups.map((g) => [g.key, g]));
+    const take = (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+    const out: GridSection[] = layout.flatMap(({ key, ids }) => {
+      const list = take(ids);
+      if (!list.length) return [];
+      if (key.startsWith("dup:")) return [{ key, items: list, head: <DuplicateHead items={list} onMerge={viewerSeat ? undefined : () => setMerging(list)} /> }];
+      const g = groups.get(key);
+      if (g && inOrder) {
+        const at = new Map(tiers.flatMap((t) => g.order[t.id] ?? []).map((p, i) => [p.id, i]));
+        list.sort((a, b) => (at.get(a.id) ?? at.size) - (at.get(b.id) ?? at.size));
+      }
+      return [{ key, items: list, head: key ? g ? <GroupHead group={g} tiers={tiers} /> : <strong>{libraryCellText(list[0]!, "type", tiers)}</strong> : undefined }];
+    });
+    const shown = new Set(layout.flatMap((g) => g.ids));
+    const added = take(fresh.filter((id) => !shown.has(id)));
+    if (!added.length) return out;
+    if (out.length === 1 && !out[0]!.key) return [{ ...out[0]!, items: [...out[0]!.items, ...added] }];
+    return [...out, { key: "new", items: added, head: layout.some((g) => g.key) ? <strong>New items</strong> : undefined }];
+  }, [layout, fresh, items, ready.groups, tiers, viewerSeat, inOrder]);
+  const shownCount = sections.reduce((n, s) => n + s.items.length, 0);
+
+  // ── Edits ──────────────────────────────────────────────────────────────
+  const undoAction = { label: "Undo", run: () => void lib.undo() };
+  const edit = useCallback(
+    (edits: LibraryCellEdit[], base = latest.current, added: string[] = []) => {
+      const r = editLibrary(base, edits, tiers);
+      lib.change(r.items, [...new Set([...added, ...r.changed])]);
+      if (r.error) toast(r.error);
+      return r;
+    },
+    [tiers, lib.change], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  /** Put an item at a place in its tier's order. */
+  const place = (id: string, to: number) => {
+    const p = places.get(id);
+    if (!p || to === p.at || to < 0 || to >= p.ids.length) return;
+    const ids = p.ids.filter((x) => x !== id);
+    ids.splice(to, 0, id);
+    const r = orderTier(latest.current, ids);
+    lib.change(r.items, r.changed);
+  };
+  const blank = (): Product => ({ ...Product.parse({ id: newId("pd"), name: "-", category: "accessory", unitPrice: { amount: 0, currency } }), name: "" });
+  const add = () => {
+    // An empty row left from before is used again rather than a second one added.
+    const open = latest.current.find((p) => !p.name && fresh.includes(p.id));
+    const p = open ?? blank();
+    if (!open) {
+      lib.replace([...latest.current, p]);
+      setFresh((cur) => [...cur, p.id]);
+    }
+    setStart({ id: p.id });
+  };
+  const append = (rows: Partial<Record<LibraryField, string>>[], over: LibraryCellEdit[]) => {
+    const added = rows.map((row) => ({ item: blank(), row }));
+    const ids = added.map((a) => a.item.id);
+    const edits = added.flatMap(({ item, row }) => (Object.entries(row) as [LibraryField, string][]).map(([field, text]) => ({ id: item.id, field, text })));
+    edit([...over, ...edits], [...latest.current, ...added.map((a) => a.item)], ids);
+    setFresh((cur) => [...cur, ...ids]);
+    toast(`Pasted ${count(rows.length + new Set(over.map((e) => e.id)).size, "row")}, ${rows.length} new`, undoAction);
+  };
+  const setDiscontinued = (ids: string[], on: boolean) => {
+    const set = new Set(ids);
+    lib.change(latest.current.map((p) => (set.has(p.id) ? { ...p, discontinued: on || undefined } : p)), ids);
+  };
+  const remove = async (ids: string[]) => {
+    const list = latest.current.filter((p) => ids.includes(p.id));
+    const real = list.filter((p) => p.name);
+    if (real.length) {
+      const title = real.length === 1 ? `Remove ${itemTitle(real[0]!)} from the library?` : `Remove ${real.length} items from the library?`;
+      const ok = await confirmDialog({ title, body: `Flowmaps that use ${real.length === 1 ? "it" : "them"} keep their own copy. This can't be undone.`, action: "Remove", danger: true });
+      if (!ok) return;
+    }
+    lib.remove(ids);
+  };
+  const suggest = () => {
+    edit([...suggested].map(([id, tier]) => ({ id, field: "tier" as const, text: tiers.find((t) => t.id === tier)!.name })));
+    toast(`Picked ${count(suggested.size, "item")} from their prices. Check them and change any that don't fit.`, undoAction);
+  };
+
+  const menuItems = (ids: string[]): MenuItem[] => {
+    const list = (items ?? []).filter((p) => ids.includes(p.id));
+    const p = list[0];
+    if (!p) return [];
+    const one = list.length === 1;
+    const twins = one ? duplicates.find((g) => g.some((x) => x.id === p.id)) : undefined;
+    const all = one ? "" : ` ${list.length} items`;
+    const spot = one ? places.get(p.id) : undefined;
     return [
-      p.discontinued ? { label: "Mark as current", onSelect: () => setDiscontinued(p, false) } : { label: "Mark discontinued", icon: "discontinued", onSelect: () => setDiscontinued(p, true) },
-      { label: group ? `Merge with ${group.length - 1} duplicate${group.length === 2 ? "" : "s"}…` : "Merge with…", icon: "join", disabled: !group && (items?.length ?? 0) < 2, onSelect: () => setMerging(group ?? [p]) },
+      ...(spot
+        ? [
+            ...(spot.at > 0 ? [{ label: `Make first choice in ${spot.tier}`, onSelect: () => place(p.id, 0) }, { label: `Move up in ${spot.tier}`, icon: "arrowUp" as const, onSelect: () => place(p.id, spot.at - 1) }] : []),
+            ...(spot.at < spot.ids.length - 1 ? [{ label: `Move down in ${spot.tier}`, icon: "arrowDown" as const, onSelect: () => place(p.id, spot.at + 1) }] : []),
+            "separator" as const,
+          ]
+        : []),
+      list.every((x) => x.discontinued)
+        ? { label: `Mark${all} as current`, onSelect: () => setDiscontinued(ids, false) }
+        : { label: `Mark${all} discontinued`, icon: "discontinued", onSelect: () => setDiscontinued(ids, true) },
+      one
+        ? { label: twins ? `Merge with ${count(twins.length - 1, "duplicate")}…` : "Merge with…", icon: "join", disabled: !twins && named.length < 2, onSelect: () => setMerging(twins ?? [p]) }
+        : { label: `Merge${all}…`, icon: "join", disabled: list.length > 50, onSelect: () => setMerging(list) },
+      ...(one && keptOut && p.brand && p.model
+        ? [keptOut.has(p.id) ? { label: "Share with the Rigg catalog", icon: "share" as const, onSelect: () => void setKeepOut(p, false) } : { label: "Keep out of the Rigg catalog", icon: "lock" as const, onSelect: () => void setKeepOut(p, true) }]
+        : []),
       "separator",
-      { label: "Remove from the library", icon: "trash", danger: true, onSelect: () => void remove(p) },
+      { label: `Remove${all} from the library`, icon: "trash", danger: true, onSelect: () => void remove(ids) },
     ];
   };
 
-  const remove = async (p: Product) => {
-    const ok = await confirmDialog({ title: `Remove ${p.brand ? `${p.brand} ${p.model}` : p.name} from the library?`, body: "Flowmaps that use it keep their own copy.", action: "Remove", danger: true });
-    if (!ok) return;
-    api.deleteLibraryItem(p.id).then(
-      () => setItems((cur) => cur?.filter((x) => x.id !== p.id) ?? null),
-      () => toast("Couldn't remove it. Check the connection and try again."),
-    );
-  };
-
-  if (failed) return <div className="gaps">Couldn't load the library. Refresh to try again.</div>;
+  if (lib.failed) return <div className="gaps">Couldn't load the library. Refresh to try again.</div>;
   if (!items) return <div className="empty">Loading…</div>;
 
+  const chip = (f: Filter, icon: IconName, label: string, title: string) =>
+    left[f] > 0 && (
+      <button type="button" className={`filter-chip ${f === "discontinued" ? "plain" : ""} ${filter === f ? "on" : ""}`} aria-pressed={filter === f} onClick={() => setFilter((cur) => (cur === f ? "all" : f))} title={title}>
+        <Icon name={icon} size="xs" />
+        {label}
+      </button>
+    );
   const importButton = !viewerSeat && (
     <button
       type="button"
       className="btn primary"
-      onClick={() => (canImport ? setImporting(true) : toast(featureLockedText("priceListImport"), { label: "See plans", run: () => navigate("/billing") }))}
+      onClick={() => (canImport ? void lib.flush().then(() => setImporting(true)) : toast(featureLockedText("priceListImport"), { label: "See plans", run: () => navigate("/billing") }))}
     >
       <Icon name="upload" size="sm" />
       Import price list
     </button>
   );
+  const catalogLink = riggCatalog && (
+    <a className="btn" {...linkProps("/library/rigg-catalog")}>
+      <Icon name="search" size="sm" />
+      Rigg catalog
+    </a>
+  );
   const dialog = importing && (
     <PriceListImport
-      library={items}
+      library={named}
       onClose={() => setImporting(false)}
       onDone={() => {
         setImporting(false);
-        void load();
+        void lib.load();
       }}
     />
   );
@@ -130,9 +317,18 @@ export function LibraryView() {
         </span>
         <strong>Your team library is empty</strong>
         <p className="muted lib-empty-note">
-          Import your suppliers' price lists (CSV or Excel) to fill it, or save devices from a flowmap. Only your team sees it, and you pick items from it when you choose a device.
+          Import a price list (CSV or Excel) and match its columns, or type items in as you would in a spreadsheet. Only your team sees it, and you pick items from it when you choose a device.
         </p>
-        {importButton}
+        <div className="row">
+          {catalogLink}
+          {!viewerSeat && (
+            <button type="button" className="btn" onClick={add}>
+              <Icon name="plus" size="sm" />
+              Type items in
+            </button>
+          )}
+          {importButton}
+        </div>
         {dialog}
       </div>
     );
@@ -146,129 +342,106 @@ export function LibraryView() {
           </span>
           <input className="input" placeholder="Search the library…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the library" />
         </div>
-        {stale.length > 0 && (
-          <button type="button" className={`filter-chip ${filter === "stale" ? "on" : ""}`} aria-pressed={filter === "stale"} onClick={() => setFilter((f) => (f === "stale" ? "all" : "stale"))} title={`Prices last confirmed more than ${staleDays} day${staleDays === 1 ? "" : "s"} ago`}>
-            <Icon name="alert" size="xs" />
-            {stale.length} old price{stale.length === 1 ? "" : "s"}
-          </button>
-        )}
-        {dupGroups.length > 0 && (
-          <button
-            type="button"
-            className={`filter-chip ${filter === "duplicates" ? "on" : ""}`}
-            aria-pressed={filter === "duplicates"}
-            onClick={() => setFilter((f) => (f === "duplicates" ? "all" : "duplicates"))}
-            title="Items with the same brand and model, or the same SKU. Merge each set into one."
-          >
-            <Icon name="join" size="xs" />
-            {dupGroups.length} possible duplicate{dupGroups.length === 1 ? "" : "s"}
-          </button>
-        )}
-        {discontinued.length > 0 && (
-          <button type="button" className={`filter-chip plain ${filter === "discontinued" ? "on" : ""}`} aria-pressed={filter === "discontinued"} onClick={() => setFilter((f) => (f === "discontinued" ? "all" : "discontinued"))}>
-            <Icon name="discontinued" size="xs" />
-            {discontinued.length} discontinued
-          </button>
-        )}
-        <span className="grow faint text-caption">
-          {shown.length === items.length ? `${items.length} item${items.length === 1 ? "" : "s"}` : `${shown.length} of ${items.length}`}
-        </span>
+        <span className="grow faint text-caption lib-count">{shownCount === items.length ? count(named.length, "item") : `${shownCount} of ${named.length}`}</span>
+        <SaveStatus state={lib.saveState} />
+        <button type="button" className={`btn${byKind ? " on" : ""}`} aria-pressed={byKind} disabled={filter === "picks"} onClick={toggleGrouped} title="Put items of the same kind and size together, in your order for each tier">
+          <Icon name="group" size="sm" />
+          Group by type
+        </button>
+        <button type="button" className={`btn${costs ? " on" : ""}`} aria-pressed={costs} onClick={toggleCosts} title="Show or hide cost and labor hours. Clients never see them.">
+          <Icon name="chart" size="sm" />
+          {costs ? "Hide costs" : "Show costs"}
+        </button>
+        {catalogLink}
         {importButton}
       </div>
-      <div className="admin-table-wrap">
-        <table className="admin-table lib-table">
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th>Category</th>
-              <th>SKU</th>
-              <th className="num">Price</th>
-              <th>Price updated</th>
-              <th>Source</th>
-              {!viewerSeat && <th aria-label="Actions" />}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((p, i) => {
-              const age = priceAge(p, now, staleDays);
-              const group = filter === "duplicates" ? groupOf.get(p.id)! : -1;
-              const firstOfGroup = group >= 0 && (i === 0 || groupOf.get(shown[i - 1]!.id) !== group);
-              return (
-                <tr key={p.id} className={`${p.discontinued ? "lib-discontinued" : ""} ${firstOfGroup && i > 0 ? "lib-group-start" : ""}`}>
-                  <td>
-                    <div className="lib-item">
-                      <Logo brand={p.brand} name={p.name} size="md" />
-                      <div>
-                        <div className="lib-model ellipsis">
-                          {itemTitle(p)}
-                          {p.discontinued && (
-                            <span className="lib-tag">
-                              <Icon name="discontinued" size="2xs" />
-                              Discontinued
-                            </span>
-                          )}
-                        </div>
-                        {(p.brand || p.model) && p.name !== `${p.brand} ${p.model}`.trim() && <div className="faint text-caption ellipsis">{p.name}</div>}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="muted">{CATEGORY_LABEL[p.category]}</td>
-                  <td className="muted">{p.sku || "–"}</td>
-                  <td className="num">{priceText(p)}</td>
-                  <td>
-                    {age ? (
-                      <span className={age.stale ? "lib-stale" : "muted"} title={new Date(p.priceUpdatedAt!).toLocaleString()}>
-                        {age.stale && <Icon name="alert" size="xs" />}
-                        {priceAgeText(age.days)}
-                      </span>
-                    ) : (
-                      <span className="faint">Not dated</span>
-                    )}
-                  </td>
-                  <td className="muted ellipsis">{p.priceSource || "–"}</td>
-                  {!viewerSeat && (
-                    <td className="lib-actions">
-                      {firstOfGroup && (
-                        <button type="button" className="btn small" title="Merge these into one item" onClick={() => setMerging(dupGroups[group]!)}>
-                          Merge {dupGroups[group]!.length}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        title="More"
-                        aria-label={`More for ${itemTitle(p)}`}
-                        aria-haspopup="menu"
-                        onClick={(e) => {
-                          const r = e.currentTarget.getBoundingClientRect();
-                          setMenu({ at: { x: r.left, y: r.bottom }, item: p });
-                        }}
-                      >
-                        <Icon name="more" size="sm" />
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {!shown.length && <div className="empty">Nothing matches.</div>}
+      <div className="lib-tools lib-todo" role="group" aria-label="What needs doing">
+        {chip("picks", "coins", `${count(left.picks, "type")} missing a tier`, "Kinds of item with nothing in one of your budget tiers")}
+        {chip("untyped", "info", `${left.untyped} without a type`, "Pick a type for these, so they can be compared with items like them")}
+        {chip("unpriced", "coins", `${left.unpriced} without a price`, "Items nobody has priced yet")}
+        {chip("stale", "alert", count(left.stale, "old price"), `Prices last confirmed more than ${count(staleDays, "day")} ago`)}
+        {chip("duplicates", "join", count(left.duplicates, "possible duplicate"), "Items with the same brand and model, or the same SKU. Merge each set into one.")}
+        {chip("discontinued", "discontinued", `${left.discontinued} discontinued`, "Items the manufacturer no longer makes")}
+        {filter === "picks" && suggested.size > 0 && !viewerSeat && (
+          <button type="button" className="btn small" onClick={suggest} title="Cheapest to your lowest tier, dearest to your highest. Only for kinds you haven't picked for yet.">
+            Pick {count(suggested.size, "item")} by price
+          </button>
+        )}
       </div>
+      <LibraryGrid
+        sections={sections}
+        fields={fields}
+        tiers={tiers}
+        staleDays={staleDays}
+        readOnly={viewerSeat}
+        places={places}
+        onPlace={inOrder ? place : undefined}
+        sort={sort}
+        onSort={(f) => setSort((s) => (s?.field !== f ? { field: f, down: false } : s.down ? null : { field: f, down: true }))}
+        onEdit={(edits) => void edit(edits)}
+        onAppend={append}
+        onAdd={add}
+        onRemove={(ids) => void remove(ids)}
+        onMenu={(ids, at) => setMenu({ ids, at })}
+        onUndo={() => void lib.undo()}
+        onRedo={() => void lib.redo()}
+        onMessage={toast}
+        costLocked={canCost ? undefined : featureLockedText("costMargin")}
+        view={layout}
+        start={start}
+        empty="Nothing matches."
+      />
       {dialog}
-      {menu && <ContextMenu at={menu.at} items={menuItems(menu.item)} label={itemTitle(menu.item)} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu at={menu.at} items={menuItems(menu.ids)} label="Library items" onClose={() => setMenu(null)} />}
       {merging && (
         <MergeLibraryDialog
           items={merging}
-          library={items}
+          library={named}
           onClose={() => setMerging(null)}
           onMerged={(kept, removed) => {
             setMerging(null);
-            setItems((cur) => cur?.filter((x) => !removed.includes(x.id)).map((x) => (x.id === kept.id ? kept : x)) ?? null);
+            lib.replace(latest.current.filter((x) => !removed.includes(x.id)).map((x) => (x.id === kept.id ? kept : x)));
             toast(`Merged into ${itemTitle(kept)}`);
           }}
         />
       )}
     </div>
+  );
+}
+
+/** A kind of item and the team's first choice in each tier. */
+function GroupHead({ group, tiers }: { group: LibraryGroup; tiers: readonly { id: string; name: string }[] }) {
+  return (
+    <>
+      <strong className="ellipsis">{group.label}</strong>
+      <span className="faint">{group.items.length}</span>
+      {group.known && group.items.length > 1 ? (
+        tiers.map((t) => {
+          const pick = group.picks[t.id];
+          return (
+            <span key={t.id} className={`lib-pick ellipsis ${pick ? "" : group.missing.length ? "missing" : "faint"}`} title={pick && `First choice in ${t.name}`}>
+              {t.name}: {pick ? itemTitle(pick) : "none"}
+              {(group.order[t.id]?.length ?? 0) > 1 && ` +${group.order[t.id]!.length - 1}`}
+            </span>
+          );
+        })
+      ) : !group.known ? (
+        <span className="faint ellipsis">Pick a type to compare these with items like them</span>
+      ) : null}
+    </>
+  );
+}
+
+function DuplicateHead({ items, onMerge }: { items: Product[]; onMerge?: () => void }) {
+  return (
+    <>
+      <strong className="ellipsis">{itemTitle(items[0]!)}</strong>
+      <span className="faint">{items.length}</span>
+      {onMerge && items.length > 1 && (
+        <button type="button" className="btn small" title="Merge these into one item" onClick={onMerge}>
+          Merge {items.length}
+        </button>
+      )}
+    </>
   );
 }

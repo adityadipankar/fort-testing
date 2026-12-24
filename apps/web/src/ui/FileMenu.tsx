@@ -6,6 +6,7 @@ import { navigate } from "../router";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { EditableName } from "./EditableName";
 import { Icon } from "./Icon";
+import { KindTile, type FileKind } from "./KindTile";
 import { moveToProject } from "./MoveDialog";
 import { toast } from "./Toast";
 
@@ -13,37 +14,41 @@ import { toast } from "./Toast";
  * The file's name in an editor's top bar, with a menu beside it for this file
  * (as in Figma): rename, view, version history, export, favorites, duplicate,
  * move and delete. `menu` gets a function that opens the name for renaming.
- * `project` is the project the file is in, shown under its name.
+ * Every editor's reads the same: the file type's tile (`kind`), the name with
+ * its menu, and the `project` the file is in underneath.
  */
-export function FileName({ name, project, readOnly, onRename, menu, label }: { name: string; project?: string; readOnly: boolean; onRename: (name: string) => void; menu: (startRename: () => void) => MenuItem[]; label: string }) {
+export function FileName({ name, project, kind, readOnly, onRename, menu, label }: { name: string; project?: string; kind: FileKind; readOnly: boolean; onRename: (name: string) => void; menu: (startRename: () => void) => MenuItem[]; label: string }) {
   const [editKey, setEditKey] = useState(0);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const close = useCallback(() => setAt(null), []);
   // The open menu closes itself on a mousedown outside it, this button's too: then the click shouldn't reopen it.
   const wasOpen = useRef(false);
   return (
-    <div className="file-name" data-tour="file-menu">
-      <div className="file-title">
-        <EditableName value={name} readOnly={readOnly} onRename={onRename} editKey={editKey} />
-        <button
-          type="button"
-          className={`icon-btn file-caret${at ? " on" : ""}`}
-          aria-haspopup="menu"
-          aria-expanded={!!at}
-          title={`${label} options`}
-          aria-label={`${label} options`}
-          onMouseDown={() => (wasOpen.current = !!at)}
-          onClick={(e) => {
-            if (wasOpen.current) return void (wasOpen.current = false);
-            const r = e.currentTarget.getBoundingClientRect();
-            setAt({ x: r.left, y: r.bottom + gap.xs });
-          }}
-        >
-          <Icon name="chevron" size="sm" />
-        </button>
+    <div className="file-kind">
+      <KindTile kind={kind} />
+      <div className="file-name" data-tour="file-menu">
+        <div className="file-title">
+          <EditableName value={name} readOnly={readOnly} onRename={onRename} editKey={editKey} />
+          <button
+            type="button"
+            className={`icon-btn file-caret${at ? " on" : ""}`}
+            aria-haspopup="menu"
+            aria-expanded={!!at}
+            title={`${label} options`}
+            aria-label={`${label} options`}
+            onMouseDown={() => (wasOpen.current = !!at)}
+            onClick={(e) => {
+              if (wasOpen.current) return void (wasOpen.current = false);
+              const r = e.currentTarget.getBoundingClientRect();
+              setAt({ x: r.left, y: r.bottom + gap.xs });
+            }}
+          >
+            <Icon name="chevron" size="sm" />
+          </button>
+        </div>
+        {project && <span className="file-project" title={`Project: ${project}`}>{project}</span>}
+        {at && <ContextMenu at={at} items={menu(() => setEditKey((k) => k + 1))} label={`${label} options`} onClose={close} />}
       </div>
-      {project && <span className="file-project" title={`Project: ${project}`}>{project}</span>}
-      {at && <ContextMenu at={at} items={menu(() => setEditKey((k) => k + 1))} label={`${label} options`} onClose={close} />}
     </div>
   );
 }

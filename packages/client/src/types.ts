@@ -36,6 +36,9 @@ export interface Access {
 
 /** One person in a project's Share dialog. */
 export interface ShareMember {
+  /** Their account, once they have joined. Older servers leave out the id and picture. */
+  id?: string | null;
+  avatar?: string | null;
   email: string;
   name: string;
   /** Has a RiggStudio account with this email, confirmed. */
@@ -56,9 +59,9 @@ export interface ProjectSharing {
   generalRole: ProjectRole;
   members: ShareMember[];
   /** The team's owners and admins: they can always edit. */
-  admins: { email: string; name: string }[];
+  admins: { id?: string; email: string; name: string; avatar?: string | null }[];
   /** Who owns the project; absent from older servers, null for an old project nobody owns. */
-  owner?: { id: string; email: string; name: string } | null;
+  owner?: { id: string; email: string; name: string; avatar?: string | null } | null;
   canShare: boolean;
 }
 
@@ -83,7 +86,7 @@ export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exp
 export interface AuditEvent {
   id: string;
   at: string;
-  actor: { id: string | null; name: string; email: string };
+  actor: { id: string | null; name: string; email: string; avatar?: string | null };
   /** e.g. "project.created", "flowmap.approved", "team.member_removed". */
   action: string;
   category: AuditCategory;
@@ -252,6 +255,8 @@ export interface OptionSummary {
   grandTotal: Money | null;
   /** The name of its linked BOM; null until someone creates one. */
   bomName: string | null;
+  /** Its other linked BOMs. */
+  moreBoms?: { id: string; name: string; grandTotal: Money | null }[];
   updatedAt: string;
   /** The sketch version it was based on (null: started from a sketch never submitted). */
   basedOnRev: number | null;
@@ -270,6 +275,15 @@ export interface Option extends Omit<OptionSummary, "objectCount" | "connectionC
   cableIdPattern?: string;
   /** The currency and taxes of its project's BOMs. Missing from older servers. */
   pricing?: Pricing;
+}
+
+/** A budget proposal made from a sketch: its flowmap, and the budget tiers it can show. */
+export interface QuickProposal {
+  option: Option;
+  proposalId: string;
+  /** The flowmap is good enough to draw for the client. */
+  drawn: boolean;
+  tiers: { id: string; name: string; total: Money | null }[];
 }
 
 export interface RoomSummary extends RoomMeta {
@@ -359,7 +373,7 @@ export interface Session {
     onboarded?: boolean;
     /** Guided tours already shown to them. Older servers leave it out (then no tour opens by itself). */
     toursSeen?: import("@signal/core").TourId[];
-    /** Changes with the profile picture; null or absent = initials. Shown from /users/:id/avatar. */
+    /** Changes with the profile picture; null or absent = initials. A built-in one is `preset:<id>` (core defaultAvatarOf); others are shown from /users/:id/avatar. */
     avatar?: string | null;
     /** False for accounts that sign in with Google or Apple only. */
     hasPassword?: boolean };
@@ -409,6 +423,26 @@ export interface TeamInfo {
   settings: TeamSettings;
   /** A signed link to the team's logo, or null. */
   logoUrl: string | null;
+}
+
+/** A page of the Rigg catalog: product facts shared by teams, no prices. */
+export interface CatalogResults {
+  items: import("@signal/core").CatalogProduct[];
+  total: number;
+}
+
+/** Whether the team shares its product facts with the Rigg catalog, for its owners and admins. */
+export interface CatalogSharingInfo {
+  /** False while the Rigg catalog is switched off on this server. */
+  available: boolean;
+  /** When it was turned on, by whom (user id) and the wording agreed to; null = off. */
+  sharing: { since: string; by: string; terms: string } | null;
+  items: number;
+  /** Library items that would be, or are, shared. */
+  shareable: number;
+  privateIds: string[];
+  /** Exactly what one of the team's own items shares. */
+  example: import("@signal/core").CatalogFacts | null;
 }
 
 /** Team-wide preferences. Missing fields use the app's defaults. */
@@ -605,6 +639,8 @@ export interface AgentSignInRequest {
   host: string;
   /** An app on the person's own computer, whose name nobody has checked. */
   local: boolean;
+  /** It also asks to add new flowmaps, not only to read. */
+  write: boolean;
   /** Set when the request can't go ahead: send the person here, and the app explains. */
   redirect: string | null;
 }
@@ -786,6 +822,63 @@ export interface ClientProposal {
   canAccept?: boolean;
 }
 
+/** A client's choice between budget tiers, as the team sees it. */
+export interface ChoiceAnswer {
+  id: string;
+  name: string;
+  email: string;
+  note: string;
+  /** What it changes from the drawing. */
+  changes: import("@signal/core").ChoiceChange[];
+  /** The total the client saw. */
+  total: Money;
+  state: "pending" | "replaced" | "approved" | "sent_back";
+  /** The team's note when it was sent back. */
+  reply: string;
+  answeredByName: string;
+  answeredAt: string | null;
+  at: string;
+  /** Empty for viewers. */
+  ip: string;
+}
+/** A proposal's choice link, what came back, and what approving the waiting choice would do. */
+export interface ProposalChoice {
+  /** False when nothing in the proposal has a priced alternative. */
+  available: boolean;
+  /** `url` is empty for viewers. `outdated`: prices or alternatives changed since the client was sent them. */
+  link: { id: string; url: string; createdByName: string; sentAt: string; outdated: boolean; expired: boolean } | null;
+  /** Newest first. */
+  answers: ChoiceAnswer[];
+  /** The choice waiting for an answer, worked out on the flowmaps as they are now. Margin is for editors only. */
+  review: {
+    answerId: string;
+    total: Money | null;
+    margin?: Money;
+    marginPercent?: number | null;
+    /** Priced lines with no cost, which make the margin look better than it is. */
+    uncosted?: number;
+    /** Chosen items that are no longer on the flowmap. */
+    missing: string[];
+    issues: { flowmap: string; severity: "error" | "warning"; message: string }[];
+    /** Approved flowmaps, which can't change until they're reopened. */
+    locked: { optionId: string; name: string }[];
+  } | null;
+}
+/** What a client sees at /c/<token>. */
+export interface ClientChoice {
+  name: string;
+  project: { name: string; client: string };
+  company: string;
+  madeWith: boolean;
+  offer: import("@signal/core").ChoiceOffer;
+  revision: number;
+  sentAt: string;
+  validUntil: string | null;
+  expired: boolean;
+  /** The newest choice sent; `current` is false once the team has sent new prices since. */
+  last: { name: string; at: string; picks: import("@signal/core").ChoicePicks; total: Money; state: ChoiceAnswer["state"]; reply: string; current: boolean } | null;
+}
+
 /** A font the team uploaded (Settings > Account > Team fonts). */
 export interface TeamFont {
   id: string;
@@ -907,7 +1000,7 @@ export interface Invoice extends InvoiceSummary {
 
 /** What a new invoice's lines can come from: the project's flowmaps (and their linked BOMs) and standalone BOMs. */
 export interface InvoiceSources {
-  flowmaps: { id: string; name: string; room: string; bomName: string | null; total: Money | null }[];
+  flowmaps: { id: string; name: string; room: string; bomName: string | null; moreBoms?: { id: string; name: string; grandTotal: Money | null }[]; total: Money | null }[];
   sheets: { id: string; name: string; lineCount: number; total: Money | null }[];
 }
 export type InvoiceSourceKind = "flowmap" | "bom" | "sheet";

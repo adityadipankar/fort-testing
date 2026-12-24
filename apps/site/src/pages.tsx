@@ -9,6 +9,7 @@ import { CONTACT, DeleteAccountContent, DpaContent, LEGAL_TITLES, LEGAL_UPDATED,
 import { DevelopersContent } from "./developers";
 import { SOLUTION_PAGES } from "./solutions";
 import { HELP_PAGES } from "./help";
+import { CLAUDE_PAGE } from "./claude";
 import { SOLUTIONS } from "./solutions-content";
 import { STUDIO_WORDMARK } from "./wordmark";
 import { DraftingSheets, sheetTitle } from "./sheets";
@@ -154,7 +155,7 @@ function GdprMark({ c }: { c: SiteConfig }) {
   return (
     <a className="trust-mark" href={href(c, "/privacy#gdpr")}>
       <span className="trust-seal">
-        <svg viewBox="0 0 72 72" aria-hidden="true">
+        <svg className="trust-ring" viewBox="7 7 58 58" aria-hidden="true">
           {Array.from({ length: 12 }, (_, i) => (
             <circle key={i} cx={(36 + 27 * Math.sin((i * Math.PI) / 6)).toFixed(2)} cy={(36 - 27 * Math.cos((i * Math.PI) / 6)).toFixed(2)} r="2" />
           ))}
@@ -212,6 +213,7 @@ function Footer({ c }: { c: SiteConfig }) {
           <a href={href(c, "/pricing")}>Pricing</a>
           <a href={href(c, "/download")}>Mac app</a>
           <a href={href(c, "/developers")}>API and webhooks</a>
+          <a href={href(c, "/claude")}>Rigg with Claude</a>
           {SOLUTIONS.map((x) => (
             <a key={x.path} href={href(c, x.path)}>
               {x.name}
@@ -1021,7 +1023,7 @@ function Pricing(c: SiteConfig) {
           <div>
             <dt>Where is my data stored?</dt>
             <dd>
-              On our hosting and database providers, Vercel and Amazon Web Services. Read the <a href={href(c, "/privacy")}>privacy policy</a> for
+              In Singapore, in our database at Neon and file storage at Amazon Web Services. Read the <a href={href(c, "/privacy")}>privacy policy</a> for
               the details.
             </dd>
           </div>
@@ -1277,6 +1279,7 @@ export const PAGES: Page[] = [
   ...SOLUTION_PAGES,
   ...TOOL_PAGES,
   ...HELP_PAGES,
+  CLAUDE_PAGE,
   {
     path: "/developers",
     file: "developers",

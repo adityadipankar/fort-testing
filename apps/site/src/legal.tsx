@@ -7,9 +7,9 @@ import type { ReactNode } from "react";
  * rigg.design. Keep them in step with what the product really does.
  */
 
-export const LEGAL_UPDATED = "21 December 2026";
+export const LEGAL_UPDATED = "23 December 2026";
 /** The privacy policy changed later than the other legal pages. */
-export const PRIVACY_UPDATED = "23 December 2026";
+export const PRIVACY_UPDATED = "24 December 2026";
 export const CONTACT = "hey@rigg.design";
 /** Who runs RiggStudio, as named in the terms and refund policy. */
 export const LEGAL_NAME = "Aditya Dipankar, trading as RiggStudio";
@@ -211,7 +211,21 @@ export function PrivacyContent() {
           scrambled form of the password are sent, never the password.
         </li>
       </ul>
-      <p>We share information beyond this only if the law requires it.</p>
+      <p>We share information beyond this only if the law requires it, or if you connect another tool yourself, as below.</p>
+
+      <h2 id="ai-assistants">AI assistants you connect</h2>
+      <p>
+        You can connect an AI assistant, such as Claude or ChatGPT, to RiggStudio. Nothing is sent to one unless you or your team connects it.
+        When you ask it something, it can read what you can open in the team you chose: projects, sketches, flowmaps with their comments, bills of
+        materials, cable schedules and the team library, including the names of project owners, surveyors and people who commented. If you allow it, it can also add new flowmaps, and rooms for them, to projects
+        you can edit. It can't change or delete anything that's already there.
+      </p>
+      <p>
+        The company behind the assistant handles what it reads under its own terms and privacy policy, not as our subprocessor. We don't receive
+        your conversation, only the requests the assistant makes to us. We keep the assistant's name, the team it reads, and when it was connected
+        and last used. Disconnect it at any time under "Connect your agent" in RiggStudio, and it can't read or add anything more. A team can also connect
+        a tool with an API key, which reads every project in the team until an owner or admin revokes it.
+      </p>
 
       <h2 id="transfers">Where it's stored</h2>
       <p>
@@ -230,6 +244,7 @@ export function PrivacyContent() {
           ["Sign-in sessions, with IP address and place", "Until you log out or the session expires after 30 days without use"],
           ["The team activity log", "As long as the team exists. When you delete your account, your name and email in it become \"Deleted user\""],
           ["Notifications", "As long as your account exists"],
+          ["Connections to AI assistants", "Until you disconnect them or leave the team; they stop working after 90 days without use"],
           ["Client approvals and signed proposals", "As long as the project they belong to"],
           ["Error reports", "Up to 90 days"],
           ["Google Analytics", "14 months"],

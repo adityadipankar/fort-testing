@@ -1,7 +1,7 @@
-import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "./client";
-import { domainAllowed, isPaidRights, rightsOf, seatTypeOf, trialEnd, type SeatRights, type TourId } from "@signal/core";
+import { DEFAULT_AVATARS, defaultAvatarKey, domainAllowed, isDefaultAvatarKey, isPaidRights, rightsOf, seatTypeOf, trialEnd, type SeatRights, type TourId } from "@signal/core";
 import type { EmailTokenKind, TeamSettings } from "./schema";
 import { emailTokens, invites, loginCodes, oauthGrants, projectMembers, projects, roomOptions, rooms, sessions, teamMembers, teams, users, type TeamRole, type TeamSeat } from "./schema";
 
@@ -38,8 +38,10 @@ const id = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, "").slice
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const token = () => randomBytes(32).toString("base64url");
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
-/** A short token naming one picture: the file name part of its key. */
-export const avatarVersion = (key: string | null | undefined) => (key ? (key.split("/").pop() ?? "").split(".")[0]!.slice(0, 12) || null : null);
+/** The picture a new account starts with, picked at random from the built-in ones. */
+const startingAvatar = () => defaultAvatarKey(DEFAULT_AVATARS[randomInt(DEFAULT_AVATARS.length)]!);
+/** A short token naming one picture: the file name part of its key, or a built-in picture's whole key. */
+export const avatarVersion = (key: string | null | undefined) => (key ? isDefaultAvatarKey(key) ? key : (key.split("/").pop() ?? "").split(".")[0]!.slice(0, 12) || null : null);
 const publicUser = (u: UserRow): PublicUser => ({
   id: u.id,
   email: u.email,
@@ -188,7 +190,7 @@ export async function signUp(db: Db, input: SignUpInput): Promise<SignedIn> {
   const invited = !!invite || (await invitedByEmail(db, email));
   const [user] = await db
     .insert(users)
-    .values({ id: id("usr"), email, name: input.name.trim(), passwordHash: await hashPassword(input.password), onboardedAt: invited ? new Date() : null })
+    .values({ id: id("usr"), email, name: input.name.trim(), passwordHash: await hashPassword(input.password), avatarKey: startingAvatar(), onboardedAt: invited ? new Date() : null })
     .returning();
   let teamId: string;
   if (invite) {
@@ -309,7 +311,7 @@ async function providerAccount(db: Db, provider: "google" | "apple", profile: { 
   if (!user) {
     [user] = await db
       .insert(users)
-      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", ...idField, emailVerifiedAt: new Date(), onboardedAt: invite || (await invitedByEmail(db, email)) ? new Date() : null })
+      .values({ id: id("usr"), email, name: profile.name.trim() || email.split("@")[0]!, passwordHash: "", ...idField, avatarKey: startingAvatar(), emailVerifiedAt: new Date(), onboardedAt: invite || (await invitedByEmail(db, email)) ? new Date() : null })
       .returning();
     if (!invite) {
       const teamId = id("team");

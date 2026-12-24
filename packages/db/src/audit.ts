@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import type { Db } from "./client";
-import { ForbiddenError } from "./accounts";
+import { ForbiddenError, avatarVersion } from "./accounts";
 import { NotFoundError } from "./repo";
 import { auditEvents, projectLinkVisits, projectMembers, projects, roomOptions, rooms, teamMembers, users } from "./schema";
 
@@ -45,6 +45,12 @@ export type AuditAction =
   | "project.proposal_link_created"
   | "project.proposal_link_revoked"
   | "project.proposal_accepted"
+  | "project.choice_link_created"
+  | "project.choice_link_updated"
+  | "project.choice_link_revoked"
+  | "project.choice_received"
+  | "project.choice_approved"
+  | "project.choice_sent_back"
   | "project.invoice_created"
   | "project.invoice_filled"
   | "project.invoice_sent"
@@ -85,15 +91,17 @@ export type AuditAction =
   | "team.font_removed"
   | "team.security_changed"
   | "team.price_list_imported"
-  | "team.library_merged";
+  | "team.library_merged"
+  | "team.catalog_sharing_changed"
+  | "team.catalog_item_changed";
 
 export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exported" | "team" | "other";
 
 export function auditCategory(action: string): AuditCategory {
   if (action.startsWith("team.")) return "team";
   if (action.endsWith(".created")) return "created";
-  if (/\.(shared|unshared|share_role_changed|access_changed|owner_changed|approval_link_created|approval_link_revoked|proposal_link_created|proposal_link_revoked)$/.test(action)) return "shared";
-  if (/\.(approved|unapproved|submitted|reopened|status_changed|client_approved|client_changes_requested|proposal_accepted)$/.test(action)) return "approved";
+  if (/\.(shared|unshared|share_role_changed|access_changed|owner_changed|approval_link_created|approval_link_revoked|proposal_link_created|proposal_link_revoked|choice_link_created|choice_link_updated|choice_link_revoked)$/.test(action)) return "shared";
+  if (/\.(approved|unapproved|submitted|reopened|status_changed|client_approved|client_changes_requested|proposal_accepted|choice_received|choice_approved|choice_sent_back)$/.test(action)) return "approved";
   if (/\.(trashed|restored)$/.test(action)) return "deleted";
   if (action.endsWith(".exported")) return "exported";
   return "other";
@@ -108,12 +116,14 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
       "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported", "flowmap.version_named", "flowmap.version_restored",
       "flowmap.approval_link_created", "flowmap.approval_link_revoked", "flowmap.client_approved", "flowmap.client_changes_requested",
       "project.proposal_link_created", "project.proposal_link_revoked", "project.proposal_accepted",
+      "project.choice_link_created", "project.choice_link_updated", "project.choice_link_revoked", "project.choice_received", "project.choice_approved", "project.choice_sent_back",
       "project.invoice_created", "project.invoice_filled", "project.invoice_sent", "project.invoice_voided", "project.invoice_deleted", "project.invoice_payment_recorded", "project.invoice_payment_removed", "project.billing_schedule_changed", "team.invoices_exported", "team.invoicing_changed",
       "team.accounting_connected", "team.accounting_disconnected", "team.accounting_changed", "project.invoice_pushed",
       "flowmap.bom_unlinked", "flowmap.bom_relinked", "team.renamed", "team.logo_changed", "team.invite_created", "team.invite_revoked", "team.member_joined", "team.role_changed", "team.seat_changed",
       "team.seat_requested", "team.seat_request_declined", "team.member_removed",
       "team.member_left", "team.api_key_created", "team.api_key_revoked", "team.agent_connected", "team.agent_disconnected", "team.webhook_created", "team.webhook_updated",
       "team.webhook_deleted", "team.template_saved", "team.template_deleted", "team.font_added", "team.font_removed", "team.security_changed",
+      "team.price_list_imported", "team.library_merged", "team.catalog_sharing_changed", "team.catalog_item_changed",
     ] as AuditAction[]
   ).filter((a) => auditCategory(a) === c);
 
@@ -138,7 +148,8 @@ export interface AuditInput {
 export interface AuditEvent {
   id: string;
   at: string;
-  actor: { id: string | null; name: string; email: string };
+  /** `avatar` is their picture now, not when it happened. */
+  actor: { id: string | null; name: string; email: string; avatar: string | null };
   action: string;
   category: AuditCategory;
   target: { kind: string; id: string; name: string };
@@ -234,11 +245,14 @@ export async function listAudit(db: Db, teamId: string, q: AuditQuery = {}): Pro
     .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
     .limit(limit + 1);
   const page = rows.slice(0, limit);
+  const actorIds = [...new Set(page.flatMap((r) => (r.actorId ? [r.actorId] : [])))];
+  const people = actorIds.length ? await db.select({ id: users.id, avatarKey: users.avatarKey }).from(users).where(inArray(users.id, actorIds)) : [];
+  const avatars = new Map(people.map((p) => [p.id, avatarVersion(p.avatarKey)]));
   return {
     events: page.map((r) => ({
       id: r.id,
       at: r.createdAt.toISOString(),
-      actor: { id: r.actorId, name: r.actorName, email: r.actorEmail },
+      actor: { id: r.actorId, name: r.actorName, email: r.actorEmail, avatar: (r.actorId && avatars.get(r.actorId)) || null },
       action: r.action,
       category: auditCategory(r.action),
       target: { kind: r.targetKind, id: r.targetId, name: r.targetName },

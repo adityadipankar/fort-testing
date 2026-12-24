@@ -1,6 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "./client";
 import { defaultHeir, handOverProjects } from "./audit";
+import { withdrawTeam } from "./sharedCatalog";
 import { auditEvents, invites, notifications, projectMembers, projects, teamMembers, teams, users } from "./schema";
 
 /**
@@ -74,7 +75,12 @@ export async function deleteAccount(db: Db, userId: string, plan: DeletionPlan):
     await db.delete(teamMembers).where(and(eq(teamMembers.teamId, t.id), eq(teamMembers.userId, userId)));
   }
   // Projects, rooms, flowmaps, invites, keys and the team's audit log go with the team (cascade).
-  for (const t of plan.teamsDeleted) await db.delete(teams).where(eq(teams.id, t.id));
+  // What it shared with the Rigg catalog is taken back first, so nothing worked out from it stays.
+  for (const t of plan.teamsDeleted)
+    await db.transaction(async (tx) => {
+      await withdrawTeam(tx, t.id);
+      await tx.delete(teams).where(eq(teams.id, t.id));
+    });
   await anonymiseUser(db, userId, user.email);
   await db.delete(projectMembers).where(eq(projectMembers.email, user.email));
   await db.delete(invites).where(and(eq(invites.email, user.email), isNull(invites.acceptedAt)));

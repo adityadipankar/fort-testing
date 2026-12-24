@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { starterTemplateContent, assignCableIds, BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, surveyOnly, type RichNode } from "@signal/core";
-import { bookletOrder, paginateRich, proposalPricedSnapshot, renderProposal, richHtml, type ProposalDocInput } from "../src";
-import { palette } from "@signal/tokens";
+import { COVER_PHOTOS, starterTemplateContent, assignCableIds, BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, setAlternative, surveyOnly, type RichNode } from "@signal/core";
+import { bookletOrder, paginateRich, proposalPricedSnapshot, proposalSums, proposalTiers, renderProposal, richHtml, type ProposalDocInput } from "../src";
+import { palette, print } from "@signal/tokens";
+import { fadeLayers } from "../src/report";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -34,6 +35,33 @@ describe("renderProposal", () => {
     expect(contents).toContain('<div class="stats toc-stats"><div><b>1</b>Room</div><div><b>1</b>Flowmap</div>');
     expect(contents).not.toContain("<span>Summary</span>");
     expect(contents).toContain(`<span>Acceptance</span><span>${String(r.pages.length).padStart(2, "0")}</span>`);
+  });
+
+  it("keeps each page just inside the paper on iPhone, so no blank pages come between", () => {
+    const page = (r: { html: string }) => [...r.html.matchAll(/\.page \{ width: (\d+)px; height: (\d+)px; \}/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    const a4 = page(renderProposal({ ...input(), units: "points" }));
+    expect(a4).toHaveLength(1);
+    // Lying down, Letter is narrower and taller than A4.
+    const letter = page(renderProposal({ ...input({ paper: "Letter" }), units: "points" }));
+    expect(letter[0]![0]).toBeLessThan(a4[0]![0]!);
+    expect(letter[0]![1]).toBeGreaterThan(a4[0]![1]!);
+    expect(page(renderProposal(input()))).toHaveLength(0);
+  });
+
+  it("shades a photo cover with flat layers on iPhone, which prints a see-through gradient solid", () => {
+    for (const g of [print["cover-shade"], print["cover-fade"]]) {
+      const layers = [...fadeLayers(g).matchAll(/(top|bottom):0;height:([\d.]+)%;background:rgba\([\d,]+,([\d.]+)\)/g)].map((m) => ({ side: m[1], h: Number(m[2]), a: Number(m[3]) }));
+      const at = (y: number) => 1 - layers.filter((l) => (l.side === "top" ? y < l.h : y > 100 - l.h)).reduce((left, l) => left * (1 - l.a), 1);
+      const [top, end] = g === print["cover-shade"] ? [0.25, 0.45] : [0.92, 1];
+      expect(at(0.1)).toBeCloseTo(top, 1);
+      expect(at(99.9)).toBeCloseTo(end, 1);
+      expect(at(40)).toBe(0);
+    }
+    const cover = { ...base.cover, preset: COVER_PHOTOS[0]!, presetStyle: "photo" as const, imageFit: "full" as const };
+    const images = { [`preset:${COVER_PHOTOS[0]}`]: "https://x.test/cover.webp" };
+    const shade = (units: "css" | "points") => renderProposal({ ...input({ cover }), images, units }).pages[0]!.html.match(/<div class="shade">(.*?)<\/div>/)![1]!;
+    expect(shade("points")).toContain("rgba(6,28,41");
+    expect(shade("css")).toBe("");
   });
 
   it("draws room sketches like the app's canvas: pale teal areas with a dashed outline", () => {
@@ -549,5 +577,63 @@ describe("alternatives for one room", () => {
     i.rooms = { ...i.rooms, r2: { ...i.rooms.r1!, name: "Lobby" } };
     i.flowmaps.o2 = { ...i.flowmaps.o2!, roomId: "r2" };
     expect(total(i)).toBe(only(i, "o1") + only(i, "o2"));
+  });
+});
+
+describe("a discount", () => {
+  const investment = (i: ProposalDocInput) => renderProposal(i).pages.find((p) => p.kind === "investment")!.html;
+  it("prints the steps to the total, and only then", () => {
+    expect(investment(input())).not.toContain("discount");
+    const i = input({ discount: { kind: "percent", value: 12.5 } });
+    const html = investment(i);
+    expect(html).toContain("Before discount");
+    expect(html).toContain("Discount (12.5%)");
+    const sums = proposalSums(i)!;
+    expect(sums.total.amount).toBe(sums.discount!.before.amount - sums.discount!.amount.amount);
+    expect(proposalPricedSnapshot(i).total).toEqual(sums.total);
+    // What it costs doesn't move, so the margin takes all of it.
+    expect(proposalSums(input())!.margin.amount - sums.margin.amount).toBe(sums.discount!.amount.amount);
+  });
+});
+
+describe("budget tiers side by side", () => {
+  const tiered = (doc: Partial<ProposalDoc> = {}, price = 100_000) => {
+    const i = input(doc);
+    const d = withBom();
+    const device = d.objects.find((o) => o.productId && !d.connections.some((c) => c.from.objectId === o.id || c.to.objectId === o.id)) ?? d.objects.find((o) => o.productId)!;
+    const base = lookup(device.productId!)!;
+    const alt = { ...base, id: "pd_alt", brand: "Acme", model: "Grand 900", unitPrice: { amount: price, currency: "USD" } };
+    i.flowmaps = { o1: { ...i.flowmaps.o1!, design: setAlternative({ ...d, products: { ...d.products, [base.id]: base } }, base.id, "premium", alt) } };
+    return i;
+  };
+  const page = (i: ProposalDocInput) => renderProposal(i).pages.find((p) => p.label.startsWith("Budget tiers"))?.html;
+
+  it("compares the tiers in use, only when asked", () => {
+    expect(page(tiered())).toBeUndefined();
+    const i = tiered({ budgetTiers: { show: true, recommended: "premium" } });
+    const html = page(i)!;
+    expect(html).toContain("Premium<span class=\"tag\">Recommended</span>");
+    expect(html).toContain("Acme Grand 900");
+    // No device has an Essential alternative, so it isn't a tier of this proposal.
+    expect(html).not.toContain("Essential");
+    // The proposal's own total stays what's on the drawing.
+    expect(proposalPricedSnapshot(i).total).toEqual(proposalPricedSnapshot(tiered()).total);
+    expect(proposalTiers(i)!.tiers.map((t) => t.tier.id)).toEqual(["standard", "premium"]);
+  });
+
+  it("prints the link to choose under the tiers, or under the total without them", () => {
+    const choiceUrl = "https://app.test/c/abc";
+    const pages = (i: ProposalDocInput) => renderProposal({ ...i, choiceUrl }).pages.filter((p) => p.html.includes(choiceUrl)).map((p) => p.label);
+    expect(pages(tiered())).toEqual(["Investment"]);
+    expect(pages(tiered({ budgetTiers: { show: true } }))).toEqual(["Budget tiers"]);
+  });
+
+  it("takes the discount off every tier, and leaves out one with no price", () => {
+    const plain = proposalTiers(tiered())!.tiers.map((t) => t.sums!.total.amount);
+    const off = proposalTiers(tiered({ discount: { kind: "percent", value: 50 } }))!.tiers.map((t) => t.sums!.total.amount);
+    plain.forEach((n, k) => expect(Math.abs(off[k]! - n / 2)).toBeLessThanOrEqual(1));
+    const unpriced = tiered({ budgetTiers: { show: true } }, 0);
+    expect(proposalTiers(unpriced)!.tiers.at(-1)).toMatchObject({ ready: false, unpriced: ["Acme Grand 900"] });
+    expect(page(unpriced)).toBeUndefined();
   });
 });

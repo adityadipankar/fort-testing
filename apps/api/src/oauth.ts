@@ -26,11 +26,12 @@ import { HTTPException } from "hono/http-exception";
  *  3. send the person to the web app's /oauth/authorize page, where they log in
  *     and allow it (OAuthPage.tsx, which calls /oauth/request and /oauth/approve);
  *  4. swap the code for tokens at /oauth/token, with PKCE.
- * Tokens read one team as that person, and can't change anything.
+ * Tokens read one team as that person. With the "write" scope they can also add
+ * new flowmaps where that person can edit; nothing else can be changed.
  */
 
-/** Only reading exists. offline_access is what ChatGPT and Claude look for before they keep a refresh token. */
-export const OAUTH_SCOPES = ["read", "offline_access"] as const;
+/** write: adding new flowmaps. offline_access is what ChatGPT and Claude look for before they keep a refresh token. */
+export const OAUTH_SCOPES = ["read", "write", "offline_access"] as const;
 
 interface AppPlace {
   /** The app's name when its address proves it. Null for an app on the person's own computer. */
@@ -54,6 +55,8 @@ export function appPlace(uri: string): AppPlace | null {
   if (u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return { name: null, host: u.hostname };
   if (u.protocol !== "https:" || u.port) return null;
   if (u.hostname === "chatgpt.com" && /^\/(connector_platform_oauth_redirect|connector\/oauth\/[\w-]+)$/.test(u.pathname)) return { name: "ChatGPT", host: u.hostname };
+  // Where OpenAI's submission dashboard signs in to check a plugin before it's listed.
+  if (u.hostname === "platform.openai.com" && u.pathname === "/apps-manage/oauth") return { name: "OpenAI", host: u.hostname };
   if ((u.hostname === "claude.ai" || u.hostname === "claude.com") && u.pathname === "/api/mcp/auth_callback") return { name: "Claude", host: u.hostname };
   return null;
 }
@@ -84,9 +87,14 @@ export function mcpOrigin(c: Context): string {
   return `${local ? "http" : "https"}://${host}`;
 }
 
+/** The 403 that asks someone connected before "write" existed to allow it too; Claude then tries the call again. */
+export function writeChallenge(c: Context): string {
+  return `Bearer realm="rigg", error="insufficient_scope", error_description="This connection can only read. Allow Rigg to add flowmaps too.", resource_metadata="${mcpOrigin(c)}/.well-known/oauth-protected-resource/mcp", scope="read write"`;
+}
+
 /** The 401 that starts the sign-in. `sent`: a token came with the request, and it didn't work. */
 export function signInChallenge(c: Context, sent: boolean): string {
-  return `Bearer realm="rigg", ${sent ? 'error="invalid_token", ' : ""}resource_metadata="${mcpOrigin(c)}/.well-known/oauth-protected-resource/mcp", scope="read"`;
+  return `Bearer realm="rigg", ${sent ? 'error="invalid_token", ' : ""}resource_metadata="${mcpOrigin(c)}/.well-known/oauth-protected-resource/mcp", scope="read write"`;
 }
 
 const RegisterInput = z.object({
@@ -141,7 +149,7 @@ export function oauthRoutes({ db, allow, clientIp, appUrl, auditTeam, limitAcces
     else if (r.code_challenge_method !== "S256" || !/^[\w-]{43}$/.test(r.code_challenge)) problem = fail("invalid_request", "PKCE with an S256 code_challenge is required.");
     else if (r.resource !== undefined && r.resource.replace(/\/+$/, "") !== `${client.issuer}/mcp` && r.resource.replace(/\/+$/, "") !== client.issuer)
       problem = fail("invalid_target", `The resource is ${client.issuer}/mcp.`);
-    return { client, place, back, fail, problem, name: place.name ?? (client.name || "An app on your computer") };
+    return { client, place, back, fail, problem, write: r.scope.split(/\s+/).includes("write"), name: place.name ?? (client.name || "An app on your computer") };
   };
 
   return {
@@ -156,6 +164,11 @@ export function oauthRoutes({ db, allow, clientIp, appUrl, auditTeam, limitAcces
           bearer_methods_supported: ["header"],
           resource_documentation: "https://rigg.design/developers",
         });
+      // Proves to OpenAI that this server is ours: the token its dashboard gives, as plain text and nothing else.
+      app.get("/.well-known/openai-apps-challenge", (c) => {
+        const token = process.env.OPENAI_APPS_CHALLENGE?.trim();
+        return token ? c.text(token) : c.json({ error: "Not found" }, 404);
+      });
       app.get("/.well-known/oauth-protected-resource", resource);
       app.get("/.well-known/oauth-protected-resource/mcp", resource);
       app.get("/.well-known/oauth-authorization-server", (c) => {
@@ -249,7 +262,7 @@ export function oauthRoutes({ db, allow, clientIp, appUrl, auditTeam, limitAcces
       };
       app.post("/oauth/request", async (c) => {
         const r = await check(await input(c, RequestInput));
-        return c.json({ name: r.name, host: r.place.host, local: !r.place.name, redirect: r.problem });
+        return c.json({ name: r.name, host: r.place.host, local: !r.place.name, write: r.write, redirect: r.problem });
       });
       app.post("/oauth/approve", async (c) => {
         const { request, teamId, allow: yes } = await input(c, z.object({ request: RequestInput, teamId: z.string().max(100), allow: z.boolean() }));
@@ -265,7 +278,7 @@ export function oauthRoutes({ db, allow, clientIp, appUrl, auditTeam, limitAcces
           userId: user.id,
           teamId,
           appName: r.name,
-          scope: ["read", ...(asked.includes("offline_access") ? ["offline_access"] : [])].join(" "),
+          scope: ["read", ...(r.write ? ["write"] : []), ...(asked.includes("offline_access") ? ["offline_access"] : [])].join(" "),
           redirectUri: request.redirect_uri,
           codeChallenge: request.code_challenge,
         });

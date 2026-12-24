@@ -60,6 +60,8 @@ export function mergeLibraryItems(keep: Product, others: readonly Product[]): Pr
       if (blank(merged[k]) && !blank(v)) merged[k] = v;
     }
   }
+  // A place in one tier's order means nothing in another.
+  if (keep.budgetTier) merged.tierRank = keep.tierRank;
   const all = [keep, ...others];
   const newest = all.filter((p) => dated(p)).sort((a, b) => dated(b).localeCompare(dated(a)))[0];
   const priced = newest ?? (keep.unitPrice.amount > 0 ? keep : all.find((p) => p.unitPrice.amount > 0));

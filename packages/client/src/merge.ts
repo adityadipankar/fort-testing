@@ -55,6 +55,20 @@ export function mergeRecord<T>(base: Record<string, T> = {}, local: Record<strin
 const optionalById = <T extends WithId>(base?: T[], local?: T[], remote?: T[]): T[] | undefined =>
   base || local || remote ? mergeById(base ?? [], local ?? [], remote ?? []) : undefined;
 
+/** A flowmap's other linked BOMs: by id, and inside one that both sides have, its rows and notes by id too. */
+function mergeBoms(base: RoomDesign["moreBoms"], local: RoomDesign["moreBoms"], remote: RoomDesign["moreBoms"]): RoomDesign["moreBoms"] {
+  return optionalById(base, local, remote)?.map((m) => {
+    const [b, l, r] = [base, local, remote].map((side) => side?.find((x) => x.id === m.id));
+    if (!l || !r) return m;
+    return {
+      ...m,
+      name: b && l.name === b.name ? r.name : l.name,
+      extras: optionalById(b?.extras, l.extras, r.extras),
+      notes: optionalById(b?.notes, l.notes, r.notes),
+    };
+  });
+}
+
 export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDesign): RoomDesign {
   return RoomDesign.parse({
     schemaVersion: local.schemaVersion,
@@ -83,6 +97,9 @@ export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDe
     bom: same(local.bom, base.bom) ? remote.bom : local.bom,
     bomExtras: optionalById(base.bomExtras, local.bomExtras, remote.bomExtras),
     bomFlags: optionalById(base.bomFlags, local.bomFlags, remote.bomFlags),
+    bomNotes: optionalById(base.bomNotes, local.bomNotes, remote.bomNotes),
+    moreBoms: mergeBoms(base.moreBoms, local.moreBoms, remote.moreBoms),
+    tiers: base.tiers || local.tiers || remote.tiers ? mergeRecord(base.tiers, local.tiers, remote.tiers) : undefined,
     // Locked or unlocked here wins, else theirs.
     idLock: same(local.idLock, base.idLock) ? remote.idLock : local.idLock,
     revisions: optionalById(base.revisions, local.revisions, remote.revisions),

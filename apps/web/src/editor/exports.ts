@@ -155,16 +155,16 @@ export async function exportSketch(format: DrawingFormat, design: RoomDesign, ct
  * Download a flowmap's BOM. CSV follows the grouping on screen; the Excel
  * workbook has both, one sheet each.
  */
-export function exportBom(format: "csv" | "xlsx", design: RoomDesign, lookup: ProductLookup, ctx: DrawingContext & { optionId: string; grouping: "area" | "product"; pricing?: Pricing }) {
+export function exportBom(format: "csv" | "xlsx", design: RoomDesign, lookup: ProductLookup, ctx: DrawingContext & { optionId: string; grouping: "area" | "product"; pricing?: Pricing; tier?: string }) {
   const bom = generateBom(design, lookup, ctx.pricing);
-  const name = fileName([...base(ctx), "BOM"], format);
-  if (format === "csv") downloadCsv(name, { name: "BOM", ...bomTable(bom, ctx.grouping) });
+  const name = fileName([...base(ctx), ...(ctx.tier ? [ctx.tier] : []), "BOM"], format);
+  if (format === "csv") downloadCsv(name, { name: "BOM", ...bomTable(bom, ctx.grouping, { notes: true }) });
   else
     downloadXlsx(
       name,
       (ctx.grouping === "area" ? (["area", "product"] as const) : (["product", "area"] as const)).map((g) => ({
         name: g === "area" ? "By area" : "By product",
-        ...bomTable(bom, g),
+        ...bomTable(bom, g, { notes: true }),
       })),
     );
   logged("option", ctx.optionId, format, "bom");
@@ -172,7 +172,7 @@ export function exportBom(format: "csv" | "xlsx", design: RoomDesign, lookup: Pr
 
 /** An independent BOM sheet as CSV or Excel, by section (as it's laid out). */
 export function exportBomSheet(format: "csv" | "xlsx", doc: BomSheetDoc, ctx: { project?: string; name: string; pricing?: Pricing }) {
-  const table = bomTable(sheetBom(doc, ctx.pricing), "area");
+  const table = bomTable(sheetBom(doc, ctx.pricing), "area", { notes: true });
   table.header[3] = "Section";
   const name = fileName([ctx.project, ctx.name].filter((x): x is string => !!x), format);
   if (format === "csv") downloadCsv(name, { name: "BOM", ...table });

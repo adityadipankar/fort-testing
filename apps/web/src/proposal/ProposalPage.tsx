@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
-import type { BomSheet, BomSheetSummary, Option, Proposal, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
+import type { BomSheet, BomSheetSummary, Option, Proposal, ProposalChoice, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
+import { linkedBomsOf } from "@signal/client";
 import { BillingDialog } from "../invoice/BillingDialog";
 import { docFont } from "../ui/docFont";
 import { ClientLinkDialog } from "./ClientLinkDialog";
@@ -20,17 +21,21 @@ import {
   countedFlowmapIds,
   diffPricedSnapshots,
   emptyDesign,
+  formatMoney,
   formatMoneyDelta,
   productLookup,
   type CoverPresetId,
   type PageBackground,
   type PaperSize,
+  type Pricing,
   type Product,
   type ProposalBlock,
   type ProposalDoc,
   type RichNode,
+  bomView,
+  linkedBoms,
 } from "@signal/core";
-import { DESK_CSS, proposalPricedSnapshot, renderProposal, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
+import { DESK_CSS, proposalPricedSnapshot, proposalSums, proposalTiers, renderProposal, type ProposalSums, type ProposalTier, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
 import { palette, print, size } from "@signal/tokens";
 import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
@@ -55,6 +60,9 @@ import { toast } from "../ui/Toast";
 import { CompanyPanel } from "../ui/CompanyPanel";
 import { useTeamChanged } from "../ui/SettingsDialog";
 import { PageFooterFields, PageHeaderFields } from "./PageLineFields";
+import { BudgetTierSettings } from "./BudgetTierSettings";
+import { ChoiceDialog, waitingChoice } from "./ChoiceDialog";
+import { DiscountSettings } from "./DiscountSettings";
 import { RichTextEditor } from "./RichTextEditor";
 import { revisionsDialog } from "../ui/RevisionsDialog";
 
@@ -90,6 +98,14 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   useEffect(() => {
     api.proposalClientLink(proposalId).then(setClientStatus, () => undefined);
   }, [proposalId]);
+  // The client's choice between budget tiers: its link, and what came back.
+  const [choice, setChoice] = useState<ProposalChoice | null>(null);
+  const [choiceOpen, setChoiceOpen] = useState(false);
+  useEffect(() => {
+    api.proposalChoice(proposalId).then(setChoice, () => undefined);
+  }, [proposalId]);
+  const waiting = waitingChoice(choice);
+  const choiceUrl = choice?.link && !choice.link.expired && choice.answers[0]?.state !== "approved" ? choice.link.url || undefined : undefined;
   const [doc, setDoc] = useState<ProposalDoc | null>(null);
   const [name, setName] = useState("");
   const [tree, setTree] = useState<ProjectTree | null>(null);
@@ -250,9 +266,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
       font: docFont(proposal?.font),
       accepted: clientStatus?.accepted ?? undefined,
       acceptances: [...(clientStatus?.acceptances ?? [])].reverse().map((a) => ({ id: a.id, name: a.name, at: a.at, snapshot: a.snapshot })),
+      choiceUrl,
     };
     return { input, render: renderProposal(input) };
-  }, [shownDoc, tree, rooms, options, sheets, arrived, lookup, images, name, proposal?.createdByName, proposal?.madeWith, proposal?.logoUrl, proposal?.company, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances]);
+  }, [shownDoc, tree, rooms, options, sheets, arrived, lookup, images, name, proposal?.createdByName, proposal?.madeWith, proposal?.logoUrl, proposal?.company, proposal?.font, clientStatus?.accepted, clientStatus?.acceptances, choiceUrl]);
   // Changed since the client accepted: the priced lines now against the accepted ones.
   const baseline = clientStatus?.acceptances?.[0];
   const sinceAccepted = useMemo(() => {
@@ -263,6 +280,10 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
     return diff.changed ? diff : null;
   }, [baseline, drawn, shownDoc, arrived]);
   const render = drawn?.render;
+  // The totals and tiers, with the team's margins, for the Investment page's settings.
+  const onInvestment = sel?.kind === "block" && doc?.blocks.find((b) => b.id === sel.id)?.kind === "investment";
+  const sums = useMemo(() => (drawn && onInvestment ? proposalSums(drawn.input) : null), [drawn, onInvestment]);
+  const tiers = useMemo(() => (drawn && onInvestment ? (proposalTiers(drawn.input)?.tiers ?? null) : null), [drawn, onInvestment]);
 
   // ── Downloads ───────────────────────────────────────────────────────────
   const [busy, setBusy] = useState(false);
@@ -351,8 +372,12 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const flowmapItems = (kind: "flowmap" | "bom" | "cables" | "racks"): MenuItem[] =>
     (tree?.rooms ?? []).flatMap((r) =>
       r.options
-        .filter((o) => kind === "flowmap" || o.bomName)
-        .map((o) => ({ label: `${r.name} · ${kind === "bom" && o.bomName ? o.bomName : o.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id }) })),
+        .filter((o) => kind === "flowmap" || linkedBomsOf(o).length)
+        .flatMap((o): MenuItem[] =>
+          kind === "bom"
+            ? linkedBomsOf(o).map((b) => ({ label: `${r.name} · ${b.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id, ...(b.id ? { bomId: b.id } : {}) }) }))
+            : [{ label: `${r.name} · ${o.name}`, onSelect: () => insert({ id: newBlockId(), kind, optionId: o.id }) }],
+        ),
     );
   const sheetItems: MenuItem[] = sheetList.map((sh) => ({ label: sh.name, onSelect: () => insert({ id: newBlockId(), kind: "bomSheet", sheetId: sh.id }) }));
   const has = (kind: ProposalBlock["kind"]) => !!doc?.blocks.some((b) => b.kind === kind);
@@ -444,7 +469,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
           : false;
   }).length;
   // BOM pages whose flowmap has no BOM: a warning on the page in the list.
-  const noBom = new Set(doc.blocks.flatMap((b) => (b.kind === "bom" && options[b.optionId] && !options[b.optionId]!.design.bom ? [b.id] : [])));
+  const noBom = new Set(doc.blocks.flatMap((b) => (b.kind === "bom" && options[b.optionId] && !bomView(options[b.optionId]!.design, b.bomId).bom ? [b.id] : [])));
   // Add a flowmap's other page after a part (or pick it, when the proposal has it already).
   const addAfter = (after: string, kind: "flowmap" | "cables" | "racks", optionId: string) => {
     const had = doc.blocks.find((b) => b.kind === kind && b.optionId === optionId);
@@ -460,7 +485,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
 
   return (
     <div className="shell folded" style={{ "--left-w": `${panelW.width("pages")}px`, "--right-w": `${panelW.width("doc")}px` } as CSSProperties}>
-      <Topbar name={name} rightW={canEdit ? panelW.width("doc") : null} file={<FileName name={name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="Proposal" />}>
+      <Topbar name={name} rightW={canEdit ? panelW.width("doc") : null} file={<FileName name={name} project={tree.name} readOnly={!canEdit} onRename={rename} menu={fileMenu} label="Proposal" kind="proposal" />}>
         {canEdit ? (
           <SaveStatus state={saveState} />
         ) : (
@@ -502,11 +527,23 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             items={[
               { label: "Team access…", onSelect: () => shareProject({ projectId: proposal.projectId, item: "This proposal", path: `/proposals/${proposal.id}` }) },
               { label: clientStatus?.accepted ? `Client link (accepted by ${clientStatus.accepted.name})…` : clientStatus?.link ? "Client link (sent)…" : "Client link…", onSelect: () => setClientLinkOpen(true) },
+              ...(choice?.available || choice?.link || choice?.answers.length ? [{ label: waiting ? `Client choice (${waiting.name} sent one)…` : choice.link ? "Client choice (sent)…" : "Client choice…", onSelect: () => setChoiceOpen(true) }] : []),
               ...(clientStatus?.accepted ? [{ label: "Billing and invoices…", onSelect: () => setBillingOpen(true) }] : []),
             ]}
           />
         )}
         {clientLinkOpen && <ClientLinkDialog proposalId={proposal.id} canEdit={canEdit} onClose={() => setClientLinkOpen(false)} onChange={setClientStatus} />}
+        {choiceOpen && (
+          <ChoiceDialog
+            proposalId={proposal.id}
+            choice={choice}
+            pricing={tree.resolvedPricing}
+            canEdit={canEdit}
+            onClose={() => setChoiceOpen(false)}
+            onChange={setChoice}
+            onApproved={() => Object.keys(options).forEach((id) => void api.option(id).then((o) => setOptions((m) => ({ ...m, [o.id]: o })), () => undefined))}
+          />
+        )}
         {billingOpen && <BillingDialog proposalId={proposal.id} projectId={proposal.projectId} canEdit={canEdit} onClose={() => setBillingOpen(false)} />}
       </Topbar>
 
@@ -539,7 +576,18 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
         </aside>
 
         <main className="stage pp-stage" data-tour="proposal-stage">
-          {sinceAccepted && baseline && (
+          {waiting && (
+            <div className="pp-banner" role="status">
+              <Icon name="info" size="sm" />
+              <span className="grow">
+                {waiting.name} sent their choice of options: {formatMoney(waiting.total)}.
+              </span>
+              <button className="btn" onClick={() => setChoiceOpen(true)}>
+                Review
+              </button>
+            </div>
+          )}
+          {!waiting && sinceAccepted && baseline && (
             <div className="pp-banner" role="status">
               <Icon name="info" size="sm" />
               <span className="grow">
@@ -584,6 +632,15 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
               inTotal={doc.inTotal}
               accepted={baseline?.snapshot.groups.map((g) => g.optionId)}
               setInTotal={(roomId, ids) => update((d) => ({ ...d, inTotal: { ...d.inTotal, [roomId]: ids } }))}
+              discount={doc.discount}
+              sums={sums}
+              tiers={tiers}
+              budgetTiers={doc.budgetTiers}
+              choice={choice}
+              openChoice={() => setChoiceOpen(true)}
+              setBudgetTiers={(budgetTiers) => update((d) => ({ ...d, budgetTiers }))}
+              pricing={tree.resolvedPricing}
+              setDiscount={(discount) => update((d) => ({ ...d, discount }))}
               canEdit={canEdit}
               patch={(p) => patchBlock(selectedBlock.id, p)}
               remove={() => removeBlock(selectedBlock.id)}
@@ -636,7 +693,7 @@ function blockTitle(b: ProposalBlock, tree: ProjectTree, options: Record<string,
   if (b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks") {
     const room = tree.rooms.find((r) => r.options.some((o) => o.id === b.optionId));
     const o = room?.options.find((x) => x.id === b.optionId) ?? options[b.optionId];
-    return `${PROPOSAL_BLOCK_LABEL[b.kind]} · ${room ? `${room.name} · ` : ""}${o?.name ?? "missing flowmap"}`;
+    return `${PROPOSAL_BLOCK_LABEL[b.kind]} · ${room ? `${room.name} · ` : ""}${(b.kind === "bom" && b.bomId && options[b.optionId]?.design.moreBoms?.find((x) => x.id === b.bomId)?.name) || (o?.name ?? "missing flowmap")}`;
   }
   return PROPOSAL_BLOCK_LABEL[b.kind];
 }
@@ -1270,6 +1327,15 @@ function BlockSettings({
   inTotal,
   accepted,
   setInTotal,
+  discount,
+  sums,
+  pricing,
+  setDiscount,
+  tiers,
+  budgetTiers,
+  choice,
+  openChoice,
+  setBudgetTiers,
   canEdit,
   patch,
   remove,
@@ -1289,6 +1355,17 @@ function BlockSettings({
   inTotal: ProposalDoc["inTotal"];
   accepted?: string[];
   setInTotal: (roomId: string, optionIds: string[]) => void;
+  /** The proposal's discount, and its totals with the team's margin (Investment page). */
+  discount: ProposalDoc["discount"];
+  sums: ProposalSums | null;
+  pricing?: Pricing;
+  setDiscount: (d: ProposalDoc["discount"]) => void;
+  /** The budget tiers of what's in the total; null without alternatives. */
+  tiers: ProposalTier[] | null;
+  budgetTiers: ProposalDoc["budgetTiers"];
+  choice: ProposalChoice | null;
+  openChoice: () => void;
+  setBudgetTiers: (v: ProposalDoc["budgetTiers"]) => void;
   canEdit: boolean;
   patch: (p: Partial<ProposalBlock>) => void;
   remove: () => void;
@@ -1308,6 +1385,8 @@ function BlockSettings({
     changeOrder: "What changed in price since the client accepted: lines added, removed or changed, and the new total against the accepted one. Your client accepts it by the client link like the proposal.",
     blank: "An empty page with no header and no line in the contents, for notes by hand or to start the next part on a fresh page.",
   };
+  const shownFlowmap = block.kind === "bom" ? options[block.optionId] : undefined;
+  const boms = shownFlowmap ? linkedBoms(shownFlowmap.design) : [];
   return (
     <>
       {block.kind === "text" && (
@@ -1363,7 +1442,7 @@ function BlockSettings({
       {(block.kind === "flowmap" || block.kind === "bom" || block.kind === "cables" || block.kind === "racks") && (
         <div className="section">
           <Field label="Flowmap">
-            <Select value={block.optionId} disabled={!canEdit} onChange={(e) => patch({ optionId: e.target.value })}>
+            <Select value={block.optionId} disabled={!canEdit} onChange={(e) => patch({ optionId: e.target.value, ...(block.kind === "bom" ? { bomId: undefined } : {}) })}>
               {!tree.rooms.some((r) => r.options.some((o) => o.id === block.optionId)) && <option value={block.optionId}>Missing flowmap</option>}
               {tree.rooms.map((r) => (
                 <optgroup key={r.id} label={r.name}>
@@ -1376,14 +1455,31 @@ function BlockSettings({
               ))}
             </Select>
           </Field>
+          {block.kind === "bom" && boms.length > 1 && (
+            <Field label="BOM">
+              <Select value={block.bomId ?? ""} disabled={!canEdit} onChange={(e) => patch({ bomId: e.target.value || undefined })}>
+                {!boms.some((b) => b.id === block.bomId) && <option value={block.bomId ?? ""}>Missing BOM</option>}
+                {boms.map((b) => (
+                  <option key={b.id ?? ""} value={b.id ?? ""}>
+                    {b.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           {block.kind === "flowmap" && <p className="faint pp-note">Shows the signal flow drawing as the flowmap is now.</p>}
           {block.kind === "bom" &&
-            (options[block.optionId] && !options[block.optionId]!.design.bom ? (
+            (options[block.optionId] && !bomView(options[block.optionId]!.design, block.bomId).bom ? (
               <div className="pp-warn" role="status">
                 <Icon name="alert" size="sm" />
                 <span>
-                  This flowmap has no BOM yet. The table is worked out from the flowmap.{" "}
-                  <a {...linkProps(`/options/${block.optionId}/bom`)}>Create a BOM</a> to edit it.
+                  {boms.length ? (
+                    "That BOM was deleted. The table is worked out from the flowmap. Choose another BOM above."
+                  ) : (
+                    <>
+                      This flowmap has no BOM yet. The table is worked out from the flowmap. <a {...linkProps(`/options/${block.optionId}/bom`)}>Create a BOM</a> to edit it.
+                    </>
+                  )}
                 </span>
               </div>
             ) : (
@@ -1391,7 +1487,7 @@ function BlockSettings({
             ))}
         </div>
       )}
-      {block.kind === "bom" && options[block.optionId]?.design.bom && (
+      {block.kind === "bom" && boms.length > 0 && (
         <div className="section pp-stack">
           <h3>From this flowmap</h3>
           <p className="faint pp-note">Its BOM is linked to the flowmap, so its other pages can go in too.</p>
@@ -1457,6 +1553,8 @@ function BlockSettings({
         </div>
       )}
       {block.kind === "investment" && <TotalPicks tree={tree} blocks={blocks} inTotal={inTotal} accepted={accepted} canEdit={canEdit} setInTotal={setInTotal} />}
+      {block.kind === "investment" && <DiscountSettings discount={discount} sums={sums} pricing={pricing} canEdit={canEdit} onChange={setDiscount} />}
+      {block.kind === "investment" && <BudgetTierSettings value={budgetTiers} tiers={tiers} pricing={pricing} canEdit={canEdit} choice={choice} onChoice={openChoice} onChange={setBudgetTiers} />}
       {about[block.kind] && (
         <div className="section">
           <p className="faint pp-note">{about[block.kind]}</p>

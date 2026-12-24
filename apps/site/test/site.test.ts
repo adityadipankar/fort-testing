@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderPages } from "../build";
-import { PRODUCTS } from "../src/content";
+import { CLAUDE_LISTING, PRODUCTS } from "../src/content";
+import { LONG_CABLES, QUESTION } from "../src/claude";
 import { MAC_DOWNLOAD_PATH, MAC_DOWNLOAD_START, PAGES } from "../src/pages";
 
 const dir = mkdtempSync(join(tmpdir(), "rigg-site-"));
@@ -35,7 +36,7 @@ describe("website", () => {
         if (href!.startsWith("/site-assets/help-shots/")) continue; // a shot at full size; checked in help.test.ts
         if (href!.startsWith("mailto:") || href!.startsWith("https://app.rigg.design")) continue;
         if (href!.startsWith("https://play.google.com/store/apps/details?id=design.rigg.survey")) continue;
-        if (href === "https://apps.apple.com/app/id6848754571") continue;
+        if (href === "https://apps.apple.com/app/id6848754571" || href === CLAUDE_LISTING) continue;
         // The Mac app download redirects to the newest release (scripts/vercel-build.mjs).
         if (href === `https://rigg.design${MAC_DOWNLOAD_PATH}`) continue;
         // Paddle, our reseller: the legal pages link to its buyer terms and order help.
@@ -102,6 +103,19 @@ describe("website", () => {
       expect(h.match(marked)?.[0], p.path).toBeUndefined();
       for (const [, menu] of h.matchAll(/<div class="nav-panel">(.*?)<\/div>/gs)) expect(menu, p.path).not.toMatch(/<svg|<img/);
     }
+  });
+
+  it("shows a real answer on the Claude page, without claiming a partnership", () => {
+    const h = html("claude").replace(/&#x27;/g, "'");
+    expect(LONG_CABLES.every((x) => x.meters > QUESTION.limit)).toBe(true);
+    expect(LONG_CABLES.map((x) => x.meters)).toEqual(LONG_CABLES.map((x) => x.meters).sort((a, b) => b - a));
+    expect(h.replace(/<!-- -->/g, "")).toContain(`Six of the flowmap's ${QUESTION.cables} cables`);
+    expect(LONG_CABLES).toHaveLength(6);
+    for (const x of LONG_CABLES) expect(h).toContain(`<td>${x.id}</td>`);
+    expect(h).toContain("isn't affiliated with Rigg");
+    expect(h).not.toMatch(/read-only|only reads|partner(ed|ship)? with (Anthropic|Claude)|official/i);
+    expect(html("index")).toContain('href="/claude"');
+    for (const path of ["/claude", "/help/connect-claude", "/developers"]) expect(html(PAGES.find((p) => p.path === path)!.file), path).toContain(`href="${CLAUDE_LISTING}"`);
   });
 
   it("offers the Mac app on the download page", () => {

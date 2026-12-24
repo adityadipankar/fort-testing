@@ -8,6 +8,12 @@ import {
   richPlainText,
   SAMPLE_PRODUCTS,
   sampleDesign,
+  sumBomTotals,
+  applyDiscount,
+  generateBom,
+  resolvePricing,
+  splitSchedule,
+  defaultBillingSchedule,
   type PricedLine,
   type PricedSnapshot,
 } from "../src";
@@ -110,5 +116,40 @@ describe("proposal validity and terms", () => {
       ],
     };
     expect(richPlainText(doc)).toBe("Payment 50% upfront.\n• Net 30");
+  });
+});
+
+describe("a discount on the proposal", () => {
+  const pricing = resolvePricing({ taxRates: [{ id: "t", name: "VAT", percent: 20, default: true }] });
+  const design = sampleDesign();
+  const lookup = productLookup(SAMPLE_PRODUCTS);
+  const group = { optionId: "a", name: "A", room: "R", design };
+  const bom = generateBom(design, lookup, pricing);
+
+  it("comes off before tax, and never more than there is", () => {
+    const full = sumBomTotals([bom])!;
+    const off = sumBomTotals([bom], { kind: "percent", value: 10 })!;
+    const tenth = Math.round(full.subtotal.amount / 10);
+    expect(off.discount).toEqual({ before: full.subtotal, amount: usd(tenth), percent: 10 });
+    expect(off.subtotal.amount).toBe(full.subtotal.amount - tenth);
+    expect(off.taxes[0]!.amount.amount).toBe(Math.round(off.subtotal.amount * 0.2));
+    expect(off.total.amount).toBe(off.subtotal.amount + off.taxes[0]!.amount.amount);
+    expect(sumBomTotals([bom], { kind: "amount", value: 9e12, currency: "USD" })!.total.amount).toBe(0);
+    // Typed in another currency, it isn't guessed at.
+    expect(applyDiscount(full.subtotal, { kind: "amount", value: 100, currency: "EUR" })).toBeUndefined();
+    expect(sumBomTotals([bom], { kind: "percent", value: 0 })).toEqual(full);
+  });
+
+  it("carries into change orders and what's invoiced", () => {
+    const before = pricedSnapshot([group], lookup, pricing);
+    const after = { ...before, ...sumBomTotals([bom], { kind: "amount", value: 50_000, currency: "USD" })! };
+    const d = diffPricedSnapshots(before, after);
+    expect(d.lines).toEqual([]);
+    expect(d.changed).toBe(true);
+    expect(d.subtotalDelta).toEqual(usd(-50_000));
+    expect(d.delta).toEqual(usd(-60_000));
+    expect(d.after.discount?.amount).toEqual(usd(50_000));
+    const { splits } = splitSchedule(defaultBillingSchedule(), { subtotal: after.subtotal.amount, taxes: after.taxes.map((t) => ({ ...t, amount: t.amount.amount })) });
+    expect(splits.reduce((n, s) => n + s.total, 0)).toBe(after.total.amount);
   });
 });

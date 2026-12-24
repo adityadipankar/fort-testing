@@ -3,10 +3,13 @@ import { Product, mergeLibraryItems } from "@signal/core";
 import type { Db } from "./client";
 import { libraryItems } from "./schema";
 import { NotFoundError } from "./repo";
+import { syncContributions, withdrawItems } from "./sharedCatalog";
 
 /**
  * A team's private library: devices, racks and cables the team entered once
- * and reuses in later designs. Other teams never see it.
+ * and reuses in later designs. Other teams never see it; if the team opted in,
+ * product facts (never prices) also go to the Rigg catalog, so every write
+ * here ends with syncContributions or withdrawItems (sharedCatalog.ts).
  */
 export async function listLibrary(db: Db, teamId: string): Promise<Product[]> {
   const rows = await db
@@ -19,10 +22,15 @@ export async function listLibrary(db: Db, teamId: string): Promise<Product[]> {
 
 /** Add an item to the team's library, or replace the team's item with the same id. */
 export async function saveLibraryItem(db: Db, teamId: string, item: Product, userId?: string): Promise<Product> {
+  return db.transaction((tx) => saveItem(tx, teamId, item, userId));
+}
+
+async function saveItem(db: Db, teamId: string, item: Product, userId?: string): Promise<Product> {
   let data = Product.parse(item);
   const [existing] = await db.select({ teamId: libraryItems.teamId, data: libraryItems.data }).from(libraryItems).where(eq(libraryItems.id, data.id));
   if (existing && existing.teamId !== teamId) throw new NotFoundError(`Library item ${data.id} not found`);
-  data = stampHandPrice(existing?.data, data);
+  // Tier picks are set in the library's own grid (saveLibraryItems): a flowmap's copy, or an older app, doesn't know the current ones.
+  data = { ...stampHandPrice(existing?.data, data), budgetTier: existing?.data.budgetTier, tierRank: existing?.data.tierRank };
   if (existing) {
     await db
       .update(libraryItems)
@@ -31,15 +39,19 @@ export async function saveLibraryItem(db: Db, teamId: string, item: Product, use
   } else {
     await db.insert(libraryItems).values({ id: data.id, teamId, category: data.category, data, createdBy: userId ?? null });
   }
+  await syncContributions(db, teamId, [data.id]);
   return data;
 }
 
 export async function deleteLibraryItem(db: Db, teamId: string, id: string): Promise<void> {
-  const deleted = await db
-    .delete(libraryItems)
-    .where(and(eq(libraryItems.id, id), eq(libraryItems.teamId, teamId)))
-    .returning({ id: libraryItems.id });
-  if (!deleted.length) throw new NotFoundError(`Library item ${id} not found`);
+  await db.transaction(async (tx) => {
+    await withdrawItems(tx, teamId, [id]);
+    const deleted = await tx
+      .delete(libraryItems)
+      .where(and(eq(libraryItems.id, id), eq(libraryItems.teamId, teamId)))
+      .returning({ id: libraryItems.id });
+    if (!deleted.length) throw new NotFoundError(`Library item ${id} not found`);
+  });
 }
 
 const samePrice = (a: Product["unitPrice"], b: Product["unitPrice"]) => a.amount === b.amount && a.currency === b.currency;
@@ -56,6 +68,9 @@ export function stampHandPrice(before: Product | undefined, after: Product, now 
   if (!changed || !priced || dateSent) return after;
   return { ...after, priceUpdatedAt: now.toISOString(), priceSource: "Edited by hand" };
 }
+
+/** Most items one save from the library's grid may hold; the app sends more in parts. */
+export const LIBRARY_SAVE_LIMIT = 500;
 
 /** Most items one price-list import may save. */
 export const IMPORT_LIMIT = 5000;
@@ -90,7 +105,36 @@ export async function importLibraryItems(db: Db, teamId: string, items: Product[
         added++;
       }
     }
+    await syncContributions(tx, teamId, ids);
     return { added, updated };
+  });
+}
+
+/**
+ * Edits made in the library's grid, saved together: items added or replaced
+ * and items removed, all or nothing. Prices typed there are dated like any
+ * price typed by hand. Returns the saved items.
+ */
+export async function saveLibraryItems(db: Db, teamId: string, edits: { items: Product[]; remove?: string[] }, userId?: string): Promise<Product[]> {
+  const remove = [...new Set(edits.remove ?? [])];
+  const parsed = edits.items.map((i) => Product.parse(i));
+  if (parsed.some((p) => remove.includes(p.id))) throw new Error("An item can't be saved and removed at once");
+  return db.transaction(async (tx) => {
+    const before = parsed.length
+      ? await tx
+          .select({ id: libraryItems.id, data: libraryItems.data })
+          .from(libraryItems)
+          .where(and(eq(libraryItems.teamId, teamId), inArray(libraryItems.id, parsed.map((p) => p.id))))
+      : [];
+    const byId = new Map(before.map((r) => [r.id, r.data]));
+    const items = parsed.map((p) => stampHandPrice(byId.get(p.id), p));
+    if (items.length) await importLibraryItems(tx, teamId, items, userId);
+    if (remove.length) {
+      await withdrawItems(tx, teamId, remove);
+      // One a teammate already removed is simply gone.
+      await tx.delete(libraryItems).where(and(eq(libraryItems.teamId, teamId), inArray(libraryItems.id, remove)));
+    }
+    return items;
   });
 }
 
@@ -105,7 +149,7 @@ export async function mergeLibrary(db: Db, teamId: string, keepId: string, other
   if (!ids.length) throw new Error("Pick at least two items to merge");
   return db.transaction(async (tx) => {
     const rows = await tx
-      .select({ id: libraryItems.id, data: libraryItems.data })
+      .select({ id: libraryItems.id, data: libraryItems.data, keepPrivate: libraryItems.keepPrivate })
       .from(libraryItems)
       .where(and(eq(libraryItems.teamId, teamId), inArray(libraryItems.id, [keepId, ...ids])));
     const byId = new Map(rows.map((r) => [r.id, r.data]));
@@ -113,8 +157,12 @@ export async function mergeLibrary(db: Db, teamId: string, keepId: string, other
     const others = ids.map((id) => byId.get(id));
     if (!keep || others.some((o) => !o)) throw new NotFoundError("Library item not found");
     const data = Product.parse(mergeLibraryItems(keep, others as Product[]));
-    await tx.update(libraryItems).set({ data, category: data.category, updatedAt: new Date() }).where(and(eq(libraryItems.id, keepId), eq(libraryItems.teamId, teamId)));
+    // One of them was kept out of the Rigg catalog: so is the item that now holds its details.
+    const keepPrivate = rows.some((r) => r.keepPrivate);
+    await withdrawItems(tx, teamId, [keepId, ...ids]);
+    await tx.update(libraryItems).set({ data, category: data.category, keepPrivate, updatedAt: new Date() }).where(and(eq(libraryItems.id, keepId), eq(libraryItems.teamId, teamId)));
     await tx.delete(libraryItems).where(and(eq(libraryItems.teamId, teamId), inArray(libraryItems.id, ids)));
+    await syncContributions(tx, teamId, [keepId]);
     return data;
   });
 }

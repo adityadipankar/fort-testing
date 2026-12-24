@@ -4,6 +4,7 @@ import {
   cableLabel,
   candidatePorts,
   connectionsAt,
+  otherEnd,
   freeRuns,
   rackSpanFree,
   rackUsage,
@@ -47,7 +48,6 @@ import {
   trunkText,
   type Connection,
   type RouteBox,
-  productBrand,
 } from "@signal/core";
 import { AREA_DASH, AREA_HATCH, AREA_STROKE } from "../ui/areaStyle";
 import { useMapView } from "./mapView";
@@ -83,6 +83,8 @@ export interface CanvasActions {
   portClick: (ref: PortRef, at: Anchor) => void;
   /** A cable was dragged from one port and dropped on another. */
   connectPorts: (from: PortRef, to: PortRef) => void;
+  /** Move the end of a cable that is in port `end` to port `to`. */
+  moveCableEnd: (connectionId: string, end: PortRef, to: PortRef) => void;
   addProduct: (objectId: string, at: Anchor) => void;
   addPort: (objectId: string, direction: "in" | "out", at: Anchor) => void;
   /** Add a device in a free rack unit, full width or in `bay` of a split unit. */
@@ -276,6 +278,8 @@ interface PortPoint {
  */
 interface Wire {
   from: PortRef;
+  /** An existing cable being moved: `from` is the end that stays, `end` the port it was pulled out of. */
+  moving?: { id: string; end: PortRef };
   /** The viewport's screen rectangle when the cable started. */
   rect: { left: number; top: number; right: number; bottom: number };
   client: Point;
@@ -341,7 +345,7 @@ export function Canvas(p: Props) {
   // Cards, rack devices (hard) and racks (soft) that cables route around, as drawn.
   const [boxes, setBoxes] = useState<RouteBox[]>([]);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const drag = useRef<{ mode: "pan" | "item" | "wire" | "pin" | "marquee"; kind?: string; id?: string; ids?: string[]; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number; add?: boolean; from?: Point; handle?: ResizeHandle } | null>(null);
+  const drag = useRef<{ mode: "pan" | "item" | "wire" | "unplug" | "pin" | "marquee"; moving?: Wire["moving"]; kind?: string; id?: string; ids?: string[]; x: number; y: number; vx: number; vy: number; moved: boolean; grab?: number; add?: boolean; from?: Point; handle?: ResizeHandle } | null>(null);
   // While a rack device is dragged: the span it would land on, in its rack's slot column (unscaled px).
   const [rackDrop, setRackDrop] = useState<RackDrop | null>(null);
   const [dragging, setDragging] = useState<Dragging | null>(null);
@@ -654,6 +658,15 @@ export function Canvas(p: Props) {
       return;
     }
     if (!d) return;
+    if (d.mode === "unplug") {
+      if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) <= 3) return;
+      const c = design.connections.find((x) => x.id === d.moving!.id);
+      const from = c && otherEnd(c, d.moving!.end);
+      if (!from || !points[key(from)]) return void (drag.current = null);
+      drag.current = { ...d, mode: "wire", moved: true };
+      beginWire(from, { x: e.clientX, y: e.clientY }, d.moving);
+      return;
+    }
     lastMove.current = { x: e.clientX, y: e.clientY };
     if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
     if (!d.moved) return;
@@ -866,6 +879,8 @@ export function Canvas(p: Props) {
       noClick();
     }
     if (!d) return;
+    // A connected port that was pressed but not pulled: an ordinary click.
+    if (d.mode === "unplug") return;
     if (d.mode !== "wire") taps.reset();
     if (d.mode === "wire") {
       noClick();
@@ -901,9 +916,9 @@ export function Canvas(p: Props) {
     // Comment tool: a click (not a drag) anywhere on the map starts a comment there.
     if (d.mode === "pan" && !d.moved && p.tool === "comment" && p.pins && viewport.current) {
       const pt = toContent(e.clientX, e.clientY, viewport.current.getBoundingClientRect());
-      // The note opens beside where the pin lands (off a device card if it was clicked on one).
-      const dx = (outsideCards(pt).x - pt.x) * view.z;
-      p.pins.place(pinTargetAt(pt), { x: e.clientX + dx + 12, y: e.clientY - 12 });
+      // The note opens over where the pin lands (off a device card if it was clicked on one).
+      const spot = outsideCards(pt);
+      p.pins.place(pinTargetAt(pt), pinAnchor({ x: e.clientX + (spot.x - pt.x) * view.z, y: e.clientY + (spot.y - pt.y) * view.z }));
       return;
     }
     if (d.mode === "item" && d.moved && dragging) {
@@ -960,10 +975,13 @@ export function Canvas(p: Props) {
 
   // Ports the cable being drawn can land on: open, other devices, direction fits. Value: signal matches.
   const wireFrom = wire?.from;
+  const wireMoving = wire?.moving;
   const targets = useMemo(() => {
     if (!wireFrom) return null;
-    return new Map(candidatePorts(design, wireFrom).map((c) => [key(c.ref), { ref: c.ref, match: c.match }]));
-  }, [design, wireFrom]);
+    // A cable being moved has left its port, so that port is open to it again.
+    const open = wireMoving ? { ...design, connections: design.connections.filter((c) => c.id !== wireMoving.id) } : design;
+    return new Map(candidatePorts(open, wireFrom).map((c) => [key(c.ref), { ref: c.ref, match: c.match }]));
+  }, [design, wireFrom, wireMoving]);
 
   /** Screen point -> unscaled content coordinates. */
   const toContent = (x: number, y: number, rect: { left: number; top: number }): Point => ({ x: (x - rect.left - view.x) / view.z, y: (y - rect.top - view.y) / view.z });
@@ -993,12 +1011,24 @@ export function Canvas(p: Props) {
     e.stopPropagation();
     e.preventDefault();
     if (readOnly || p.tool === "hand" || wire || !points[key(ref)]) return;
-    const r = viewport.current!.getBoundingClientRect();
     drag.current = { mode: "wire", x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
-    lastClient.current = { x: e.clientX, y: e.clientY };
+    beginWire(ref, { x: e.clientX, y: e.clientY });
+  }
+
+  function beginWire(from: PortRef, client: Point, moving?: Wire["moving"]) {
+    const r = viewport.current!.getBoundingClientRect();
+    lastClient.current = client;
     taps.reset();
     taps.hold([]);
-    setWire({ from: ref, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, client: { x: e.clientX, y: e.clientY }, armed: false, hover: null });
+    setWire({ from, moving, rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, client, armed: false, hover: null });
+  }
+
+  /** A press on a cable's end in port `end`: pulling away unplugs it there, letting go is an ordinary click. */
+  function startUnplug(id: string, end: PortRef, e: RMouseEvent) {
+    if (readOnly || p.tool === "hand" || wire) return;
+    e.stopPropagation();
+    e.preventDefault();
+    drag.current = { mode: "unplug", moving: { id, end }, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
   }
 
   function finishWire(target: string | null) {
@@ -1007,7 +1037,9 @@ export function Canvas(p: Props) {
     setWire(null);
     drag.current = null;
     const to = target ? targets?.get(target)?.ref : undefined;
-    if (w && to) p.connectPorts(w.from, to);
+    if (!w || !to) return;
+    if (w.moving) p.moveCableEnd(w.moving.id, w.moving.end, to);
+    else p.connectPorts(w.from, to);
   }
 
   // While a cable is out: Esc or a press outside the map drops it.
@@ -1411,7 +1443,7 @@ export function Canvas(p: Props) {
     }
     const el = content.current?.querySelector<HTMLElement>(`[data-pin="${CSS.escape(id)}"]`);
     const r = el?.getBoundingClientRect();
-    p.pins.open(id, r ? { x: r.right + 8, y: r.top } : { x: window.innerWidth / 2, y: window.innerHeight / 3 });
+    p.pins.open(id, r ? pinAnchor({ x: r.left, y: r.bottom }) : { x: window.innerWidth / 2, y: window.innerHeight / 3 });
   }
   function revealPin(id: string): Anchor | null {
     const t = pinThreads.find((x) => x.root.id === id)?.root.target;
@@ -1428,11 +1460,14 @@ export function Canvas(p: Props) {
       setView({ ...view, x, y });
     }
     const r = v.getBoundingClientRect();
-    return { x: r.left + x + pt.x * view.z + 24, y: r.top + y + pt.y * view.z - 32 };
+    return pinAnchor({ x: r.left + x + pt.x * view.z, y: r.top + y + pt.y * view.z });
   }
   const pinScale = { transform: `scale(${1 / view.z}) translateY(-100%)`, ...strokeAt(1) };
 
-  const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire };
+  const wireProps: WireProps = { from: wire ? key(wire.from) : null, targets, hover: wire?.hover ?? null, start: startWire, unplug: (end, e) => {
+    const c = connectionsAt(design, end)[0];
+    if (c) startUnplug(c.id, end, e);
+  } };
   const rackDrag = dragging?.kind === "rackdev" && !dragging.copy ? { id: dragging.id, dy: dragging.dy } : null;
   const loads = useMemo(() => designLoads(design, lookup).racks, [design, lookup]);
   // Shift-click adds to (or takes out of) the selection; rack devices and cables stay single.
@@ -1721,6 +1756,7 @@ export function Canvas(p: Props) {
           mode={cableMode}
           hoverPorts={hoverPorts}
           hoverCable={hoverCable}
+          lifted={wire?.moving?.id}
           onHoverCable={setHoverCable}
           labels={mapView.cableIds || !!p.snapshot}
           bundled={mapView.bundle}
@@ -1734,6 +1770,7 @@ export function Canvas(p: Props) {
           selection={selection}
           onSelect={p.select}
           onPin={readOnly || p.snapshot ? undefined : p.pinCable}
+          onUnplug={readOnly || p.snapshot ? undefined : startUnplug}
         />}
         {/* A selected picture's frame and corner handles, above areas and cards so they can always be grabbed. */}
         {p.images && !snapshot && (
@@ -1827,7 +1864,7 @@ export function Canvas(p: Props) {
       )}
       {wire && (
         <div className="chip floating wire-hint">
-          {targets?.size ? (wire.armed ? "Click a highlighted port to connect" : "Drop on a highlighted port to connect") : "No open port fits this one"}
+          {targets?.size ? (wire.armed ? "Click a highlighted port to connect" : wire.moving ? "Drop on a highlighted port to move the cable there" : "Drop on a highlighted port to connect") : "No open port fits this one"}
           <span className="faint">
             <kbd>esc</kbd> to cancel
           </span>
@@ -1884,12 +1921,20 @@ interface WireProps {
   targets: Map<string, { ref: PortRef; match: boolean }> | null;
   hover: string | null;
   start: (ref: PortRef, e: RMouseEvent) => void;
+  /** A press on a connected port, which may become pulling its cable out. */
+  unplug: (ref: PortRef, e: RMouseEvent) => void;
 }
 
 /** How a card, rack or rack device shows what the checks found: a tinted border, and a ring when it's the issue in focus. */
 function issueClass(checks: CanvasChecks, id: string): string {
   const level = checks.level.get(id);
   return `${level ? `issue issue-${level}` : ""} ${checks.focus?.has(id) ? "focus" : ""}`;
+}
+
+/** Where a comment opens for a pin whose point is at `tip` on screen: just above the pin, or just under it when the top of the window is too close. */
+export function pinAnchor(tip: Point): Anchor {
+  const top = tip.y - sizes["control-md"] - gap.xs;
+  return top > sizes["popover-max-h"] / 2 ? { x: tip.x, y: top, above: true } : { x: tip.x, y: tip.y + gap.sm, held: true };
 }
 
 /** How a port shows while a cable is being drawn. */
@@ -1939,14 +1984,16 @@ function PortRow({ object, port, side, c }: { object: DeviceObject; port: Port; 
   const picking = c.picking?.objectId === object.id && c.picking.portId === port.id;
   // An open port's dot starts a cable: drag it to another port, or click it and then click the other port.
   const canStart = !on && !c.readOnly;
+  // A connected port's dot pulls its cable out, to drop on another port.
+  const canUnplug = on && !c.readOnly;
   const flag = c.checks.ports?.get(`${object.id}/${port.id}`);
   const dot = (
     <span
-      className={`dot ${on ? `on ${c.portStates.get(k) ?? ""}` : ""} ${canStart ? "grab" : ""} ${flag ? `flag-${flag}` : ""} ${c.litPorts.has(k) ? "lit" : ""}`}
+      className={`dot ${on ? `on ${c.portStates.get(k) ?? ""}` : ""} ${canStart ? "grab" : canUnplug ? "unplug" : ""} ${flag ? `flag-${flag}` : ""} ${c.litPorts.has(k) ? "lit" : ""}`}
       data-ports={k}
       data-side={side}
-      title={canStart ? "Drag to another port to connect" : undefined}
-      onMouseDown={canStart ? (e) => e.button === 0 && c.wire.start(ref, e) : undefined}
+      title={canStart ? "Drag to another port to connect" : canUnplug ? "Drag to move this cable to another port" : undefined}
+      onMouseDown={canStart || canUnplug ? (e) => e.button === 0 && (canStart ? c.wire.start(ref, e) : c.wire.unplug(ref, e)) : undefined}
     />
   );
   const target = c.wire.targets?.has(k);
@@ -2140,8 +2187,6 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
   // The second line: brand and model, or what the device is until those are set.
   const model = prod && [prod.brand, prod.model].filter(Boolean).join(" ");
   const what = prod && (prod.model ? model : [prod.brand, prod.name === obj.name ? "" : prod.name].filter(Boolean).join(" · "));
-  // No brand, no tile: the card's two lines keep the room.
-  const logo = !!prod && !!(prod.brand || productBrand(prod));
   return (
     <div
       className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${(c.hoverId === obj.id || c.boxed.has(obj.id)) && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""} ${issueClass(c.checks, obj.id)}`}
@@ -2156,7 +2201,7 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
       }}
     >
       <div className="rack-dev-head">
-        {logo && <Logo brand={prod!.brand} name={prod!.name} size={half ? "sm" : "md"} />}
+        {prod && <Logo brand={prod.brand} name={prod.name} size={half ? "sm" : "md"} />}
         <div className="grow">
           <div className="name">
             <span className="ellipsis" title={obj.name}>{obj.name}</span>
@@ -2452,6 +2497,7 @@ function Cables({
   mode,
   hoverPorts,
   hoverCable,
+  lifted,
   onHoverCable,
   labels,
   bundled,
@@ -2464,12 +2510,15 @@ function Cables({
   selection,
   onSelect,
   onPin,
+  onUnplug,
   checks,
 }: {
   /** Show draws every cable; Hint draws stubs that open while a port, a stub or a selection asks for them. */
   mode: Exclude<CableMode, "hide">;
   hoverPorts: string[];
   hoverCable: string | null;
+  /** A cable being moved to another port: drawn as the draft cable instead. */
+  lifted?: string;
   onHoverCable: (id: string | null) => void;
   /** Draw each cable's ID tag (View › Cable IDs). */
   labels: boolean;
@@ -2486,6 +2535,8 @@ function Cables({
   selection: Selection;
   onSelect: (s: Selection) => void;
   onPin?: (connectionId: string, points: Point[]) => void;
+  /** A press on a cable's end, which may become pulling it out of its port. */
+  onUnplug?: (connectionId: string, end: PortRef, e: RMouseEvent) => void;
 }) {
   const { routed: closed, trunks, requests } = useMemo(() => {
     const items = design.connections.flatMap((c) => {
@@ -2574,7 +2625,7 @@ function Cables({
   const anyActive = routed.some((r) => isActive(r.c));
   const byId = new Map(design.connections.map((c) => [c.id, c]));
   const inTrunk = new Set(mode === "show" ? trunks.flatMap((t) => t.cables) : []);
-  const drawn = ordered.map(({ c, route, text, w, h }) => {
+  const drawn = ordered.filter((r) => r.c.id !== lifted).map(({ c, route, text, w, h }) => {
     const sel = selection?.kind === "connection" && selection.id === c.id;
     const active = isActive(c);
     const pts = seg?.id === c.id && pulled ? pulled.points : route.points;
@@ -2642,6 +2693,16 @@ function Cables({
     };
     return { ...t, state: `${state} ${anyActive ? "dim" : ""}`, select };
   });
+  // Cable ends to pull out of their ports. Where several share a spot (a closed rack device), the picked cable's end is the one to pull.
+  const ends = new Map<string, { x: (typeof drawn)[number]; end: PortRef; at: PortPoint; several: boolean }>();
+  for (const x of onUnplug ? drawn : [])
+    for (const end of [x.c.from, x.c.to]) {
+      const at = points[key(end)]!;
+      const spot = `${Math.round(at.x)},${Math.round(at.y)}`;
+      const had = ends.get(spot);
+      if (!had?.x.sel) ends.set(spot, { x, end, at, several: !!had });
+    }
+  const pullable = [...ends.values()].filter((g) => g.x.sel || !g.several);
   return (
     <svg className="cables" width={size.w} height={size.h + 80}>
       {drawn.filter((x) => !x.active).map(wire)}
@@ -2723,6 +2784,13 @@ function Cables({
           </g>
         ) : null,
       )}
+      {pullable.map(({ x: { c, select, hint }, end, at }) => (
+        <g key={key(end)} data-hit data-conn={c.id} onMouseDown={(e) => (e.button === 0 ? onUnplug!(c.id, end, e) : e.stopPropagation())} onClick={select} {...hint}>
+          <circle className="cable-end" cx={at.x} cy={at.y} r={sizes["map-dot"]}>
+            <title>Drag to move this end to another port</title>
+          </circle>
+        </g>
+      ))}
       {pulled?.guides.map((g, i) => (
         <line key={i} className="cable-guide" {...(g.axis === "x" ? { x1: g.at, x2: g.at, y1: g.from, y2: g.to } : { x1: g.from, x2: g.to, y1: g.at, y2: g.at })} strokeWidth={1 / zoom} />
       ))}

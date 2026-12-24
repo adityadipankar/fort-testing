@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { INDICATIVE_NOTE } from "./indicative";
 import { Revision } from "./model";
+import { BASE_TIER } from "./pricing";
+import type { RoomType } from "./roomTypes";
 
 /**
  * Proposals: a project-level document that collects sketches, flowmaps and
@@ -158,7 +161,8 @@ export const ProposalBlock = z.discriminatedUnion("kind", [
     hide: z.array(ProposalPageText).max(8).optional(),
   }),
   /** A flowmap's bill of materials (its linked BOM; a note page when the flowmap has none). */
-  z.object({ id, kind: z.literal("bom"), optionId: id }),
+  /** With `bomId`, one of the flowmap's other linked BOMs. The total takes the flowmap's first BOM page. */
+  z.object({ id, kind: z.literal("bom"), optionId: id, bomId: id.optional() }),
   /** A project's independent BOM sheet, drawn like a flowmap's BOM. */
   z.object({ id, kind: z.literal("bomSheet"), sheetId: id }),
   /** A flowmap's cable schedule: one row per cable run. */
@@ -232,6 +236,14 @@ export const DEFAULT_PAGE_HEADER: PageHeader = {
 };
 export const DEFAULT_PAGE_FOOTER: PageFooter = { website: false, other: { show: false, kind: "page", text: "" } };
 
+/** One discount on the whole proposal, taken off before tax. */
+export const ProposalDiscount = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("percent"), value: z.number().min(0).max(100) }),
+  /** Minor units, in the currency it was typed in. */
+  z.object({ kind: z.literal("amount"), value: z.number().int().min(0).max(1e13), currency: z.string().length(3) }),
+]);
+export type ProposalDiscount = z.infer<typeof ProposalDiscount>;
+
 export const ProposalDoc = z.object({
   paper: z.enum(PAPER_SIZE_IDS).default("A4"),
   orientation: z.enum(["portrait", "landscape"]).default("landscape"),
@@ -250,6 +262,9 @@ export const ProposalDoc = z.object({
    * the rest are alternatives with a price of their own. Unset: see countedFlowmapIds.
    */
   inTotal: z.record(id, z.array(id).max(100)).optional(),
+  discount: ProposalDiscount.optional(),
+  /** Print the budget tiers side by side after the Investment page. `recommended`: the tier the team marks (a TeamTier id). `shown`: only these, unset all; without Standard, the first is what the pages and totals show. */
+  budgetTiers: z.object({ show: z.boolean(), recommended: z.string().max(40).optional(), shown: z.array(z.string().max(40)).max(10).optional() }).optional(),
   /** The last day the client can accept it (YYYY-MM-DD); unset, it doesn't expire. */
   validUntil: z
     .string()
@@ -306,9 +321,54 @@ export function richPlainText(n: RichNode | undefined): string {
   return block && n.type === "listItem" ? `• ${out.trim()}` : out;
 }
 
+/** The budget tier the proposal's pages and totals are in: Standard, unless the client isn't shown it. */
+export function leadTier(doc: Pick<ProposalDoc, "budgetTiers">): string {
+  const shown = doc.budgetTiers?.shown;
+  return !shown?.length || shown.includes(BASE_TIER) ? BASE_TIER : shown[0]!;
+}
+
+/** The cover picture for a kind of room. */
+const ROOM_COVER: Record<RoomType, CoverPresetId> = {
+  room: "waves-misty-teal",
+  meeting: "meeting-room",
+  classroom: "classroom",
+  auditorium: "auditorium",
+  venue: "town-hall",
+  stage: "auditorium",
+  studio: "video-wall",
+  outdoor: "waves-sage-teal",
+  equipment: "network-room",
+  other: "waves-misty-teal",
+};
+
+/**
+ * The budget proposal Rigg Survey makes from a sketch: a cover for the kind
+ * of room, the sketch, the indicative flowmap (when it is good enough to
+ * draw), the BOM and the total. No acceptance page: it isn't the final design.
+ */
+export function indicativeProposalDoc(
+  input: { roomId: string; roomName: string; roomType: RoomType; projectName: string; optionId: string; drawn: boolean; tiers: readonly string[]; paper?: PaperSize; hasSketch?: boolean },
+  newId: (prefix: string) => string,
+): ProposalDoc {
+  const { roomId, optionId } = input;
+  const id = () => newId("pb");
+  return ProposalDoc.parse({
+    paper: input.paper ?? "A4",
+    cover: { title: input.roomName.slice(0, 200), subtitle: input.projectName.slice(0, 200), preset: ROOM_COVER[input.roomType], imageFit: "full" },
+    blocks: [
+      { id: id(), kind: "contents" },
+      ...(input.hasSketch === false ? [] : [{ id: id(), kind: "sketch", roomId }]),
+      ...(input.drawn ? [{ id: id(), kind: "flowmap", optionId, note: INDICATIVE_NOTE }] : []),
+      { id: id(), kind: "bom", optionId },
+      { id: id(), kind: "investment" },
+    ],
+    ...(input.tiers.length ? { budgetTiers: { show: input.tiers.length > 1, shown: [...input.tiers] } } : {}),
+  });
+}
+
 /** The rooms and flowmaps a new proposal can start from. */
 export interface ProposalSource {
-  rooms: { id: string; hasSketch: boolean; flowmaps: { id: string; approved: boolean; updatedAt: string; /** It has a linked BOM; absent counts as yes. */ hasBom?: boolean }[] }[];
+  rooms: { id: string; hasSketch: boolean; flowmaps: { id: string; approved: boolean; updatedAt: string; /** It has a linked BOM; absent counts as yes. */ hasBom?: boolean; /** Its other linked BOMs. */ moreBoms?: string[] }[] }[];
   /** The project's independent BOM sheets, which `include.sheets` can pick. */
   sheets?: { id: string }[];
 }
@@ -320,7 +380,7 @@ export function defaultFlowmapOf<F extends { id: string; approved: boolean; upda
   return [...pool].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
 }
 
-/** What someone picked for a new proposal: room ids for sketches, flowmap ids for flowmaps and BOMs. */
+/** What someone picked for a new proposal: room ids for sketches, flowmap ids for flowmaps and BOMs ("flowmap/bom" for one of its other linked BOMs). */
 export const ProposalInclude = z.object({
   sketches: z.array(z.string().max(100)).max(1000).default([]),
   flowmaps: z.array(z.string().max(100)).max(1000).default([]),
@@ -352,12 +412,14 @@ export function defaultProposalDoc(source: ProposalSource, newId: (prefix: strin
       const pick = defaultFlowmapOf(r.flowmaps);
       if (pick) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: pick.id });
       if (pick && pick.hasBom !== false) blocks.push({ id: newId("pb"), kind: "bom", optionId: pick.id });
+      else if (pick?.moreBoms?.length) blocks.push({ id: newId("pb"), kind: "bom", optionId: pick.id, bomId: pick.moreBoms[0] });
       continue;
     }
     for (const f of r.flowmaps) {
       if (flowmaps.has(f.id)) blocks.push({ id: newId("pb"), kind: "flowmap", optionId: f.id });
       // A BOM page only for a flowmap that has a BOM.
       if (boms.has(f.id) && f.hasBom !== false) blocks.push({ id: newId("pb"), kind: "bom", optionId: f.id });
+      for (const bomId of f.moreBoms ?? []) if (boms.has(`${f.id}/${bomId}`)) blocks.push({ id: newId("pb"), kind: "bom", optionId: f.id, bomId });
     }
   }
   const sheets = new Set(include?.sheets);
@@ -477,4 +539,10 @@ export function countedFlowmapIds(
 /** Blocks that show one of a flowmap's views (drawing, BOM, cables, racks): their flowmap. */
 export function blockOptionId(b: ProposalBlock): string | null {
   return b.kind === "flowmap" || b.kind === "bom" || b.kind === "cables" || b.kind === "racks" ? b.optionId : null;
+}
+
+/** Which of a flowmap's linked BOMs a proposal prices it with: its first BOM page's. Undefined: the flowmap's first BOM. */
+export function pricedBomId(doc: Pick<ProposalDoc, "blocks">, optionId: string): string | undefined {
+  for (const b of doc.blocks) if (b.kind === "bom" && b.optionId === optionId) return b.bomId;
+  return undefined;
 }

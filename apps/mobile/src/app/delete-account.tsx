@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Icon } from "../components/Icon";
 import { SyncBar } from "../components/SyncBadge";
 import { Button, Field, Input } from "../components/ui";
@@ -57,7 +57,7 @@ export default function DeleteAccountScreen() {
 
   const blocked = !!plan?.blockers.length;
   return (
-    <View style={[st.root, { paddingTop: insets.top }]}>
+    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === "android"} style={[st.root, { paddingTop: insets.top }]}>
       <SyncBar />
       <View style={[st.nav, column]}>
         <Pressable onPress={() => router.back()} style={st.back} accessibilityLabel="Back to Profile">
@@ -114,7 +114,7 @@ export default function DeleteAccountScreen() {
         )}
         {error ? <Text style={[st.warn, { marginTop: space[5] }]}>{error}</Text> : null}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

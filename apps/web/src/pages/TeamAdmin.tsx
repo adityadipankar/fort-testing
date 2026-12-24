@@ -6,6 +6,7 @@ import { PlanLock } from "../billing/PlanLock";
 import { usePlanIncludes } from "../billing/plan";
 import { timeAgo } from "../editor/Comments";
 import { linkProps, navigate, useLocation } from "../router";
+import { Avatar } from "../ui/Avatar";
 import { FilterChip } from "../ui/FilterChip";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
@@ -246,6 +247,18 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "approved", target: t, rest: "" };
     case "flowmap.unapproved":
       return { verb: "withdrew approval of", target: t, rest: ` (back to ${STATUS_WORD[str(d.to)] ?? str(d.to)})` };
+    case "project.choice_link_created":
+      return { verb: "sent the client a choice of budget tiers for", target: str(d.proposal) || t, rest: ` in ${t}` };
+    case "project.choice_link_updated":
+      return { verb: "sent the client new prices to choose from for", target: str(d.proposal) || t, rest: ` in ${t}` };
+    case "project.choice_link_revoked":
+      return { verb: "withdrew the client's choice link for", target: str(d.proposal) || t, rest: ` in ${t}` };
+    case "project.choice_received":
+      return { verb: "sent their choice for", target: str(d.proposal) || t, rest: ` in ${t}${d.ip ? ` from ${str(d.ip)}` : ""}` };
+    case "project.choice_approved":
+      return { verb: `approved ${str(d.client)}'s choice for`, target: str(d.proposal) || t, rest: ` in ${t}` };
+    case "project.choice_sent_back":
+      return { verb: `sent back ${str(d.client)}'s choice for`, target: str(d.proposal) || t, rest: ` in ${t}${d.note ? `: "${str(d.note)}"` : ""}` };
     case "flowmap.approval_link_created":
       return { verb: d.emailed ? `emailed ${str(d.email)} a client approval link for` : "made a client approval link for", target: t, rest: typeof d.version === "number" ? ` (v${d.version})` : "" };
     case "flowmap.approval_link_revoked":
@@ -304,6 +317,12 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       };
     case "team.library_merged":
       return { verb: "merged", target: t, rest: ` with ${typeof d.merged === "number" ? `${d.merged} duplicate${d.merged === 1 ? "" : "s"}` : "duplicates"} in the team library` };
+    case "team.catalog_sharing_changed":
+      return d.on
+        ? { verb: "turned on sharing product facts with the Rigg catalog for", target: t, rest: `${typeof d.items === "number" ? ` (${d.items} item${d.items === 1 ? "" : "s"})` : ""} and agreed to the sharing terms` }
+        : { verb: "stopped sharing product facts with the Rigg catalog for", target: t, rest: typeof d.items === "number" ? `; ${d.items} item${d.items === 1 ? "" : "s"} taken back` : "" };
+    case "team.catalog_item_changed":
+      return { verb: d.keepPrivate ? "kept" : "allowed", target: t, rest: d.keepPrivate ? " out of the Rigg catalog" : " in the Rigg catalog" };
     case "team.font_removed":
       return { verb: "removed the font", target: t, rest: "" };
     case "team.seat_changed": {
@@ -329,7 +348,7 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
   }
   switch (what) {
     case "created":
-      return { verb: d.sample ? "added the sample project" : d.copyOf ? `made a copy of a ${k}:` : `created ${k}`, target: t, rest: d.fromTemplate ? ` from the template ${str(d.fromTemplate)}` : "" };
+      return { verb: d.sample ? "added the sample project" : d.copyOf ? `made a copy of a ${k}:` : `created ${k}`, target: t, rest: d.fromTemplate ? ` from the template ${str(d.fromTemplate)}` : d.agent ? ` with ${str(d.agent)}` : "" };
     case "renamed":
       return { verb: `renamed ${k}`, target: str(d.from), rest: ` to ${t}` };
     case "trashed":
@@ -432,7 +451,7 @@ function ActivityLog({ members, projects }: { members: Member[]; projects: TeamP
             const showProject = e.project && e.target.kind !== "project";
             return (
               <li key={e.id} className="audit-row">
-                <span className="avatar small">{initialsOf(e.actor.name || e.actor.email || "?")}</span>
+                <Avatar id={e.actor.id} name={e.actor.name || e.actor.email || "?"} avatar={e.actor.avatar} size="small" />
                 <div className="grow">
                   <div className="audit-text">
                     <strong>{e.actor.name || e.actor.email || "RiggStudio"}</strong> {verb} {target && <strong>{target}</strong>}
@@ -458,9 +477,4 @@ function ActivityLog({ members, projects }: { members: Member[]; projects: TeamP
       )}
     </div>
   );
-}
-
-function initialsOf(s: string) {
-  const parts = s.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
 }
