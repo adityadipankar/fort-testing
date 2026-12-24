@@ -313,10 +313,10 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return {
         verb: "imported the price list",
         target: t,
-        rest: ` into the team library${typeof d.added === "number" ? `: ${d.added} added, ${d.updated} updated` : ""}${d.fileName ? ` (${str(d.fileName)})` : ""}`,
+        rest: ` into the team catalog${typeof d.added === "number" ? `: ${d.added} added, ${d.updated} updated` : ""}${d.fileName ? ` (${str(d.fileName)})` : ""}`,
       };
     case "team.library_merged":
-      return { verb: "merged", target: t, rest: ` with ${typeof d.merged === "number" ? `${d.merged} duplicate${d.merged === 1 ? "" : "s"}` : "duplicates"} in the team library` };
+      return { verb: "merged", target: t, rest: ` with ${typeof d.merged === "number" ? `${d.merged} duplicate${d.merged === 1 ? "" : "s"}` : "duplicates"} in the team catalog` };
     case "team.catalog_sharing_changed":
       return d.on
         ? { verb: "turned on sharing product facts with the Rigg catalog for", target: t, rest: `${typeof d.items === "number" ? ` (${d.items} item${d.items === 1 ? "" : "s"})` : ""} and agreed to the sharing terms` }

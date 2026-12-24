@@ -221,7 +221,7 @@ export function LibraryGrid(p: Props) {
 
   // ── Editing ────────────────────────────────────────────────────────────
   const blocked = (f: LibraryField) =>
-    readOnly ? "You can view the library, not change it." : LIBRARY_COMPUTED.has(f) ? "Rigg fills this in when the price changes." : f === "cost" ? p.costLocked : undefined;
+    readOnly ? "You can view the catalog, not change it." : LIBRARY_COMPUTED.has(f) ? "Rigg fills this in when the price changes." : f === "cost" ? p.costLocked : undefined;
 
   const startEdit = (initial?: string) => {
     if (!current || !field) return;
@@ -499,7 +499,7 @@ export function LibraryGrid(p: Props) {
 
   const cols = F.length + (readOnly ? 1 : 2);
   return (
-    <div ref={wrap} className={`lib-grid${readOnly ? " read-only" : ""}`} tabIndex={0} role="grid" aria-label="Team library" aria-rowcount={cells.length} aria-multiselectable onKeyDown={onGridKey} onCopy={onCopy} onCut={onCopy} onPaste={onPaste}>
+    <div ref={wrap} className={`lib-grid${readOnly ? " read-only" : ""}`} tabIndex={0} role="grid" aria-label="Team catalog" aria-rowcount={cells.length} aria-multiselectable onKeyDown={onGridKey} onCopy={onCopy} onCut={onCopy} onPaste={onPaste}>
       <table>
         <colgroup>
           <col className="col-n" />

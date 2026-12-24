@@ -54,7 +54,7 @@ import { reportError } from "./sentry";
 /**
  * Rigg's MCP server: the public API (/v1) as Model Context Protocol
  * tools, so an AI assistant (Claude, ChatGPT, Cursor…) can read a team's
- * projects, sketches, flowmaps, BOMs, cable schedules and library. Two ways in:
+ * projects, sketches, flowmaps, BOMs, cable schedules and team catalog. Two ways in:
  * a team's API key, which sees the whole team, or a person's "Sign in with
  * Rigg" (oauth.ts), which sees what they can open in RiggStudio. Streamable HTTP, stateless: every request is one JSON-RPC
  * message (or a batch) POSTed to /mcp, answered as JSON. The tools
@@ -81,7 +81,7 @@ const SERVER_INFO = { name: "rigg", title: "Rigg", version: "1.1.0" };
 const INSTRUCTIONS =
   "One Rigg team's AV projects. Start with list_projects, then get_project for its rooms and flowmaps. " +
   "A room has a site sketch (get_sketch); a flowmap is the signal flow design (get_flowmap), with a bill of materials (get_bom) and a cable schedule (get_cable_schedule). " +
-  "search_library looks through the team's own saved products. " +
+  "search_library looks through the team catalog: the products the team saved or imported. " +
   "create_flowmap adds a new flowmap to a room from a plan of devices, racks and cables; list_device_types gives the device and cable types it takes. It never changes an existing flowmap. Every other tool only reads. Prices are in minor units (cents).";
 
 /** Who is asking: a team's API key (no viewer), or a person through Sign in with Rigg. */
@@ -336,8 +336,8 @@ function tools(db: Db, deps: McpDeps): Tool[] {
     },
     {
       name: "search_library",
-      title: "Search the team library",
-      description: "Searches the devices, racks and cables the team saved or imported from supplier price lists. Use it to find a product the team already uses, or its price. Matches words in brand, model, name and SKU. Leave the query out to list them all.",
+      title: "Search the team catalog",
+      description: "Searches the team catalog: the devices, racks and cables the team saved or imported from supplier price lists. Use it to find a product the team already uses, or its price. Matches words in brand, model, name and SKU. Leave the query out to list them all.",
       inputSchema: obj({ query: str("Words to look for, e.g. 'shure ceiling mic'."), limit: { type: "integer", minimum: 1, maximum: 200, description: "Most items to return (default 50)." } }),
       outputSchema: answer({ total: { type: "integer", description: "How many items match." }, items: listOf("The items: id, brand, model, name, SKU and price.") }),
       run: async (who, args) => {

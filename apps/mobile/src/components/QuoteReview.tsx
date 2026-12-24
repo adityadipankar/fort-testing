@@ -90,9 +90,9 @@ export function QuoteReview({
       await store.api().saveLibraryItems([out.item]);
       const latest = store.getState().options[option.id]!.option.design;
       change(latest === now ? out.design : (quoteLineForLibrary(latest, line, tier, undefined, () => out.item.id)?.design ?? latest));
-      showToast("Saved to your library");
+      showToast("Saved to your team catalog");
     } catch (e) {
-      Alert.alert("Couldn't save it to your library", problem(e));
+      Alert.alert("Couldn't save it to your team catalog", problem(e));
     }
   };
 
@@ -267,7 +267,7 @@ function LineSheet({
       {product && (
         <Pressable onPress={() => setToLibrary(!toLibrary)} style={st.check} accessibilityRole="checkbox" accessibilityState={{ checked: toLibrary }}>
           <View style={[st.box, toLibrary && st.boxOn]}>{toLibrary && <Icon name="check" size={size["icon-sm"]} color={colors.onBrand} strokeWidth={2.4} />}</View>
-          <Text style={st.checkText}>Save to my library</Text>
+          <Text style={st.checkText}>Save to team catalog</Text>
         </Pressable>
       )}
     </Sheet>

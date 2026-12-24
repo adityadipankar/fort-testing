@@ -32,7 +32,7 @@ async function paddle(method, path, body) {
 
 // Keep in step with packages/core/src/plans.ts (USD per editor per month).
 const PLANS = [
-  { id: "pro", name: "RiggStudio Pro", description: "Unlimited projects, live co-editing, proposals and a team library. Billed per editor.", month: 49, year: 39 },
+  { id: "pro", name: "RiggStudio Pro", description: "Unlimited projects, live co-editing, proposals and a team catalog. Billed per editor.", month: 49, year: 39 },
   { id: "team", name: "RiggStudio Team", description: "Everything in Pro, with unlimited editors, seat rights and an activity log. Billed per editor.", month: 79, year: 69 },
 ];
 

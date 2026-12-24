@@ -62,7 +62,7 @@ export function ProductPicker({
   const groups: [string, Product[], "lib" | "own" | "type"][] = [
     ["In this flowmap", devices(inDesign).filter((p) => !libIds.has(p.id)).filter(f), "own"],
     // Discontinued items last: still there for repairs and matching, but not the first choice.
-    ["Team library", devices(library).filter(f).sort((a, b) => Number(!!a.discontinued) - Number(!!b.discontinued)), "lib"],
+    ["Team catalog", devices(library).filter(f).sort((a, b) => Number(!!a.discontinued) - Number(!!b.discontinued)), "lib"],
     [types.others.length ? `Item types · ${getObjectType(object.objectType)?.label ?? object.name}` : "Item types", types.matches.filter(f), "type"],
     ["Other item types", types.others.filter(f), "type"],
   ];
@@ -114,7 +114,7 @@ export function ProductPicker({
       {kind === "lib" && (
         <button
           className="icon-btn"
-          title="Remove from team library (flowmaps that use it keep their copy)"
+          title="Remove from team catalog (flowmaps that use it keep their copy)"
           onClick={(e) => (e.stopPropagation(), onRemoveFromLibrary(p.id))}
         >
           <Icon name="trash" size="xs" />
@@ -168,7 +168,7 @@ export function ProductPicker({
               <span className="count">{offered.length}</span>
             </div>
             {offered.map((c) => (
-              <div key={c.id} className="popover-item product-row" role="button" tabIndex={0} aria-disabled={taking} title="Adds it to your team library without a price" onClick={() => take(c)} onKeyDown={(e) => e.key === "Enter" && take(c)}>
+              <div key={c.id} className="popover-item product-row" role="button" tabIndex={0} aria-disabled={taking} title="Adds it to your team catalog without a price" onClick={() => take(c)} onKeyDown={(e) => e.key === "Enter" && take(c)}>
                 <Logo brand={c.facts.brand} name={c.facts.model} size="row" />
                 <span className="grow">
                   <div className="model ellipsis">

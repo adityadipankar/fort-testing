@@ -171,7 +171,7 @@ export async function setItemPrivate(db: Db, teamId: string, itemId: string, kee
       .set({ keepPrivate })
       .where(and(eq(libraryItems.id, itemId), eq(libraryItems.teamId, teamId)))
       .returning({ data: libraryItems.data });
-    if (!row) throw new NotFoundError(`Library item ${itemId} not found`);
+    if (!row) throw new NotFoundError(`Catalog item ${itemId} not found`);
     if (keepPrivate) await withdrawItems(tx, teamId, [itemId]);
     else await syncContributions(tx, teamId, [itemId]);
     return row.data;

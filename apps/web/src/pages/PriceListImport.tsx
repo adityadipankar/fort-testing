@@ -165,14 +165,14 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
     setError("");
     try {
       const r = await api.importLibrary({ source: source.trim() || fileName, fileName, items: toSave.map((i) => i.item) });
-      toast(`Library updated: ${r.added} added, ${r.updated} updated`);
+      toast(`Catalog updated: ${r.added} added, ${r.updated} updated`);
       onDone();
     } catch (e) {
       setError(
         e instanceof ApiError && e.status === 402
           ? e.message
           : e instanceof ApiError && e.status === 403
-            ? "You need an editor seat to change the team library."
+            ? "You need an editor seat to change the team catalog."
             : "Couldn't save the import. Check the connection and try again.",
       );
       setBusy(false);
@@ -191,9 +191,9 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
               Import price list
             </h2>
             <span className="muted text-caption">
-              {step === "file" && "Fills or refreshes your team library. Only your team sees it."}
+              {step === "file" && "Fills or refreshes your team catalog. Only your team sees it."}
               {step === "columns" && `${fileName} · say which column is which`}
-              {step === "review" && `${fileName} · nothing is saved until you update the library`}
+              {step === "review" && `${fileName} · nothing is saved until you update the catalog`}
             </span>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} disabled={busy} title="Close (Esc)" aria-label="Close">
@@ -222,7 +222,7 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
             </span>
             <strong>Drop a CSV or Excel file here</strong>
             <p className="muted text-caption">
-              Any supplier's layout works: you say which column holds the brand, model, price and so on. Items already in your library are matched by brand and model (or SKU) and get the new price; the rest can be added.
+              Any supplier's layout works: you say which column holds the brand, model, price and so on. Items already in your catalog are matched by brand and model (or SKU) and get the new price; the rest can be added.
             </p>
             <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
               Choose file
@@ -420,7 +420,7 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
             {counts.new > 0 && (
               <label className="check-label">
                 <input type="checkbox" checked={addNew} onChange={(e) => setAddNew(e.target.checked)} />
-                Add the {counts.new} new item{counts.new === 1 ? "" : "s"} to the library
+                Add the {counts.new} new item{counts.new === 1 ? "" : "s"} to the catalog
                 {!addNew && <span className="faint text-caption">(only items you already have are updated)</span>}
               </label>
             )}
@@ -452,7 +452,7 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
           )}
           {step === "review" && (
             <button type="button" className="btn primary" disabled={busy || !toSave.length} onClick={() => void apply()}>
-              {busy ? "Updating…" : toSave.length ? `Update library (${toSave.length} item${toSave.length === 1 ? "" : "s"})` : "Nothing to update"}
+              {busy ? "Updating…" : toSave.length ? `Update catalog (${toSave.length} item${toSave.length === 1 ? "" : "s"})` : "Nothing to update"}
             </button>
           )}
         </div>

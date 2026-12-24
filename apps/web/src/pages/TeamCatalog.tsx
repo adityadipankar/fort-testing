@@ -51,7 +51,7 @@ export function CatalogSharingBlock({ teamName, members }: { teamName: string; m
   const stop = async () => {
     const ok = await confirmDialog({
       title: "Stop sharing with the Rigg catalog?",
-      body: "Everything your team shared leaves the catalog now. Teams that already added a product to their own library keep their copy.",
+      body: "Everything your team shared leaves the Rigg catalog now. Teams that already added a product to their own team catalog keep their copy.",
       action: "Stop sharing",
       danger: true,
     });
@@ -71,7 +71,7 @@ export function CatalogSharingBlock({ teamName, members }: { teamName: string; m
       </div>
       <p className="muted text-caption">
         {info.sharing
-          ? `Product facts for ${plural(info.shareable, "library item")} are shared, and follow every change to your library. Your prices, costs and supplier terms stay private.`
+          ? `Product facts for ${plural(info.shareable, "catalog item")} are shared, and follow every change to your team catalog. Your prices, costs and supplier terms stay private.`
           : "The Rigg catalog is product facts that teams choose to share: ports, power, size. Any team can use it. You can share yours too. Your prices, costs and supplier terms stay private."}
       </p>
       {info.sharing && (
@@ -81,7 +81,7 @@ export function CatalogSharingBlock({ teamName, members }: { teamName: string; m
           {info.privateIds.length > 0 && `${plural(info.privateIds.length, "item")} kept out. `}
           To keep an item out, use its menu in the{" "}
           <a className="link-btn" {...linkProps("/library")}>
-            library
+            team catalog
           </a>
           .
         </p>
@@ -173,11 +173,11 @@ function ShareFactsDialog({ info, teamName, onClose, onShared }: { info: Catalog
             <FactsPreview facts={info.example} />
           </div>
         ) : (
-          <span className="muted text-caption">Nothing in your library can be shared yet. An item needs a brand and a model.</span>
+          <span className="muted text-caption">Nothing in your team catalog can be shared yet. An item needs a brand and a model.</span>
         )}
         <span className="muted text-caption">
-          {info.shareable > 0 ? `${plural(info.shareable, "library item")} will be shared now, and new ones as you save or import them. ` : ""}
-          A brand Rigg doesn't know shows only once another team has the same product. You can stop at any time, and what you shared leaves the catalog. Copies other teams already added to their libraries stay with them.
+          {info.shareable > 0 ? `${plural(info.shareable, "catalog item")} will be shared now, and new ones as you save or import them. ` : ""}
+          A brand Rigg doesn't know shows only once another team has the same product. You can stop at any time, and what you shared leaves the Rigg catalog. Copies other teams already added to their own team catalogs stay with them.
         </span>
         <label className="check-label">
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />

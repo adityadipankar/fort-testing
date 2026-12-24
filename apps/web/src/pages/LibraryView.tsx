@@ -231,7 +231,7 @@ export function LibraryView() {
     const list = latest.current.filter((p) => ids.includes(p.id));
     const real = list.filter((p) => p.name);
     if (real.length) {
-      const title = real.length === 1 ? `Remove ${itemTitle(real[0]!)} from the library?` : `Remove ${real.length} items from the library?`;
+      const title = real.length === 1 ? `Remove ${itemTitle(real[0]!)} from the catalog?` : `Remove ${real.length} items from the catalog?`;
       const ok = await confirmDialog({ title, body: `Flowmaps that use ${real.length === 1 ? "it" : "them"} keep their own copy. This can't be undone.`, action: "Remove", danger: true });
       if (!ok) return;
     }
@@ -268,11 +268,11 @@ export function LibraryView() {
         ? [keptOut.has(p.id) ? { label: "Share with the Rigg catalog", icon: "share" as const, onSelect: () => void setKeepOut(p, false) } : { label: "Keep out of the Rigg catalog", icon: "lock" as const, onSelect: () => void setKeepOut(p, true) }]
         : []),
       "separator",
-      { label: `Remove${all} from the library`, icon: "trash", danger: true, onSelect: () => void remove(ids) },
+      { label: `Remove${all} from the catalog`, icon: "trash", danger: true, onSelect: () => void remove(ids) },
     ];
   };
 
-  if (lib.failed) return <div className="gaps">Couldn't load the library. Refresh to try again.</div>;
+  if (lib.failed) return <div className="gaps">Couldn't load the catalog. Refresh to try again.</div>;
   if (!items) return <div className="empty">Loading…</div>;
 
   const chip = (f: Filter, icon: IconName, label: string, title: string) =>
@@ -315,7 +315,7 @@ export function LibraryView() {
         <span className="tile lg sketch">
           <Icon name="library" />
         </span>
-        <strong>Your team library is empty</strong>
+        <strong>Your team catalog is empty</strong>
         <p className="muted lib-empty-note">
           Import a price list (CSV or Excel) and match its columns, or type items in as you would in a spreadsheet. Only your team sees it, and you pick items from it when you choose a device.
         </p>
@@ -340,7 +340,7 @@ export function LibraryView() {
           <span className="search-icon">
             <Icon name="search" />
           </span>
-          <input className="input" placeholder="Search the library…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the library" />
+          <input className="input" placeholder="Search the catalog…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the catalog" />
         </div>
         <span className="grow faint text-caption lib-count">{shownCount === items.length ? count(named.length, "item") : `${shownCount} of ${named.length}`}</span>
         <SaveStatus state={lib.saveState} />
@@ -392,7 +392,7 @@ export function LibraryView() {
         empty="Nothing matches."
       />
       {dialog}
-      {menu && <ContextMenu at={menu.at} items={menuItems(menu.ids)} label="Library items" onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu at={menu.at} items={menuItems(menu.ids)} label="Catalog items" onClose={() => setMenu(null)} />}
       {merging && (
         <MergeLibraryDialog
           items={merging}

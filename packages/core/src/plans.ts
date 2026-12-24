@@ -111,7 +111,7 @@ export const PLANS: Record<PlanId, PlanInfo> = {
       "Live co-editing and comments",
       "Branded proposals, no Rigg mark",
       "Invoices, with QuickBooks and Xero export",
-      "Team library of your own products",
+      "Team catalog of your own products",
       "API, webhooks and AI agents",
       "Email support",
     ],

@@ -76,7 +76,7 @@ export function OAuthPage({ search }: { search: string }) {
           <li>
             <Icon name="check" size="sm" />
             <span>
-              Reads the projects, sketches, flowmaps, BOMs and cable schedules you can open in {session.teams.find((t) => t.id === teamId)?.name ?? "your team"}, and its library
+              Reads the projects, sketches, flowmaps, BOMs and cable schedules you can open in {session.teams.find((t) => t.id === teamId)?.name ?? "your team"}, and its catalog
             </span>
           </li>
           {app.write && (
