@@ -110,6 +110,7 @@ import { EditorHeader, type EditorPanes } from "../ui/EditorHeader";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { api, newId } from "../api";
 import { Canvas, pinAnchor, bundleCables, bundleId, type CanvasControls, type MapItem, type MyChat, type PinTarget, type Selection, type Tool, type ViewArea, type Point } from "../editor/Canvas";
+import { CommentsPanel } from "../editor/CommentsPanel";
 import { MentionPeople, NewThread, ThreadView, currentCommenter, makeCommentActions } from "../editor/Comments";
 import { useOpenDevices } from "../editor/openDevices";
 import { LayersPanel } from "../editor/LayersPanel";
@@ -212,8 +213,8 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
     if (view !== "bom" && hiddenRights?.flowmap === "none" && hiddenRights.bom !== "none") navigate(`/options/${optionId}/bom`, { replace: true });
   }, [view, hiddenRights, optionId]);
   // The right panel's tabs: Overview (or what is selected), Checks, and Sketch, the sketch this
-  // flowmap was made from (also opened by /options/:id/sketch). Version history takes the panel over.
-  const [rightTab, setRightTab] = useState<"main" | "checks" | "sketch" | "history">(site ? "sketch" : "main");
+  // flowmap was made from (also opened by /options/:id/sketch). Version history and comments take the panel over.
+  const [rightTab, setRightTab] = useState<"main" | "checks" | "sketch" | "history" | "comments">(site ? "sketch" : "main");
   const wideRight = rightTab === "sketch" || rightTab === "history";
   const rightSide = wideRight ? "site" : "right";
   useEffect(() => void (site && setRightTab("sketch")), [site]);
@@ -260,7 +261,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
   const checksOpen = rightTab === "checks";
   const [checkHover, setCheckHover] = useState<Issue | null>(null);
   const [checkPicked, setCheckPicked] = useState<string | null>(null);
-  const showTab = (t: "main" | "checks" | "sketch" | "history") => (setRightTab(t), setCheckHover(null), setCheckPicked(null), t !== "history" && setVersion(null));
+  const showTab = (t: "main" | "checks" | "sketch" | "history" | "comments") => (setRightTab(t), setCheckHover(null), setCheckPicked(null), t !== "history" && setVersion(null));
   const openChecks = () => showTab("checks");
   const closeChecks = () => showTab("main");
   const openHistory = () => {
@@ -493,6 +494,12 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
     share({ selection: selKey ? { kind: selKey.slice(0, selKey.indexOf(":")), id: selKey.slice(selKey.indexOf(":") + 1) } : null });
   }, [share, selKey]);
 
+  // Picking something on the map shows its properties again.
+  const picked = !!selKey || liveMulti.length > 1 || liveSelection?.kind === "bundle";
+  useEffect(() => {
+    if (picked) setRightTab((t) => (t === "comments" ? "main" : t));
+  }, [picked]);
+
   /** Several things at once (no group expansion); one is a plain selection. */
   const setMany = useCallback((items: MapItem[]) => {
     if (items.length > 1) {
@@ -722,10 +729,19 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
     return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   };
 
-  // Comment tool (C): click anywhere on the map to drop a pin; C or Esc again goes back to select.
+  // Comment tool (C): opens the comments pane, and a click anywhere on the map drops a pin.
+  // C again goes back to select and closes the pane; Esc only goes back to select.
   const startComment = () => {
+    if (tool === "comment") {
+      setTool("select");
+      if (rightTab === "comments") showTab("main");
+      return;
+    }
     setSelection(null);
-    setTool(tool === "comment" ? "select" : "comment");
+    setMultiSel([]);
+    setTool("comment");
+    if (!panels.props) setPanels({ ...panels, props: true });
+    showTab("comments");
   };
   const commentActions = makeCommentActions(ed.updateComments, currentCommenter());
   const openThread = (id: string, at?: Anchor) => {
@@ -883,7 +899,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
         addObjectItem(null, at, edit),
         "separator",
         ...tidyItem(design.areas.map((a) => a.id), edit),
-        { label: "Comment", hint: "C", onSelect: () => setTool("comment") },
+        { label: "Comment", hint: "C", onSelect: () => tool !== "comment" && startComment() },
         { label: "Zoom to fit", hint: k("Shift", "1"), onSelect: () => controls.current?.fit() },
         { label: "Keyboard shortcuts", hint: "?", onSelect: () => setHelpOpen(true) },
       );
@@ -1328,6 +1344,15 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               onSaveCurrent={ed.viewOnly ? undefined : () => setNaming("current")}
               onClose={() => showTab("main")}
             />
+          ) : panels.props && rightTab === "comments" ? (
+            <CommentsPanel
+              design={design}
+              actions={commentActions}
+              showThread={showThread}
+              showResolved={showResolved}
+              setShowResolved={setShowResolved}
+              onClose={() => (tool === "comment" && setTool("select"), showTab("main"))}
+            />
           ) : panels.props && (
             <div className="right-stack">
               <div className="panel-tabs" role="tablist" aria-label="Right panel">
@@ -1384,10 +1409,6 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               openProductPicker={(objectId, at, tier) => setPopup({ kind: "product", objectId, at, tier })}
               openPortPicker={(objectId, portId, at) => setPopup({ kind: "port", from: { objectId, portId }, at })}
               summary={summary}
-              comments={commentActions}
-              showThread={showThread}
-              showResolved={showResolved}
-              setShowResolved={setShowResolved}
               multi={{ items: liveMulti, grouped: !!selectedGroup, arrange: arrangeSelected, group: groupSelected, ungroup: ungroupSelected, remove: removeSelected }}
             />
             </UnitProvider>

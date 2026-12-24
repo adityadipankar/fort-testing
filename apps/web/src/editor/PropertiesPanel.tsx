@@ -22,9 +22,6 @@ import {
   updateProduct,
   detachProduct,
   putProduct,
-  isPin,
-  type Comment,
-  type CommentThread,
   type DeviceObject,
   type Issue,
   type BomItem,
@@ -36,9 +33,7 @@ import {
 } from "@signal/core";
 import { formatLength, mapLockOf, rackMinSize, resizeRack, setMapLocked } from "@signal/core";
 import { useLengthUnit } from "../survey/unit";
-import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { Avatar } from "../ui/Avatar";
-import { MentionPeople, ThreadView, timeAgo, useThreads, type CommentActions } from "./Comments";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { Logo } from "../ui/Logo";
@@ -83,11 +78,6 @@ interface Props {
   openProductPicker: (objectId: string, at: Anchor, tier?: string) => void;
   openPortPicker: (objectId: string, portId: string, at: Anchor) => void;
   summary: ReactNode;
-  comments: CommentActions;
-  /** Open a pinned thread on the map. */
-  showThread: (id: string) => void;
-  showResolved: boolean;
-  setShowResolved: (v: boolean) => void;
   /** Several things selected at once: align, space, group and delete them together. */
   multi?: MultiActions;
 }
@@ -306,7 +296,6 @@ export function PropertiesPanel(p: Props) {
   return (
     <aside className="panel right">
       {p.summary}
-      <Comments {...p} />
     </aside>
   );
 }
@@ -911,91 +900,6 @@ export function IssuesList({ issues, design, select, title = "Checks" }: { issue
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-/**
- * Comments in the side panel, with nothing selected: every thread on the
- * flowmap, newest activity first; a pin's thread opens on the map. Comments
- * belong to the map, so objects, cables and areas have none of their own.
- */
-function Comments(p: Props) {
-  const { design, comments: actions } = p;
-  const [open, setOpen] = useState<string | null>(null);
-  const people = useContext(MentionPeople);
-  const threads = useThreads(design.comments);
-  const shown = threads.filter((t) => !t.root.resolved || p.showResolved || open === t.root.id);
-  const resolvedCount = threads.filter((t) => t.root.resolved).length;
-  const where = (c: Comment) => {
-    if (!isPin(c)) return "flowmap";
-    const { areaId } = c.target;
-    return areaId ? `map · ${design.areas.find((a) => a.id === areaId)?.name ?? "area"}` : "map";
-  };
-  const show = (c: Comment) => {
-    if (isPin(c)) p.showThread(c.id);
-    else setOpen(open === c.id ? null : c.id);
-  };
-  const last = (t: CommentThread) => (t.replies.length ? t.replies[t.replies.length - 1]!.createdAt : t.root.createdAt);
-  return (
-    <div className="section">
-      <h3>
-        <span>
-          Comments {threads.length > 0 && <span className="muted">· {threads.length - resolvedCount} open</span>}
-        </span>
-        <span className="grow" />
-        {resolvedCount > 0 && (
-          <label className="check-label muted">
-            <input type="checkbox" checked={p.showResolved} onChange={(e) => p.setShowResolved(e.target.checked)} /> Resolved ({resolvedCount})
-          </label>
-        )}
-      </h3>
-      {[...shown]
-        .sort((a, b) => last(b).localeCompare(last(a)))
-        .map((t) =>
-          open === t.root.id ? (
-            <ThreadView key={t.root.id} thread={t} actions={actions} compact />
-          ) : (
-            <button key={t.root.id} className={`comment-item${t.root.resolved ? " resolved" : ""}`} onClick={() => show(t.root)}>
-              <Avatar id={t.root.authorId} name={t.root.author} avatar={people.find((p) => p.id === t.root.authorId)?.avatar} size="small" />
-              <span className="comment-item-main">
-                <span className="comment-msg-head">
-                  <span className="comment-author ellipsis">{t.root.author}</span>
-                  <span className="comment-time">{timeAgo(t.root.createdAt)}</span>
-                </span>
-                <span className="comment-item-text">{t.root.text}</span>
-                <span className="comment-item-meta">
-                  on {where(t.root)}
-                  {t.replies.length ? ` · ${t.replies.length} ${t.replies.length === 1 ? "reply" : "replies"}` : ""}
-                  {t.root.resolved ? " · resolved" : ""}
-                </span>
-              </span>
-            </button>
-          ),
-        )}
-      {threads.length === 0 && (
-        <p className="muted comment-empty">
-          Press <kbd>C</kbd> and click anywhere on the map to leave a comment.
-        </p>
-      )}
-      <NewGeneral placeholder="Comment on the whole flowmap…" onPost={(text) => actions.post({ kind: "canvas", position: { x: 0, y: 0 } }, text)} />
-    </div>
-  );
-}
-
-function NewGeneral({ placeholder, onPost }: { placeholder: string; onPost: (text: string) => void }) {
-  const [text, setText] = useState("");
-  const add = () => {
-    if (!text.trim()) return;
-    onPost(text);
-    setText("");
-  };
-  return (
-    <div className="row mt-sm">
-      <input className="input" placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
-      <button className="btn" onClick={add} disabled={!text.trim()}>
-        Post
-      </button>
     </div>
   );
 }
