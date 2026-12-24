@@ -65,6 +65,7 @@ export function PageList({
   warning,
   onMove,
   onMenu,
+  onOpen,
 }: {
   groups: PageGroup[];
   head: string;
@@ -79,6 +80,8 @@ export function PageList({
   warning?: string;
   onMove: (id: string, beforeId: string | null) => void;
   onMenu: (id: string, at: { x: number; y: number }) => void;
+  /** Double-click: open what the page is drawn from. */
+  onOpen?: (id: string) => void;
 }) {
   const [drag, setDrag] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string | null; after: boolean } | null>(null);
@@ -119,6 +122,7 @@ export function PageList({
             }}
             onDragEnd={() => (setDrag(null), setDrop(null))}
             onDragOver={(e) => over(e, g)}
+            onDoubleClick={() => g.blockId && onOpen?.(g.blockId)}
             onContextMenu={(e) => {
               if (!g.blockId) return;
               e.preventDefault();
@@ -178,6 +182,7 @@ export const Preview = function Preview({
   pxW,
   sel,
   onPick,
+  onOpen,
   headRoom,
 }: {
   ref: React.Ref<PreviewHandle>;
@@ -186,6 +191,8 @@ export const Preview = function Preview({
   pxW: number;
   sel: Selection;
   onPick: (blockId: string | null, kind: PageLike["kind"]) => void;
+  /** Double-click: open what the page is drawn from. */
+  onOpen?: (blockId: string) => void;
   /** Start the pages below the header's controls, which float over them when there is no settings pane. */
   headRoom: boolean;
 }) {
@@ -194,6 +201,8 @@ export const Preview = function Preview({
   const [width, setWidth] = useState(0);
   const picked = useRef(onPick);
   picked.current = onPick;
+  const opened = useRef(onOpen);
+  opened.current = onOpen;
   const desk = `${DESK_CSS}.page{cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}`;
 
   useEffect(() => {
@@ -251,6 +260,12 @@ export const Preview = function Preview({
           if (!page) return;
           const i = [...d.querySelectorAll(".page")].indexOf(page);
           picked.current(page.dataset.block ?? null, i === 0 ? "cover" : page.dataset.block ? "text" : "blank");
+        });
+        d?.addEventListener("dblclick", (e) => {
+          const id = ((e.target as HTMLElement).closest(".page") as HTMLElement | null)?.dataset.block;
+          if (!id || !opened.current) return;
+          d.getSelection()?.removeAllRanges();
+          opened.current(id);
         });
         setReady(true);
       }}
