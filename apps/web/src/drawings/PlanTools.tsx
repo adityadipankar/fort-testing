@@ -2,7 +2,7 @@ import { DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@si
 import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
 import { isClean, planScales } from "@signal/report";
-import type { PlanStep } from "./FloorPlanDialog";
+import type { PlanStep } from "./FloorPlanSteps";
 import { Select } from "../ui/Select";
 import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";

@@ -5,7 +5,7 @@ import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
-import { useExitAnimation } from "../ui/useExitAnimation";
+import { createPortal } from "react-dom";
 import { besideLine } from "./besideLine";
 import { cropAround, CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
 import { findRoom, linesPage, openPlanFile, openStoredPlan, MAX_SVG_BYTES, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
@@ -45,16 +45,18 @@ export type PlanSource = { file: File } | { plan: FloorPlan; link: string; /** T
 
 /**
  * Adding a room's floor plan (Aditya, 2026-12-24), one step at a time: which
- * page, what part of it, how long something on it is, and which room. Nothing
- * reaches the package before "Add to package".
+ * page, what part of it, how long something on it is, and which room. All of it
+ * happens on the room's own sheet, with what to do next in the settings beside
+ * it. Nothing reaches the package before "Add to package".
  */
-export function FloorPlanDialog({
+export function FloorPlanSteps({
   packageId,
   roomName,
   unit,
   source,
   start = "crop",
   replacing,
+  panel,
   onClose,
   onDone,
 }: {
@@ -66,12 +68,12 @@ export function FloorPlanDialog({
   start?: PlanStep;
   /** The room has a floor plan and this file takes its place. */
   replacing?: boolean;
+  /** Where what to do next goes: the settings beside the sheet. */
+  panel: HTMLElement | null;
   onClose: () => void;
   /** `blob`: what was stored, to show before there is a link to it. */
   onDone: (plan: FloorPlan, blob?: Blob) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useExitAnimation(ref);
   const stored = "plan" in source ? source.plan : null;
   const [file, setFile] = useState<PlanFile | null>(null);
   const [page, setPage] = useState<PlanPage | null>(null);
@@ -323,213 +325,219 @@ export function FloorPlanDialog({
   });
 
   const action = stored ? "Save" : replacing ? "Replace floor plan" : "Add to package";
-  return (
-      <div ref={ref} className="modal-scrim">
-        <div className="modal fp-modal" role="dialog" aria-modal="true" aria-labelledby="fp-title">
-          <div className="modal-head">
-            {back && !stored && (
-              <button type="button" className="icon-btn" title="Back" aria-label="Back" disabled={busy} onClick={back}>
-                <Icon name="back" />
-              </button>
-            )}
-            <h2 id="fp-title" className="text-h4 grow ellipsis">
-              {stored ? "Edit" : replacing ? "Replace" : "Add"} floor plan: {roomName}
-            </h2>
-            {step !== "page" && (
-              <ol className="fp-steps">
-                {steps.map((s, i) => (
-                  <li key={s.id} className={s.id === step ? "on" : ""} aria-current={s.id === step ? "step" : undefined}>
-                    {stored ? (
-                      <button type="button" className="fp-step" disabled={busy || !mayNext || ((s.id === "look" || s.id === "openings") && !closed)} title={(s.id === "look" || s.id === "openings") && !closed ? "Outline the room first" : undefined} onClick={() => go(s.id)}>
-                        {s.label}
-                      </button>
-                    ) : (
-                      `${i + 1}. ${s.label}`
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
-            <button type="button" className="icon-btn" onClick={onClose} disabled={busy} title="Close (Esc)" aria-label="Close">
-              <Icon name="close" />
+  const settings = (
+    <div className="fp-settings" role="group" aria-labelledby="fp-title">
+      <div className="panel-head">
+        {back && !stored && (
+          <button type="button" className="icon-btn" title="Back" aria-label="Back" disabled={busy} onClick={back}>
+            <Icon name="back" size="sm" />
+          </button>
+        )}
+        <span id="fp-title" className="grow ellipsis">
+          {stored ? "Edit" : replacing ? "Replace" : "Add"} floor plan
+        </span>
+        <button type="button" className="icon-btn" onClick={onClose} disabled={busy} title="Close (Esc)" aria-label="Close">
+          <Icon name="close" size="sm" />
+        </button>
+      </div>
+      <div className="section">
+        <p>{roomName}</p>
+        {step !== "page" && (
+          <ol className="fp-steps">
+            {steps.map((s, i) => (
+              <li key={s.id} className={s.id === step ? "on" : ""} aria-current={s.id === step ? "step" : undefined}>
+                {stored ? (
+                  <button type="button" className="fp-step" disabled={busy || !mayNext || ((s.id === "look" || s.id === "openings") && !closed)} title={(s.id === "look" || s.id === "openings") && !closed ? "Outline the room first" : undefined} onClick={() => go(s.id)}>
+                    {s.label}
+                  </button>
+                ) : (
+                  <>
+                    <span className="fp-step-no">{i < at ? <Icon name="check" size="xs" /> : i + 1}</span> {s.label}
+                  </>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+      <div className="section fp-now">
+        <div className="fp-ask" aria-live="polite">
+          {step === "page" && file && <p>Pick the page with this room on it.</p>}
+          {step === "lines" && lines.lines && page && (
+            <>
+              <p>
+                {lines.picked.size ? `${lines.picked.size.toLocaleString()} picked.` : `${lines.lines.shapes.some((s) => s.layer !== undefined) ? "Switch off the layers this sheet doesn't need. Or click a line, or drag a box around several" : "Click a line, or drag a box around what this sheet doesn't need"}, then press Delete.`}
+                {says.note && !lines.picked.size && <span className="muted"> {says.note}</span>}
+              </p>
+              {lines.picked.size > 0 && (
+                <>
+                  <button type="button" className="btn" title="Delete (⌫)" onClick={lines.removePicked}>
+                    <Icon name="trash" size="sm" /> Delete
+                  </button>
+                  <button type="button" className="btn" title="Pick everything drawn the same way: all words, or all lines of this kind" onClick={lines.similar}>
+                    Select similar
+                  </button>
+                  {lines.ungroup && (
+                    <button type="button" className="btn" title="Pick its lines one by one (⇧⌘G). Double-click does it for a single line" onClick={lines.ungroup}>
+                      Ungroup
+                    </button>
+                  )}
+                  <button type="button" className="btn" title="Delete everything else" onClick={lines.keepPicked}>
+                    Keep only this
+                  </button>
+                </>
+              )}
+              {lines.undo && (
+                <button type="button" className="btn" title="Undo (⌘Z)" onClick={lines.undo}>
+                  <Icon name="undo" size="sm" /> Undo
+                </button>
+              )}
+              {!lines.picked.size && !restored && "plan" in source && source.full && (
+                <button type="button" className="btn" disabled={busy} title="Bring back everything that was deleted" onClick={() => void restore()}>
+                  Bring everything back
+                </button>
+              )}
+            </>
+          )}
+          {step === "crop" && page && crop && (
+            <>
+              <p>Drag the frame to what the sheet should show, or keep the whole page. You can change it later.</p>
+              {(crop.width < page.width || crop.height < page.height) && (
+                <button type="button" className="btn" onClick={() => (setCrop({ x: 0, y: 0, width: page.width, height: page.height }), setCropped(true))}>
+                  Whole page
+                </button>
+              )}
+            </>
+          )}
+          {step === "scale" && crop && (
+            <>
+              <p>{ends.length < 2 ? (ends.length ? "Now click its other end." : !stored && says.mmPerUnit ? "This size comes from the drawing. If it's wrong, click one end of something whose length you know." : stored ? "To change the scale, click one end of something whose length you know." : "Click one end of something whose length you know, such as a dimension line or a wall.") : stored && !measured ? "This is the length the scale was set from. Type another, or click two other points." : "How long is it?"}</p>
+              {!stored && says.mmPerUnit && measured && (
+                <button type="button" className="btn" onClick={() => (setEnds([]), setLength(""), setMeasured(false))}>
+                  Use the drawing's size
+                </button>
+              )}
+              {mmPerUnit && (
+                <span className="muted">
+                  This crop is {formatLength(crop.width * mmPerUnit, lengthMm > 0 ? lengthUnit : unit)} wide and {formatLength(crop.height * mmPerUnit, lengthMm > 0 ? lengthUnit : unit)} high.
+                </span>
+              )}
+            </>
+          )}
+          {step === "openings" && <OpeningTools openings={openings} unit={unit} />}
+          {step === "look" && <p>Pick how the sheet shows the room. You can switch later, and the original is always kept. A trace is a close copy of the walls, windows and doors.</p>}
+          {step === "room" && (
+            <>
+              <p>
+                {looking
+                  ? "Finding the walls…"
+                  : byHand
+                    ? `${notFound ? "Rigg couldn't find walls all the way round. " : ""}Click each corner of the room, then the first one again. Type a length to set a wall exactly.`
+                    : closed
+                      ? "Drag a corner to move it. Press a wall to add one, or pick one and press Delete to remove it. Click elsewhere to outline another room."
+                      : "Click an empty part of the floor in this room, and Rigg outlines its walls."}
+              </p>
+              {!looking && corner !== null && (
+                <button type="button" className="btn" disabled={closed && room.length <= 3} title={closed && room.length <= 3 ? "A room needs three corners" : "Remove this corner (⌫)"} onClick={() => removeCorner(corner)}>
+                  <Icon name="trash" size="sm" /> Remove corner
+                </button>
+              )}
+              {!looking && !byHand && (
+                <button type="button" className="btn" onClick={drawByHand}>
+                  Click the corners instead
+                </button>
+              )}
+              {!looking && byHand && (
+                <button type="button" className="btn" onClick={() => (setRoom([]), setByHand(false), setNotFound(false))}>
+                  Find the walls
+                </button>
+              )}
+            </>
+          )}
+        </div>
+        {error && (
+          <div className="auth-error" role="alert">
+            <Icon name="alert" />
+            <span>{error}</span>
+          </div>
+        )}
+        <div className="btn-row">
+            <button type="button" className="btn" disabled={busy} onClick={onClose}>
+              Cancel
             </button>
-          </div>
-
-          {step === "page" ? (
-            file ? <Pages file={file} picked={pageNo} onPick={(no) => (no === pageNo && page ? setStep(lines.lines ? "lines" : "crop") : void openPage(file, no))} /> : <div className="fp-wait">{!error && <Waiting>Opening the file</Waiting>}</div>
-          ) : step === "look" && page && crop && mmPerUnit ? (
-            <PlanLooks plan={{ width: page.width, height: page.height, crop, mmPerUnit, room, openings: openings.kept }} url={page.url} unit={unit} clean={clean} onClean={setClean} />
-          ) : page && crop && step !== "look" ? (
-            <div className="fp-work">
-              <Stage
-                lines={lines}
-                openings={openings}
-                page={page}
-                crop={crop}
-                step={step}
-                unit={unit}
-                mmPerUnit={mmPerUnit}
-                ends={ends}
-                room={room}
-                byHand={byHand}
-                looking={looking}
-                corner={corner}
-                onCorner={setCorner}
-                onCrop={(c) => (setCrop(c), setCropped(true))}
-                onEnds={(p) => (setEnds(p), setMeasured(true))}
-                onRoom={setRoom}
-                onClosed={() => (setByHand(false), setNotFound(false))}
-                onInside={(p) => void pickRoom(p)}
-              >
-                <input
-                  className="input mono fp-length"
-                  autoFocus
-                  onFocus={(e) => e.target.select()}
-                  value={length}
-                  placeholder={lengthFieldValue(3200, lengthUnit)}
-                  aria-label="Length of the line"
-                  title="You can type the unit too: 3.2 m, 320 cm, 10'-6&quot;"
-                  onChange={(e) => (setLength(e.target.value), setMeasured(true))}
-                  onKeyDown={(e) => e.key === "Enter" && mayNext && (stored ? void done() : next?.())}
-                />
-                <Select value={lengthUnit} aria-label="Unit of the length" onChange={(e) => pickUnit(e.target.value as LengthUnit)}>
-                  {LENGTH_UNITS.filter((u) => u.id !== "pt").map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.label}
-                    </option>
-                  ))}
-                </Select>
-              </Stage>
-              {step === "lines" && <PlanLayers lines={lines} />}
-            </div>
-          ) : (
-            <div className="fp-wait">{!error && <Waiting>Reading the page</Waiting>}</div>
-          )}
-
-          {error && (
-            <div className="auth-error" role="alert">
-              <Icon name="alert" />
-              <span>{error}</span>
-            </div>
-          )}
-          <div className="fp-foot">
-            <div className="fp-ask" aria-live="polite">
-              {step === "page" && file && <p>Pick the page with this room on it.</p>}
-              {step === "lines" && lines.lines && page && (
-                <>
-                  <p>
-                    {lines.picked.size ? `${lines.picked.size.toLocaleString()} picked.` : `${lines.lines.shapes.some((s) => s.layer !== undefined) ? "Switch off the layers this sheet doesn't need. Or click a line, or drag a box around several" : "Click a line, or drag a box around what this sheet doesn't need"}, then press Delete.`}
-                    {says.note && !lines.picked.size && <span className="muted"> {says.note}</span>}
-                  </p>
-                  {lines.picked.size > 0 && (
-                    <>
-                      <button type="button" className="btn" title="Delete (⌫)" onClick={lines.removePicked}>
-                        <Icon name="trash" size="sm" /> Delete
-                      </button>
-                      <button type="button" className="btn" title="Pick everything drawn the same way: all words, or all lines of this kind" onClick={lines.similar}>
-                        Select similar
-                      </button>
-                      {lines.ungroup && (
-                        <button type="button" className="btn" title="Pick its lines one by one (⇧⌘G). Double-click does it for a single line" onClick={lines.ungroup}>
-                          Ungroup
-                        </button>
-                      )}
-                      <button type="button" className="btn" title="Delete everything else" onClick={lines.keepPicked}>
-                        Keep only this
-                      </button>
-                    </>
-                  )}
-                  {lines.undo && (
-                    <button type="button" className="btn" title="Undo (⌘Z)" onClick={lines.undo}>
-                      <Icon name="undo" size="sm" /> Undo
-                    </button>
-                  )}
-                  {!lines.picked.size && !restored && "plan" in source && source.full && (
-                    <button type="button" className="btn" disabled={busy} title="Bring back everything that was deleted" onClick={() => void restore()}>
-                      Bring everything back
-                    </button>
-                  )}
-                </>
-              )}
-              {step === "crop" && page && crop && (
-                <>
-                  <p>Drag the frame to what the sheet should show, or keep the whole page. You can change it later.</p>
-                  {(crop.width < page.width || crop.height < page.height) && (
-                    <button type="button" className="btn" onClick={() => (setCrop({ x: 0, y: 0, width: page.width, height: page.height }), setCropped(true))}>
-                      Whole page
-                    </button>
-                  )}
-                </>
-              )}
-              {step === "scale" && crop && (
-                <>
-                  <p>{ends.length < 2 ? (ends.length ? "Now click its other end." : !stored && says.mmPerUnit ? "This size comes from the drawing. If it's wrong, click one end of something whose length you know." : stored ? "To change the scale, click one end of something whose length you know." : "Click one end of something whose length you know, such as a dimension line or a wall.") : stored && !measured ? "This is the length the scale was set from. Type another, or click two other points." : "How long is it?"}</p>
-                  {!stored && says.mmPerUnit && measured && (
-                    <button type="button" className="btn" onClick={() => (setEnds([]), setLength(""), setMeasured(false))}>
-                      Use the drawing's size
-                    </button>
-                  )}
-                  {mmPerUnit && (
-                    <span className="muted">
-                      This crop is {formatLength(crop.width * mmPerUnit, lengthMm > 0 ? lengthUnit : unit)} wide and {formatLength(crop.height * mmPerUnit, lengthMm > 0 ? lengthUnit : unit)} high.
-                    </span>
-                  )}
-                </>
-              )}
-              {step === "openings" && <OpeningTools openings={openings} unit={unit} />}
-              {step === "look" && <p>Pick how the sheet shows the room. You can switch later, and the original is always kept. A trace is a close copy of the walls, windows and doors.</p>}
-              {step === "room" && (
-                <>
-                  <p>
-                    {looking
-                      ? "Finding the walls…"
-                      : byHand
-                        ? `${notFound ? "Rigg couldn't find walls all the way round. " : ""}Click each corner of the room, then the first one again. Type a length to set a wall exactly.`
-                        : closed
-                          ? "Drag a corner to move it. Press a wall to add one, or pick one and press Delete to remove it. Click elsewhere to outline another room."
-                          : "Click an empty part of the floor in this room, and Rigg outlines its walls."}
-                  </p>
-                  {!looking && corner !== null && (
-                    <button type="button" className="btn" disabled={closed && room.length <= 3} title={closed && room.length <= 3 ? "A room needs three corners" : "Remove this corner (⌫)"} onClick={() => removeCorner(corner)}>
-                      <Icon name="trash" size="sm" /> Remove corner
-                    </button>
-                  )}
-                  {!looking && !byHand && (
-                    <button type="button" className="btn" onClick={drawByHand}>
-                      Click the corners instead
-                    </button>
-                  )}
-                  {!looking && byHand && (
-                    <button type="button" className="btn" onClick={() => (setRoom([]), setByHand(false), setNotFound(false))}>
-                      Find the walls
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn" disabled={busy} onClick={onClose}>
-                Cancel
+            {stored && (
+              <button type="button" className="btn primary" disabled={busy || looking || !mayNext} onClick={() => void done()}>
+                {action}
               </button>
-              {stored && (
-                <button type="button" className="btn primary" disabled={busy || looking || !mayNext} onClick={() => void done()}>
-                  {action}
-                </button>
-              )}
-              {!stored && next && step !== "page" && (
-                <button type="button" className="btn primary" disabled={!mayNext || looking} onClick={next}>
-                  Next
-                </button>
-              )}
-              {!stored && !next && (step === "room" || step === "look") && (
-                <button type="button" className="btn primary" disabled={busy || looking || !page} title={closed ? undefined : "You can outline the room later"} onClick={() => void done()}>
-                  {busy ? <Waiting>Adding</Waiting> : action}
-                </button>
-              )}
-            </div>
-          </div>
+            )}
+            {!stored && next && step !== "page" && (
+              <button type="button" className="btn primary" disabled={!mayNext || looking} onClick={next}>
+                Next
+              </button>
+            )}
+            {!stored && !next && (step === "room" || step === "look") && (
+              <button type="button" className="btn primary" disabled={busy || looking || !page} title={closed ? undefined : "You can outline the room later"} onClick={() => void done()}>
+                {busy ? <Waiting>Adding</Waiting> : action}
+              </button>
+            )}
         </div>
       </div>
+      {step === "lines" && <PlanLayers lines={lines} />}
+    </div>
+  );
+  return (
+    <>
+      {step === "page" ? (
+        file ? <Pages file={file} picked={pageNo} onPick={(no) => (no === pageNo && page ? setStep(lines.lines ? "lines" : "crop") : void openPage(file, no))} /> : <div className="fp-wait">{!error && <Waiting>Opening the file</Waiting>}</div>
+      ) : step === "look" && page && crop && mmPerUnit ? (
+        <PlanLooks plan={{ width: page.width, height: page.height, crop, mmPerUnit, room, openings: openings.kept }} url={page.url} unit={unit} clean={clean} onClean={setClean} />
+      ) : page && crop && step !== "look" ? (
+        <div className="fp-work">
+          <Stage
+            lines={lines}
+            openings={openings}
+            page={page}
+            crop={crop}
+            step={step}
+            unit={unit}
+            mmPerUnit={mmPerUnit}
+            ends={ends}
+            room={room}
+            byHand={byHand}
+            looking={looking}
+            corner={corner}
+            onCorner={setCorner}
+            onCrop={(c) => (setCrop(c), setCropped(true))}
+            onEnds={(p) => (setEnds(p), setMeasured(true))}
+            onRoom={setRoom}
+            onClosed={() => (setByHand(false), setNotFound(false))}
+            onInside={(p) => void pickRoom(p)}
+          >
+            <input
+              className="input mono fp-length"
+              autoFocus
+              onFocus={(e) => e.target.select()}
+              value={length}
+              placeholder={lengthFieldValue(3200, lengthUnit)}
+              aria-label="Length of the line"
+              title="You can type the unit too: 3.2 m, 320 cm, 10'-6&quot;"
+              onChange={(e) => (setLength(e.target.value), setMeasured(true))}
+              onKeyDown={(e) => e.key === "Enter" && mayNext && (stored ? void done() : next?.())}
+            />
+            <Select value={lengthUnit} aria-label="Unit of the length" onChange={(e) => pickUnit(e.target.value as LengthUnit)}>
+              {LENGTH_UNITS.filter((u) => u.id !== "pt").map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.label}
+                </option>
+              ))}
+            </Select>
+          </Stage>
+        </div>
+      ) : (
+        <div className="fp-wait">{!error && <Waiting>Reading the page</Waiting>}</div>
+      )}
+      {panel && createPortal(settings, panel)}
+    </>
   );
 }
 
