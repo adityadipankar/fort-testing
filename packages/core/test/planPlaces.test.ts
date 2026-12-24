@@ -211,7 +211,7 @@ describe("devices on a ceiling plan", () => {
 describe("a plan with more than one room, or without a scale", () => {
   const next = [{ x: 720, y: 100 }, { x: 900, y: 100 }, { x: 900, y: 500 }, { x: 720, y: 500 }];
   it("holds a device to a wall of another room, without an elevation for it", () => {
-    const now = put({ ...start, plan: plan({ moreRooms: [next] }) }, "tv", 800, 110);
+    const now = put({ ...start, plan: plan({ moreRooms: [{ room: next }] }) }, "tv", 800, 110);
     expect(at(now, "tv")).toMatchObject({ x: 800, y: 103.8, angle: 0 });
     expect(now.plan.front).toBeUndefined();
     expect(now.design.sketch.wallLengthsMm).toBeUndefined();

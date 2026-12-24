@@ -226,7 +226,7 @@ export function planOnSheet(plan: FloorPlan, space: { width: number; height: num
 
 /** The room's walls as they were outlined, drawn firmly over the architect's lines. */
 export const planRoom = (plan: Shown, f: PlanFrame) =>
-  plan.room.length < 3 ? "" : `<path class="fp-walls" d="${[plan.room, ...(plan.moreRooms ?? [])].map((r) => ring(r.map((p) => planToPaper(plan, f, p)))).join("")}" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
+  plan.room.length < 3 ? "" : `<path class="fp-walls" d="${[plan, ...(plan.moreRooms ?? [])].map(({ room: r }) => ring(r.map((p) => planToPaper(plan, f, p)))).join("")}" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
 
 /** What of an odd-shaped crop's frame isn't in it, as blank paper. */
 export function planCut(plan: Shown, f: PlanFrame): string {
@@ -240,7 +240,7 @@ export function planCut(plan: Shown, f: PlanFrame): string {
 export function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
   const fade = plan.fade ?? DEFAULT_FADE;
   if (plan.room.length < 3 || !fade) return "";
-  const rooms = [outerCorners(plan), ...(plan.moreRooms ?? []).map((room) => outerCorners({ room, mmPerUnit: plan.mmPerUnit }))].map((r) => r.map((p) => planToPaper(plan, f, p)));
+  const rooms = [outerCorners(plan), ...(plan.moreRooms ?? []).map((r) => outerCorners({ ...r, mmPerUnit: plan.mmPerUnit }))].map((r) => r.map((p) => planToPaper(plan, f, p)));
   if (rooms.length > 1) return fadeAround(rooms, f, fade);
   const kept = ring(rooms[0]!);
   // The room can reach past the crop, where there is nothing to veil: this is cut to the crop.

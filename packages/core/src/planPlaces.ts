@@ -285,7 +285,7 @@ const setUnit = (design: RoomDesign, id: string, unit: number, place: Place): Ro
 export function landing(plan: Pick<FloorPlan, "room" | "mmPerUnit"> & Partial<Pick<FloorPlan, "moreRooms">>, size: DeviceSize, to: PlanSpot, reach: number): PlanSpot & { edge?: Edge } {
   const room = planRoom(plan);
   // Another room on the same drawing holds a device too, but its walls aren't ones that have an elevation.
-  const others = (plan.moreRooms ?? []).flatMap((r) => planRoom({ room: r })?.edges ?? []);
+  const others = (plan.moreRooms ?? []).flatMap((r) => planRoom(r)?.edges ?? []);
   const near = [...(room?.edges ?? []), ...others]
     .map((edge) => {
       const l = { x: edge.b.x - edge.a.x, y: edge.b.y - edge.a.y };

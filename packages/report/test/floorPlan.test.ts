@@ -244,7 +244,7 @@ describe("several rooms as one drawing, and one without a scale", () => {
     c.doc.parts[0]!.plan = { ...c.doc.parts[0]!.plan!, ...change };
     return { html: sheet(c), plan: c.doc.parts[0]!.plan! };
   };
-  const moreRooms = [[{ x: 720, y: 100 }, { x: 900, y: 100 }, { x: 900, y: 500 }, { x: 720, y: 500 }]];
+  const moreRooms = [{ room: [{ x: 720, y: 100 }, { x: 900, y: 100 }, { x: 900, y: 500 }, { x: 720, y: 500 }] }];
   it("outlines every room, and fades around all of them", () => {
     const { html } = drawn({ moreRooms });
     expect(/class="fp-walls" d="([^"]*)"/.exec(html)![1]!.match(/M/g)).toHaveLength(2);
