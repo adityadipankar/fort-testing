@@ -457,6 +457,7 @@ export function FloorPlanSteps({
   const mmPerUnit = measured && span > 0 && lengthMm > 0 ? lengthMm / span : known;
   /** A line to measure. With a scale, it says how long it is, to be checked; a length typed over that is the new scale. */
   const measure = (p: Point[]) => {
+    if (p.length === 1) lineBefore.current = ends;
     const dragged = ends.length === 2 && p.length === 2;
     setEnds(p);
     // A length they typed belongs to this line, wherever its ends are pulled.
@@ -465,6 +466,18 @@ export function FloorPlanSteps({
     const now = ends.length === 2 && !dragged ? mmPerUnit : known;
     setMeasured(!now && p.length === 2);
     setLength(now && p.length === 2 ? lengthFieldValue(distance(p) * now, lengthUnit) : "");
+  };
+  /** The line that was there when its first end was clicked anew, to go back to. Null when no end was. */
+  const lineBefore = useRef<Point[] | null>(null);
+  /** Take back the end clicked last. Whether there was one. */
+  const undoEnd = () => {
+    if (!lineBefore.current || !ends.length) return false;
+    const was = ends.length === 2 ? ends.slice(0, 1) : lineBefore.current;
+    if (ends.length === 1) lineBefore.current = null;
+    setEnds(was);
+    setMeasured(false);
+    setLength(was.length === 2 && known ? lengthFieldValue(distance(was) * known, lengthUnit) : "");
+    return true;
   };
   const keepScale = () => known && (setMeasured(false), setLength(lengthFieldValue(span * known, lengthUnit)));
   const pickRoom = async (at: Point) => {
@@ -602,15 +615,16 @@ export function FloorPlanSteps({
       }
       if (e.key !== "Escape") return;
       e.preventDefault();
-      // Leave what they were in the middle of first.
+      // It takes back the last thing only (Aditya, 2026-12-24). Leaving altogether, and losing the steps, takes a press on Cancel.
       if (step === "openings" && wall !== null) return setWall(null);
       if (step === "openings" && openings.letGo()) return;
-      if (level) return setLevel(null);
-      if (match) return setMatch(null);
-      if (corner !== null) setCorner(null);
-      else if (step === "room" && byHand && room.length) setRoom([]);
-      else if (step === "crop" && shaping && shapeOpen && shape.length) setShape([]);
-      else if (!busy) onClose();
+      if (level) return setLevel(level.length ? [] : null);
+      if (match) return setMatch(match.now.length ? { ...match, now: match.now.slice(0, -1) } : match.old.length ? { ...match, old: match.old.slice(0, -1) } : null);
+      if (step === "scale") undoEnd();
+      else if (corner !== null) setCorner(null);
+      else if (step === "room" && byHand && room.length) setRoom(room.slice(0, -1));
+      else if (step === "crop" && shaping && shapeOpen && shape.length) setShape(shape.slice(0, -1));
+      else if (step === "page" && !busy) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -628,7 +642,7 @@ export function FloorPlanSteps({
         <span id="fp-title" className="grow ellipsis">
           {stored ? "Edit" : replacing ? "Replace" : "Add"} floor plan
         </span>
-        <button type="button" className="icon-btn" onClick={onClose} disabled={busy} title="Close (Esc)" aria-label="Close">
+        <button type="button" className="icon-btn" onClick={onClose} disabled={busy} title={step === "page" ? "Close (Esc)" : "Close"} aria-label="Close">
           <Icon name="close" size="sm" />
         </button>
       </div>
