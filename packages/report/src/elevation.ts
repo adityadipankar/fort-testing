@@ -35,6 +35,8 @@ export interface ElevationOptions {
   height: number;
   /** To the largest standard scale that fits, named under the drawing. Otherwise it fills the space. */
   toScale?: boolean;
+  /** Laid out like this whatever the wall holds, so the drawing stays put while a device is dragged on it. */
+  frame?: ElevationFrame;
 }
 
 /** Where a wall lands on the paper, so a point on the drawing can be read back as a place on the wall. */
@@ -193,7 +195,7 @@ function tagSpots(wall: WallElevation, f: ElevationFrame): Map<string, { x: numb
 
 /** One wall as an SVG. Each part has an `el-*` class (the web app draws it in the theme's colors) and each device its id. */
 export function elevationSvg(wall: WallElevation, opts: ElevationOptions): string {
-  const f = elevationFrame(wall, opts);
+  const f = opts.frame ?? elevationFrame(wall, opts);
   const { list } = spans(wall, opts.unit, f.scale);
   const n = (v: number) => String(Math.round(v * 100) / 100);
   const X = (mm: number) => f.x + mm * f.scale;
@@ -307,11 +309,16 @@ export function elevationSheetsHtml(input: ElevationSheetsInput): string {
   return drawingSheetsHtml(elevationSheets(input), [input.room, input.name, "Elevations"].filter(Boolean).join(" "));
 }
 
+/** What a wall's sheet says under the drawing, and the space that leaves for it. */
+export function elevationLayout(wall: WallElevation, unit: LengthUnit, ctx: Pick<DrawingSheetInput, "paper" | "revisions">) {
+  const legend = legendOf(wall, unit);
+  return { legend, opts: { ...sheetDrawingArea({ ...ctx, legend }), unit, toScale: true } satisfies ElevationOptions };
+}
+
 /** The same sheets before they are put in a document. */
 export function elevationSheets({ walls, unit, name: _name, ...ctx }: ElevationSheetsInput): DrawingSheetInput[] {
   return walls.map((wall, i): DrawingSheetInput => {
-    const legend = legendOf(wall, unit);
-    const opts = { ...sheetDrawingArea({ ...ctx, legend }), unit, toScale: true };
+    const { legend, opts } = elevationLayout(wall, unit, ctx);
     return {
       ...ctx,
       svg: elevationSvg(wall, opts),

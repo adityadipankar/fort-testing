@@ -1,16 +1,28 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { formatLength, parseLength, type FloorPlan, type LengthUnit, type Point } from "@signal/core";
+import { formatLength, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, typedUnit, type FloorPlan, type LengthUnit, type Point } from "@signal/core";
 import { Icon } from "../ui/Icon";
+import { Select } from "../ui/Select";
 import { useExitAnimation } from "../ui/useExitAnimation";
+import { CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
 import { findRoom, openPlanFile, openStoredPlan, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
 
-type Crop = FloorPlan["crop"];
-type Step = "page" | "crop" | "scale" | "room";
-const STEPS: { id: Exclude<Step, "page">; label: string }[] = [
+export type PlanStep = "crop" | "scale" | "room";
+type Step = "page" | PlanStep;
+const STEPS: { id: PlanStep; label: string }[] = [
   { id: "crop", label: "Crop" },
   { id: "scale", label: "Scale" },
   { id: "room", label: "Room" },
 ];
+
+/** The unit lengths were last typed in here: the next room's plan is mostly dimensioned the same way. */
+const UNIT_KEY = "rigg.plan-length-unit";
+function lastUnit(): LengthUnit | undefined {
+  try {
+    return Unit.safeParse(localStorage.getItem(UNIT_KEY)).data;
+  } catch {
+    return undefined;
+  }
+}
 
 /** What the window starts from: a file just picked, or the plan already in the package. */
 export type PlanSource = { file: File } | { plan: FloorPlan; link: string };
@@ -25,6 +37,7 @@ export function FloorPlanDialog({
   roomName,
   unit,
   source,
+  start = "crop",
   replacing,
   onClose,
   onDone,
@@ -33,6 +46,8 @@ export function FloorPlanDialog({
   roomName: string;
   unit: LengthUnit;
   source: PlanSource;
+  /** Where to begin with a plan already in the package. */
+  start?: PlanStep;
   /** The room has a floor plan and this file takes its place. */
   replacing?: boolean;
   onClose: () => void;
@@ -45,13 +60,19 @@ export function FloorPlanDialog({
   const [file, setFile] = useState<PlanFile | null>(null);
   const [page, setPage] = useState<PlanPage | null>(null);
   const [pageNo, setPageNo] = useState<number | null>(stored?.page ?? null);
-  const [step, setStep] = useState<Step>(stored ? "crop" : "page");
+  const [step, setStep] = useState<Step>(stored ? start : "page");
   const [error, setError] = useState("");
   const [crop, setCrop] = useState<Crop | null>(stored?.crop ?? null);
   // Both ends of something whose length is known, and that length.
-  const [ends, setEnds] = useState<Point[]>([]);
-  const [length, setLength] = useState("");
+  const [pickedUnit, setPickedUnit] = useState<LengthUnit>(() => lastUnit() ?? unit);
+  const [ends, setEnds] = useState<Point[]>(stored?.measure ?? []);
+  const storedMm = stored?.measure ? distance(stored.measure) * stored.mmPerUnit : 0;
+  const [length, setLength] = useState(() => (storedMm ? lengthFieldValue(storedMm, pickedUnit) : ""));
+  /** Until the ends or the length are touched, the scale stays exactly as it was, whatever the length was rounded to. */
+  const [measured, setMeasured] = useState(false);
   const [room, setRoom] = useState<Point[]>(stored?.room ?? []);
+  /** The corner picked to be removed. */
+  const [corner, setCorner] = useState<number | null>(null);
   /** Clicking the corners by hand, rather than once inside the room. */
   const [byHand, setByHand] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -100,9 +121,23 @@ export function FloorPlanDialog({
   }, [source, openPage]);
 
   // ── Scale and room ──────────────────────────────────────────────────────
-  const span = ends.length === 2 ? Math.hypot(ends[1]!.x - ends[0]!.x, ends[1]!.y - ends[0]!.y) : 0;
-  const lengthMm = parseLength(length, unit) ?? 0;
-  const mmPerUnit = span > 0 && lengthMm > 0 ? lengthMm / span : (stored?.mmPerUnit ?? null);
+  const span = ends.length === 2 ? distance(ends) : 0;
+  // A unit typed with the number wins over the menu, and the menu follows it.
+  const typed = typedUnit(length);
+  const lengthUnit = typed ?? pickedUnit;
+  const lengthMm = parseLength(length, lengthUnit) ?? 0;
+  const pickUnit = (u: LengthUnit) => {
+    setPickedUnit(u);
+    try {
+      localStorage.setItem(UNIT_KEY, u);
+    } catch {
+      // Not remembered, then.
+    }
+    if (storedMm && !measured) return setLength(lengthFieldValue(storedMm, u));
+    // A bare number is now in this unit; one typed with its unit is converted to it.
+    if (typed && lengthMm > 0) setLength(u === "ft-in" ? lengthFieldValue(lengthMm, u) : String(+(lengthMm / parseLength("1", u)!).toFixed(3)));
+  };
+  const mmPerUnit = (!stored || measured) && span > 0 && lengthMm > 0 ? lengthMm / span : (stored?.mmPerUnit ?? null);
   const pickRoom = async (at: Point) => {
     if (!page || !crop || !mmPerUnit || looking) return;
     setLooking(true);
@@ -119,13 +154,19 @@ export function FloorPlanDialog({
     setByHand(true);
   };
   const closed = room.length >= 3 && !byHand;
+  const removeCorner = (i: number) => {
+    // An outline with two corners is no outline.
+    if (closed && room.length <= 3) return;
+    setRoom(room.filter((_, k) => k !== i));
+    setCorner(null);
+  };
 
   // ── Done ────────────────────────────────────────────────────────────────
   const done = async () => {
     if (!page || !crop || !mmPerUnit || busy) return;
     setBusy(true);
     setError("");
-    const rest = { width: page.width, height: page.height, crop, mmPerUnit, room: room.length >= 3 ? room : [] };
+    const rest = { width: page.width, height: page.height, crop, mmPerUnit, room: room.length >= 3 ? room : [], ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
@@ -141,27 +182,39 @@ export function FloorPlanDialog({
   };
 
   const at = STEPS.findIndex((s) => s.id === step);
-  const back = step === "crop" ? (file && file.pages.length > 1 ? () => setStep("page") : null) : at > 0 ? () => setStep(STEPS[at - 1]!.id) : null;
-  const next = step === "room" ? null : () => setStep(STEPS[at + 1]!.id);
-  const mayNext = !!page && (step === "crop" || !!mmPerUnit);
+  const back = step === "crop" ? (file && file.pages.length > 1 ? () => setStep("page") : null) : at > 0 ? () => go(STEPS[at - 1]!.id) : null;
+  const next = step === "room" ? null : () => go(STEPS[at + 1]!.id);
+  // Two ends picked again but no length yet: there is nothing to save until it is typed.
+  const mayNext = !!page && (step === "crop" || (!!mmPerUnit && !(measured && ends.length > 0 && !(lengthMm > 0))));
+  const go = (to: Step) => {
+    setCorner(null);
+    setStep(to);
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.key === "Delete" || e.key === "Backspace") && step === "room" && !(e.target as Element).closest?.("input, select")) {
+        e.preventDefault();
+        if (corner !== null) removeCorner(corner);
+        else if (byHand && room.length) setRoom(room.slice(0, -1));
+        return;
+      }
       if (e.key !== "Escape") return;
       e.preventDefault();
       // Leave what they were in the middle of first.
-      if (step === "room" && byHand && room.length) setRoom([]);
+      if (corner !== null) setCorner(null);
+      else if (step === "room" && byHand && room.length) setRoom([]);
       else if (!busy) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [step, byHand, room.length, busy, onClose]);
+  });
 
   const action = stored ? "Save" : replacing ? "Replace floor plan" : "Add to package";
   return (
       <div ref={ref} className="modal-scrim">
         <div className="modal fp-modal" role="dialog" aria-modal="true" aria-labelledby="fp-title">
           <div className="modal-head">
-            {back && (
+            {back && !stored && (
               <button type="button" className="icon-btn" title="Back" aria-label="Back" disabled={busy} onClick={back}>
                 <Icon name="back" />
               </button>
@@ -173,7 +226,13 @@ export function FloorPlanDialog({
               <ol className="fp-steps">
                 {STEPS.map((s, i) => (
                   <li key={s.id} className={s.id === step ? "on" : ""} aria-current={s.id === step ? "step" : undefined}>
-                    {i + 1}. {s.label}
+                    {stored ? (
+                      <button type="button" className="fp-step" disabled={busy || !mayNext} onClick={() => go(s.id)}>
+                        {s.label}
+                      </button>
+                    ) : (
+                      `${i + 1}. ${s.label}`
+                    )}
                   </li>
                 ))}
               </ol>
@@ -196,8 +255,10 @@ export function FloorPlanDialog({
               room={room}
               byHand={byHand}
               looking={looking}
+              corner={corner}
+              onCorner={setCorner}
               onCrop={setCrop}
-              onEnds={setEnds}
+              onEnds={(p) => (setEnds(p), setMeasured(true))}
               onRoom={setRoom}
               onClosed={() => (setByHand(false), setNotFound(false))}
               onInside={(p) => void pickRoom(p)}
@@ -227,22 +288,32 @@ export function FloorPlanDialog({
               )}
               {step === "scale" && crop && (
                 <>
-                  <p>{ends.length < 2 ? (ends.length ? "Now click its other end." : stored ? "To change the scale, click one end of something whose length you know." : "Click one end of something whose length you know, such as a dimension line or a wall.") : "How long is it?"}</p>
+                  <p>{ends.length < 2 ? (ends.length ? "Now click its other end." : stored ? "To change the scale, click one end of something whose length you know." : "Click one end of something whose length you know, such as a dimension line or a wall.") : stored && !measured ? "This is the length the scale was set from. Type another, or click two other points." : "How long is it?"}</p>
                   {ends.length === 2 && (
-                    <input
-                      className="input mono fp-length"
-                      autoFocus
-                      value={length}
-                      placeholder={formatLength(3200, unit)}
-                      aria-label="Length of the line"
-                      title="In any unit: 3.2 m, 320 cm, 10'-6&quot;"
-                      onChange={(e) => setLength(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && mayNext && next?.()}
-                    />
+                    <div className="fp-measure">
+                      <input
+                        className="input mono fp-length"
+                        autoFocus
+                        onFocus={(e) => e.target.select()}
+                        value={length}
+                        placeholder={lengthFieldValue(3200, lengthUnit)}
+                        aria-label="Length of the line"
+                        title="You can type the unit too: 3.2 m, 320 cm, 10'-6&quot;"
+                        onChange={(e) => (setLength(e.target.value), setMeasured(true))}
+                        onKeyDown={(e) => e.key === "Enter" && mayNext && (stored ? void done() : next?.())}
+                      />
+                      <Select value={lengthUnit} aria-label="Unit of the length" onChange={(e) => pickUnit(e.target.value as LengthUnit)}>
+                        {LENGTH_UNITS.filter((u) => u.id !== "pt").map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
                   )}
                   {mmPerUnit && (
                     <span className="muted">
-                      This crop is {formatLength(crop.width * mmPerUnit, unit)} wide and {formatLength(crop.height * mmPerUnit, unit)} high.
+                      This crop is {formatLength(crop.width * mmPerUnit, lengthMm > 0 ? lengthUnit : unit)} wide and {formatLength(crop.height * mmPerUnit, lengthMm > 0 ? lengthUnit : unit)} high.
                     </span>
                   )}
                 </>
@@ -255,9 +326,14 @@ export function FloorPlanDialog({
                       : byHand
                         ? `${notFound ? "Rigg couldn't find walls all the way round. " : ""}Click each corner of the room, then the first one again.`
                         : closed
-                          ? "Drag a corner to correct it, or click elsewhere to outline another room."
+                          ? "Drag a corner to move it. Press a wall to add one, or pick one and press Delete to remove it. Click elsewhere to outline another room."
                           : "Click an empty part of the floor in this room, and Rigg outlines its walls."}
                   </p>
+                  {!looking && corner !== null && (
+                    <button type="button" className="btn" disabled={closed && room.length <= 3} title={closed && room.length <= 3 ? "A room needs three corners" : "Remove this corner (⌫)"} onClick={() => removeCorner(corner)}>
+                      <Icon name="trash" size="sm" /> Remove corner
+                    </button>
+                  )}
                   {!looking && !byHand && (
                     <button type="button" className="btn" onClick={drawByHand}>
                       Click the corners instead
@@ -275,14 +351,19 @@ export function FloorPlanDialog({
               <button type="button" className="btn" disabled={busy} onClick={onClose}>
                 Cancel
               </button>
-              {next && step !== "page" && (
+              {stored && (
+                <button type="button" className="btn primary" disabled={busy || looking || !mayNext} onClick={() => void done()}>
+                  {action}
+                </button>
+              )}
+              {!stored && next && step !== "page" && (
                 <button type="button" className="btn primary" disabled={!mayNext} onClick={next}>
                   Next
                 </button>
               )}
-              {step === "room" && (
+              {!stored && step === "room" && (
                 <button type="button" className="btn primary" disabled={busy || looking || !page} title={closed ? undefined : "You can outline the room later"} onClick={() => void done()}>
-                  {busy ? <Waiting>{stored ? "Saving" : "Adding"}</Waiting> : action}
+                  {busy ? <Waiting>Adding</Waiting> : action}
                 </button>
               )}
             </div>
@@ -291,6 +372,8 @@ export function FloorPlanDialog({
       </div>
   );
 }
+
+const distance = (p: readonly Point[]) => Math.hypot(p[1]!.x - p[0]!.x, p[1]!.y - p[0]!.y);
 
 const Waiting = ({ children }: { children: ReactNode }) => (
   <span className="fp-waiting" role="status">
@@ -346,10 +429,6 @@ const MAX_ZOOM = 40;
 const CLICK_PX = 4;
 /** How near a corner counts as on it. */
 const NEAR_PX = 12;
-/** The least a crop can be, of the page's longer side. */
-const MIN_CROP = 0.02;
-const SIDES = ["n", "s", "e", "w", "nw", "ne", "sw", "se"] as const;
-
 function Stage({
   page,
   crop,
@@ -360,6 +439,8 @@ function Stage({
   room,
   byHand,
   looking,
+  corner,
+  onCorner,
   onCrop,
   onEnds,
   onRoom,
@@ -375,6 +456,8 @@ function Stage({
   room: Point[];
   byHand: boolean;
   looking: boolean;
+  corner: number | null;
+  onCorner: (i: number | null) => void;
   onCrop: (c: Crop) => void;
   onEnds: (p: Point[]) => void;
   onRoom: (p: Point[]) => void;
@@ -478,6 +561,8 @@ function Stage({
       (p) => {
         if (step === "scale") onEnds(ends.length === 1 ? [ends[0]!, straight(p, ends[0], shift)] : [p]);
         else if (step === "room" && !looking) {
+          // A press beside a picked corner lets go of it, rather than starting on another room.
+          if (corner !== null) return onCorner(null);
           if (!byHand) onInside(p);
           else if (room.length >= 3 && near(p, room[0]!)) onClosed();
           else onRoom([...room, straight(p, room[room.length - 1], shift)]);
@@ -485,26 +570,35 @@ function Stage({
       },
     );
   };
-  const resize = (side: string) => (e: ReactPointerEvent) => {
+  const resize = (side: CropSide) => (e: ReactPointerEvent) => {
     const was = crop;
-    const least = Math.max(page.width, page.height) * MIN_CROP;
     follow(e, (m, from) => {
       const p = toPage(m);
-      const [dx, dy] = [p.x - from.x, p.y - from.y];
-      let [x0, y0, x1, y1] = [was.x, was.y, was.x + was.width, was.y + was.height];
-      if (side.includes("w")) x0 = Math.min(Math.max(0, x0 + dx), x1 - least);
-      if (side.includes("e")) x1 = Math.max(Math.min(page.width, x1 + dx), x0 + least);
-      if (side.includes("n")) y0 = Math.min(Math.max(0, y0 + dy), y1 - least);
-      if (side.includes("s")) y1 = Math.max(Math.min(page.height, y1 + dy), y0 + least);
-      onCrop({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+      onCrop(pullCrop(was, side, p.x - from.x, p.y - from.y, page));
     });
   };
   const dragPoint = (points: Point[], i: number, set: (p: Point[]) => void, against?: number) => (e: ReactPointerEvent) =>
     follow(
       e,
       (m) => set(points.map((p, k) => (k === i ? straight(toPage(m), against === undefined ? undefined : points[against], m.shiftKey) : p))),
-      () => step === "room" && byHand && i === 0 && points.length >= 3 && onClosed(),
+      () => {
+        if (step !== "room") return;
+        if (byHand && i === 0 && points.length >= 3) onClosed();
+        else onCorner(i === corner ? null : i);
+      },
     );
+  /** Press a wall to put a corner there, and pull it on from there. */
+  const addCorner = (i: number) => (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    const [a, b] = [room[i]!, room[(i + 1) % room.length]!];
+    const p = toPage(e);
+    const l = { x: b.x - a.x, y: b.y - a.y };
+    const t = Math.min(1, Math.max(0, ((p.x - a.x) * l.x + (p.y - a.y) * l.y) / (l.x * l.x + l.y * l.y || 1)));
+    const next = [...room.slice(0, i + 1), { x: a.x + t * l.x, y: a.y + t * l.y }, ...room.slice(i + 1)];
+    onRoom(next);
+    onCorner(i + 1);
+    follow(e, (m) => onRoom(next.map((q, k) => (k === i + 1 ? toPage(m) : q))));
+  };
 
   const drawing = (step === "scale" && ends.length === 1) || (step === "room" && byHand && room.length > 0);
   const last = step === "scale" ? ends[0] : room[room.length - 1];
@@ -530,8 +624,8 @@ function Stage({
             {step === "crop" && (
               <>
                 <rect className="fp-frame" x={S(crop).x} y={S(crop).y} width={crop.width * view.k} height={crop.height * view.k} />
-                {SIDES.map((side) => {
-                  const p = S({ x: crop.x + (side.includes("w") ? 0 : side.includes("e") ? crop.width : crop.width / 2), y: crop.y + (side.includes("n") ? 0 : side.includes("s") ? crop.height : crop.height / 2) });
+                {CROP_SIDES.map((side) => {
+                  const p = S(handleAt(side, crop));
                   const [w, h] = [crop.width * view.k, crop.height * view.k];
                   const flat = side === "n" || side === "s";
                   return (
@@ -555,8 +649,22 @@ function Stage({
             {step === "room" && room.length > 0 && (
               <>
                 {outlined ? <polygon className="fp-room" points={path(room)} /> : <polyline className="fp-line" points={path(hover ? [...room, hover] : room)} />}
+                {!looking &&
+                  room.map((p, i) => {
+                    if (!outlined && i === room.length - 1) return null;
+                    const [a, b] = [S(p), S(room[(i + 1) % room.length]!)];
+                    // A small dot halfway shows that a wall can be pressed, where there is room for one.
+                    const dot = Math.hypot(b.x - a.x, b.y - a.y) > 5 * NEAR_PX;
+                    return (
+                      <g key={`w${i}`} className="fp-wall" onPointerDown={addCorner(i)}>
+                        <title>Press to add a corner</title>
+                        <line className="fp-wall-hit" x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={NEAR_PX} />
+                        {dot && <circle className="fp-wall-dot" cx={(a.x + b.x) / 2} cy={(a.y + b.y) / 2} r={3} />}
+                      </g>
+                    );
+                  })}
                 {room.map((p, i) => (
-                  <Knob key={i} at={S(p)} first={byHand && i === 0 && room.length >= 3} onPointerDown={dragPoint(room, i, onRoom)} />
+                  <Knob key={i} at={S(p)} on={i === corner} first={byHand && i === 0 && room.length >= 3} onPointerDown={dragPoint(room, i, onRoom)} />
                 ))}
                 {outlined && mmPerUnit && <Lengths room={room} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}
               </>
@@ -584,10 +692,10 @@ function Stage({
   );
 }
 
-const Knob = ({ at, first, onPointerDown }: { at: Point; first?: boolean; onPointerDown: (e: ReactPointerEvent) => void }) => (
-  <g className={`fp-corner${first ? " first" : ""}`} onPointerDown={onPointerDown}>
+const Knob = ({ at, first, on, onPointerDown }: { at: Point; first?: boolean; /** Picked. */ on?: boolean; onPointerDown: (e: ReactPointerEvent) => void }) => (
+  <g className={`fp-corner${first || on ? " first" : ""}`} onPointerDown={onPointerDown}>
     <circle className="fp-hit" cx={at.x} cy={at.y} r={NEAR_PX} />
-    <circle className="fp-knob" cx={at.x} cy={at.y} r={first ? 7 : 5} />
+    <circle className="fp-knob" cx={at.x} cy={at.y} r={first || on ? 7 : 5} />
   </g>
 );
 

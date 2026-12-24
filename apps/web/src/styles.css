@@ -99,6 +99,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .btn.ghost { background: transparent; }
 .btn.ghost:hover:not(:disabled) { background: var(--bg-hover); }
 .btn.ghost:active:not(:disabled) { background: var(--bg-pressed); }
+/* Next to gray fields, where a gray button reads as one more of them. */
+.btn.outline { background: var(--bg-surface); border-color: var(--border-selected); color: var(--text-selected); }
+.btn.outline:hover:not(:disabled), .btn.outline:active:not(:disabled) { background: var(--bg-selected); }
 .btn.danger { color: var(--text-error); }
 .btn.danger-solid { background: var(--bg-error-subtle); color: var(--text-error); box-shadow: inset 0 0 0 1px var(--border-error); }
 /* A one-field prompt (New room, Rename…) is three-quarters of a standard modal. */
@@ -2637,7 +2640,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .dp-place { display: flex; align-items: center; gap: var(--gap-sm); min-height: var(--size-control-md); padding: 0 var(--inset-sm); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); font: inherit; text-align: left; cursor: grab; touch-action: none; user-select: none; }
 .dp-place:hover { background: var(--bg-hover); }
 .dp-place:active { cursor: grabbing; }
-.dp-carried { position: fixed; z-index: var(--layer-ghost); transform: translate(-50%, -50%); padding: var(--inset-xs) var(--inset-sm); border-radius: var(--radius-md); background: var(--bg-surface-raised); color: var(--text-primary); box-shadow: var(--elevation-2); pointer-events: none; }
+.dp-carried { display: flex; align-items: center; gap: var(--gap-sm); position: fixed; z-index: var(--layer-ghost); transform: translate(-50%, -50%); padding: var(--inset-xs) var(--inset-sm); border-radius: var(--radius-md); background: var(--bg-surface-raised); color: var(--text-primary); box-shadow: var(--elevation-2); pointer-events: none; }
 .size-fields { display: flex; gap: var(--gap-sm); }
 .size-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--gap-xs); }
 .size-field .input { min-width: 0; padding-inline: var(--inset-xs); }
@@ -2664,6 +2667,12 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-knob { fill: var(--bg-page); stroke: var(--border-canvas); stroke-width: 2; }
 .fp-corner { cursor: move; }
 .fp-corner.first .fp-knob { fill: var(--border-canvas); }
+.fp-wall { cursor: copy; }
+.fp-wall-hit { stroke: transparent; }
+.fp-wall-dot { fill: var(--bg-page); stroke: var(--border-canvas); }
+.fp-wall:hover .fp-wall-dot { fill: var(--border-canvas); }
+.fp-step { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.fp-step:hover { color: var(--text-primary); }
 .fp-handle.n, .fp-handle.s { cursor: ns-resize; }
 .fp-handle.e, .fp-handle.w { cursor: ew-resize; }
 .fp-handle.nw, .fp-handle.se { cursor: nwse-resize; }
@@ -2676,4 +2685,5 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-foot { display: flex; align-items: center; gap: var(--gap-lg); min-height: var(--size-control-lg); }
 .fp-ask { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap-md); }
 .fp-ask p { margin: 0; }
+.fp-measure { display: flex; align-items: center; gap: var(--gap-sm); }
 .fp-length { width: var(--size-num-field-w); min-width: calc(var(--size-control-lg) * 3); }

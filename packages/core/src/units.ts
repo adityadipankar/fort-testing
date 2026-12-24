@@ -90,7 +90,7 @@ function fraction(inches: number): string {
  * where "10 6" or "10-6 1/2" is feet then inches, easier to type on a phone).
  */
 export function parseLength(text: string, unit: LengthUnit): number | null {
-  const t = text.trim().toLowerCase().replace(/,/g, ".").replace(/[’′]/g, "'").replace(/[”″]/g, '"');
+  const t = plainLength(text);
   if (!t) return null;
   const num = (s: string): number | null => {
     const m = s.trim().match(/^(\d+(?:\.\d+)?)?(?:\s*(\d+)\/(\d+))?$/);
@@ -120,6 +120,19 @@ export function parseLength(text: string, unit: LengthUnit): number | null {
     return inch === null || inch >= 12 ? null : Number(pair![1]) * MM_PER_FT + inch * 25.4;
   }
   return unit === "ft-in" ? v * MM_PER_FT : v * MM_PER[unit];
+}
+
+/** A typed length with its quotes straight and its units short: "3.5 Meters" is "3.5 m". */
+const plainLength = (text: string) =>
+  text.trim().toLowerCase().replace(/,/g, ".").replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/(?<![a-z])(milli|centi)?met(?:er|re)s?$/, (_, part?: string) => (part === "milli" ? "mm" : part === "centi" ? "cm" : "m"));
+
+/** The unit typed with a length, or null for a bare number. */
+export function typedUnit(text: string): LengthUnit | null {
+  const t = plainLength(text);
+  if (/'|(?:ft|feet|foot)\W*\d/.test(t)) return "ft-in";
+  if (/\d\s*(?:ft|feet|foot)$/.test(t)) return "ft";
+  const u = t.match(/\d\s*(mm|cm|m|pt|in|inch|inches|")$/)?.[1];
+  return !u ? null : u === "mm" || u === "cm" || u === "m" || u === "pt" ? u : "in";
 }
 
 /** The value to put back in a length field for editing, without its suffix where the unit is plain. */

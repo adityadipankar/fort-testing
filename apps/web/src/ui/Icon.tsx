@@ -47,6 +47,7 @@ import {
   ArrowClockwise,
   Broadcast,
   FileImage,
+  Crop,
   Ruler,
   Blueprint,
   Circle,
@@ -118,6 +119,18 @@ import {
   At,
   UserPlus,
   ArrowsClockwise,
+  Desk,
+  DeviceTablet,
+  Lectern,
+  Microphone,
+  Network,
+  Plug,
+  ProjectorScreen,
+  SpeakerHigh,
+  Television,
+  VideoCamera,
+  Webcam,
+  WifiHigh,
 } from "@phosphor-icons/react";
 import { size } from "@signal/tokens";
 
@@ -127,31 +140,29 @@ import { size } from "@signal/tokens";
  * and live in TechIcon.
  */
 
-/**
- * A window, drawn on Phosphor's 256 grid to sit beside its Door: a framed
- * four-pane casement on the same sill line, at the same stroke weights.
- */
-const windowShape = (w: number) => (
-  <g fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round">
-    <rect x={56} y={32} width={144} height={176} rx={8} />
-    <path d="M128 32v176M56 120h144M24 224h208" />
-  </g>
-);
-const WindowGlyph = forwardRef<SVGSVGElement, ComponentProps<PhosphorIcon>>((props, ref) => (
-  <IconBase
-    ref={ref}
-    {...props}
-    weights={new Map<IconWeight, ReactElement>([
-      ["thin", windowShape(8)],
-      ["light", windowShape(12)],
-      ["regular", windowShape(16)],
-      ["bold", windowShape(24)],
-      ["fill", windowShape(16)],
-      ["duotone", windowShape(16)],
-    ])}
-  />
-)) as PhosphorIcon;
-WindowGlyph.displayName = "Window";
+/** A glyph Phosphor doesn't have, drawn on its 256 grid at each of its line weights. */
+function drawn(name: string, d: ReactElement): PhosphorIcon {
+  const at = (w: number) => (
+    <g fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round">
+      {d}
+    </g>
+  );
+  const weights = new Map<IconWeight, ReactElement>([
+    ["thin", at(8)],
+    ["light", at(12)],
+    ["regular", at(16)],
+    ["bold", at(24)],
+    ["fill", at(16)],
+    ["duotone", at(16)],
+  ]);
+  const Glyph = forwardRef<SVGSVGElement, ComponentProps<PhosphorIcon>>((props, ref) => <IconBase ref={ref} {...props} weights={weights} />) as PhosphorIcon;
+  Glyph.displayName = name;
+  return Glyph;
+}
+/** A framed four-pane casement on the same sill line as Phosphor's Door. */
+const WindowGlyph = drawn("Window", <><rect x={56} y={32} width={144} height={176} rx={8} /><path d="M128 32v176M56 120h144M24 224h208" /></>);
+const ProjectorGlyph = drawn("Projector", <><rect x={24} y={72} width={208} height={104} rx={8} /><circle cx={168} cy={124} r={28} /><path d="M56 104h48M56 144h32M64 176v24M192 176v24" /></>);
+const OutletBoxGlyph = drawn("OutletBox", <><rect x={40} y={40} width={176} height={176} rx={8} /><rect x={80} y={80} width={96} height={96} rx={8} /><path d="M112 112v32M144 112v32" /></>);
 
 const ICONS = {
   /** A flowmap: a source branching out to devices. */
@@ -232,6 +243,7 @@ const ICONS = {
   cloudError: CloudWarning,
   /** Import a floor plan (PDF or image) under the sketch. */
   plan: FileImage,
+  crop: Crop,
   ruler: Ruler,
   /** Speaker and camera coverage. */
   coverage: Broadcast,
@@ -292,6 +304,20 @@ const ICONS = {
   more: DotsThree,
   /** A product the manufacturer no longer makes. */
   discontinued: Prohibit,
+  display: Television,
+  projectorScreen: ProjectorScreen,
+  projector: ProjectorGlyph,
+  videoCamera: VideoCamera,
+  webcam: Webcam,
+  microphone: Microphone,
+  speaker: SpeakerHigh,
+  tablet: DeviceTablet,
+  wifi: WifiHigh,
+  power: Plug,
+  outletBox: OutletBoxGlyph,
+  lectern: Lectern,
+  desk: Desk,
+  network: Network,
 } satisfies Record<string, PhosphorIcon>;
 
 export type IconName = keyof typeof ICONS;

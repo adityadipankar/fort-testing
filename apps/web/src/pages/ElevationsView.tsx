@@ -1,4 +1,4 @@
-import { ADVANCED_EXPORT_FORMATS, ASSUMED_WALL_MM, drawnDesign, formatLength, getObjectType, setCeilingHeight, setObjectSurface, setWallLength, snapToWall, unitKey, unitOf, updateObject, WALL_SIDES, wallElevations, withCatalogSizes, withUnitPlace, type DeviceObject, type RoomDesign, type WallElevation, type WallSide } from "@signal/core";
+import { ADVANCED_EXPORT_FORMATS, ASSUMED_WALL_MM, drawnDesign, formatLength, getObjectType, moveOnWall, setCeilingHeight, setObjectSurface, setWallLength, snapToWall, unitKey, updateObject, WALL_SIDES, wallElevations, withCatalogSizes, withUnitPlace, type DeviceObject, type RoomDesign, type WallElevation, type WallMove, type WallSide } from "@signal/core";
 import { elevationFrame, elevationHeight, elevationSvg } from "@signal/report";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { PAID_HINT } from "../billing/plan";
@@ -26,10 +26,10 @@ const HOLD_PX = 6;
 export function ElevationsView({ editor: ed, design, status, onShow }: { editor: Editor; design: RoomDesign; /** For the title block: "Approved". */ status: string; onShow: (objectId: string) => void }) {
   const unit = useLengthUnit();
   const [picked, setPicked] = useState<string | null>(null);
-  const [moving, setMoving] = useState<{ key: string; to: Spot } | null>(null);
+  const [moving, setMoving] = useState<{ key: string; to: WallMove } | null>(null);
   // At the sizes the catalog has for its products now.
   const sized = useMemo(() => withCatalogSizes(design, ed.library), [design, ed.library]);
-  const shown = useMemo(() => (moving ? moveUnit(sized, moving.key, moving.to) : sized), [sized, moving]);
+  const shown = useMemo(() => (moving ? moveOnWall(sized, moving.key, moving.to) : sized), [sized, moving]);
   const { walls, unplaced } = useMemo(() => wallElevations(shown, ed.lookup, ed.pricing.deviceTypes), [shown, ed.lookup, ed.pricing.deviceTypes]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -126,7 +126,7 @@ export function ElevationsView({ editor: ed, design, status, onShow }: { editor:
             onMove={(key, to) => setMoving({ key, to })}
             onDrop={(key, to) => {
               setMoving(null);
-              if (to) ed.applyPlaces(moveUnit(design, key, to));
+              if (to) ed.applyPlaces(moveOnWall(design, key, to));
             }}
           />
           <table>
@@ -164,7 +164,7 @@ export function ElevationsView({ editor: ed, design, status, onShow }: { editor:
                       />
                     </td>
                     <td>
-                      <LengthField value={d.xSet ? d.xMm : undefined} placeholder="Not set" title="From the wall's left corner to the device's center, as you face the wall" disabled={ed.viewOnly} zero onCommit={(alongWallMm) => ed.applyPlaces(moveUnit(design, key, { alongWallMm }))} />
+                      <LengthField value={d.xSet ? d.xMm : undefined} placeholder="Not set" title="From the wall's left corner to the device's center, as you face the wall" disabled={ed.viewOnly} zero onCommit={(alongWallMm) => ed.applyPlaces(moveOnWall(design, key, { alongWallMm }))} />
                     </td>
                     <td className="notes">
                       <button className="icon-btn" title="Show on the flowmap" aria-label={`Show ${d.ref} on the flowmap`} onClick={() => onShow(d.id)}>
@@ -182,20 +182,6 @@ export function ElevationsView({ editor: ed, design, status, onShow }: { editor:
       {!walls.length && !unplaced.length && <p className="empty">No devices on a wall yet. Select a device on the flowmap and pick its wall under Mounted on.</p>}
     </div>
   );
-}
-
-type Spot = { alongWallMm?: number; heightAffMm?: number };
-/** A design with one unit of a device moved. Its units share a height, and each has its own distance along the wall. */
-function moveUnit(design: RoomDesign, key: string, to: Spot): RoomDesign {
-  const { id, unit } = unitOf(key);
-  return {
-    ...design,
-    objects: design.objects.map((o) => {
-      if (o.id !== id) return o;
-      const next = "alongWallMm" in to ? withUnitPlace(o, unit, { wall: unit === 1 ? o.wall : o.moreUnits?.[unit - 2]?.wall, alongWallMm: to.alongWallMm }) : o;
-      return "heightAffMm" in to ? { ...next, heightAffMm: to.heightAffMm } : next;
-    }),
-  };
 }
 
 function WallSelect({ object: o, unit = 1, side, design, editor: ed }: { object: DeviceObject; /** Which of its units, once they are apart. */ unit?: number; side?: WallSide; design: RoomDesign; editor: Editor }) {
@@ -226,13 +212,13 @@ interface Drag {
   xMm: number;
   heightMm: number;
   mmPerPx: number;
-  to?: Spot;
+  to?: WallMove;
 }
 
 const keyOf = (g: SVGGElement) => unitKey(g.dataset.id ?? "", Number(g.dataset.unit ?? 1));
 
 /** The wall, with devices that can be dragged about on it. */
-function Drawing({ wall, picked, onPick, readOnly, onMove, onDrop }: { wall: WallElevation; picked: string | null; onPick: (key: string) => void; readOnly: boolean; onMove: (key: string, to: Spot) => void; onDrop: (key: string, to?: Spot) => void }) {
+function Drawing({ wall, picked, onPick, readOnly, onMove, onDrop }: { wall: WallElevation; picked: string | null; onPick: (key: string) => void; readOnly: boolean; onMove: (key: string, to: WallMove) => void; onDrop: (key: string, to?: WallMove) => void }) {
   const unit = useLengthUnit();
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);

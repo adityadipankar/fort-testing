@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPlaces, carryPlan, FloorPlan, landing, mergePlaces, placeOnPlan, placesPatch, planDevices, planRoom, RoomDesign, setPlanFront, takeOffPlan, takePlanLengths, turnOnPlan, wallClashes, wallElevations, type Placing } from "../src";
+import { applyPlaces, carryPlan, FloorPlan, landing, mergePlaces, moveOnWall, placeOnPlan, placesPatch, planDevices, planRoom, RoomDesign, setPlanFront, takeOffPlan, takePlanLengths, turnOnPlan, wallClashes, wallElevations, type Placing } from "../src";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: id, objectType, placement: { kind: "room" as const }, ...x });
@@ -33,6 +33,21 @@ describe("devices on a floor plan", () => {
     const now = put(start, "tv", 420, 110);
     const moved = { ...now, design: { ...now.design, objects: now.design.objects.map((o) => (o.id === "tv" ? { ...o, alongWallMm: 1500 } : o)) } };
     expect(at(moved, "tv")!.x).toBe(250);
+  });
+
+  it("moves one unit on its wall, and leaves the measurement it wasn't moved in", () => {
+    const now = put(put(start, "tv", 420, 110), "sp#2", 200, 110);
+    const moved = { ...now, design: moveOnWall(moveOnWall(now.design, "sp#2", { alongWallMm: 2000 }), "tv", { heightAffMm: 1400 }) };
+    expect(at(moved, "sp#2")).toMatchObject({ x: 300, side: "front", alongMm: 2000 });
+    expect(at(moved, "tv")).toMatchObject({ x: 420, alongMm: 3200 });
+    expect(moved.design.objects.find((o) => o.id === "tv")!.heightAffMm).toBe(1400);
+    expect(moved.design.objects.find((o) => o.id === "sp")!.heightAffMm).toBe(now.design.objects.find((o) => o.id === "sp")!.heightAffMm);
+  });
+
+  it("turns a device by a quarter, or to an angle", () => {
+    const now = put(start, "fb", 400, 300);
+    expect(at({ ...turnOnPlan(now, "fb") }, "fb")!.angle).toBe(90);
+    expect(at({ ...turnOnPlan(now, "fb", 337.5) }, "fb")!.angle).toBe(337.5);
   });
 
   it("measures each wall from its left corner as you face it", () => {

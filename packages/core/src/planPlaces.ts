@@ -1,3 +1,4 @@
+import { deviceIcon, type DeviceIconKind } from "./deviceIcon";
 import { z } from "zod";
 import type { TeamDeviceTypes } from "./deviceSpecs";
 import { Mount, WallSide, type DeviceObject, type Point, type Product, type Rack, type RoomDesign } from "./model";
@@ -101,6 +102,7 @@ export interface PlanSpot {
 
 /** One unit of a device, or a rack, on the plan. */
 export interface PlanDevice extends PlanSpot {
+  icon: DeviceIconKind;
   /** Unlike `id`, its own for every unit. */
   key: string;
   id: string;
@@ -115,6 +117,7 @@ export interface PlanDevice extends PlanSpot {
 
 /** A device or rack that belongs on the plan. */
 export interface PlanItem {
+  icon: DeviceIconKind;
   id: string;
   ref: string;
   name: string;
@@ -157,6 +160,24 @@ export function withUnitPlace(o: DeviceObject, unit: number, place: Place): Devi
   return more.length ? { ...rest, moreUnits: more } : rest;
 }
 
+/** Where a device was moved to on its wall. A key that is there but undefined clears that measurement; one that isn't leaves it. */
+export interface WallMove {
+  alongWallMm?: number;
+  heightAffMm?: number;
+}
+/** A design with one unit of a device moved on its wall. Its units share a height, and each has its own distance along the wall. */
+export function moveOnWall(design: RoomDesign, key: string, to: WallMove): RoomDesign {
+  const { id, unit } = unitOf(key);
+  return {
+    ...design,
+    objects: design.objects.map((o) => {
+      if (o.id !== id) return o;
+      const next = "alongWallMm" in to ? withUnitPlace(o, unit, { wall: placeOf(o, unit).wall, alongWallMm: to.alongWallMm }) : o;
+      return "heightAffMm" in to ? { ...next, heightAffMm: to.heightAffMm } : next;
+    }),
+  };
+}
+
 /** What goes on a plan by itself: not in a rack, not a blank panel, and not something that is behind or part of another device. */
 function onPlan(design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceTypes) {
   const walls = areaWalls(design, lookup);
@@ -167,7 +188,7 @@ function onPlan(design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceType
     if (product?.category === "mount" || product?.category === "cable") return [];
     const surface = objectSurface(design, o, lookup, walls);
     if (surface?.kind === "ceiling") return (ceiling += o.bomQuantity), [];
-    return [{ o, product, surface, size: deviceSize(product, o.objectType, team) }];
+    return [{ o, icon: deviceIcon(product, o.objectType), product, surface, size: deviceSize(product, o.objectType, team) }];
   });
   const racks = design.racks.map((r) => ({ r, size: rackSize(r, r.productId ? lookup(r.productId) : undefined, team) }));
   return { devices, racks, ceiling };
@@ -210,8 +231,8 @@ export function planDevices(plan: Drawn, design: RoomDesign, lookup: ProductLook
   const { devices, racks, ceiling } = onPlan(design, lookup, team);
   const placed: PlanDevice[] = [];
   const items: PlanItem[] = [];
-  for (const { o, surface, size } of devices) {
-    const what = { id: o.id, ref: o.ref, name: o.name, size };
+  for (const { o, icon, surface, size } of devices) {
+    const what = { icon, id: o.id, ref: o.ref, name: o.name, size };
     const left: string[] = [];
     for (let unit = 1; unit <= Math.min(o.bomQuantity, UNITS_MOST); unit++) {
       const key = unitKey(o.id, unit);
@@ -232,7 +253,7 @@ export function planDevices(plan: Drawn, design: RoomDesign, lookup: ProductLook
     items.push({ ...what, quantity: o.bomQuantity, left });
   }
   for (const { r, size } of racks) {
-    const what = { id: r.id, ref: r.ref, name: r.name, size };
+    const what = { icon: "rack" as const, id: r.id, ref: r.ref, name: r.name, size };
     const spot = spots.get(r.id);
     if (spot) placed.push({ ...what, key: r.id, x: spot.x, y: spot.y, angle: spot.angle });
     items.push({ ...what, quantity: 1, left: spot ? [] : [r.id] });
@@ -387,10 +408,10 @@ export function takeOffPlan({ plan, design }: Placing, key: string): Placing {
   return { plan: next, design: setUnit(design, id, unit, unit === 1 && o.wall ? { wall: o.wall } : {}) };
 }
 
-/** A quarter turn, for one that isn't against a wall. */
-export function turnOnPlan({ plan, design }: Placing, key: string): Placing {
+/** Turn one that isn't against a wall: to an angle, or a quarter further. */
+export function turnOnPlan({ plan, design }: Placing, key: string, to?: number): Placing {
   const spot = plan.placed?.find((p) => p.key === key);
-  return { design, plan: spot ? withSpot(plan, key, { ...spot, angle: (spot.angle + 90) % 360 }) : plan };
+  return { design, plan: spot ? withSpot(plan, key, { ...spot, angle: (to ?? spot.angle + 90) % 360 }) : plan };
 }
 
 /** Say which way of the drawing the front wall is. Devices stay where they are on the plan, so the walls they are on follow. */

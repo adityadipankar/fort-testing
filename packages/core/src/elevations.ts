@@ -1,4 +1,5 @@
 import type { TeamDeviceTypes } from "./deviceSpecs";
+import { deviceIcon, type DeviceIconKind } from "./deviceIcon";
 import { edgeLength, shapeBounds, shapeEdges, type Bounds } from "./geometry";
 import type { Area, DeviceObject, Point, RoomDesign, WallSide } from "./model";
 import { guessScreenInches } from "./itemTypeGuess";
@@ -32,6 +33,7 @@ export interface ElevationDevice {
   unit: number;
   ref: string;
   name: string;
+  icon: DeviceIconKind;
   /** How many the BOM counts for this one device. */
   quantity: number;
   /** From the wall's left corner to its center, as you face the wall. */
@@ -177,6 +179,7 @@ export function wallElevations(design: RoomDesign, lookup: ProductLookup, team?:
         unit,
         ref: o.ref,
         name: o.name,
+        icon: deviceIcon(product, o.objectType),
         quantity,
         xMm: along[i] ?? Math.round((lengthMm * ++n) / (nowhere + 1)),
         xSet: o.alongWallMm !== undefined,

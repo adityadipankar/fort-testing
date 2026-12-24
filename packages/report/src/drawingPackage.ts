@@ -103,6 +103,9 @@ type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend
 /** The smallest a flow drawing prints, in mm per drawing unit, before it is split: product names (7 units) at about 3.5 pt. */
 const FLOW_MIN_MM = 0.17;
 
+/** The walls a package draws for one of its flowmaps, a sheet each. */
+export const packageWalls = (design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes">) => wallElevations(design, content.sizes ? designLookup(design) : none, content.deviceTypes, { sizes: !!content.sizes }).walls;
+
 /** The sheets of one part, without their numbers. `ctx` is what takes space on every sheet. */
 function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent, ctx: Pick<DrawingSheetInput, "paper" | "revisions">): Drawn[] {
   const { design } = f;
@@ -114,7 +117,7 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
       return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key, devices?.placed), kind: "Floor plan", name: "", scale: frame.scaleLabel, legend, file: part.plan.key }];
     }
     case "elevations":
-      return elevationSheets({ ...ctx, walls: wallElevations(design, content.sizes ? designLookup(design) : none, content.deviceTypes, { sizes: !!content.sizes }).walls, unit, name: f.name });
+      return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name });
     case "flowmap": {
       if (!design.objects.length) return [];
       // Installers pull from this sheet, so no cable hides in a bundle: each has its own line and number.

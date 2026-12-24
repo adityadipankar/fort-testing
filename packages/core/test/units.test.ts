@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LENGTH_UNITS, defaultLengthUnit, formatLength, formatRunLength, parseLength } from "../src";
+import { LENGTH_UNITS, defaultLengthUnit, formatLength, formatRunLength, parseLength, typedUnit } from "../src";
 
 describe("lengths in a chosen unit", () => {
   it("formats millimetres in each unit", () => {
@@ -67,5 +67,18 @@ describe("feet and inches typed without marks", () => {
   it("shows a cable run in feet or metres", () => {
     expect(formatRunLength(15, "ft-in")).toBe("49.2 ft");
     expect(formatRunLength(15, "mm")).toBe("15 m");
+  });
+});
+
+describe("the unit typed with a length", () => {
+  it("tells which it is, and leaves a bare number to the menu", () => {
+    const units = { "12": null, "10 6": null, "12 ft": "ft", "12'": "ft-in", "10'-6\"": "ft-in", "10ft 6in": "ft-in", '126"': "in", "126 inches": "in", "3.2m": "m", "3,2 meters": "m", "320 cm": "cm", "3200 mm": "mm" };
+    for (const [text, unit] of Object.entries(units)) expect([text, typedUnit(text)]).toEqual([text, unit]);
+  });
+  it("reads units written out", () => {
+    expect(parseLength("3.5 meters", "mm")).toBe(3500);
+    expect(parseLength("3.5metres", "ft")).toBe(3500);
+    expect(parseLength("20 centimeters", "m")).toBe(200);
+    expect(parseLength("12 feet", "mm")).toBeCloseTo(3657.6);
   });
 });
