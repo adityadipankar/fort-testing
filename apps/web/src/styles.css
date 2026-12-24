@@ -944,11 +944,10 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 /* A device's budget tiers (editor/TierAlternatives.tsx) and the BOM's tier switch. */
 .tier-fill { display: flex; flex-direction: column; gap: var(--gap-xs); margin-top: var(--gap-sm); }
 .tier-add { justify-self: start; margin-left: calc(-1 * var(--inset-md)); }
-/* The device's tiers, switched like the BOM's, beside the section's title. Many or long names drop below it. */
-.tier-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap-xs) var(--gap-sm); margin-bottom: var(--gap-sm); }
-.section > .tier-head > h3 { margin: 0; }
-.tier-head .seg { flex-wrap: wrap; max-width: 100%; }
-.tier-head .seg button { gap: var(--gap-xs); max-width: 100%; padding: 0 var(--inset-xs); }
+/* The device's tiers, switched like the BOM's, in a row of their own right above the product. Long names shorten. */
+.tier-head { margin-bottom: var(--gap-sm); }
+.tier-head .seg { display: flex; width: 100%; }
+.tier-head .seg button { flex: 1; min-width: 0; justify-content: center; gap: var(--gap-xs); padding: 0 var(--inset-xs); }
 .tier-head .seg .same { color: var(--text-tertiary); }
 .tier-head .seg .icon { flex: none; color: var(--text-warning); }
 .tier-note { display: flex; align-items: flex-start; gap: var(--gap-xs); color: var(--text-warning); }

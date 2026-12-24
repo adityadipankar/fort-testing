@@ -47,7 +47,7 @@ interface Props {
 
 /**
  * The selected device in each of the team's budget tiers, worked like the BOM:
- * the tiers as a switch beside the title, and one set of details below for the
+ * the tiers as a switch above the product, and one set of details below for the
  * tier chosen. The drawing's own tier shows `children`; the others show what
  * the device becomes there. Hidden while there's nothing to show and nothing
  * to edit, which leaves the children alone.
@@ -91,8 +91,8 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
   const other = tier.id === BASE_TIER ? undefined : chosen(tier);
   return (
     <>
+      <h3>Device</h3>
       <div className="tier-head">
-        <h3>Device</h3>
         <div className="seg" role="group" aria-label="Budget tier">
           {tiers.map((t) => {
             const x = t.id === BASE_TIER ? product : chosen(t);
