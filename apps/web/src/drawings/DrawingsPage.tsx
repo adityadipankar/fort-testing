@@ -32,12 +32,13 @@ import { SheetSizeSelect } from "./SheetSizeSelect";
 import { PLACING_CSS, usePlanPlacing } from "./usePlanPlacing";
 import { PlanTools } from "./PlanTools";
 import { CROP_CSS, usePlanCrop } from "./usePlanCrop";
+import { MOVE_CSS, usePlanMove } from "./usePlanMove";
 import { DROP_CSS, usePlanDrop } from "./usePlanDrop";
 import { useWallPlacing } from "./useWallPlacing";
 import { ExportElevations, WallSheets } from "./WallSheets";
 
 const partId = () => newId("dp");
-const SHEET_CSS = PLACING_CSS + CROP_CSS + DROP_CSS;
+const SHEET_CSS = PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS;
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 /** The value already held when the new one says the same, so nothing is drawn again for it. */
 const unlessSame = <T,>(next: T) => (now: T) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
@@ -311,12 +312,13 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const cleanPlan = (id: string, clean: boolean) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, clean: clean || undefined } } : p)) }));
   const fadePlan = (id: string, fade: number) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, fade } } : p)) }));
   const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onLock: lockPlan });
-  const [onPlansDrawn, onWallsDrawn, onCropDrawn] = [placing.onDraw, hanging.onDraw, cropper.onDraw];
+  const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping, onPlace });
+  const [onPlansDrawn, onWallsDrawn, onCropDrawn, onMoveDrawn] = [placing.onDraw, hanging.onDraw, cropper.onDraw, mover.onDraw];
   const onDropDrawn = usePlanDrop({
     onFile: (id, file) => planFor(id, file),
     onUpload: (id) => void uploadFor(id),
   });
-  const onDraw = useCallback((el: HTMLIFrameElement) => (onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onDropDrawn(el)), [onPlansDrawn, onWallsDrawn, onCropDrawn, onDropDrawn]);
+  const onDraw = useCallback((el: HTMLIFrameElement) => (onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el)), [onPlansDrawn, onWallsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
 
   // ── Parts ───────────────────────────────────────────────────────────────
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
@@ -351,7 +353,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       const t = e.target as HTMLElement;
       // The floor plan window has keys of its own.
       if (planning) return;
-      if (cropper.onKey(e) || placing.onKey(e) || hanging.onKey(e)) return;
+      if (mover.onKey(e) || cropper.onKey(e) || placing.onKey(e) || hanging.onKey(e)) return;
       if (t.closest("input, textarea, select, [role='dialog']") || !canEdit || !selected) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
@@ -400,11 +402,13 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     if (link) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source: { plan: part.plan!, link, full: part.plan!.full ? links[part.plan!.full] : undefined }, partId: part.id, start });
     else toast("The floor plan is still loading. Try again in a moment.");
   };
-  const planDone = (plan: FloorPlan, blob?: Blob) => {
+  const planDone = (made: FloorPlan, blob?: Blob) => {
     if (!planning) return;
-    if (blob) ownLink(plan.key, blob);
+    if (blob) ownLink(made.key, blob);
     const id = planning.partId ?? partId();
     const was = doc?.parts.find((p) => p.id === id);
+    // Of another size, it no longer belongs where it was put on the sheet.
+    const plan = was?.plan?.mmPerUnit === made.mmPerUnit ? made : { ...made, sheet: undefined };
     const f = content?.flowmaps[planning.optionId];
     const part: PackagePart = { id, kind: "floor", optionId: planning.optionId, plan };
     // Always with the other floor plans, ahead of the elevations, whatever is selected.
@@ -646,6 +650,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     plan={selected.plan}
                     unit={doc.unit}
                     cropper={cropper}
+                    mover={mover}
                     onLock={(locked) => lockPlan(selected.id, locked)}
                     onEdit={(step) => editPlan(selected, step)}
                     onFade={(fade) => fadePlan(selected.id, fade)}

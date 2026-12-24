@@ -215,7 +215,7 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
 .revs .rev { width: 12%; }
 .revs .date { width: 18%; }
 .revs .by { width: 22%; }
-.legend { position: absolute; left: 0; right: 0; bottom: 19mm; border-top: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; }
+.legend { background: ${P.white}; position: absolute; left: 0; right: 0; bottom: 19mm; border-top: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; }
 .legend.narrow { right: 45%; }
 .legend .cols { display: flex; }
 .legend table { flex: 1; min-width: 0; border-collapse: collapse; table-layout: fixed; }
