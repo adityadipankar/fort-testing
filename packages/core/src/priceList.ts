@@ -3,6 +3,8 @@ import { parseMoneyText, parsePriceUnitText } from "./bomSheet";
 import { CURRENCIES, PRICE_STALE_DAYS } from "./pricing";
 import { formatMoney } from "./bom";
 import { guessCategory } from "./itemTypeGuess";
+import { formatSize, SIZE_FIELDS, type SizeField } from "./sizes";
+import { isImperial, parseLength, type LengthUnit } from "./units";
 
 /**
  * Supplier price lists, read into a team's own library.
@@ -37,6 +39,9 @@ export const PRICE_LIST_FIELDS = [
   "currency",
   "priceUnit",
   "category",
+  "width",
+  "depth",
+  "height",
 ] as const;
 export type PriceListField = (typeof PRICE_LIST_FIELDS)[number];
 
@@ -52,6 +57,9 @@ export const PRICE_LIST_FIELD_LABEL: Record<PriceListField, string> = {
   currency: "Currency",
   priceUnit: "Price unit",
   category: "Category",
+  width: "Width",
+  depth: "Depth",
+  height: "Height",
 };
 
 /** Column index per field; a field left out isn't read. */
@@ -72,12 +80,21 @@ const HEADER_WORDS: Record<PriceListField, string[]> = {
   currency: ["currency", "curr", "ccy", "currencycode"],
   priceUnit: ["unit", "uom", "priceunit", "unitofmeasure", "per"],
   category: ["category", "type", "producttype", "productcategory", "group", "class"],
+  // Matched by SIZE_HEADER instead, since "bandwidth" and "shipping width" hold the same words.
+  width: [],
+  depth: [],
+  height: [],
 };
+
+/** "Width", "Product Height (in)", "Depth mm". */
+const SIZE_HEADER = /^(?:product|item|unit|overall)?(width|depth|height)(in|inch|inches|mm|cm|m)?$/;
 
 /** "Model #", "Mfr. Part No." → the field it most likely is, or null. */
 export function guessField(header: string): PriceListField | null {
   const h = norm(header.replace(/#/g, "number"));
   if (!h) return null;
+  const size = SIZE_HEADER.exec(h)?.[1];
+  if (size) return size as PriceListField;
   for (const f of PRICE_LIST_FIELDS) if (HEADER_WORDS[f].some((w) => norm(w.replace(/#/g, "number")) === h)) return f;
   // Looser: the header contains a known word ("List Price (USD)", "Dealer Cost ex GST").
   const order: PriceListField[] = ["labourHours", "cost", "price", "currency", "sku", "model", "brand", "category", "description", "name", "priceUnit"];
@@ -152,6 +169,10 @@ export interface PriceListEntry {
   currency: string;
   priceUnit: PriceUnit | null;
   category: ProductCategory | null;
+  /** Real size in millimetres, each part null when the row doesn't say. */
+  widthMm: number | null;
+  depthMm: number | null;
+  heightMm: number | null;
 }
 
 export interface PriceListSkip {
@@ -162,6 +183,8 @@ export interface PriceListSkip {
 export interface PriceListDefaults {
   /** For rows without a currency column (or an unknown code). */
   currency: string;
+  /** What a width, depth or height without a unit is in, when its column's name doesn't say either. */
+  unit?: LengthUnit;
   /** For new items whose category isn't given, and whose name doesn't say. */
   category: ProductCategory;
 }
@@ -180,6 +203,14 @@ export function readPriceList(
   const cell = (r: string[], f: PriceListField) => {
     const i = mapping[f];
     return i === undefined ? "" : String(r[i] ?? "").trim();
+  };
+  const sizeIn = (f: "width" | "depth" | "height"): LengthUnit => {
+    const named = mapping[f] === undefined ? undefined : SIZE_HEADER.exec(norm(rows[headerRow]?.[mapping[f]] ?? ""))?.[2];
+    return named ? (named.startsWith("in") ? "in" : (named as LengthUnit)) : defaults.unit && isImperial(defaults.unit) ? "in" : "mm";
+  };
+  const size = (r: string[], f: "width" | "depth" | "height") => {
+    const mm = parseLength(cell(r, f), sizeIn(f));
+    return mm !== null && mm > 0 && mm <= 100_000 ? Math.round(mm * 100) / 100 : null;
   };
   const currencies = new Set(CURRENCIES.map((c) => c.code));
   for (let i = headerRow + 1; i < rows.length; i++) {
@@ -223,6 +254,9 @@ export function readPriceList(
       currency: currencies.has(code) ? code : defaults.currency,
       priceUnit: unitText ? parsePriceUnitText(unitText) : null,
       category: parseCategoryText(cell(r, "category")),
+      widthMm: size(r, "width"),
+      depthMm: size(r, "depth"),
+      heightMm: size(r, "height"),
     });
   }
   return { entries, skipped };
@@ -231,7 +265,7 @@ export function readPriceList(
 export type PriceListChangeKind = "new" | "changed" | "same";
 
 export interface PriceListFieldChange {
-  field: "price" | "cost" | "labourHours" | "sku" | "description" | "priceUnit";
+  field: "price" | "cost" | "labourHours" | "sku" | "description" | "priceUnit" | SizeField;
   from: string;
   to: string;
 }
@@ -324,7 +358,8 @@ export function planPriceListImport(library: Product[], entries: PriceListEntry[
     }
     if (!match && e.sku) match = bySku.get(norm(e.sku));
 
-    const stamp = { priceUpdatedAt: opts.at, priceSource: opts.source.slice(0, 120) || undefined };
+    // A list of sizes alone says nothing about how old a price is.
+    const stamp = e.price === null && e.cost === null ? {} : { priceUpdatedAt: opts.at, priceSource: opts.source.slice(0, 120) || undefined };
 
     if (match) {
       const changes: PriceListFieldChange[] = [];
@@ -361,6 +396,11 @@ export function planPriceListImport(library: Product[], entries: PriceListEntry[
         changes.push({ field: "description", from: "none", to: e.description });
         next.description = e.description;
       }
+      for (const f of SIZE_FIELDS)
+        if (e[f] && !match[f]) {
+          changes.push({ field: f, from: "none", to: formatSize(e[f], opts.defaults.unit ?? "mm") });
+          next[f] = e[f];
+        }
       const item = Product.parse(next);
       const oldPrice = match.unitPrice;
       const priceDelta =
@@ -388,6 +428,7 @@ export function planPriceListImport(library: Product[], entries: PriceListEntry[
     };
     if (e.cost !== null) fresh.unitCost = { amount: e.cost, currency: e.currency };
     if (e.labourHours !== null) fresh.labourHours = e.labourHours;
+    for (const f of SIZE_FIELDS) if (e[f]) fresh[f] = e[f];
     items.push({ kind: "new", row: e.row, item: Product.parse(fresh), changes: [], priceDelta: null });
   }
 

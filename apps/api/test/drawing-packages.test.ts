@@ -138,6 +138,48 @@ describe("drawing packages", () => {
     expect(cleared.design.objects[i].ports[0].connector).toBeUndefined();
   });
 
+  it("move devices on the flowmap, also once it is approved, and nothing else on it", async () => {
+    const me = await signUp("draw-places@studio.test");
+    const { p, o, design } = await project(me);
+    const pkg = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
+    await req("POST", `/options/${o.id}/status`, me, { status: "bom_review" });
+    expect((await json("POST", `/options/${o.id}/status`, me, { status: "approved" })).status).toBe("approved");
+
+    const id = design.objects.find((x) => x.objectType === "flat_panel_display")!.id;
+    const saved = await json("PATCH", `/drawing-packages/${pkg.id}`, me, { places: { [o.id]: { objects: { [id]: { alongWallMm: 1234, wall: "front", name: "Renamed" } }, wallLengthsMm: { front: 5000 } } } });
+    const drawn = saved.content.flowmaps[o.id].design;
+    expect(drawn.objects.find((x: { id: string }) => x.id === id)).toMatchObject({ alongWallMm: 1234, wall: "front" });
+    const kept = await json("GET", `/options/${o.id}`, me);
+    expect(kept.status).toBe("approved");
+    expect(kept.design.sketch.wallLengthsMm).toEqual({ front: 5000 });
+    const was = design.objects.find((x) => x.id === id)!;
+    expect(kept.design.objects.find((x: { id: string }) => x.id === id).name).toBe(was.name);
+    // The same again changes nothing, so it isn't another version of the flowmap.
+    await json("PATCH", `/drawing-packages/${pkg.id}`, me, { places: { [o.id]: { objects: { [id]: { alongWallMm: 1234 } } } } });
+    expect((await json("GET", `/options/${o.id}`, me)).version).toBe(kept.version);
+
+    // Another project's flowmap can't be moved through this package.
+    const other = await signUp("draw-places-other@studio.test");
+    const theirs = await project(other);
+    expect((await req("PATCH", `/drawing-packages/${pkg.id}`, me, { places: { [theirs.o.id]: { objects: { [id]: { alongWallMm: 1 } } } } })).status).toBe(200);
+    expect((await json("GET", `/options/${theirs.o.id}`, other)).version).toBe(theirs.o.version);
+  });
+
+  it("draw products at the size the catalog has now, and keep sizes when an older app saves the flowmap", async () => {
+    const me = await signUp("draw-sizes@studio.test");
+    const { p, o, design } = await project(me);
+    const pkg = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
+    const product = Object.values(design.products).find((x) => x.category === "camera") ?? Object.values(design.products)[0]!;
+    const sizeIn = (x: { content: { flowmaps: Record<string, { design: { products: Record<string, { widthMm?: number }> } }> } }) => x.content.flowmaps[o.id]!.design.products[product.id]?.widthMm;
+    expect(sizeIn(await json("GET", `/drawing-packages/${pkg.id}`, me))).toBeUndefined();
+    expect((await req("PUT", "/library/lib-1", me, { ...product, id: "lib-1", widthMm: 909 })).status).toBeLessThan(300);
+    expect(sizeIn(await json("GET", `/drawing-packages/${pkg.id}`, me))).toBe(909);
+
+    const first = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: o.version, sizes: true, design: { ...design, products: { ...design.products, [product.id]: { ...product, depthMm: 77 } } } });
+    const old = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: first.version, design });
+    expect(old.design.products[product.id].depthMm).toBe(77);
+  });
+
   it("take a floor plan for a room, and sign links only to the plans they name", async () => {
     const dir = await mkdtemp(join(tmpdir(), "plans-"));
     const kept = app;

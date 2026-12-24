@@ -176,6 +176,10 @@ export const Product = z.object({
   poeBudgetW: z.number().positive().optional(),
   /** Shipping weight of one unit in kilograms. */
   weightKg: z.number().positive().optional(),
+  /** Its real size, for drawing it to scale (sizes.ts). Depth is front to back: how far it stands out from a wall. */
+  widthMm: z.number().positive().max(100_000).optional(),
+  depthMm: z.number().positive().max(100_000).optional(),
+  heightMm: z.number().positive().max(100_000).optional(),
   source: ProductSource.optional(),
   /** When the price was last confirmed: a supplier price list import, or someone typing it in the team library. ISO date-time. */
   priceUpdatedAt: z.string().max(40).optional(),
@@ -493,6 +497,11 @@ export const DeviceObject = z.object({
   wall: WallSide.optional(),
   /** From the wall's left corner, as you face that wall, to its center. */
   alongWallMm: z.number().nonnegative().optional(),
+  /**
+   * When it stands for several units: where the second one on are, the first
+   * being the fields above. One without a distance isn't placed yet (planPlaces.ts).
+   */
+  moreUnits: z.array(z.object({ wall: WallSide.optional(), alongWallMm: z.number().nonnegative().optional() })).max(500).optional(),
   notes: z.string().default(""),
   media: z.array(MediaRef).default([]),
   /** The product in `design.products` engineering chose. Empty while still a survey object. */

@@ -118,15 +118,22 @@ export interface SheetLegend {
   widths?: number[];
   /** How to read the drawing, in a line under the list. */
   note?: string;
+  /** Rows to leave space for, when more may come: the drawing then stays where it is as they do. */
+  most?: number;
 }
 
 /** Rows of a legend before it takes a second column. */
 export const LEGEND_ROWS = 8;
+const legendCols = (l: SheetLegend) => {
+  const rows = Math.max(l.rows.length, l.most ?? 0);
+  // Two columns, and a third only for a legend that leaves space for a whole room of devices.
+  const cols = rows <= LEGEND_ROWS ? 1 : l.most !== undefined && rows > 3 * LEGEND_ROWS ? 3 : 2;
+  return { cols, per: Math.ceil(rows / cols) };
+};
 /** Height a legend takes above the title block, in mm: its rows with a header, and its note. */
 function legendHeight(l: SheetLegend | undefined): number {
   if (!l) return 0;
-  const cols = l.rows.length > LEGEND_ROWS ? 2 : 1;
-  return (Math.ceil(l.rows.length / cols) + 1 + (l.note ? 1 : 0)) * REV_ROW_MM;
+  return (legendCols(l).per + 1 + (l.note ? 1 : 0)) * REV_ROW_MM;
 }
 
 /** The space a sheet has for its drawing, in mm. */
@@ -172,9 +179,9 @@ export function sheetPage(input: DrawingSheetInput, part?: string): string {
 }
 
 function legendHtml(l: SheetLegend, narrow: boolean): string {
-  const cols = l.rows.length > LEGEND_ROWS ? 2 : 1;
-  const per = Math.ceil(l.rows.length / cols);
-  const tables = Array.from({ length: cols }, (_, c) => {
+  if (!l.rows.length) return "";
+  const { per } = legendCols(l);
+  const tables = Array.from({ length: Math.ceil(l.rows.length / per) }, (_, c) => {
     const rows = l.rows.slice(c * per, (c + 1) * per);
     return `<table>${l.widths ? `<colgroup>${l.widths.map((w) => `<col style="width:${w}%">`).join("")}</colgroup>` : ""}<tr>${l.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>`;
   }).join("");

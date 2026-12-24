@@ -328,7 +328,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     createDrawingPackage: (projectId: string, input: { name?: string; unit?: import("@signal/core").LengthUnit } = {}) =>
       call<DrawingPackage>("POST", `/projects/${encodeURIComponent(projectId)}/drawing-packages`, input),
     drawingPackage: (id: string) => call<DrawingPackage>("GET", `/drawing-packages/${encodeURIComponent(id)}`),
-    saveDrawingPackage: (id: string, input: { name?: string; doc?: import("@signal/core").PackageDoc }) => call<DrawingPackage>("PATCH", `/drawing-packages/${encodeURIComponent(id)}`, input),
+    saveDrawingPackage: (id: string, input: { name?: string; doc?: import("@signal/core").PackageDoc; /** Devices moved, by flowmap. */ places?: Record<string, import("@signal/core").PlacesPatch> }) => call<DrawingPackage>("PATCH", `/drawing-packages/${encodeURIComponent(id)}`, input),
     /** A signed form to upload a floor plan for a package (straight to storage). */
     packagePlanUpload: (id: string, contentType: string) =>
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/drawing-packages/${encodeURIComponent(id)}/plan/upload`, { contentType }),
@@ -423,12 +423,12 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     renameSketch: (id: string, sketchName: string) => call<Room>("PATCH", `/rooms/${id}`, { sketchName }),
     setRoomType: (id: string, type: RoomType) => call<Room>("PATCH", `/rooms/${id}`, { type }),
     saveSurvey: (id: string, baseVersion: number, survey: RoomDesign) =>
-      call<Room>("PUT", `/rooms/${id}/survey`, { baseVersion, survey, places: true, siteWork: true, connectors: true }),
+      call<Room>("PUT", `/rooms/${id}/survey`, { baseVersion, survey, places: true, siteWork: true, connectors: true, sizes: true }),
     setSurveyStatus: (id: string, status: SurveyStatus) => call<Room>("POST", `/rooms/${id}/survey/status`, { status }),
     option: (id: string) => call<Option>("GET", `/options/${id}`),
     /** liveId: this editor's live connection, so the server doesn't echo the save back to it. */
     saveDesign: (id: string, baseVersion: number, design: RoomDesign, liveId?: string) =>
-      call<Option>("PUT", `/options/${id}/design`, { baseVersion, design, places: true, siteWork: true, connectors: true, ...(liveId ? { liveId } : {}) }),
+      call<Option>("PUT", `/options/${id}/design`, { baseVersion, design, places: true, siteWork: true, connectors: true, sizes: true, ...(liveId ? { liveId } : {}) }),
     /** A one-use ticket for the map's live room; ticket null when the server has no live editing. */
     liveTicket: (id: string) => call<{ ticket: string | null; url: string | null }>("POST", `/options/${id}/live`),
     /** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the room's sketch. */

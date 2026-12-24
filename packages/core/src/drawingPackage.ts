@@ -8,8 +8,10 @@ import { partyLabel } from "./parties";
 import type { Pricing } from "./pricing";
 import { defaultFlowmapOf } from "./proposal";
 import { isBlankPanel } from "./objectTypes";
+import { planDevices } from "./planPlaces";
 import { areaWalls, objectSurface, usualHeight } from "./roomPlaces";
 import { needsAnything, siteNeedsOf, usualRackNeeds, usualSiteNeeds } from "./siteWork";
+import { deviceSize, withCatalogSizes } from "./sizes";
 import { LengthUnit } from "./units";
 
 /**
@@ -88,6 +90,14 @@ export const FloorPlan = z.object({
   mmPerUnit: size,
   /** The room's corners, in order. Empty when nobody has outlined it. */
   room: z.array(z.object({ x: at, y: at })).max(500).default([]),
+  /** Which way of the drawing the front wall is: 0 up, 1 right, 2 down, 3 left. Absent until a device tells, or someone does (planPlaces.ts). */
+  front: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  /**
+   * Where devices and racks were put, by their center, in the file's units, and
+   * degrees clockwise from having their back to the top. One on a wall is drawn
+   * from where the flowmap says it is on that wall instead.
+   */
+  placed: z.array(z.object({ key: z.string().min(1).max(110), x: at, y: at, angle: z.number().finite().min(-360).max(360) })).max(2000).optional(),
 });
 export type FloorPlan = z.infer<typeof FloorPlan>;
 
@@ -152,6 +162,8 @@ export interface PackageContent {
   cableIdPattern?: string;
   /** Sheets say each port's connector. Packages issued before they did stay as they were sent out. */
   connectors?: boolean;
+  /** Devices are on the floor plans, and drawn at their real size. The same goes for packages issued before. */
+  sizes?: boolean;
 }
 
 /**
@@ -183,6 +195,8 @@ export interface PackageSource {
   lookup: ProductLookup;
   pricing?: Pick<Pricing, "tiers" | "deviceTypes">;
   cableIdPattern?: string;
+  /** The team's catalog: products are drawn at the sizes it has now. */
+  library?: readonly Product[];
 }
 
 /** What a package's sheets are drawn from now. The page and an issue both start here, so they always agree. */
@@ -192,7 +206,7 @@ export function packageContent(src: PackageSource): PackageContent {
     const o = src.options.find((x) => x.id === optionId);
     const room = o && src.rooms.find((r) => r.id === o.roomId);
     if (!o || !room) continue;
-    flowmaps[optionId] = { name: o.name, roomName: room.name, roomCode: room.code ?? "", status: o.status, design: packageDesign(o.design, src.lookup, src.pricing) };
+    flowmaps[optionId] = { name: o.name, roomName: room.name, roomCode: room.code ?? "", status: o.status, design: withCatalogSizes(packageDesign(o.design, src.lookup, src.pricing), src.library ?? []) };
   }
   return {
     doc: src.doc,
@@ -200,6 +214,7 @@ export function packageContent(src: PackageSource): PackageContent {
     companyName: src.companyName,
     flowmaps,
     connectors: true,
+    sizes: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),
   };
@@ -356,11 +371,31 @@ export function siteSchedule(design: RoomDesign, fallback: ProductLookup, team?:
 export const packageCables = (design: RoomDesign, content: Pick<PackageContent, "cableIdPattern" | "deviceTypes">): CableRow[] =>
   cableSchedule(design, designLookup(design), content.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN, content.deviceTypes);
 
-/** What is worth a look before a package goes out: a flowmap nobody has approved, and devices with no product yet. It warns; it doesn't stop anyone. */
-export function packageWarnings(content: PackageContent): { optionId: string; name: string; roomName: string; approved: boolean; toChoose: number }[] {
+export interface PackageWarning {
+  optionId: string;
+  name: string;
+  roomName: string;
+  approved: boolean;
+  /** Devices with no product yet. */
+  toChoose: number;
+  /** Devices and racks that aren't on the room's floor plan. */
+  toPlace: number;
+  /** Devices drawn at the usual size for their type, because their product's own isn't in the catalog. */
+  typical: number;
+}
+
+/** What is worth a look before a package goes out. It warns; it doesn't stop anyone. */
+export function packageWarnings(content: PackageContent): PackageWarning[] {
   return Object.entries(content.flowmaps).flatMap(([optionId, f]) => {
+    const { design } = f;
+    const parts = content.doc.parts.filter((p) => p.optionId === optionId);
+    const plan = parts.find((p) => p.kind === "floor")?.plan;
     const approved = f.status === "approved";
-    const toChoose = f.design.objects.filter((o) => !o.productId && !isBlankPanel(o)).length;
-    return approved && !toChoose ? [] : [{ optionId, name: f.name, roomName: f.roomName, approved, toChoose }];
+    const toChoose = design.objects.filter((o) => !o.productId && !isBlankPanel(o)).length;
+    const lookup = designLookup(design);
+    const toPlace = content.sizes && plan ? planDevices(plan, design, lookup, content.deviceTypes).items.reduce((n, i) => n + i.left.length, 0) : 0;
+    const drawn = content.sizes && (plan || parts.some((p) => p.kind === "elevations"));
+    const typical = drawn ? design.objects.filter((o) => o.placement.kind !== "rack" && o.productId && deviceSize(lookup(o.productId), o.objectType, content.deviceTypes).typical).length : 0;
+    return approved && !toChoose && !toPlace && !typical ? [] : [{ optionId, name: f.name, roomName: f.roomName, approved, toChoose, toPlace, typical }];
   });
 }

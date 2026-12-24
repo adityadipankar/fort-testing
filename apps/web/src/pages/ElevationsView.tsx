@@ -1,4 +1,4 @@
-import { ADVANCED_EXPORT_FORMATS, drawnDesign, formatLength, getObjectType, setCeilingHeight, setObjectSurface, setWallLength, snapToWall, updateObject, WALL_SIDES, wallElevations, type DeviceObject, type RoomDesign, type WallElevation, type WallSide } from "@signal/core";
+import { ADVANCED_EXPORT_FORMATS, ASSUMED_WALL_MM, drawnDesign, formatLength, getObjectType, setCeilingHeight, setObjectSurface, setWallLength, snapToWall, unitKey, unitOf, updateObject, WALL_SIDES, wallElevations, withCatalogSizes, withUnitPlace, type DeviceObject, type RoomDesign, type WallElevation, type WallSide } from "@signal/core";
 import { elevationFrame, elevationHeight, elevationSvg } from "@signal/report";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { PAID_HINT } from "../billing/plan";
@@ -26,8 +26,10 @@ const HOLD_PX = 6;
 export function ElevationsView({ editor: ed, design, status, onShow }: { editor: Editor; design: RoomDesign; /** For the title block: "Approved". */ status: string; onShow: (objectId: string) => void }) {
   const unit = useLengthUnit();
   const [picked, setPicked] = useState<string | null>(null);
-  const [moving, setMoving] = useState<{ id: string; patch: Partial<DeviceObject> } | null>(null);
-  const shown = useMemo(() => (moving ? updateObject(design, moving.id, moving.patch) : design), [design, moving]);
+  const [moving, setMoving] = useState<{ key: string; to: Spot } | null>(null);
+  // At the sizes the catalog has for its products now.
+  const sized = useMemo(() => withCatalogSizes(design, ed.library), [design, ed.library]);
+  const shown = useMemo(() => (moving ? moveUnit(sized, moving.key, moving.to) : sized), [sized, moving]);
   const { walls, unplaced } = useMemo(() => wallElevations(shown, ed.lookup, ed.pricing.deviceTypes), [shown, ed.lookup, ed.pricing.deviceTypes]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -46,7 +48,7 @@ export function ElevationsView({ editor: ed, design, status, onShow }: { editor:
   const locked = option.advancedExport === false && ADVANCED_EXPORT_FORMATS.has("dxf");
   const count = walls.reduce((n, w) => n + w.devices.length, 0);
   const save = (format: "pdf" | "dxf") => () =>
-    void exportElevations(format, wallElevations(drawnDesign(design, ed.lookup, ed.pricing), ed.lookup, ed.pricing.deviceTypes).walls, design, {
+    void exportElevations(format, wallElevations(drawnDesign(sized, ed.lookup, ed.pricing), ed.lookup, ed.pricing.deviceTypes).walls, design, {
       optionId: option.id,
       project: ed.tree?.name,
       room: ed.room ? { name: ed.room.name, code: ed.room.code } : undefined,
@@ -108,24 +110,23 @@ export function ElevationsView({ editor: ed, design, status, onShow }: { editor:
                 value={design.sketch.wallLengthsMm?.[w.side]}
                 placeholder={w.length === "none" ? "Not set" : formatLength(w.lengthMm, unit)}
                 title={w.length === "opposite" ? "Taken from the wall across. Type this wall's own length to change it." : "How long the wall is. Left empty, it is measured from the sketch."}
-                disabled={ed.readOnly}
-                onCommit={(mm) => ed.apply(setWallLength(design, w.side, mm))}
+                disabled={ed.viewOnly}
+                onCommit={(mm) => ed.applyPlaces(setWallLength(design, w.side, mm))}
               />
             </Field>
             <Field label="Ceiling">
-              <LengthField value={design.sketch.ceilingHeightMm} placeholder="Not set" title="Finished floor to ceiling, for the whole room" disabled={ed.readOnly} onCommit={(mm) => ed.apply(setCeilingHeight(design, mm))} />
+              <LengthField value={design.sketch.ceilingHeightMm} placeholder="Not set" title="Finished floor to ceiling, for the whole room" disabled={ed.viewOnly} onCommit={(mm) => ed.applyPlaces(setCeilingHeight(design, mm))} />
             </Field>
           </div>
           <Drawing
             wall={w}
-            design={design}
             picked={picked}
             onPick={setPicked}
-            readOnly={ed.readOnly}
-            onMove={(id, patch) => setMoving({ id, patch })}
-            onDrop={(id, patch) => {
+            readOnly={ed.viewOnly}
+            onMove={(key, to) => setMoving({ key, to })}
+            onDrop={(key, to) => {
               setMoving(null);
-              if (patch) ed.apply(updateObject(design, id, patch));
+              if (to) ed.applyPlaces(moveUnit(design, key, to));
             }}
           />
           <table>
@@ -142,27 +143,28 @@ export function ElevationsView({ editor: ed, design, status, onShow }: { editor:
             <tbody>
               {w.devices.map((d) => {
                 const o = shown.objects.find((x) => x.id === d.id)!;
+                const key = unitKey(d.id, d.unit);
                 return (
-                  <tr key={d.id} className={picked === d.id ? "on" : ""} onClick={() => setPicked(d.id)}>
+                  <tr key={key} className={picked === key ? "on" : ""} onClick={() => setPicked(key)}>
                     <td className="mono">
                       {d.ref}
                       {d.quantity > 1 && ` ×${d.quantity}`}
                     </td>
                     <td>{d.name || getObjectType(o.objectType)?.label}</td>
                     <td>
-                      <WallSelect object={o} design={design} side={w.side} editor={ed} />
+                      <WallSelect object={o} unit={d.unit} design={design} side={w.side} editor={ed} />
                     </td>
                     <td>
                       <LengthField
                         value={o.heightAffMm}
                         placeholder={d.height === "usual" ? `${formatLength(d.heightMm, unit)} usual` : "Not set"}
                         title="From the finished floor to the device's center"
-                        disabled={ed.readOnly}
-                        onCommit={(heightAffMm) => ed.apply(updateObject(design, d.id, { heightAffMm }))}
+                        disabled={ed.viewOnly}
+                        onCommit={(heightAffMm) => ed.applyPlaces(updateObject(design, d.id, { heightAffMm }))}
                       />
                     </td>
                     <td>
-                      <LengthField value={o.alongWallMm} placeholder="Not set" title="From the wall's left corner to the device's center, as you face the wall" disabled={ed.readOnly} zero onCommit={(alongWallMm) => ed.apply(updateObject(design, d.id, { alongWallMm }))} />
+                      <LengthField value={d.xSet ? d.xMm : undefined} placeholder="Not set" title="From the wall's left corner to the device's center, as you face the wall" disabled={ed.viewOnly} zero onCommit={(alongWallMm) => ed.applyPlaces(moveUnit(design, key, { alongWallMm }))} />
                     </td>
                     <td className="notes">
                       <button className="icon-btn" title="Show on the flowmap" aria-label={`Show ${d.ref} on the flowmap`} onClick={() => onShow(d.id)}>
@@ -176,15 +178,34 @@ export function ElevationsView({ editor: ed, design, status, onShow }: { editor:
           </table>
         </section>
       ))}
-      {walls.length > 0 && <p className="hint">Dashed means not set yet, shown in a likely place. {!ed.readOnly && "Drag a device to move it. Hold Shift to move it in one direction only."}</p>}
+      {walls.length > 0 && <p className="hint">Dashed means not set yet, shown in a likely place. {!ed.viewOnly && "Drag a device to move it. Hold Shift to move it in one direction only."}</p>}
       {!walls.length && !unplaced.length && <p className="empty">No devices on a wall yet. Select a device on the flowmap and pick its wall under Mounted on.</p>}
     </div>
   );
 }
 
-function WallSelect({ object: o, side, design, editor: ed }: { object: DeviceObject; side?: WallSide; design: RoomDesign; editor: Editor }) {
+type Spot = { alongWallMm?: number; heightAffMm?: number };
+/** A design with one unit of a device moved. Its units share a height, and each has its own distance along the wall. */
+function moveUnit(design: RoomDesign, key: string, to: Spot): RoomDesign {
+  const { id, unit } = unitOf(key);
+  return {
+    ...design,
+    objects: design.objects.map((o) => {
+      if (o.id !== id) return o;
+      const next = "alongWallMm" in to ? withUnitPlace(o, unit, { wall: unit === 1 ? o.wall : o.moreUnits?.[unit - 2]?.wall, alongWallMm: to.alongWallMm }) : o;
+      return "heightAffMm" in to ? { ...next, heightAffMm: to.heightAffMm } : next;
+    }),
+  };
+}
+
+function WallSelect({ object: o, unit = 1, side, design, editor: ed }: { object: DeviceObject; /** Which of its units, once they are apart. */ unit?: number; side?: WallSide; design: RoomDesign; editor: Editor }) {
   return (
-    <Select value={side ?? ""} disabled={ed.readOnly} aria-label={`Wall for ${o.ref}`} onChange={(e) => ed.apply(setObjectSurface(design, o.id, e.target.value as WallSide, ed.lookup))}>
+    <Select value={side ?? ""} disabled={ed.viewOnly} aria-label={`Wall for ${o.ref}`} onChange={(e) => {
+        const wall = e.target.value as WallSide;
+        // Without a distance it would go back in with the others, so it starts halfway along the other wall.
+        if (unit > 1) ed.applyPlaces({ ...design, objects: design.objects.map((x) => (x.id === o.id ? withUnitPlace(x, unit, { wall, alongWallMm: Math.round((wallElevations(design, ed.lookup).walls.find((w) => w.side === wall)?.lengthMm ?? ASSUMED_WALL_MM) / 2) }) : x)) });
+        else ed.applyPlaces(setObjectSurface(design, o.id, wall, ed.lookup));
+      }}>
       {!side && <option value="">Pick a wall</option>}
       {WALL_SIDES.map((w) => (
         <option key={w.id} value={w.id}>
@@ -196,7 +217,8 @@ function WallSelect({ object: o, side, design, editor: ed }: { object: DeviceObj
 }
 
 interface Drag {
-  id: string;
+  /** Which unit of which device: "ob_1#2". */
+  key: string;
   /** Where it was taken hold of, on screen. */
   x: number;
   y: number;
@@ -204,53 +226,52 @@ interface Drag {
   xMm: number;
   heightMm: number;
   mmPerPx: number;
-  patch?: Partial<DeviceObject>;
+  to?: Spot;
 }
 
+const keyOf = (g: SVGGElement) => unitKey(g.dataset.id ?? "", Number(g.dataset.unit ?? 1));
+
 /** The wall, with devices that can be dragged about on it. */
-function Drawing({ wall, design, picked, onPick, readOnly, onMove, onDrop }: { wall: WallElevation; design: RoomDesign; picked: string | null; onPick: (id: string) => void; readOnly: boolean; onMove: (id: string, patch: Partial<DeviceObject>) => void; onDrop: (id: string, patch?: Partial<DeviceObject>) => void }) {
+function Drawing({ wall, picked, onPick, readOnly, onMove, onDrop }: { wall: WallElevation; picked: string | null; onPick: (key: string) => void; readOnly: boolean; onMove: (key: string, to: Spot) => void; onDrop: (key: string, to?: Spot) => void }) {
   const unit = useLengthUnit();
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const opts = { unit, width: DRAWN_W, height: elevationHeight(wall, DRAWN_W, DRAWN_MAX_H) };
   const svg = elevationSvg(wall, opts);
   useEffect(() => {
-    box.current?.querySelectorAll<SVGGElement>(".el-device").forEach((g) => g.classList.toggle("on", g.dataset.id === picked));
+    box.current?.querySelectorAll<SVGGElement>(".el-device").forEach((g) => g.classList.toggle("on", keyOf(g) === picked));
   }, [picked, svg]);
 
   const start = (e: PointerEvent) => {
-    const id = (e.target as Element).closest<SVGGElement>(".el-device")?.dataset.id;
-    const d = wall.devices.find((x) => x.id === id);
-    if (!d || e.button !== 0) return;
-    onPick(d.id);
+    const g = (e.target as Element).closest<SVGGElement>(".el-device");
+    const key = g && keyOf(g);
+    const d = wall.devices.find((x) => unitKey(x.id, x.unit) === key);
+    if (!key || !d || e.button !== 0) return;
+    onPick(key);
     if (readOnly) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     const pxPerPaper = box.current!.getBoundingClientRect().width / DRAWN_W;
-    drag.current = { id: d.id, x: e.clientX, y: e.clientY, xMm: d.xMm, heightMm: d.heightMm, mmPerPx: 1 / (pxPerPaper * elevationFrame(wall, opts).scale) };
+    drag.current = { key, x: e.clientX, y: e.clientY, xMm: d.xMm, heightMm: d.heightMm, mmPerPx: 1 / (pxPerPaper * elevationFrame(wall, opts).scale) };
   };
   const move = (e: PointerEvent) => {
     const g = drag.current;
     if (!g) return;
     let [dx, dy] = [e.clientX - g.x, e.clientY - g.y];
     if (e.shiftKey) Math.abs(dx) >= Math.abs(dy) ? (dy = 0) : (dx = 0);
-    const o = design.objects.find((x) => x.id === g.id);
-    if (!o) return;
     const at = snapToWall(wall, g.xMm + dx * g.mmPerPx, g.heightMm - dy * g.mmPerPx, unit);
     // What it wasn't moved in stays as it was, so a usual height isn't written down as a chosen one.
-    g.patch = {
-      alongWallMm: Math.abs(dx) < HOLD_PX ? o.alongWallMm : at.alongWallMm,
-      heightAffMm: Math.abs(dy) < HOLD_PX ? o.heightAffMm : at.heightAffMm,
+    g.to = {
+      ...(Math.abs(dx) < HOLD_PX ? {} : { alongWallMm: at.alongWallMm }),
+      ...(Math.abs(dy) < HOLD_PX ? {} : { heightAffMm: at.heightAffMm }),
     };
-    onMove(g.id, g.patch);
+    onMove(g.key, g.to);
   };
   const end = (keep: boolean) => () => {
     const g = drag.current;
     drag.current = null;
     if (!g) return;
-    const o = design.objects.find((x) => x.id === g.id);
-    const changed = !!o && !!g.patch && (g.patch.alongWallMm !== o.alongWallMm || g.patch.heightAffMm !== o.heightAffMm);
-    onDrop(g.id, keep && changed ? g.patch : undefined);
+    onDrop(g.key, keep && g.to && Object.keys(g.to).length ? g.to : undefined);
   };
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && drag.current && end(false)();

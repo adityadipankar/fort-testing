@@ -1,4 +1,4 @@
-import { formatLength, fromNearestCorner, isImperial, type ElevationDevice, type LengthUnit, type WallElevation } from "@signal/core";
+import { formatLength, formatSize, fromNearestCorner, isImperial, type ElevationDevice, type LengthUnit, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { Dxf, type DrawingPen } from "./dxf";
 import { drawingSheetsHtml, sheetDrawingArea, type DrawingSheetInput, type SheetLegend } from "./export";
@@ -137,6 +137,12 @@ function levels(wall: WallElevation) {
 
 const tag = (d: ElevationDevice) => (d.quantity > 1 ? `${d.ref} ×${d.quantity}` : d.ref);
 
+/** Whether a device's outline has room for its tag. Before every device had a size, a screen's always went in it. */
+const holdsTag = (d: ElevationDevice, scale: number) => !!d.size && (d.typicalSize === undefined || (d.size.w * scale > tag(d).length * TEXT * 0.62 + 1 && d.size.h * scale > 2 * (TEXT + 2)));
+/** Half of what a device takes up, in millimetres of paper. */
+const reachOf = (d: ElevationDevice, scale: number) => (d.size ? { w: (d.size.w * scale) / 2, h: (d.size.h * scale) / 2 } : { w: SYMBOL, h: SYMBOL });
+const keyOf = (d: ElevationDevice) => `${d.id}#${d.unit}`;
+
 interface Box {
   x: number;
   y: number;
@@ -145,15 +151,15 @@ interface Box {
 }
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
-/** Where each symbol's tag goes, by its left and baseline: under it, or whichever side of it is clear. */
+/** Where the tag goes of each device that has no room for it, by its left and baseline: under it, or whichever side of it is clear. */
 function tagSpots(wall: WallElevation, f: ElevationFrame): Map<string, { x: number; y: number }> {
   const at = (d: ElevationDevice) => ({ x: f.x + d.xMm * f.scale, y: f.floor - d.heightMm * f.scale });
   const wide = (d: ElevationDevice) => tag(d).length * TEXT * 0.62;
-  const symbols = wall.devices.filter((d) => !d.size);
+  const symbols = wall.devices.filter((d) => !holdsTag(d, f.scale));
   const taken: Box[] = [
-    ...symbols.map((d) => ({ x: at(d).x - SYMBOL, y: at(d).y - SYMBOL, w: 2 * SYMBOL, h: 2 * SYMBOL })),
+    ...symbols.map((d) => ({ d, r: reachOf(d, f.scale) })).map(({ d, r }) => ({ x: at(d).x - r.w, y: at(d).y - r.h, w: 2 * r.w, h: 2 * r.h })),
     ...wall.devices.flatMap((d): Box[] => {
-      if (!d.size) return [];
+      if (!d.size || !holdsTag(d, f.scale)) return [];
       const [{ x, y }, w, h] = [at(d), d.size.w * f.scale, d.size.h * f.scale];
       // A screen's outline and its own tag; the rest of it is free to write on.
       return [
@@ -169,16 +175,18 @@ function tagSpots(wall: WallElevation, f: ElevationFrame): Map<string, { x: numb
   for (const d of symbols) {
     const { x, y } = at(d);
     const w = wide(d);
+    const r = reachOf(d, f.scale);
+    const under = d.size ? 0.6 : 0;
     const spots = [
-      { x: x - w / 2, y: y + SYMBOL + TEXT },
-      { x: x - w / 2, y: y - SYMBOL - 0.8 },
-      { x: x + SYMBOL + 0.8, y: y + TEXT * 0.35 },
-      { x: x - SYMBOL - 0.8 - w, y: y + TEXT * 0.35 },
+      { x: x - w / 2, y: y + r.h + under + TEXT },
+      { x: x - w / 2, y: y - r.h - 0.8 },
+      { x: x + r.w + 0.8, y: y + TEXT * 0.35 },
+      { x: x - r.w - 0.8 - w, y: y + TEXT * 0.35 },
     ].map((s) => ({ s, box: { x: s.x, y: s.y - TEXT * 0.8, w, h: TEXT } }));
     const cost = (b: Box) => taken.reduce((sum, t) => sum + overlap(b, t), 0);
     const best = spots.reduce((a, b) => (cost(b.box) < cost(a.box) - 1e-6 ? b : a));
     taken.push(best.box);
-    out.set(d.id, best.s);
+    out.set(keyOf(d), best.s);
   }
   return out;
 }
@@ -240,16 +248,23 @@ export function elevationSvg(wall: WallElevation, opts: ElevationOptions): strin
     // Not decided yet, in either direction.
     const dash = d.xSet && d.height !== "none" ? "" : ` stroke-dasharray="${guess}"`;
     const look = `fill="${P.white}" stroke="${P.ink}" stroke-width="0.35"${dash}`;
-    out.push(`<g class="el-device" data-id="${esc(d.id)}"><title>${esc(`${d.ref} ${d.name}`)}</title>`);
+    out.push(`<g class="el-device" data-id="${esc(d.id)}"${d.unit > 1 ? ` data-unit="${d.unit}"` : ""}><title>${esc(`${d.ref} ${d.name}`)}</title>`);
     if (d.size) {
       const [w, h] = [d.size.w * f.scale, d.size.h * f.scale];
       out.push(`<rect class="el-shape" x="${n(x - w / 2)}" y="${n(y - h / 2)}" width="${n(w)}" height="${n(h)}" ${look}/>`);
-      out.push(line("el-dim", x - 1.2, y, x + 1.2, y, P.grey, 0.15), line("el-dim", x, y - 1.2, x, y + 1.2, P.grey, 0.15));
-      out.push(text("el-tag", x, y + 1.2 + TEXT, tag(d), { size: TEXT }));
+      if (holdsTag(d, f.scale)) {
+        out.push(line("el-dim", x - 1.2, y, x + 1.2, y, P.grey, 0.15), line("el-dim", x, y - 1.2, x, y + 1.2, P.grey, 0.15));
+        out.push(text("el-tag", x, y + 1.2 + TEXT, tag(d), { size: TEXT }));
+      } else {
+        const spot = spots.get(keyOf(d))!;
+        // Something to take hold of, for a wall plate a millimeter wide.
+        out.push(`<rect class="el-hit" x="${n(x - Math.max(w / 2, SYMBOL))}" y="${n(y - Math.max(h / 2, SYMBOL))}" width="${n(Math.max(w, 2 * SYMBOL))}" height="${n(Math.max(h, 2 * SYMBOL))}" fill="none" pointer-events="all"/>`);
+        out.push(text("el-tag", spot.x, spot.y, tag(d), { size: TEXT, anchor: "start" }));
+      }
     } else {
       out.push(`<circle class="el-shape" cx="${n(x)}" cy="${n(y)}" r="${SYMBOL}" ${look}/>`);
       out.push(text("el-sym", x, y + SMALL * 0.35, d.ref.split("-")[0] ?? "", { size: SMALL }));
-      const spot = spots.get(d.id)!;
+      const spot = spots.get(keyOf(d))!;
       out.push(text("el-tag", spot.x, spot.y, tag(d), { size: TEXT, anchor: "start" }));
     }
     out.push("</g>");
@@ -270,9 +285,12 @@ const heightText = (d: ElevationDevice, unit: LengthUnit) => (d.height === "none
 
 function legendOf(wall: WallElevation, unit: LengthUnit): SheetLegend {
   const open = wall.length === "none" || !wall.heightKnown || wall.devices.some((d) => !d.xSet || d.height === "none");
+  const sized = wall.devices.some((d) => d.typicalSize !== undefined);
+  const sizeText = (d: ElevationDevice) => (d.size ? `${formatSize(d.size.w, unit)} × ${formatSize(d.size.h, unit)}${d.typicalSize ? " (typical)" : ""}` : "—");
   return {
-    head: ["Tag", "Device", "Height AFF", "Position"],
-    rows: wall.devices.map((d) => [tag(d), d.name, heightText(d, unit), cornerText(d, wall, unit)]),
+    head: ["Tag", "Device", ...(sized ? ["Width × height"] : []), "Height AFF", "Position"],
+    rows: wall.devices.map((d) => [tag(d), d.name, ...(sized ? [sizeText(d)] : []), heightText(d, unit), cornerText(d, wall, unit)]),
+    ...(sized ? { widths: [11, 27, 28, 14, 20] } : {}),
     note: `Heights are from the finished floor to the center of the device.${open ? " Dashed: not set yet, shown in a likely place." : ""}`,
   };
 }
