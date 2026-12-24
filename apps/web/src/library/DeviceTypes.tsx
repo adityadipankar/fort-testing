@@ -6,9 +6,11 @@ import {
   changeSpec,
   deviceTypeOf,
   setTypeHeight,
+  setTypeNeeds,
   specValue,
   typeSpecs,
   usualTypeHeight,
+  usualTypeNeeds,
   formatLength,
   type DeviceSpec,
   type DeviceType,
@@ -19,6 +21,7 @@ import {
 import { useMemo, useState } from "react";
 import { newId } from "../api";
 import { Field } from "../editor/PropertiesPanel";
+import { NeedsFields } from "../editor/SiteWork";
 import { useLengthUnit } from "../survey/unit";
 import { Icon } from "../ui/Icon";
 import { LengthField } from "../ui/LengthField";
@@ -179,6 +182,13 @@ function TypeSpecs({ type, items, team, onChange }: { type: DeviceType; items: r
               <Icon name="eye" size="sm" /> {s.name}
             </button>
           ))}
+        </div>
+      )}
+      {type.category !== "mount" && (
+        <div className="device-type-site">
+          <h3 className="text-body">Needs on site</h3>
+          <p className="muted">What the building has to have ready. The box and backing only apply on a wall, and a device in a rack gets its power and data there.</p>
+          <NeedsFields own={team?.[type.id]?.needs} usual={usualTypeNeeds(type.id)} onChange={(patch) => onChange(setTypeNeeds(team, type.id, patch))} />
         </div>
       )}
     </div>

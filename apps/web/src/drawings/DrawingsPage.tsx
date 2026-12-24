@@ -5,7 +5,7 @@ import { changedSheets, renderPackage, type PackageRenderInput } from "@signal/r
 import { api, newId } from "../api";
 import { Field } from "../editor/PropertiesPanel";
 import { useTabTitle } from "../desktopTabs";
-import { linkProps, navigate } from "../router";
+import { fileLinkProps, navigate, openFile } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { confirmDialog } from "../ui/Dialog";
@@ -16,7 +16,6 @@ import { Icon } from "../ui/Icon";
 import { PageList, Preview, PX_PER_MM, groupPages, thumbWidth, type PreviewHandle, type Selection } from "../ui/PageView";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { printHtml } from "../ui/printFrame";
-import { useReloadOnReturn } from "../ui/RemoteUpdates";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Select } from "../ui/Select";
 import { toast } from "../ui/Toast";
@@ -27,6 +26,17 @@ import { SheetSizeSelect } from "./SheetSizeSelect";
 
 const partId = () => newId("dp");
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+/** The value already held when the new one says the same, so nothing is drawn again for it. */
+const unlessSame = <T,>(next: T) => (now: T) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
+/** Where a part's drawing is edited. */
+const partLink = (p: PackagePart) => {
+  const flowmap = `/options/${p.optionId}`;
+  if (p.kind === "elevations") return { to: `${flowmap}/elevations`, label: "Open wall elevations" };
+  if (p.kind === "cables") return { to: `${flowmap}/cables`, label: "Open cable schedule" };
+  return { to: flowmap, label: "Open flowmap" };
+};
+/** A flowmap saves its last edit just after its tab is left, so look once more by then. */
+const LAST_SAVE_MS = 2000;
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
@@ -66,10 +76,42 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const { saveState, queue, flush } = useDocSave<PackageDoc>(
     useCallback(async (patch) => setContent((await api.saveDrawingPackage(packageId, patch)).content), [packageId]),
   );
-  // Back from a flowmap in another tab: draw what it looks like now, leaving the edits here alone.
-  useReloadOnReturn(() => {
-    api.drawingPackage(packageId).then((p) => (setContent(p.content), setPkg(p)), () => undefined);
-  });
+  // Draw the flowmaps as they look now, leaving the edits here alone.
+  const reload = useCallback(
+    () =>
+      api.drawingPackage(packageId).then((p) => {
+        setContent(unlessSame<PackageContent | null>(p.content));
+        setPkg(unlessSame<DrawingPackage | null>(p));
+      }),
+    [packageId],
+  );
+  useEffect(() => {
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const onShow = () => {
+      clearTimeout(again);
+      if (document.hidden) return;
+      const quiet = () => void reload().catch(() => undefined);
+      quiet();
+      again = setTimeout(quiet, LAST_SAVE_MS);
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearTimeout(again);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, [reload]);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await reload();
+      toast("The sheets match the flowmaps as they are now.");
+    } catch {
+      toast("Couldn't refresh the sheets. Check the connection and try again.");
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const update = useCallback(
     (f: (d: PackageDoc) => PackageDoc) =>
       setDoc((d) => {
@@ -138,7 +180,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const canEdit = mayEdit && !issue;
 
   // ── Parts ───────────────────────────────────────────────────────────────
-  const selected = canEdit && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
+  const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
   const insert = (added: PackagePart[]) => {
     if (!added.length) return;
     update((d) => ({ ...d, parts: insertParts(d.parts, added, selected?.id) }));
@@ -167,7 +209,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest("input, textarea, select, [role='dialog']") || !selected) return;
+      if (t.closest("input, textarea, select, [role='dialog']") || !canEdit || !selected) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         remove(selected.id);
@@ -185,6 +227,11 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; id: string } | null>(null);
   const flowmaps = (tree?.rooms ?? []).flatMap((r) => r.options.map((o) => ({ id: o.id, label: `${r.name} · ${o.name}` })));
   const has = (kind: PackagePartKind, optionId: string) => !!doc?.parts.some((p) => p.kind === kind && p.optionId === optionId);
+  const linked = flowmaps.filter((f) => doc?.parts.some((p) => p.optionId === f.id));
+  const openPart = (id: string) => {
+    const part = issue ? undefined : doc?.parts.find((p) => p.id === id);
+    if (part && flowmaps.some((f) => f.id === part.optionId)) openFile(partLink(part).to);
+  };
   const allOf = (optionId: string) => PACKAGE_PARTS.filter((k) => !has(k.kind, optionId)).map((k) => ({ id: partId(), kind: k.kind, optionId }));
   const addItems: MenuItem[] = [
     ...PACKAGE_PARTS.map(
@@ -197,6 +244,21 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     "separator",
     { label: "Every drawing of", disabled: !flowmaps.length, items: flowmaps.map((f) => ({ label: f.label, disabled: !allOf(f.id).length, onSelect: () => insert(allOf(f.id)) })) },
   ];
+  const sheetMenu = (id: string): MenuItem[] => {
+    const part = doc?.parts.find((p) => p.id === id);
+    const open: MenuItem[] = part && flowmaps.some((f) => f.id === part.optionId) ? [{ label: partLink(part).label, onSelect: () => openPart(id) }] : [];
+    if (!canEdit) return open;
+    return [
+      ...open,
+      ...(open.length ? (["separator"] as const) : []),
+      { label: "Move up", hint: "⌘↑", onSelect: () => nudge(id, -1) },
+      { label: "Move down", hint: "⌘↓", onSelect: () => nudge(id, 1) },
+      "separator",
+      { label: "Add after", items: addItems },
+      "separator",
+      { label: "Remove from package", hint: "⌫", danger: true, onSelect: () => remove(id) },
+    ];
+  };
   const [busy, setBusy] = useState(false);
   const download = async () => {
     if (!render || !pkg) return;
@@ -318,7 +380,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
             canEdit={canEdit}
             onPick={pick}
             onMove={move}
-            onMenu={(id, at) => canEdit && setMenu({ id, at })}
+            onMenu={(id, at) => !issue && setMenu({ id, at })}
+            onOpen={issue ? undefined : openPart}
           />
         </aside>
 
@@ -334,7 +397,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               </button>
             </div>
           )}
-          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
+          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
         </main>
 
         <aside className="panel right pp-inspector" aria-label="Settings">
@@ -351,15 +414,19 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                 <p className="faint">
                   {count(sheetsOf(selected.id).length, "sheet")}: {sheetsOf(selected.id).map((p) => p.number).join(", ")}
                 </p>
-                <a className="btn" {...linkProps(selected.kind === "elevations" ? `/options/${selected.optionId}/elevations` : selected.kind === "cables" ? `/options/${selected.optionId}/cables` : `/options/${selected.optionId}`)}>
-                  <Icon name="flow" size="sm" /> {selected.kind === "elevations" ? "Open wall elevations" : selected.kind === "cables" ? "Open cable schedule" : "Open flowmap"}
-                </a>
+                {flowmaps.some((f) => f.id === selected.optionId) && (
+                  <a className="btn" {...fileLinkProps(partLink(selected).to)}>
+                    <Icon name="flow" size="sm" /> {partLink(selected).label}
+                  </a>
+                )}
               </div>
-              <div className="section">
-                <button className="btn" onClick={() => remove(selected.id)}>
-                  <Icon name="trash" size="sm" /> Remove from package
-                </button>
-              </div>
+              {canEdit && (
+                <div className="section">
+                  <button className="btn" onClick={() => remove(selected.id)}>
+                    <Icon name="trash" size="sm" /> Remove from package
+                  </button>
+                </div>
+              )}
             </>
           ) : (
             <>
@@ -381,6 +448,25 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                       ))}
                     </Select>
                   </Field>
+                </div>
+              )}
+              {!issue && linked.length > 0 && (
+                <div className="section">
+                  <h3>
+                    <span className="grow">Flowmaps</span>
+                    <button className="icon-btn" disabled={refreshing} title="Refresh the sheets from the flowmaps" aria-label="Refresh the sheets from the flowmaps" onClick={() => void refresh()}>
+                      <Icon name="sync" size="sm" />
+                    </button>
+                  </h3>
+                  <p className="faint">Open one to change its drawings. The sheets update when you come back.</p>
+                  <div className="dp-issues">
+                    {linked.map((f) => (
+                      <a key={f.id} className="dp-issue" title={`Open ${f.label}`} {...fileLinkProps(`/options/${f.id}`)}>
+                        <Icon name="flow" size="sm" />
+                        <span className="grow ellipsis">{f.label}</span>
+                      </a>
+                    ))}
+                  </div>
                 </div>
               )}
               {canEdit && noSheet.length > 0 && (
@@ -438,19 +524,12 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       </div>
 
       {addAt && <ContextMenu at={addAt} label="Add drawings" items={addItems} onClose={() => setAddAt(null)} />}
-      {menu && (
+      {menu && sheetMenu(menu.id).length > 0 && (
         <ContextMenu
           at={menu.at}
           label="Sheet"
           onClose={() => setMenu(null)}
-          items={[
-            { label: "Move up", hint: "⌘↑", onSelect: () => nudge(menu.id, -1) },
-            { label: "Move down", hint: "⌘↓", onSelect: () => nudge(menu.id, 1) },
-            "separator",
-            { label: "Add after", items: addItems },
-            "separator",
-            { label: "Remove from package", hint: "⌫", danger: true, onSelect: () => remove(menu.id) },
-          ]}
+          items={sheetMenu(menu.id)}
         />
       )}
       {issuing && <IssueDialog pkg={pkg} warnings={warnings} changed={since ? [...since.changed, ...since.removed] : []} onClose={() => setIssuing(false)} onIssued={(p) => (setPkg(p), setContent(p.content), setIssuing(false), open(p.latestIssue!.id))} />}

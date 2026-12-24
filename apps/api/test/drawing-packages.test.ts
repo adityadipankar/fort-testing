@@ -44,7 +44,7 @@ describe("drawing packages", () => {
     const { p, o } = await project(me);
     const first = await json("POST", `/projects/${p.id}/drawing-packages`, me, { unit: "ft-in" });
     expect([first.name, first.doc.paper, first.doc.unit]).toEqual(["Drawing package", "A3", "ft-in"]);
-    expect(first.doc.parts.map((x: { kind: string }) => x.kind)).toEqual(["elevations", "flowmap", "racks", "devices", "cables"]);
+    expect(first.doc.parts.map((x: { kind: string }) => x.kind)).toEqual(["elevations", "flowmap", "racks", "devices", "cables", "parties", "site"]);
     expect(first.content.flowmaps[o.id].roomName).toBe("Hall");
     const prices = (Object.values(first.content.flowmaps[o.id].design.products) as { unitPrice: { amount: number }; unitCost?: unknown }[]).map((x) => [x.unitPrice.amount, x.unitCost]);
     expect(prices.length).toBeGreaterThan(0);
@@ -103,8 +103,21 @@ describe("drawing packages", () => {
     const [summary] = await json("GET", `/projects/${copy.id}/drawing-packages`, me);
     expect(summary.latestIssue).toBeNull();
     const full = await json("GET", `/drawing-packages/${summary.id}`, me);
-    expect(full.doc.parts).toHaveLength(5);
+    expect(full.doc.parts).toHaveLength(7);
     expect(Object.keys(full.content.flowmaps)).toHaveLength(1);
     expect(full.content.flowmaps[o.id]).toBeUndefined();
+  });
+
+  it("keep who supplies a device when an older app saves the flowmap", async () => {
+    const me = await signUp("draw-parties@studio.test");
+    const { o, design } = await project(me);
+    const [first, ...rest] = design.objects;
+    const mine = { ...design, objects: [{ ...first!, suppliedBy: "client", siteNeeds: { outlets: 3 } }, ...rest] };
+    const saved = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: o.version, design: mine, places: true, siteWork: true });
+    // From an app that knows walls but not this: dropped by accident. From one that knows it: cleared.
+    const older = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: saved.version, design, places: true });
+    expect(older.design.objects[0]).toMatchObject({ suppliedBy: "client", siteNeeds: { outlets: 3 } });
+    const cleared = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: older.version, design, places: true, siteWork: true });
+    expect(cleared.design.objects[0].suppliedBy).toBeUndefined();
   });
 });

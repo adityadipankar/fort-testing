@@ -2,6 +2,7 @@ import { z } from "zod";
 import { finishBom, itemHasContent, itemLine, lineMargin, unitShort, type Bom, type BomLine } from "./bom";
 import { BomItem, Id, Product as ProductSchema, type BomFlag, type DeviceObject, type Money, type PriceUnit, type Product, type RoomDesign } from "./model";
 import { removeObject } from "./mapping";
+import { partiesText, suppliedShort } from "./parties";
 import { OBJECT_TYPES } from "./objectTypes";
 import { nextName, nextRef, putProduct, withCost } from "./ops";
 import { marginPercent, percentText, priceForMargin, type Pricing } from "./pricing";
@@ -84,6 +85,7 @@ export function sheetFromBom(bom: Bom, newId: (prefix: string) => string): BomSh
         ...(l.unitCost ? { unitCost: l.unitCost } : {}),
         ...(l.unitLabourHours ? { labourHours: l.unitLabourHours } : {}),
         ...(l.labourRateId ? { labourRateId: l.labourRateId } : {}),
+        ...(l.suppliedBy ? { suppliedBy: l.suppliedBy } : {}),
         category: l.category,
         notes: lineNotesText(l),
         from: l.itemId ? undefined : l.key,
@@ -576,7 +578,7 @@ export function itemCellText(it: BomItem, f: BomField): string {
 
 /** What a counted line's cell shows, as text to copy. */
 /** A line's notes cell: a counted line shows its references, then any note typed on it. */
-export const lineNotesText = (l: BomLine): string => (l.itemId ? (l.notes ?? "") : [l.refs.join(", "), l.notes].filter(Boolean).join(" · ").slice(0, 1000));
+export const lineNotesText = (l: BomLine): string => (l.itemId ? (l.notes ?? "") : [l.refs.join(", "), partiesText(l), l.notes].filter(Boolean).join(" · ").slice(0, 1000));
 
 export function lineCellText(l: BomLine, f: BomField): string {
   switch (f) {
@@ -585,11 +587,11 @@ export function lineCellText(l: BomLine, f: BomField): string {
     case "priceUnit":
       return unitShort(l.priceUnit);
     case "unitPrice":
-      return l.unitPrice.amount ? (l.unitPrice.amount / 100).toFixed(2) : "";
+      return l.suppliedBy ? suppliedShort(l.suppliedBy) : l.unitPrice.amount ? (l.unitPrice.amount / 100).toFixed(2) : "";
     case "unitCost":
       return l.unitCost?.amount ? (l.unitCost.amount / 100).toFixed(2) : "";
     case "total":
-      return (l.total.amount / 100).toFixed(2);
+      return l.suppliedBy ? "" : (l.total.amount / 100).toFixed(2);
     case "margin": {
       const m = lineMargin(l);
       return m === null ? "" : percentText(m);
@@ -628,7 +630,7 @@ export function missingFields(it: BomItem): MissingField[] {
   const out: MissingField[] = [];
   if (!it.name.trim() && !it.brand.trim() && !it.model.trim()) out.push("name");
   if (!it.quantity) out.push("quantity");
-  if (!it.unitPrice.amount && !it.labourHours) out.push("unitPrice");
+  if (!it.unitPrice.amount && !it.labourHours && !it.suppliedBy) out.push("unitPrice");
   return out;
 }
 

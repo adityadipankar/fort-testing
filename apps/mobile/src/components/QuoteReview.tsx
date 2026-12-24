@@ -1,4 +1,4 @@
-import { addQuoteLine, dependsOnLine, editQuoteLine, formatMoney, quoteLineForLibrary, quoteLines, removeQuoteLine, teamTiers, type Money, type QuoteEdit, type QuoteLine, type RoomDesign } from "@signal/core";
+import { addQuoteLine, dependsOnLine, editQuoteLine, formatMoney, quoteLineForLibrary, quoteLines, removeQuoteLine, suppliedText, teamTiers, type Money, type QuoteEdit, type QuoteLine, type RoomDesign } from "@signal/core";
 import type { Option } from "@signal/client";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -139,17 +139,17 @@ export function QuoteReview({
               <View style={st.group}>
                 {lines.map((l, i) => (
                   <View key={l.key} style={i > 0 && st.divided}>
-                    <SwipeRow label={[l.name, `${l.quantity}${unitOf(l)}`, l.unpriced ? "no price" : formatMoney(l.total), l.assumed && "assumed", l.estimated && "estimated"].filter(Boolean).join(", ")} onPress={() => l.canEdit && setEditing(l)} onRemove={() => remove(l)}>
+                    <SwipeRow label={[l.name, `${l.quantity}${unitOf(l)}`, l.suppliedBy ? suppliedText(l) : l.unpriced ? "no price" : formatMoney(l.total), l.assumed && "assumed", l.estimated && "estimated"].filter(Boolean).join(", ")} onPress={() => l.canEdit && setEditing(l)} onRemove={() => remove(l)}>
                       <View style={{ flex: 1 }}>
                         <Text style={st.name}>{l.name}</Text>
                         <Text style={st.sub}>
-                          {[l.brand || l.model ? [l.brand, l.model].filter(Boolean).join(" ") : "", l.unpriced ? `${l.quantity}${unitOf(l)}` : `${l.quantity}${unitOf(l)} × ${formatMoney(l.unitPrice)}`].filter(Boolean).join(" · ")}
+                          {[l.brand || l.model ? [l.brand, l.model].filter(Boolean).join(" ") : "", l.suppliedBy ? `${l.quantity}${unitOf(l)} · ${suppliedText(l)}` : l.unpriced ? `${l.quantity}${unitOf(l)}` : `${l.quantity}${unitOf(l)} × ${formatMoney(l.unitPrice)}`].filter(Boolean).join(" · ")}
                         </Text>
                         {(l.assumed || l.estimated) && (
                           <Text style={st.mark}>{[l.assumed ? "Assumed" : "", l.estimated ? "Estimated" : ""].filter(Boolean).join(" · ")}</Text>
                         )}
                       </View>
-                      <Text style={l.unpriced ? st.addPrice : st.amount}>{l.unpriced ? "Add a price" : formatMoney(l.total)}</Text>
+                      <Text style={l.unpriced ? st.addPrice : st.amount}>{l.suppliedBy ? "—" : l.unpriced ? "Add a price" : formatMoney(l.total)}</Text>
                     </SwipeRow>
                   </View>
                 ))}

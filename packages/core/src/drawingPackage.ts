@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { cableSchedule, DEFAULT_CABLE_ID_PATTERN, placementText, type CableRow } from "./cables";
-import type { TeamDeviceTypes } from "./deviceSpecs";
+import type { SiteNeeds, TeamDeviceTypes } from "./deviceSpecs";
 import { drawnDesign } from "./flowmapKinds";
-import type { Product, RoomDesign } from "./model";
+import type { DeviceObject, Product, Rack, RoomDesign } from "./model";
 import { designLookup, type ProductLookup } from "./ops";
+import { partyLabel } from "./parties";
 import type { Pricing } from "./pricing";
 import { defaultFlowmapOf } from "./proposal";
 import { areaWalls, objectSurface, usualHeight } from "./roomPlaces";
+import { needsAnything, siteNeedsOf, usualRackNeeds, usualSiteNeeds } from "./siteWork";
 import { LengthUnit } from "./units";
 
 /**
@@ -46,6 +48,8 @@ export const PACKAGE_PARTS = [
   { kind: "racks", label: "Rack layout", hundred: 5 },
   { kind: "devices", label: "Device schedule", hundred: 6 },
   { kind: "cables", label: "Cable schedule", hundred: 7 },
+  { kind: "parties", label: "Supply and install", hundred: 8 },
+  { kind: "site", label: "Site requirements", hundred: 9 },
 ] as const;
 export type PackagePartKind = (typeof PACKAGE_PARTS)[number]["kind"];
 const PART_KINDS = PACKAGE_PARTS.map((p) => p.kind) as [PackagePartKind, ...PackagePartKind[]];
@@ -221,13 +225,86 @@ export function deviceSchedule(design: RoomDesign, fallback: ProductLookup, team
       return {
         ref: o.ref,
         name: o.name,
-        product: product ? [product.brand, product.model].filter(Boolean).join(" ") : "",
+        product: makeAndModel(product),
         quantity: o.bomQuantity,
         location: placementText(design, o),
         ...(heightMm === undefined ? {} : { heightMm, ...(o.heightAffMm === undefined ? { usual: true } : {}) }),
       };
     })
-    .sort((a, b) => a.ref.localeCompare(b.ref, undefined, { numeric: true, sensitivity: "base" }));
+    .sort(byTag);
+}
+
+const byTag = (a: { ref: string }, b: { ref: string }) => a.ref.localeCompare(b.ref, undefined, { numeric: true, sensitivity: "base" });
+const makeAndModel = (p?: Product) => (p ? [p.brand, p.model].filter(Boolean).join(" ") : "");
+
+/** One row of the supply and install schedule. */
+export interface PartyRow {
+  ref: string;
+  name: string;
+  product: string;
+  quantity: number;
+  location: string;
+  suppliedBy: string;
+  installedBy: string;
+}
+
+/** Who supplies and who installs every device and rack, by tag. */
+export function partySchedule(design: RoomDesign, fallback: ProductLookup): PartyRow[] {
+  const lookup = designLookup(design, fallback);
+  const row = (x: DeviceObject | Rack, quantity: number, location: string): PartyRow => ({
+    ref: x.ref,
+    name: x.name,
+    product: makeAndModel(x.productId ? lookup(x.productId) : undefined),
+    quantity,
+    location,
+    suppliedBy: partyLabel(x.suppliedBy),
+    installedBy: partyLabel(x.installedBy),
+  });
+  return [...design.objects.map((o) => row(o, o.bomQuantity, placementText(design, o))), ...design.racks.map((r) => row(r, 1, r.location))].sort(byTag);
+}
+
+/** One row of the site requirements: what has to be ready at one device or rack, for all of its units. */
+export interface SiteRow {
+  ref: string;
+  name: string;
+  quantity: number;
+  location: string;
+  heightMm?: number;
+  outlets: number;
+  data: number;
+  plate: string;
+  backing: boolean;
+  /** Nobody has set any of it: it is what its type usually needs. */
+  usual: boolean;
+}
+
+/** Everything that needs something on site, by tag. What sits in a rack is fed from the rack. */
+export function siteSchedule(design: RoomDesign, fallback: ProductLookup, team?: TeamDeviceTypes): SiteRow[] {
+  const lookup = designLookup(design, fallback);
+  const walls = areaWalls(design, lookup);
+  const heights = new Map(deviceSchedule(design, fallback, team).map((d) => [d.ref, d.heightMm]));
+  const row = (x: DeviceObject | Rack, quantity: number, location: string, usual: SiteNeeds, heightMm?: number): SiteRow[] => {
+    const needs = siteNeedsOf(x.siteNeeds, usual);
+    if (!needsAnything(needs)) return [];
+    return [
+      {
+        ref: x.ref,
+        name: x.name,
+        quantity,
+        location,
+        ...(heightMm === undefined ? {} : { heightMm }),
+        outlets: (needs.outlets ?? 0) * quantity,
+        data: (needs.data ?? 0) * quantity,
+        plate: needs.plate ?? "",
+        backing: !!needs.backing,
+        usual: !x.siteNeeds,
+      },
+    ];
+  };
+  return [
+    ...design.objects.flatMap((o) => row(o, o.bomQuantity, placementText(design, o), usualSiteNeeds(design, o, lookup, team, walls), heights.get(o.ref))),
+    ...design.racks.flatMap((r) => row(r, 1, r.location, usualRackNeeds(team))),
+  ].sort(byTag);
 }
 
 export const packageCables = (design: RoomDesign, content: Pick<PackageContent, "cableIdPattern">): CableRow[] =>

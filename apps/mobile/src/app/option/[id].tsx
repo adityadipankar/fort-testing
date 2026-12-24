@@ -17,6 +17,7 @@ import {
   type DeviceObject,
   type RoomDesign,
   looseObjects,
+  suppliedText,
 } from "@signal/core";
 import { sketchSvg } from "@signal/report";
 import { router, useLocalSearchParams } from "expo-router";
@@ -282,11 +283,11 @@ export default function OptionScreen() {
                             {productLabel(l)}
                           </Text>
                           <Text style={st.connMeta}>
-                            {l.quantity} {l.priceUnit === "meter" ? "m" : l.priceUnit === "hour" ? "h" : "×"} · {formatMoney(l.unitPrice)}
+                            {l.quantity} {l.priceUnit === "meter" ? "m" : l.priceUnit === "hour" ? "h" : "×"} · {l.suppliedBy ? suppliedText(l) : formatMoney(l.unitPrice)}
                             {l.refs.length ? ` · ${l.refs.join(", ")}` : ""}
                           </Text>
                         </View>
-                        <Text style={st.bomTotal}>{formatMoney(l.total)}</Text>
+                        <Text style={st.bomTotal}>{l.suppliedBy ? "—" : formatMoney(l.total)}</Text>
                       </View>
                     ))}
                 </View>

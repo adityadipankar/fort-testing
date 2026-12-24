@@ -1,6 +1,8 @@
 import {
   cableIdRanges,
   deviceSchedule,
+  partySchedule,
+  siteSchedule,
   formatLength,
   issuePurposeLabel,
   packageCables,
@@ -146,6 +148,57 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
         deviceSchedule(design, none, content.deviceTypes).map((d) => [d.ref, d.name, d.product || "Not chosen", String(d.quantity), d.location, d.heightMm === undefined ? "—" : `${formatLength(d.heightMm, unit)}${d.usual ? " (usual)" : ""}`]),
         ctx,
       ).map((svg) => ({ svg, text: true, kind: "Device schedule", name: f.name }));
+    case "parties":
+      return tables(
+        [
+          { label: "Tag", width: 9 },
+          { label: "Device", width: 24 },
+          { label: "Make and model", width: 23 },
+          { label: "Qty", width: 6 },
+          { label: "Location", width: 14 },
+          { label: "Supplied by", width: 12 },
+          { label: "Installed by", width: 12 },
+        ],
+        partySchedule(design, none).map((d) => [d.ref, d.name, d.product || "Not chosen", String(d.quantity), d.location || "—", d.suppliedBy, d.installedBy]),
+        ctx,
+      ).map((svg) => ({ svg, text: true, kind: "Supply and install", name: f.name }));
+    case "site": {
+      const rows = siteSchedule(design, none, content.deviceTypes);
+      const sum = (of: (r: (typeof rows)[number]) => number) => String(rows.reduce((n, r) => n + of(r), 0));
+      const count = (n: number) => (n ? String(n) : "—");
+      return tables(
+        [
+          { label: "Tag", width: 8 },
+          { label: "Device", width: 23 },
+          { label: "Qty", width: 5 },
+          { label: "Location", width: 13 },
+          { label: "Height AFF", width: 9 },
+          { label: "Power outlets", width: 8 },
+          { label: "Data points", width: 7 },
+          { label: "Box or plate", width: 11 },
+          { label: "Wall backing", width: 7 },
+          { label: "Based on", width: 9 },
+        ],
+        rows.length
+          ? [
+              ...rows.map((r) => [
+                r.ref,
+                r.name,
+                String(r.quantity),
+                r.location || "—",
+                r.heightMm === undefined ? "—" : formatLength(r.heightMm, unit),
+                count(r.outlets),
+                count(r.data),
+                r.plate || "—",
+                r.backing ? "Yes" : "—",
+                r.usual ? "Usual for type" : "Set for device",
+              ]),
+              ["Total", "", "", "", "", sum((r) => r.outlets), sum((r) => r.data), "", "", ""],
+            ]
+          : [],
+        ctx,
+      ).map((svg) => ({ svg, text: true, kind: "Site requirements", name: f.name }));
+    }
     case "cables":
       return tables(
         [

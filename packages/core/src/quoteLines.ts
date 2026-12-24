@@ -1,7 +1,7 @@
 import { bomByProduct, generateBom, setLineNotes, type BomLine } from "./bom";
 import { ASSUMED_NOTE, ASSUMED_SUFFIX, ESTIMATE_NOTE, INSTALL_LINE, isEstimated, withInstallation } from "./indicative";
 import { removeObject } from "./mapping";
-import { BomItem, type Money, type Product, type RoomDesign } from "./model";
+import { BomItem, type Money, type OtherParty, type Product, type RoomDesign } from "./model";
 import { isItemType } from "./itemTypes";
 import { rekeyProduct, updateProduct, type ProductLookup } from "./ops";
 import type { Pricing } from "./pricing";
@@ -28,9 +28,11 @@ export interface QuoteLine {
   assumed: boolean;
   /** Nobody has priced it. */
   unpriced: boolean;
+  /** Someone else supplies it, so it has no price. */
+  suppliedBy?: OtherParty;
   /** The amount can be typed: not for ready-made leads (one per cable on the drawing) or hours. */
   canCount: boolean;
-  /** The name and price can be typed: not for hours, which come from the team's labour rates. */
+  /** The name and price can be typed: not for hours, which come from the team's labour rates, nor for what someone else supplies. */
   canEdit: boolean;
   productId?: string;
   itemId?: string;
@@ -66,11 +68,12 @@ export function quoteLines(design: RoomDesign, tier: string, pricing?: Pricing, 
         unit: l.priceUnit,
         unitPrice: l.unitPrice,
         total: l.total,
-        estimated: k === "extra" ? l.itemId!.startsWith("est_") && l.notes === ESTIMATE_NOTE : k !== "labour" && (isEstimated(d.products[l.productId]) || l.notes === ESTIMATE_NOTE),
+        estimated: l.suppliedBy ? false : k === "extra" ? l.itemId!.startsWith("est_") && l.notes === ESTIMATE_NOTE : k !== "labour" && (isEstimated(d.products[l.productId]) || l.notes === ESTIMATE_NOTE),
         assumed: l.notes === ASSUMED_NOTE,
-        unpriced: !l.unitPrice.amount,
+        unpriced: !l.unitPrice.amount && !l.suppliedBy,
+        ...(l.suppliedBy ? { suppliedBy: l.suppliedBy } : {}),
         canCount: k === "device" ? !l.sourceIds.some((id) => d.racks.some((r) => r.id === id)) : k === "extra" || (k === "cable" && l.priceUnit === "meter"),
-        canEdit: k !== "labour",
+        canEdit: k !== "labour" && !l.suppliedBy,
         ...(k === "device" || k === "cable" ? { productId: l.productId } : {}),
         ...(l.itemId ? { itemId: l.itemId } : {}),
         sourceIds: l.sourceIds,

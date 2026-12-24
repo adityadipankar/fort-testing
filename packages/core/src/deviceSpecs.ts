@@ -25,6 +25,22 @@ export const DeviceSpec = z.object({
 });
 export type DeviceSpec = z.infer<typeof DeviceSpec>;
 
+/**
+ * What the building has to have ready where a device goes. Anything left out
+ * is what is usual for its type (siteWork.ts); 0, "" and false say it needs none.
+ */
+export const SiteNeeds = z.object({
+  /** Power outlets. */
+  outlets: z.number().int().min(0).max(99).optional(),
+  /** Data points on the building's network. */
+  data: z.number().int().min(0).max(99).optional(),
+  /** The box or plate in the wall, e.g. "1-gang box". */
+  plate: z.string().trim().max(40).optional(),
+  /** Backing in the wall to fix it to. */
+  backing: z.boolean().optional(),
+});
+export type SiteNeeds = z.infer<typeof SiteNeeds>;
+
 /** How many specs of its own a team can add to one type. */
 export const MAX_ADDED_SPECS = 20;
 
@@ -40,6 +56,8 @@ export const DeviceTypeSettings = z.object({
     .optional(),
   /** The usual height of its center above the floor on a wall, where it differs from Rigg's (roomPlaces.ts). */
   heightMm: z.number().positive().max(50_000).optional(),
+  /** What it usually needs on site, where that differs from Rigg's (siteWork.ts). */
+  needs: SiteNeeds.optional(),
 });
 export type DeviceTypeSettings = z.infer<typeof DeviceTypeSettings>;
 

@@ -55,7 +55,8 @@ export function tierGroups(design: RoomDesign, pricing?: Pick<Pricing, "tiers">)
   const known = alternativeTiers(pricing).map((t) => t.id);
   const groups = new Map<string, TierGroup>();
   for (const o of design.objects) {
-    if (!o.productId) continue;
+    // What someone else supplies isn't ours to price, so it is the same in every tier.
+    if (!o.productId || o.suppliedBy) continue;
     const productId = o.productId;
     const tiers = known.filter((t) => alternativeOf(design, productId, t));
     if (!tiers.length) continue;
@@ -87,7 +88,7 @@ export function undecided(design: RoomDesign, tier: string): NeedsPick[] {
   if (tier === BASE_TIER) return [];
   const out = new Map<string, NeedsPick>();
   for (const o of design.objects) {
-    if (!o.productId || !o.bomQuantity || alternativeOf(design, o.productId, tier) || keepsStandard(design, o.productId, tier)) continue;
+    if (!o.productId || o.suppliedBy || !o.bomQuantity || alternativeOf(design, o.productId, tier) || keepsStandard(design, o.productId, tier)) continue;
     const n = out.get(o.productId) ?? { productId: o.productId, objects: [] };
     n.objects.push(o);
     out.set(o.productId, n);
@@ -192,7 +193,7 @@ export function tierDesign(design: RoomDesign, picks: TierPicks): { design: Room
   for (const c of design.connections)
     for (const end of [c.from, c.to]) used.set(end.objectId, (used.get(end.objectId) ?? new Set<string>()).add(end.portId));
   const objects = design.objects.map((o) => {
-    const s = o.productId ? swaps.get(o.productId) : undefined;
+    const s = o.productId && !o.suppliedBy ? swaps.get(o.productId) : undefined;
     if (!s) return o;
     s.count += o.bomQuantity;
     const { ports, lost } = matchPorts(o.ports, s.product.ports, used.get(o.id) ?? new Set());

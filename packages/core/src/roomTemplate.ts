@@ -13,8 +13,8 @@ export interface RoomTemplateContent {
 
 /**
  * A design made ready for reuse in another room: what belongs to the site it
- * came from (photos and recordings, the imported floor plan, comments) is
- * left out; the drawing, areas, objects, racks, cables, layout and products stay.
+ * came from (photos and recordings, the imported floor plan, comments, who
+ * else supplies or installs things) is left out; the drawing, areas, objects, racks, cables, layout and products stay.
  */
 export function templateDesign(design: RoomDesign): RoomDesign {
   const { background: _plan, ...sketch } = design.sketch;
@@ -22,6 +22,7 @@ export function templateDesign(design: RoomDesign): RoomDesign {
     ...design,
     sketch,
     comments: [],
-    objects: design.objects.map((o) => ({ ...o, media: [] })),
+    objects: design.objects.map(({ suppliedBy: _s, installedBy: _i, ...o }) => ({ ...o, media: [] })),
+    racks: design.racks.map(({ suppliedBy: _s, installedBy: _i, ...r }) => r),
   });
 }

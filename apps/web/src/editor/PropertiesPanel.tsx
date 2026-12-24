@@ -31,7 +31,7 @@ import {
   designLoads,
   tidyCables,
 } from "@signal/core";
-import { WALL_SIDES, areaWalls, formatLength, mapLockOf, objectSurface, rackMinSize, resizeRack, setMapLocked, setObjectSurface, usualHeight, type Surface, type WallSide } from "@signal/core";
+import { WALL_SIDES, areaWalls, formatLength, mapLockOf, objectSurface, rackMinSize, resizeRack, setMapLocked, setObjectSurface, suppliedText, usualHeight, usualRackNeeds, usualSiteNeeds, type Surface, type WallSide } from "@signal/core";
 import { LengthField } from "../ui/LengthField";
 import { useLengthUnit } from "../survey/unit";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -48,6 +48,7 @@ import { ItemValues } from "./ItemValues";
 import { LoadRows } from "./Loads";
 import { DeviceSpecs } from "./DeviceSpecs";
 import { DeviceTiers } from "./TierAlternatives";
+import { SiteWorkSection } from "./SiteWork";
 import type { Anchor } from "../ui/Popover";
 import { bundleCables, type MapItem, type Selection } from "./Canvas";
 import type { ArrangeOp, Pricing } from "@signal/core";
@@ -457,8 +458,8 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
     return (
       <>
         {quantity}
-        <Field label={x.priceBasis === "estimate" ? "Line total (estimate)" : "Line total"}>
-          <span className="mono">{formatMoney({ ...x.unitPrice, amount: each * o.bomQuantity })}</span>
+        <Field label={x.priceBasis === "estimate" && !o.suppliedBy ? "Line total (estimate)" : "Line total"}>
+          {o.suppliedBy ? <span className="muted">{suppliedText(o)}</span> : <span className="mono">{formatMoney({ ...x.unitPrice, amount: each * o.bomQuantity })}</span>}
         </Field>
       </>
     );
@@ -595,6 +596,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           </Field>
         )}
       </div>
+      <SiteWorkSection key={o.id} value={o} usual={o.placement.kind === "rack" ? undefined : usualSiteNeeds(design, o, lookup, p.pricing?.deviceTypes)} readOnly={readOnly} onChange={set} />
       <div className="section">
         <h3>Connections</h3>
         {o.ports.length === 0 ? (
@@ -866,6 +868,7 @@ function RackProps(p: Props & { rack: Rack }) {
           <TextField value={rack.location} disabled={readOnly} placeholder="e.g. AV closet" onCommit={(v) => set({ location: v })} />
         </Field>
       </div>
+      <SiteWorkSection key={`site-${rack.id}`} value={rack} usual={usualRackNeeds(p.pricing?.deviceTypes)} readOnly={readOnly} onChange={set} />
       {loads && <LoadRows totals={loads} title="Totals" />}
       {!readOnly && rack.mapLocked && <LockedNote design={design} id={rack.id} apply={apply} />}
       {!readOnly && !rack.mapLocked && (

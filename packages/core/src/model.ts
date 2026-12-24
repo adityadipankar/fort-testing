@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SpecValue } from "./deviceSpecs";
+import { SiteNeeds, SpecValue } from "./deviceSpecs";
 import { LengthUnit } from "./units";
 
 /**
@@ -199,6 +199,10 @@ export const Product = z.object({
 export type Product = z.infer<typeof Product>;
 export type ProductInput = z.input<typeof Product>;
 
+/** Who supplies or installs something when the integrator doesn't. */
+export const OtherParty = z.enum(["electrical", "general", "it", "client"]);
+export type OtherParty = z.infer<typeof OtherParty>;
+
 /**
  * A line typed straight into a bill of materials rather than counted from a
  * flowmap: an extra line on a flowmap's (linked) BOM, such as shipping,
@@ -221,6 +225,8 @@ export const BomItem = z.object({
   labourRateId: z.string().max(40).optional(),
   category: ProductCategory.default("accessory"),
   notes: z.string().max(1000).default(""),
+  /** On a sheet made from a flowmap: who supplies it when that isn't the integrator, so it has no price. */
+  suppliedBy: OtherParty.optional(),
   /**
    * On a sheet unlinked from a flowmap: the flowmap line it started as
    * (BomLine.key). Lines without it were added by hand; they survive a re-link.
@@ -460,6 +466,16 @@ export const Placement = z.discriminatedUnion("kind", [
 ]);
 export type Placement = z.infer<typeof Placement>;
 
+/** Who does what for a device or rack, and what it needs on site (siteWork.ts). */
+const siteWork = {
+  /** Absent: the integrator. Supplied by anyone else, it is on the BOM with no equipment price. */
+  suppliedBy: OtherParty.optional(),
+  /** Absent: the integrator. Installed by anyone else, its install hours aren't charged. */
+  installedBy: OtherParty.optional(),
+  /** Where it needs something else on site than is usual for its type. */
+  siteNeeds: SiteNeeds.optional(),
+};
+
 export const DeviceObject = z.object({
   id: Id,
   /** Short human reference shown on drawings, e.g. "FP-01". */
@@ -481,6 +497,7 @@ export const DeviceObject = z.object({
   productId: Id.optional(),
   bomQuantity: z.number().int().positive().default(1),
   ports: z.array(Port).default([]),
+  ...siteWork,
   /** Pinned in place on the survey sketch: a drag on it pans instead of moving it. */
   locked: z.boolean().optional(),
   /** Locked on the flowmap: it can't be moved or deleted there (the sketch's `locked` is separate). */
@@ -511,6 +528,7 @@ export const Rack = z.object({
   location: z.string().default(""),
   /** Units split into two half-width bays (left and right), each holding its own device. */
   splitUs: z.array(z.number().int().positive()).default([]),
+  ...siteWork,
   /** Locked on the flowmap: it can't be moved, resized or deleted there, and neither can its devices. */
   mapLocked: z.boolean().optional(),
 });

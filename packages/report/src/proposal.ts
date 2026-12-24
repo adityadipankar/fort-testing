@@ -2,6 +2,7 @@ import { formatMoney, generateBom, productLabel, taxLabel, type Bom, type Money,
 import { fontWeight, palette, print } from "@signal/tokens";
 import { flowSvg } from "./flow";
 import { FONT_FACE, formatDate, paginate, toPoints } from "./report";
+import { lineDesc, lineMoney } from "./bomLine";
 import { esc, sketchSvg } from "./svg";
 
 export type ProposalOrientation = "landscape" | "portrait";
@@ -374,19 +375,15 @@ export function proposalHtml(input: ProposalInput): string {
             const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""}`;
             const item = esc(clip(productLabel(l), 44));
             return portrait
-              ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(`${l.name} · ${l.location}`, 50))}</td><td class="num">${qty}</td><td class="num">${esc(
-                  formatMoney(l.unitPrice, locale),
-                )}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td></tr>`
-              : `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(l.name, 44))}</td><td>${esc(clip(l.location, 30))}</td><td class="num">${qty}</td><td class="num">${esc(
-                  formatMoney(l.unitPrice, locale),
-                )}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td></tr>`;
+              ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(`${lineDesc(l)} · ${l.location}`, 50))}</td><td class="num">${qty}</td><td class="num">${lineMoney(l, l.unitPrice, locale)}</td><td class="num ink">${lineMoney(l, l.total, locale)}</td></tr>`
+              : `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(lineDesc(l), 44))}</td><td>${esc(clip(l.location, 30))}</td><td class="num">${qty}</td><td class="num">${lineMoney(l, l.unitPrice, locale)}</td><td class="num ink">${lineMoney(l, l.total, locale)}</td></tr>`;
           },
           // A one-line row is about 7mm; each wrapped line adds about 3.6mm (7.5pt type).
           height: (l) => {
             const lines = (text: string, chars: number) => Math.max(1, Math.ceil(text.length / chars));
             const n = portrait
-              ? Math.max(lines(clip(`${l.name} · ${l.location}`, 50), 24), lines(clip(productLabel(l), 44), 28))
-              : Math.max(lines(clip(l.name, 44), 33), lines(clip(l.location, 30), 26), lines(clip(productLabel(l), 44), 35));
+              ? Math.max(lines(clip(`${lineDesc(l)} · ${l.location}`, 50), 24), lines(clip(productLabel(l), 44), 28))
+              : Math.max(lines(clip(lineDesc(l), 44), 33), lines(clip(l.location, 30), 26), lines(clip(productLabel(l), 44), 35));
             return 7 + (n - 1) * 3.8;
           },
           empty: "No line items yet.",

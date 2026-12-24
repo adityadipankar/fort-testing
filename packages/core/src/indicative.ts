@@ -661,7 +661,8 @@ function cablesAsLines(d: RoomDesign): RoomDesign {
  * The installation line brought up to date: a share of the equipment that has
  * no install hours of its own (hours are charged at the team's labour rate by
  * the BOM itself). `add` puts it on; otherwise it is only updated, and only
- * while nobody has edited or removed it. Cables don't count.
+ * while nobody has edited or removed it. Cables don't count,
+ * nor what someone else installs.
  */
 export function withInstallation(d: RoomDesign, pricing?: Pricing, add = false): RoomDesign {
   const extras = d.bomExtras ?? [];
@@ -677,8 +678,8 @@ export function withInstallation(d: RoomDesign, pricing?: Pricing, add = false):
     const price = pricing ? convertMoney(p.unitPrice, pricing) : p.unitPrice;
     if (price?.currency === currency) total += price.amount * n;
   };
-  for (const o of d.objects) count(o.productId, o.bomQuantity);
-  for (const r of d.racks) count(r.productId, 1);
+  for (const o of d.objects) if (!o.installedBy) count(o.productId, o.bomQuantity);
+  for (const r of d.racks) if (!r.installedBy) count(r.productId, 1);
   const raw = total * INSTALL_SHARE;
   const step = raw < 100_000 ? 1000 : 10_000;
   const amount = Math.round(raw / step) * step;

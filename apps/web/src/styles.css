@@ -2418,7 +2418,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .device-spec-unset { color: var(--text-warning); }
 /* The page behind these is the color a field usually has. */
 .device-type .input, .device-type .select { background: var(--bg-surface-raised); }
-.device-type > .field { grid-template-columns: var(--space-12) var(--size-popover-sm); margin: 0; }
+.device-type-site { display: flex; flex-direction: column; gap: var(--gap-md); padding-top: var(--inset-md); }
+.device-type > .field, .device-type-site > .field { grid-template-columns: var(--space-12) var(--size-popover-sm); margin: 0; }
 .device-spec-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm); }
 .device-spec-new > * { flex: none; width: auto; }
 .lib-sections { flex: none; }
@@ -2607,7 +2608,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 
 /* Drawing packages: the list of issues in the right pane, and the Issue dialog. */
 .dp-issues { display: flex; flex-direction: column; gap: var(--gap-xs); margin: 0 calc(-1 * var(--inset-sm)); }
-.dp-issue { display: flex; align-items: center; gap: var(--gap-sm); min-height: var(--size-control-md); padding: 0 var(--inset-sm); border: 0; border-radius: var(--radius-md); background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.section > p + .dp-issues { margin-top: var(--gap-sm); }
+.dp-issue { display: flex; align-items: center; gap: var(--gap-sm); min-height: var(--size-control-md); padding: 0 var(--inset-sm); border: 0; border-radius: var(--radius-md); background: none; color: var(--text-primary); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .dp-issue:hover { background: var(--bg-hover); }
 .dp-issue.on { background: var(--bg-selected); color: var(--text-selected); }
 .dp-issue-modal { display: flex; flex-direction: column; gap: var(--gap-md); }
