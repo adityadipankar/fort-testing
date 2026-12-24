@@ -160,4 +160,23 @@ describe("drawing package", () => {
     expect(svg.match(/>Blank</g)?.length).toBe(blank);
     expect(svg).not.toContain("BP-01");
   });
+
+  it("draws a room's floor plan first, at a standard scale that fits, from its stored file", () => {
+    const c = content();
+    // 24 × 12 m of a page, at 20 mm a point.
+    const plan = { key: "plans/p/a&b.svg", name: "Level 2.pdf", page: 3, width: 1684, height: 1191, crop: { x: 100, y: 50, width: 1200, height: 600 }, mmPerUnit: 20, room: [] };
+    c.doc = { ...c.doc, parts: [{ id: "f", kind: "floor", optionId: "o0", plan }, ...c.doc.parts] };
+    const at = (href: string, unit: "mm" | "ft-in" = "mm", p = plan) =>
+      renderPackage({ content: { ...c, doc: { ...c.doc, unit, parts: c.doc.parts.map((x) => (x.plan ? { ...x, plan: p } : x)) } }, name: "Drawings", issues: [], draft: true, plans: { [plan.key]: href } });
+    const r = at("https://files.test/1?a=1&b=$&");
+    const sheet = r.pages.find((x) => x.kind === "floor")!;
+    expect([sheet.number, sheet.title, sheet.label]).toEqual(["AV-101", "Floor plan", "Floor plan · Room 0"]);
+    expect(sheet.html).toContain("1:75");
+    expect(sheet.html).toContain('viewBox="100 50 1200 600"');
+    expect(sheet.html).toContain('href="https://files.test/1?a=1&amp;b=$&amp;"');
+    expect(at("x", "ft-in").pages[1]!.html).toContain("3/16&quot; = 1&#39;-0&quot;");
+    // A new link to the same file is not a change; a new crop is.
+    expect(changedSheets(r, at("https://files.test/2")).changed).toEqual([]);
+    expect(changedSheets(r, at("https://files.test/2", "mm", { ...plan, crop: { ...plan.crop, x: 0 } })).changed).toEqual(["AV-101"]);
+  });
 });

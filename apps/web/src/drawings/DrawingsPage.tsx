@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { LENGTH_UNITS, PACKAGE_PARTS, insertParts, issuePurposeLabel, packagePart, packageWarnings, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind } from "@signal/core";
+import { FLOWMAP_PARTS, LENGTH_UNITS, defaultPackageFlowmaps, insertParts, issuePurposeLabel, packagePart, packageWarnings, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind } from "@signal/core";
 import { changedSheets, renderPackage, type PackageRenderInput } from "@signal/report";
 import { api, newId } from "../api";
 import { Field } from "../editor/PropertiesPanel";
@@ -22,7 +22,9 @@ import { Select } from "../ui/Select";
 import { toast } from "../ui/Toast";
 import { useDocSave } from "../ui/useDocSave";
 import { deleteDrawings } from "./actions";
+import { FloorPlanDialog, type PlanSource } from "./FloorPlanDialog";
 import { IssueDialog } from "./IssueDialog";
+import { PLAN_FILES } from "./planFile";
 import { SheetSizeSelect } from "./SheetSizeSelect";
 
 const partId = () => newId("dp");
@@ -40,6 +42,37 @@ const partLink = (p: PackagePart) => {
 const LAST_SAVE_MS = 2000;
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+/** A floor plan's link works for about an hour: ask for new ones well before that. */
+const LINKS_MS = 45 * 60_000;
+
+/** Links to the floor plans, by key. Each stays the same while it works, so the sheets aren't drawn again for a new one. */
+function usePlanLinks() {
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const since = useRef(new Map<string, number>());
+  const add = useCallback((fresh: Record<string, string> | undefined) => {
+    const now = Date.now();
+    const due = Object.entries(fresh ?? {}).filter(([key]) => now - (since.current.get(key) ?? 0) >= LINKS_MS - 60_000);
+    if (!due.length) return;
+    for (const [key] of due) since.current.set(key, now);
+    setLinks((l) => ({ ...l, ...Object.fromEntries(due) }));
+  }, []);
+  /** One stored from this tab: shown from memory, which never runs out. */
+  const own = useCallback((key: string, blob: Blob) => {
+    since.current.set(key, Infinity);
+    setLinks((l) => ({ ...l, [key]: URL.createObjectURL(blob) }));
+  }, []);
+  return { links, add, own };
+}
+
+/** The computer's own file window. Null when nothing is picked. */
+const pickFile = (accept: string) =>
+  new Promise<File | null>((resolve) => {
+    const input = Object.assign(document.createElement("input"), { type: "file", accept });
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.oncancel = () => resolve(null);
+    input.click();
+  });
+
 /**
  * A drawing package: its sheets on the left (drag a part to move it), as they
  * print in the middle, and the package's settings and issues on the right. The
@@ -56,6 +89,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const [issuing, setIssuing] = useState(false);
   const panelW = usePanelWidths();
   const mayEdit = pkg?.access?.role !== "view";
+  const { links, add: addLinks, own: ownLink } = usePlanLinks();
 
   // ── Load and save ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -65,6 +99,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         const t = await api.project(p.projectId);
         if (!live) return;
         setPkg(p);
+        addLinks(p.plans);
         setContent(p.content);
         setDoc(p.doc);
         setName(p.name);
@@ -73,21 +108,37 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       () => live && setError("This drawing package couldn't be opened. It may have been deleted, or you may not have access."),
     ).catch(() => live && setError("This drawing package couldn't be opened. Check the connection and try again."));
     return () => void (live = false);
-  }, [packageId]);
+  }, [packageId, addLinks]);
   const { saveState, queue, flush } = useDocSave<PackageDoc>(
-    useCallback(async (patch) => setContent((await api.saveDrawingPackage(packageId, patch)).content), [packageId]),
+    useCallback(
+      async (patch) => {
+        const saved = await api.saveDrawingPackage(packageId, patch);
+        addLinks(saved.plans);
+        setContent(saved.content);
+      },
+      [packageId, addLinks],
+    ),
   );
   // Draw the flowmaps as they look now, leaving the edits here alone.
   const reload = useCallback(
     () =>
       api.drawingPackage(packageId).then(async (p) => {
+        addLinks(p.plans);
         setContent(unlessSame<PackageContent | null>(p.content));
-        setPkg(unlessSame<DrawingPackage | null>(p));
+        // Its links differ each time; they are kept on their own.
+        const { plans: _, ...same } = p;
+        setPkg(unlessSame<DrawingPackage | null>(same));
         // Its flowmaps' names, and when each was last edited.
         setTree(unlessSame<ProjectTree | null>(await api.project(p.projectId)));
       }),
-    [packageId],
+    [packageId, addLinks],
   );
+  const hasPlans = Object.keys(links).length > 0;
+  useEffect(() => {
+    if (!hasPlans) return;
+    const timer = setInterval(() => void reload().catch(() => undefined), LINKS_MS);
+    return () => clearInterval(timer);
+  }, [hasPlans, reload]);
   useEffect(() => {
     let again: ReturnType<typeof setTimeout> | undefined;
     const onShow = () => {
@@ -141,14 +192,19 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       if (asked.current.has(id)) return;
       asked.current.add(id);
       api.packageIssue(packageId, id).then(
-        (i) => setKept((m) => ({ ...m, [id]: i })),
+        ({ plans, ...i }) => {
+          addLinks(plans);
+          setKept((m) => ({ ...m, [id]: i }));
+          // So that opening it later asks for links that still work.
+          if (plans && Object.keys(plans).length) setTimeout(() => asked.current.delete(id), LINKS_MS);
+        },
         () => {
           asked.current.delete(id);
           setViewing((v) => (v === id ? (toast("Couldn't open that revision. Try again."), null) : v));
         },
       );
     },
-    [packageId],
+    [packageId, addLinks],
   );
   useEffect(() => {
     if (latest) fetchIssue(latest.id);
@@ -163,17 +219,17 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const shownDoc = useDeferredValue(doc);
   const draft = useMemo(() => {
     if (!shownDoc || !content || !pkg) return null;
-    const input: PackageRenderInput = { content: { ...content, doc: shownDoc }, name, issues: pkg.issues, draft: true, logoUrl: pkg.logoUrl, locale: navigator.language, date: new Date().toISOString() };
+    const input: PackageRenderInput = { content: { ...content, doc: shownDoc }, name, issues: pkg.issues, draft: true, logoUrl: pkg.logoUrl, locale: navigator.language, date: new Date().toISOString(), plans: links };
     return renderPackage(input);
-  }, [shownDoc, content, pkg, name]);
+  }, [shownDoc, content, pkg, name, links]);
   const drawIssue = useCallback(
     (id: string) => {
       const issue = kept[id];
       if (!pkg || !issue) return null;
       const issues = pkg.issues.slice(0, pkg.issues.findIndex((i) => i.id === id) + 1);
-      return renderPackage({ content: issue.content, name, issues, draft: false, logoUrl: pkg.logoUrl, locale: navigator.language });
+      return renderPackage({ content: issue.content, name, issues, draft: false, logoUrl: pkg.logoUrl, locale: navigator.language, plans: links });
     },
-    [kept, pkg, name],
+    [kept, pkg, name, links],
   );
   const latestDrawn = useMemo(() => (latest ? drawIssue(latest.id) : null), [latest, drawIssue]);
   const issueDrawn = useMemo(() => (viewing ? (viewing === latest?.id ? latestDrawn : drawIssue(viewing)) : null), [viewing, latest, latestDrawn, drawIssue]);
@@ -189,7 +245,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     update((d) => ({ ...d, parts: insertParts(d.parts, added, selected?.id) }));
     setSel({ kind: "block", id: added[0]!.id });
   };
-  const remove = (id: string) => {
+  const remove = async (id: string) => {
+    if (doc?.parts.find((p) => p.id === id)?.plan && !(await confirmDialog({ title: "Remove this floor plan?", body: "Its crop, scale and room outline go with it. To bring it back you add the file again.", action: "Remove floor plan", danger: true }))) return;
     update((d) => ({ ...d, parts: d.parts.filter((p) => p.id !== id) }));
     setSel(null);
   };
@@ -215,7 +272,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       if (t.closest("input, textarea, select, [role='dialog']") || !canEdit || !selected) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
-        remove(selected.id);
+        void remove(selected.id);
       } else if ((e.metaKey || e.ctrlKey) && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
         nudge(selected.id, e.key === "ArrowUp" ? -1 : 1);
@@ -231,13 +288,46 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const flowmaps = (tree?.rooms ?? []).flatMap((r) => r.options.map((o) => ({ id: o.id, label: `${r.name} · ${o.name}`, editedAt: o.editedAt ?? o.updatedAt })));
   const has = (kind: PackagePartKind, optionId: string) => !!doc?.parts.some((p) => p.kind === kind && p.optionId === optionId);
   const linked = flowmaps.filter((f) => doc?.parts.some((p) => p.optionId === f.id));
+  // ── Floor plans ─────────────────────────────────────────────────────────
+  // One for each room, kept on the flowmap the package shows for it.
+  const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string } | null>(null);
+  const planRooms = (tree?.rooms ?? []).flatMap((r) => {
+    const part = doc?.parts.find((p) => p.kind === "floor" && r.options.some((o) => o.id === p.optionId));
+    const optionId =
+      part?.optionId ??
+      r.options.find((o) => doc?.parts.some((p) => p.optionId === o.id))?.id ??
+      defaultPackageFlowmaps([{ flowmaps: r.options.map((o) => ({ id: o.id, approved: o.status === "approved", updatedAt: o.updatedAt })) }])[0];
+    return optionId ? [{ id: r.id, name: r.name, optionId, part }] : [];
+  });
+  const roomOf = (part: PackagePart) => planRooms.find((r) => r.part?.id === part.id)?.name ?? "";
+  const addPlan = async (r: { optionId: string; name: string }, partId?: string) => {
+    const file = await pickFile(PLAN_FILES);
+    if (file) setPlanning({ optionId: r.optionId, roomName: r.name, source: { file }, partId });
+  };
+  const editPlan = (part: PackagePart) => {
+    const link = part.plan && links[part.plan.key];
+    if (link) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source: { plan: part.plan!, link }, partId: part.id });
+    else toast("The floor plan is still loading. Try again in a moment.");
+  };
+  const planDone = (plan: FloorPlan, blob?: Blob) => {
+    if (!planning) return;
+    if (blob) ownLink(plan.key, blob);
+    const id = planning.partId ?? partId();
+    const part: PackagePart = { id, kind: "floor", optionId: planning.optionId, plan };
+    // Always with the other floor plans, ahead of the elevations, whatever is selected.
+    update((d) => ({ ...d, parts: d.parts.some((p) => p.id === id) ? d.parts.map((p) => (p.id === id ? { ...p, plan } : p)) : insertParts(d.parts, [part]) }));
+    setPlanning(null);
+    showNext.current = id;
+    setSel({ kind: "block", id });
+  };
   const openPart = (id: string) => {
     const part = issue ? undefined : doc?.parts.find((p) => p.id === id);
+    if (part?.kind === "floor") return void (canEdit && editPlan(part));
     if (part && flowmaps.some((f) => f.id === part.optionId)) openFile(partLink(part).to);
   };
-  const allOf = (optionId: string) => PACKAGE_PARTS.filter((k) => !has(k.kind, optionId)).map((k) => ({ id: partId(), kind: k.kind, optionId }));
+  const allOf = (optionId: string) => FLOWMAP_PARTS.filter((k) => !has(k.kind, optionId)).map((k) => ({ id: partId(), kind: k.kind, optionId }));
   const addItems: MenuItem[] = [
-    ...PACKAGE_PARTS.map(
+    ...FLOWMAP_PARTS.map(
       (k): MenuItem => ({
         label: k.label,
         disabled: !flowmaps.length,
@@ -249,7 +339,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   ];
   const sheetMenu = (id: string): MenuItem[] => {
     const part = doc?.parts.find((p) => p.id === id);
-    const open: MenuItem[] = part && flowmaps.some((f) => f.id === part.optionId) ? [{ label: partLink(part).label, onSelect: () => openPart(id) }] : [];
+    const open: MenuItem[] = part?.kind === "floor" ? (canEdit ? [{ label: "Edit floor plan", onSelect: () => editPlan(part) }] : []) : part && flowmaps.some((f) => f.id === part.optionId) ? [{ label: partLink(part).label, onSelect: () => openPart(id) }] : [];
     if (!canEdit) return open;
     return [
       ...open,
@@ -259,7 +349,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       "separator",
       { label: "Add after", items: addItems },
       "separator",
-      { label: "Remove from package", hint: "⌫", danger: true, onSelect: () => remove(id) },
+      { label: "Remove from package", hint: "⌫", danger: true, onSelect: () => void remove(id) },
     ];
   };
   const [busy, setBusy] = useState(false);
@@ -292,6 +382,15 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   };
 
   const preview = useRef<PreviewHandle>(null);
+  // A sheet just added is brought into view once it is drawn.
+  const showNext = useRef<string | null>(null);
+  useEffect(() => {
+    const i = draft?.pages.findIndex((p) => p.blockId === showNext.current) ?? -1;
+    if (!showNext.current || i < 0) return;
+    showNext.current = null;
+    // After the preview has put the new pages in.
+    requestAnimationFrame(() => preview.current?.scrollTo(i));
+  }, [draft]);
   const pick = (s: Selection, page?: number) => {
     setSel(s);
     if (page !== undefined) preview.current?.scrollTo(page);
@@ -413,11 +512,28 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                 <span className="grow ellipsis">{packagePart(selected.kind).label}</span>
               </div>
               <div className="section">
-                <p>{flowmaps.find((f) => f.id === selected.optionId)?.label}</p>
+                <p>{selected.kind === "floor" ? roomOf(selected) : flowmaps.find((f) => f.id === selected.optionId)?.label}</p>
                 <p className="faint">
                   {count(sheetsOf(selected.id).length, "sheet")}: {sheetsOf(selected.id).map((p) => p.number).join(", ")}
                 </p>
-                {flowmaps.some((f) => f.id === selected.optionId) && (
+                {selected.plan && (
+                  <p className="faint">
+                    From {selected.plan.name || "a file"}
+                    {selected.plan.page ? `, page ${selected.plan.page}` : ""}.{selected.plan.picture ? " Kept as a picture." : ""}
+                    {selected.plan.room.length ? "" : " The room isn't outlined yet."}
+                  </p>
+                )}
+                {selected.kind === "floor" && canEdit && (
+                  <div className="btn-row">
+                    <button className="btn" onClick={() => editPlan(selected)}>
+                      <Icon name="pencil" size="sm" /> Edit floor plan
+                    </button>
+                    <button className="btn" onClick={() => void addPlan({ optionId: selected.optionId, name: roomOf(selected) }, selected.id)}>
+                      <Icon name="upload" size="sm" /> Replace file
+                    </button>
+                  </div>
+                )}
+                {selected.kind !== "floor" && flowmaps.some((f) => f.id === selected.optionId) && (
                   <a className="btn" {...fileLinkProps(partLink(selected).to)}>
                     <Icon name="flow" size="sm" /> {partLink(selected).label}
                   </a>
@@ -425,7 +541,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               </div>
               {canEdit && (
                 <div className="section">
-                  <button className="btn" onClick={() => remove(selected.id)}>
+                  <button className="btn" onClick={() => void remove(selected.id)}>
                     <Icon name="trash" size="sm" /> Remove from package
                   </button>
                 </div>
@@ -451,6 +567,31 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                       ))}
                     </Select>
                   </Field>
+                </div>
+              )}
+              {!issue && planRooms.some((r) => mayEdit || r.part) && (
+                <div className="section">
+                  <h3>Floor plans</h3>
+                  {canEdit && !planRooms.some((r) => r.part) && <p className="faint">Add the architect's plan of each room, from a PDF or a picture.</p>}
+                  <div className="dp-rooms">
+                    {planRooms.map(({ part, ...r }) =>
+                      part ? (
+                        <button key={r.id} type="button" className="dp-issue" title={`Show ${r.name}'s floor plan`} onClick={() => pick({ kind: "block", id: part.id }, draft?.pages.findIndex((p) => p.blockId === part.id))}>
+                          <span className="grow ellipsis">{r.name}</span>
+                          <span className="faint mono">{sheetsOf(part.id)[0]?.number}</span>
+                        </button>
+                      ) : canEdit ? (
+                        <div key={r.id} className="dp-room">
+                          <span className="grow ellipsis" title={r.name}>
+                            {r.name}
+                          </span>
+                          <button className="btn" aria-label={`Add floor plan for ${r.name}`} onClick={() => void addPlan(r)}>
+                            <Icon name="plus" size="sm" /> Add floor plan
+                          </button>
+                        </div>
+                      ) : null,
+                    )}
+                  </div>
                 </div>
               )}
               {!issue && linked.length > 0 && (
@@ -486,7 +627,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                       <span className="grow ellipsis" title={partName(p)}>
                         {partName(p)}
                       </span>
-                      <button className="icon-btn" title="Remove from package" aria-label={`Remove ${partName(p)}`} onClick={() => remove(p.id)}>
+                      <button className="icon-btn" title="Remove from package" aria-label={`Remove ${partName(p)}`} onClick={() => void remove(p.id)}>
                         <Icon name="close" size="sm" />
                       </button>
                     </div>
@@ -540,6 +681,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
           items={sheetMenu(menu.id)}
         />
       )}
+      {planning && <FloorPlanDialog packageId={packageId} roomName={planning.roomName} unit={doc.unit} source={planning.source} replacing={!!planning.partId} onClose={() => setPlanning(null)} onDone={planDone} />}
       {issuing && <IssueDialog pkg={pkg} warnings={warnings} changed={since ? [...since.changed, ...since.removed] : []} onClose={() => setIssuing(false)} onIssued={(p) => (setPkg(p), setContent(p.content), setIssuing(false), open(p.latestIssue!.id))} />}
     </div>
   );

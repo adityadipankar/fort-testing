@@ -17,6 +17,9 @@ export const FONT_TYPES: Record<FontFormat, string> = { woff2: "font/woff2", wof
 export const MAX_FONT_BYTES = 10 * 1024 * 1024;
 /** Floor plans under a sketch: a PDF page rendered large, or a big scan. */
 export const MAX_PLAN_BYTES = 15 * 1024 * 1024;
+/** Floor plans in a drawing package: a picture, or a page's own lines. */
+export const PACKAGE_PLAN_TYPES = { ...IMAGE_TYPES, "image/svg+xml": "svg" } as const;
+export type PackagePlanType = keyof typeof PACKAGE_PLAN_TYPES;
 /** Pictures dropped or pasted on a sketch or flowmap. */
 export const MAX_CANVAS_IMAGE_BYTES = 15 * 1024 * 1024;
 

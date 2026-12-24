@@ -1,0 +1,617 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { formatLength, parseLength, type FloorPlan, type LengthUnit, type Point } from "@signal/core";
+import { Icon } from "../ui/Icon";
+import { useExitAnimation } from "../ui/useExitAnimation";
+import { findRoom, openPlanFile, openStoredPlan, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
+
+type Crop = FloorPlan["crop"];
+type Step = "page" | "crop" | "scale" | "room";
+const STEPS: { id: Exclude<Step, "page">; label: string }[] = [
+  { id: "crop", label: "Crop" },
+  { id: "scale", label: "Scale" },
+  { id: "room", label: "Room" },
+];
+
+/** What the window starts from: a file just picked, or the plan already in the package. */
+export type PlanSource = { file: File } | { plan: FloorPlan; link: string };
+
+/**
+ * Adding a room's floor plan (Aditya, 2026-12-24), one step at a time: which
+ * page, what part of it, how long something on it is, and which room. Nothing
+ * reaches the package before "Add to package".
+ */
+export function FloorPlanDialog({
+  packageId,
+  roomName,
+  unit,
+  source,
+  replacing,
+  onClose,
+  onDone,
+}: {
+  packageId: string;
+  roomName: string;
+  unit: LengthUnit;
+  source: PlanSource;
+  /** The room has a floor plan and this file takes its place. */
+  replacing?: boolean;
+  onClose: () => void;
+  /** `blob`: what was stored, to show before there is a link to it. */
+  onDone: (plan: FloorPlan, blob?: Blob) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExitAnimation(ref);
+  const stored = "plan" in source ? source.plan : null;
+  const [file, setFile] = useState<PlanFile | null>(null);
+  const [page, setPage] = useState<PlanPage | null>(null);
+  const [pageNo, setPageNo] = useState<number | null>(stored?.page ?? null);
+  const [step, setStep] = useState<Step>(stored ? "crop" : "page");
+  const [error, setError] = useState("");
+  const [crop, setCrop] = useState<Crop | null>(stored?.crop ?? null);
+  // Both ends of something whose length is known, and that length.
+  const [ends, setEnds] = useState<Point[]>([]);
+  const [length, setLength] = useState("");
+  const [room, setRoom] = useState<Point[]>(stored?.room ?? []);
+  /** Clicking the corners by hand, rather than once inside the room. */
+  const [byHand, setByHand] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const making = useRef<ReturnType<PlanPage["file"]> | null>(null);
+
+  // ── Open ────────────────────────────────────────────────────────────────
+  const live = useRef(true);
+  const openPage = useCallback(async (f: PlanFile, no: number) => {
+    setPageNo(no);
+    setPage(null);
+    setStep("crop");
+    try {
+      const p = await f.open(no);
+      if (!live.current) return;
+      setPage(p);
+      setCrop({ x: 0, y: 0, width: p.width, height: p.height });
+      setEnds([]);
+      setLength("");
+      setRoom([]);
+      // Get what is stored ready while they crop and measure.
+      making.current = p.file();
+      making.current.catch(() => undefined);
+    } catch (e) {
+      if (live.current) setError(e instanceof Error ? e.message : "Couldn't read that page.");
+    }
+  }, []);
+  useEffect(() => {
+    live.current = true;
+    let opened: PlanFile | undefined;
+    const fail = (e: unknown) => live.current && setError(e instanceof Error ? e.message : "That file couldn't be opened.");
+    if ("plan" in source) openStoredPlan(source.plan, source.link).then((p) => live.current && setPage(p), fail);
+    else
+      openPlanFile(source.file).then((f) => {
+        opened = f;
+        if (!live.current) return f.close();
+        setFile(f);
+        // One page, or a picture, needs no choosing.
+        if (f.pages.length === 1) void openPage(f, 1);
+      }, fail);
+    return () => {
+      live.current = false;
+      opened?.close();
+    };
+  }, [source, openPage]);
+
+  // ── Scale and room ──────────────────────────────────────────────────────
+  const span = ends.length === 2 ? Math.hypot(ends[1]!.x - ends[0]!.x, ends[1]!.y - ends[0]!.y) : 0;
+  const lengthMm = parseLength(length, unit) ?? 0;
+  const mmPerUnit = span > 0 && lengthMm > 0 ? lengthMm / span : (stored?.mmPerUnit ?? null);
+  const pickRoom = async (at: Point) => {
+    if (!page || !crop || !mmPerUnit || looking) return;
+    setLooking(true);
+    setNotFound(false);
+    const found = await findRoom(page, crop, mmPerUnit, at).catch(() => null);
+    if (!live.current) return;
+    setLooking(false);
+    if (found) setRoom(found);
+    else (setNotFound(true), setByHand(true));
+  };
+  const drawByHand = () => {
+    setRoom([]);
+    setNotFound(false);
+    setByHand(true);
+  };
+  const closed = room.length >= 3 && !byHand;
+
+  // ── Done ────────────────────────────────────────────────────────────────
+  const done = async () => {
+    if (!page || !crop || !mmPerUnit || busy) return;
+    setBusy(true);
+    setError("");
+    const rest = { width: page.width, height: page.height, crop, mmPerUnit, room: room.length >= 3 ? room : [] };
+    try {
+      if (stored) return onDone({ ...stored, ...rest });
+      const { blob, picture } = await (making.current ?? page.file());
+      const key = await uploadPackagePlan(packageId, blob);
+      if (!live.current) return;
+      onDone({ key, name: file!.name.slice(0, 300), ...(file!.isPdf ? { page: pageNo! } : {}), ...(picture ? { picture } : {}), ...rest }, blob);
+    } catch (e) {
+      // Read the page again next time, in case that was what failed.
+      making.current = null;
+      setBusy(false);
+      setError(e instanceof Error ? e.message : "Couldn't add the floor plan. Try again.");
+    }
+  };
+
+  const at = STEPS.findIndex((s) => s.id === step);
+  const back = step === "crop" ? (file && file.pages.length > 1 ? () => setStep("page") : null) : at > 0 ? () => setStep(STEPS[at - 1]!.id) : null;
+  const next = step === "room" ? null : () => setStep(STEPS[at + 1]!.id);
+  const mayNext = !!page && (step === "crop" || !!mmPerUnit);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      // Leave what they were in the middle of first.
+      if (step === "room" && byHand && room.length) setRoom([]);
+      else if (!busy) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [step, byHand, room.length, busy, onClose]);
+
+  const action = stored ? "Save" : replacing ? "Replace floor plan" : "Add to package";
+  return (
+      <div ref={ref} className="modal-scrim">
+        <div className="modal fp-modal" role="dialog" aria-modal="true" aria-labelledby="fp-title">
+          <div className="modal-head">
+            {back && (
+              <button type="button" className="icon-btn" title="Back" aria-label="Back" disabled={busy} onClick={back}>
+                <Icon name="back" />
+              </button>
+            )}
+            <h2 id="fp-title" className="text-h4 grow ellipsis">
+              {stored ? "Edit" : replacing ? "Replace" : "Add"} floor plan: {roomName}
+            </h2>
+            {step !== "page" && (
+              <ol className="fp-steps">
+                {STEPS.map((s, i) => (
+                  <li key={s.id} className={s.id === step ? "on" : ""} aria-current={s.id === step ? "step" : undefined}>
+                    {i + 1}. {s.label}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <button type="button" className="icon-btn" onClick={onClose} disabled={busy} title="Close (Esc)" aria-label="Close">
+              <Icon name="close" />
+            </button>
+          </div>
+
+          {step === "page" ? (
+            file ? <Pages file={file} picked={pageNo} onPick={(no) => (no === pageNo && page ? setStep("crop") : void openPage(file, no))} /> : <div className="fp-wait">{!error && <Waiting>Opening the file</Waiting>}</div>
+          ) : page && crop ? (
+            <Stage
+              page={page}
+              crop={crop}
+              step={step}
+              unit={unit}
+              mmPerUnit={mmPerUnit}
+              ends={ends}
+              room={room}
+              byHand={byHand}
+              looking={looking}
+              onCrop={setCrop}
+              onEnds={setEnds}
+              onRoom={setRoom}
+              onClosed={() => (setByHand(false), setNotFound(false))}
+              onInside={(p) => void pickRoom(p)}
+            />
+          ) : (
+            <div className="fp-wait">{!error && <Waiting>Reading the page</Waiting>}</div>
+          )}
+
+          {error && (
+            <div className="auth-error" role="alert">
+              <Icon name="alert" />
+              <span>{error}</span>
+            </div>
+          )}
+          <div className="fp-foot">
+            <div className="fp-ask" aria-live="polite">
+              {step === "page" && file && <p>Pick the page with this room on it.</p>}
+              {step === "crop" && page && crop && (
+                <>
+                  <p>Drag the frame to what the sheet should show, or keep the whole page. You can change it later.</p>
+                  {(crop.width < page.width || crop.height < page.height) && (
+                    <button type="button" className="btn" onClick={() => setCrop({ x: 0, y: 0, width: page.width, height: page.height })}>
+                      Whole page
+                    </button>
+                  )}
+                </>
+              )}
+              {step === "scale" && crop && (
+                <>
+                  <p>{ends.length < 2 ? (ends.length ? "Now click its other end." : stored ? "To change the scale, click one end of something whose length you know." : "Click one end of something whose length you know, such as a dimension line or a wall.") : "How long is it?"}</p>
+                  {ends.length === 2 && (
+                    <input
+                      className="input mono fp-length"
+                      autoFocus
+                      value={length}
+                      placeholder={formatLength(3200, unit)}
+                      aria-label="Length of the line"
+                      title="In any unit: 3.2 m, 320 cm, 10'-6&quot;"
+                      onChange={(e) => setLength(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && mayNext && next?.()}
+                    />
+                  )}
+                  {mmPerUnit && (
+                    <span className="muted">
+                      This crop is {formatLength(crop.width * mmPerUnit, unit)} wide and {formatLength(crop.height * mmPerUnit, unit)} high.
+                    </span>
+                  )}
+                </>
+              )}
+              {step === "room" && (
+                <>
+                  <p>
+                    {looking
+                      ? "Finding the walls…"
+                      : byHand
+                        ? `${notFound ? "Rigg couldn't find walls all the way round. " : ""}Click each corner of the room, then the first one again.`
+                        : closed
+                          ? "Drag a corner to correct it, or click elsewhere to outline another room."
+                          : "Click an empty part of the floor in this room, and Rigg outlines its walls."}
+                  </p>
+                  {!looking && !byHand && (
+                    <button type="button" className="btn" onClick={drawByHand}>
+                      Click the corners instead
+                    </button>
+                  )}
+                  {!looking && byHand && (
+                    <button type="button" className="btn" onClick={() => (setRoom([]), setByHand(false), setNotFound(false))}>
+                      Find the walls
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn" disabled={busy} onClick={onClose}>
+                Cancel
+              </button>
+              {next && step !== "page" && (
+                <button type="button" className="btn primary" disabled={!mayNext} onClick={next}>
+                  Next
+                </button>
+              )}
+              {step === "room" && (
+                <button type="button" className="btn primary" disabled={busy || looking || !page} title={closed ? undefined : "You can outline the room later"} onClick={() => void done()}>
+                  {busy ? <Waiting>{stored ? "Saving" : "Adding"}</Waiting> : action}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+  );
+}
+
+const Waiting = ({ children }: { children: ReactNode }) => (
+  <span className="fp-waiting" role="status">
+    <span className="auth-spinner" aria-hidden="true" /> {children}
+  </span>
+);
+
+// ── Pages ────────────────────────────────────────────────────────────────
+
+const THUMB_PX = 480;
+
+function Pages({ file, picked, onPick }: { file: PlanFile; picked: number | null; onPick: (page: number) => void }) {
+  const [thumbs, setThumbs] = useState<Record<number, string>>({});
+  useEffect(() => {
+    let on = true;
+    // One after another, in the order they are listed.
+    void (async () => {
+      for (const { page } of file.pages) {
+        const url = await file.thumbnail(page, THUMB_PX).catch(() => "");
+        if (!on) return;
+        setThumbs((t) => ({ ...t, [page]: url }));
+      }
+    })();
+    return () => void (on = false);
+  }, [file]);
+  return (
+    <div className="fp-pages">
+      {file.pages.map(({ page, title }) => (
+        <button key={page} type="button" className={`fp-page${page === picked ? " on" : ""}`} onClick={() => onPick(page)}>
+          <span className="fp-thumb">{thumbs[page] && <img src={thumbs[page]} alt="" />}</span>
+          <span className="ellipsis" title={title || undefined}>
+            {title || `Page ${page}`}
+          </span>
+          {title && <span className="faint text-caption">Page {page}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ── The page itself ──────────────────────────────────────────────────────
+
+interface View {
+  /** Screen pixels to a unit of the page, and where its corner is. */
+  k: number;
+  x: number;
+  y: number;
+}
+/** Clear space around what is fitted, in screen pixels. */
+const MARGIN = 32;
+const MAX_ZOOM = 40;
+/** A press that moves less than this is a click. */
+const CLICK_PX = 4;
+/** How near a corner counts as on it. */
+const NEAR_PX = 12;
+/** The least a crop can be, of the page's longer side. */
+const MIN_CROP = 0.02;
+const SIDES = ["n", "s", "e", "w", "nw", "ne", "sw", "se"] as const;
+
+function Stage({
+  page,
+  crop,
+  step,
+  unit,
+  mmPerUnit,
+  ends,
+  room,
+  byHand,
+  looking,
+  onCrop,
+  onEnds,
+  onRoom,
+  onClosed,
+  onInside,
+}: {
+  page: PlanPage;
+  crop: Crop;
+  step: Exclude<Step, "page">;
+  unit: LengthUnit;
+  mmPerUnit: number | null;
+  ends: Point[];
+  room: Point[];
+  byHand: boolean;
+  looking: boolean;
+  onCrop: (c: Crop) => void;
+  onEnds: (p: Point[]) => void;
+  onRoom: (p: Point[]) => void;
+  onClosed: () => void;
+  onInside: (p: Point) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [view, setView] = useState<View | null>(null);
+  const [hover, setHover] = useState<Point | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // The crop step shows the whole page; the rest, only what was kept.
+  const cropNow = useRef(crop);
+  cropNow.current = crop;
+  const fitted = useCallback((): View | null => {
+    if (!size.w || !size.h) return null;
+    const on = step === "crop" ? { x: 0, y: 0, width: page.width, height: page.height } : cropNow.current;
+    const k = Math.min((size.w - 2 * MARGIN) / on.width, (size.h - 2 * MARGIN) / on.height);
+    return { k, x: (size.w - on.width * k) / 2 - on.x * k, y: (size.h - on.height * k) / 2 - on.y * k };
+  }, [size, step, page]);
+  useLayoutEffect(() => {
+    const v = fitted();
+    if (v) setView(v);
+  }, [fitted]);
+
+  const zoom = useCallback(
+    (by: number, at?: Point) =>
+      setView((v) => {
+        const least = fitted()?.k;
+        if (!v || !least) return v;
+        const p = at ?? { x: size.w / 2, y: size.h / 2 };
+        const k = Math.min(Math.max(v.k * by, least / 2), least * MAX_ZOOM);
+        return { k, x: p.x - ((p.x - v.x) * k) / v.k, y: p.y - ((p.y - v.y) * k) / v.k };
+      }),
+    [fitted, size],
+  );
+  useEffect(() => {
+    const el = box.current!;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) zoom(Math.exp(-e.deltaY / 200), { x: e.clientX - r.left, y: e.clientY - r.top });
+      else setView((v) => v && { ...v, x: v.x - e.deltaX, y: v.y - e.deltaY });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoom]);
+
+  const toPage = (e: { clientX: number; clientY: number }): Point => {
+    const r = box.current!.getBoundingClientRect();
+    return { x: (e.clientX - r.left - view!.x) / view!.k, y: (e.clientY - r.top - view!.y) / view!.k };
+  };
+  const S = (p: Point) => ({ x: p.x * view!.k + view!.x, y: p.y * view!.k + view!.y });
+  /** Follow a press until it ends. `click` runs when it never went anywhere. */
+  const follow = (e: ReactPointerEvent, move: (e: PointerEvent, from: Point) => void, click?: (p: Point) => void) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const start = { x: e.clientX, y: e.clientY };
+    const from = toPage(e);
+    let moved = false;
+    const onMove = (m: PointerEvent) => {
+      if (!moved && Math.hypot(m.clientX - start.x, m.clientY - start.y) < CLICK_PX) return;
+      moved = true;
+      move(m, from);
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (!moved) click?.(from);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+  /** Shift keeps a line level, upright or at 45°. */
+  const straight = (p: Point, from: Point | undefined, on: boolean): Point => {
+    if (!on || !from) return p;
+    const len = Math.hypot(p.x - from.x, p.y - from.y);
+    const angle = (Math.round(Math.atan2(p.y - from.y, p.x - from.x) / (Math.PI / 4)) * Math.PI) / 4;
+    return { x: from.x + len * Math.cos(angle), y: from.y + len * Math.sin(angle) };
+  };
+  const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) * view!.k <= NEAR_PX;
+
+  const press = (e: ReactPointerEvent) => {
+    if (!view) return;
+    const was = view;
+    const start = { x: e.clientX, y: e.clientY };
+    const shift = e.shiftKey;
+    follow(
+      e,
+      (m) => setView({ ...was, x: was.x + m.clientX - start.x, y: was.y + m.clientY - start.y }),
+      (p) => {
+        if (step === "scale") onEnds(ends.length === 1 ? [ends[0]!, straight(p, ends[0], shift)] : [p]);
+        else if (step === "room" && !looking) {
+          if (!byHand) onInside(p);
+          else if (room.length >= 3 && near(p, room[0]!)) onClosed();
+          else onRoom([...room, straight(p, room[room.length - 1], shift)]);
+        }
+      },
+    );
+  };
+  const resize = (side: string) => (e: ReactPointerEvent) => {
+    const was = crop;
+    const least = Math.max(page.width, page.height) * MIN_CROP;
+    follow(e, (m, from) => {
+      const p = toPage(m);
+      const [dx, dy] = [p.x - from.x, p.y - from.y];
+      let [x0, y0, x1, y1] = [was.x, was.y, was.x + was.width, was.y + was.height];
+      if (side.includes("w")) x0 = Math.min(Math.max(0, x0 + dx), x1 - least);
+      if (side.includes("e")) x1 = Math.max(Math.min(page.width, x1 + dx), x0 + least);
+      if (side.includes("n")) y0 = Math.min(Math.max(0, y0 + dy), y1 - least);
+      if (side.includes("s")) y1 = Math.max(Math.min(page.height, y1 + dy), y0 + least);
+      onCrop({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+    });
+  };
+  const dragPoint = (points: Point[], i: number, set: (p: Point[]) => void, against?: number) => (e: ReactPointerEvent) =>
+    follow(
+      e,
+      (m) => set(points.map((p, k) => (k === i ? straight(toPage(m), against === undefined ? undefined : points[against], m.shiftKey) : p))),
+      () => step === "room" && byHand && i === 0 && points.length >= 3 && onClosed(),
+    );
+
+  const drawing = (step === "scale" && ends.length === 1) || (step === "room" && byHand && room.length > 0);
+  const last = step === "scale" ? ends[0] : room[room.length - 1];
+  const path = (pts: Point[]) => pts.map((p) => `${S(p).x},${S(p).y}`).join(" ");
+  const outlined = step === "room" && room.length >= 3 && !byHand;
+  return (
+    <div
+      ref={box}
+      className={`fp-stage${step === "crop" ? "" : " aim"}${looking ? " busy" : ""}`}
+      onPointerDown={press}
+      onPointerMove={(e) => drawing && view && setHover(straight(toPage(e), last, e.shiftKey))}
+      onPointerLeave={() => setHover(null)}
+    >
+      {view && (
+        <>
+          <img className="fp-image" src={page.url} alt="" draggable={false} style={{ left: view.x, top: view.y, width: page.width * view.k, height: page.height * view.k }} />
+          <svg className="fp-over" width={size.w} height={size.h} aria-hidden="true">
+            <path
+              className="fp-outside"
+              fillRule="evenodd"
+              d={`M0 0H${size.w}V${size.h}H0zM${S(crop).x} ${S(crop).y}h${crop.width * view.k}v${crop.height * view.k}h${-crop.width * view.k}z`}
+            />
+            {step === "crop" && (
+              <>
+                <rect className="fp-frame" x={S(crop).x} y={S(crop).y} width={crop.width * view.k} height={crop.height * view.k} />
+                {SIDES.map((side) => {
+                  const p = S({ x: crop.x + (side.includes("w") ? 0 : side.includes("e") ? crop.width : crop.width / 2), y: crop.y + (side.includes("n") ? 0 : side.includes("s") ? crop.height : crop.height / 2) });
+                  const [w, h] = [crop.width * view.k, crop.height * view.k];
+                  const flat = side === "n" || side === "s";
+                  return (
+                    <g key={side} className={`fp-handle ${side}`} onPointerDown={resize(side)}>
+                      {side.length === 1 && <rect className="fp-hit" x={flat ? p.x - w / 2 : p.x - NEAR_PX / 2} y={flat ? p.y - NEAR_PX / 2 : p.y - h / 2} width={flat ? w : NEAR_PX} height={flat ? NEAR_PX : h} />}
+                      {side.length === 2 && <rect className="fp-hit" x={p.x - NEAR_PX} y={p.y - NEAR_PX} width={2 * NEAR_PX} height={2 * NEAR_PX} />}
+                      {side.length === 2 && <rect className="fp-knob" x={p.x - 5} y={p.y - 5} width={10} height={10} rx={2} />}
+                    </g>
+                  );
+                })}
+              </>
+            )}
+            {step === "scale" && ends.length > 0 && (
+              <>
+                <polyline className="fp-line" points={path(ends.length === 1 && hover ? [ends[0]!, hover] : ends)} />
+                {ends.map((p, i) => (
+                  <Knob key={i} at={S(p)} onPointerDown={dragPoint(ends, i, onEnds, ends.length === 2 ? 1 - i : undefined)} />
+                ))}
+              </>
+            )}
+            {step === "room" && room.length > 0 && (
+              <>
+                {outlined ? <polygon className="fp-room" points={path(room)} /> : <polyline className="fp-line" points={path(hover ? [...room, hover] : room)} />}
+                {room.map((p, i) => (
+                  <Knob key={i} at={S(p)} first={byHand && i === 0 && room.length >= 3} onPointerDown={dragPoint(room, i, onRoom)} />
+                ))}
+                {outlined && mmPerUnit && <Lengths room={room} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}
+              </>
+            )}
+          </svg>
+        </>
+      )}
+      <div className="fp-zoom" onPointerDown={(e) => e.stopPropagation()}>
+        <button type="button" className="icon-btn" title="Zoom out" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
+          <Icon name="zoomOut" size="sm" />
+        </button>
+        <button type="button" className="icon-btn" title="Zoom to fit" aria-label="Zoom to fit" onClick={() => setView(fitted())}>
+          <Icon name="fit" size="sm" />
+        </button>
+        <button type="button" className="icon-btn" title="Zoom in" aria-label="Zoom in" onClick={() => zoom(1.5)}>
+          <Icon name="zoomIn" size="sm" />
+        </button>
+      </div>
+      {looking && (
+        <div className="fp-looking">
+          <Waiting>Finding the walls</Waiting>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const Knob = ({ at, first, onPointerDown }: { at: Point; first?: boolean; onPointerDown: (e: ReactPointerEvent) => void }) => (
+  <g className={`fp-corner${first ? " first" : ""}`} onPointerDown={onPointerDown}>
+    <circle className="fp-hit" cx={at.x} cy={at.y} r={NEAR_PX} />
+    <circle className="fp-knob" cx={at.x} cy={at.y} r={first ? 7 : 5} />
+  </g>
+);
+
+/** Each wall's length, just outside it, where it is long enough to carry one. */
+function Lengths({ room, S, text }: { room: Point[]; S: (p: Point) => Point; text: (units: number) => string }) {
+  const area = room.reduce((sum, p, i) => sum + p.x * room[(i + 1) % room.length]!.y - room[(i + 1) % room.length]!.x * p.y, 0);
+  return (
+    <>
+      {room.map((p, i) => {
+        const q = room[(i + 1) % room.length]!;
+        const [a, b] = [S(p), S(q)];
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        const label = text(Math.hypot(q.x - p.x, q.y - p.y));
+        if (len < label.length * 9) return null;
+        const out = (area > 0 ? 1 : -1) * 12;
+        const [x, y] = [(a.x + b.x) / 2 + ((b.y - a.y) / len) * out, (a.y + b.y) / 2 - ((b.x - a.x) / len) * out];
+        let turn = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+        if (turn > 90 || turn <= -90) turn += 180;
+        return (
+          <text key={i} className="fp-len" x={x} y={y} transform={`rotate(${turn} ${x} ${y})`}>
+            {label}
+          </text>
+        );
+      })}
+    </>
+  );
+}

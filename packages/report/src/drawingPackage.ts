@@ -30,6 +30,7 @@ import {
 import { fontWeight, palette, print } from "@signal/tokens";
 import { elevationSheets } from "./elevation";
 import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument, sheetsHead, type DrawingSheetInput, type SheetLegend } from "./export";
+import { floorPlanSvg, planFrame } from "./floorPlan";
 import { flowSize, type FlowBundling } from "./flow";
 import { rackSvg } from "./rack";
 import { formatDate, paginate } from "./report";
@@ -59,6 +60,8 @@ export interface PackageRenderInput {
   locale?: string;
   /** For a draft: its date in the title block. */
   date?: string;
+  /** Links to the stored floor plans, by key. */
+  plans?: Record<string, string>;
 }
 
 /** One sheet of the drawn package. */
@@ -93,6 +96,8 @@ const none: ProductLookup = () => undefined;
 type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend" | "text"> & {
   /** What this sheet holds of a part spread over several, for the page list: "Audio". */
   part?: string;
+  /** The stored drawing it shows. `svg` names it by its key, since its link changes by the hour. */
+  file?: string;
 };
 
 /** The smallest a flow drawing prints, in mm per drawing unit, before it is split: product names (7 units) at about 3.5 pt. */
@@ -103,6 +108,11 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
   const { design } = f;
   const { unit, paper } = content.doc;
   switch (part.kind) {
+    case "floor": {
+      if (!part.plan) return [];
+      const space = sheetDrawingArea(ctx);
+      return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key), kind: "Floor plan", name: "", scale: planFrame(part.plan, space, unit).scaleLabel, file: part.plan.key }];
+    }
     case "elevations":
       return elevationSheets({ ...ctx, walls: wallElevations(design, none, content.deviceTypes).walls, unit, name: f.name });
     case "flowmap": {
@@ -431,7 +441,7 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
         title,
         room,
         label: `${part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [packagePart(part.kind).label, d.part?.toLowerCase()].filter(Boolean).join(", ")} · ${f.roomName}`,
-        html: sheetPage({ ...base, ...d, name, room, sheet: number }, part.id),
+        html: sheetPage({ ...base, ...d, svg: d.file ? d.svg.replace(`href="${esc(d.file)}"`, () => `href="${esc(input.plans?.[d.file!] ?? "")}"`) : d.svg, name, room, sheet: number }, part.id),
         drawing: [f.roomName, d.kind, d.name, d.scale ?? "", d.legend ? JSON.stringify(d.legend) : "", d.svg].join("\n"),
       });
     });

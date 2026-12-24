@@ -1,0 +1,290 @@
+import type { FloorPlan, PlanPicture, Point } from "@signal/core";
+import { api } from "../api";
+import { pageSvg } from "./planSvg";
+
+/*
+ * A floor plan file (Aditya, 2026-12-24): a PDF, whose pages keep their own
+ * lines, or a picture. Everything happens in the browser. What is stored is
+ * one page, as an SVG of its lines, or as a picture when it is a scan.
+ */
+
+export const PLAN_FILES = "application/pdf,image/png,image/jpeg,image/webp";
+
+type Crop = FloorPlan["crop"];
+
+/** One page, ready to crop and measure, in its own units (points or pixels). */
+export interface PlanPage {
+  width: number;
+  height: number;
+  /** The page as it looks, to show in the window. */
+  url: string;
+  /** How light each pixel of a part of it is, to find walls in. Null when it can't be read. */
+  picture(crop: Crop, widthPx: number, heightPx: number): Promise<PlanPicture | null>;
+  /** What to store. */
+  file(): Promise<{ blob: Blob; picture: boolean }>;
+}
+
+export interface PlanFile {
+  name: string;
+  /** What each page of a PDF seems to be, plans first; a picture has one. */
+  pages: { page: number; title: string }[];
+  isPdf: boolean;
+  thumbnail(page: number, widthPx: number): Promise<string>;
+  open(page: number): Promise<PlanPage>;
+  close(): void;
+}
+
+/** The longest side of a page drawn to show in the window. */
+const SHOWN_PX = 5000;
+/** The longest side of a page kept as a picture. */
+const PICTURE_PX = 6000;
+const MAX_SCALE = 8;
+/** A page with a picture on it and fewer lines and letters than this is a scan. */
+const SCAN_SHAPES = 150;
+/** Lines past this are slow to show and print: a picture of the page is kept instead. */
+const MAX_SVG_BYTES = 12 * 1024 * 1024;
+
+export async function openPlanFile(file: File): Promise<PlanFile> {
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return openPdf(file);
+  if (!PLAN_FILES.split(",").includes(file.type)) throw new Error("Use a PDF, or a PNG, JPG or WebP picture.");
+  const url = URL.createObjectURL(file);
+  let img: HTMLImageElement;
+  try {
+    img = await loadImage(url);
+  } catch {
+    URL.revokeObjectURL(url);
+    throw new Error("That picture couldn't be opened.");
+  }
+  const page = { ...imagePage(img, url), file: async () => ({ blob: await grayPicture(img, img.naturalWidth, img.naturalHeight), picture: true }) };
+  return { name: file.name, pages: [{ page: 1, title: "" }], isPdf: false, thumbnail: async () => url, open: async () => page, close: () => URL.revokeObjectURL(url) };
+}
+
+/** A plan already in the package, to change its crop, scale or outline. */
+export async function openStoredPlan(plan: FloorPlan, link: string): Promise<PlanPage> {
+  // Read as a file of our own where storage allows it, so its walls can be found again.
+  let url = link;
+  try {
+    const res = await fetch(link);
+    if (res.ok) url = URL.createObjectURL(await res.blob());
+  } catch {
+    // It can still be shown.
+  }
+  const page = imagePage(await loadImage(url), url);
+  // The size it was saved with: an SVG's own can be rounded.
+  return { ...page, width: plan.width, height: plan.height, file: () => Promise.reject(new Error("It is stored already.")) };
+}
+
+const loadImage = (url: string) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("That floor plan couldn't be opened."));
+    img.src = url;
+  });
+
+function canvasOf(width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width));
+  canvas.height = Math.max(1, Math.round(height));
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = "high";
+  return { canvas, ctx };
+}
+const lightness = (d: Uint8ClampedArray, i: number) => 0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!;
+function pictureOf(canvas: HTMLCanvasElement): PlanPicture {
+  const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+  const light = new Uint8Array(canvas.width * canvas.height);
+  for (let i = 0; i < light.length; i++) light[i] = lightness(data, i * 4);
+  return { width: canvas.width, height: canvas.height, light };
+}
+const toBlob = (canvas: HTMLCanvasElement, type: string, quality?: number) =>
+  new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't read that page."))), type, quality));
+
+/** A picture in gray on white, no larger than it needs to be. */
+async function grayPicture(img: CanvasImageSource, width: number, height: number): Promise<Blob> {
+  const k = Math.min(1, PICTURE_PX / Math.max(width, height));
+  const { canvas, ctx } = canvasOf(width * k, height * k);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = pixels.data;
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = lightness(d, i);
+  ctx.putImageData(pixels, 0, 0);
+  return toBlob(canvas, "image/jpeg", 0.88);
+}
+
+function imagePage(img: HTMLImageElement, url: string): Omit<PlanPage, "file"> {
+  const [width, height] = [img.naturalWidth, img.naturalHeight];
+  return {
+    width,
+    height,
+    url,
+    picture: async (crop, w, h) => {
+      const { canvas, ctx } = canvasOf(w, h);
+      try {
+        ctx.drawImage(img, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
+        return pictureOf(canvas);
+      } catch {
+        // From storage that doesn't let its pixels be read.
+        return null;
+      }
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// PDF
+// ---------------------------------------------------------------------------
+
+/** What pdf.js fetches when a file needs it: picture decoders for scans, and fonts a file leaves out. */
+const ASSETS = import.meta.glob<string>(["../../node_modules/pdfjs-dist/wasm/*.wasm", "../../node_modules/pdfjs-dist/standard_fonts/*.{pfb,ttf}"], { query: "?url", import: "default" });
+class Assets {
+  async fetch({ filename }: { kind: string; filename: string }): Promise<Uint8Array> {
+    const url = await Object.entries(ASSETS).find(([path]) => path.endsWith(`/${filename}`))?.[1]();
+    if (!url) throw new Error(`No ${filename}`);
+    return new Uint8Array(await (await fetch(url)).arrayBuffer());
+  }
+}
+
+async function openPdf(file: File): Promise<PlanFile> {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
+  const task = pdfjs.getDocument({
+    data: new Uint8Array(await file.arrayBuffer()),
+    // Letters come as shapes, and pictures as plain pixels, for planSvg.ts to write out.
+    disableFontFace: true,
+    // Showing a page would otherwise use its letters' shapes up before they are written out.
+    fontExtraProperties: true,
+    isOffscreenCanvasSupported: false,
+    useWorkerFetch: false,
+    BinaryDataFactory: Assets,
+  });
+  const doc = await task.promise.catch((e: { name?: string }) => {
+    throw new Error(e?.name === "PasswordException" ? "This PDF is locked with a password. Save a copy without one and try again." : "That PDF couldn't be opened.");
+  });
+  const layers = await doc.getOptionalContentConfig();
+  const urls: string[] = [];
+  const render = async (page: number, scale: number, part?: Crop) => {
+    const p = await doc.getPage(page);
+    const viewport = p.getViewport({ scale, offsetX: part ? -part.x * scale : 0, offsetY: part ? -part.y * scale : 0 });
+    const { canvas, ctx } = canvasOf((part?.width ?? viewport.width / scale) * scale, (part?.height ?? viewport.height / scale) * scale);
+    await p.render({ canvas, canvasContext: ctx, viewport }).promise;
+    return canvas;
+  };
+  return {
+    name: file.name,
+    pages: await pagesOf(doc),
+    isPdf: true,
+    thumbnail: async (page, widthPx) => {
+      const { width } = (await doc.getPage(page)).getViewport({ scale: 1 });
+      return (await render(page, widthPx / width)).toDataURL("image/png");
+    },
+    open: async (page) => {
+      const p = await doc.getPage(page);
+      const { width, height } = p.getViewport({ scale: 1 });
+      const scaleTo = (px: number) => Math.min(MAX_SCALE, px / Math.max(width, height));
+      const shown = await toBlob(await render(page, scaleTo(SHOWN_PX)), "image/png");
+      return {
+        width,
+        height,
+        url: urls[urls.push(URL.createObjectURL(shown)) - 1]!,
+        picture: async (crop, w) => pictureOf(await render(page, w / crop.width, crop)),
+        file: async () => {
+          const { svg, shapes, images } = await pageSvg(p, pdfjs.OPS, layers);
+          const blob = new Blob([svg], { type: "image/svg+xml" });
+          if (blob.size <= MAX_SVG_BYTES && !(images && shapes < SCAN_SHAPES)) return { blob, picture: false };
+          const canvas = await render(page, scaleTo(PICTURE_PX));
+          return { blob: await grayPicture(canvas, canvas.width, canvas.height), picture: true };
+        },
+      };
+    },
+    close: () => (urls.forEach((u) => URL.revokeObjectURL(u)), void task.destroy()),
+  };
+}
+
+/** Words a sheet is titled with, the likeliest floor plans first. */
+const TITLES = [/\bfloor ?plan|\bfurniture (plan|layout)|\broom (plan|layout)|\bspace plan/i, /\bplans?\b|\blayouts?\b/i, /\belevations?\b|\bsections?\b|\bdetails?\b|\bschedules?\b|\bdiagrams?\b|\briser\b|\bnotes\b|\blegend\b|\bindex\b/i];
+/** A title is a few words, not a sentence in the notes. */
+const TITLE_CHARS = 60;
+const INDEX_TITLES = 4;
+
+type PdfDocument = Awaited<ReturnType<(typeof import("pdfjs-dist"))["getDocument"]>["promise"]>;
+
+/** Every page with the title it seems to have, plans first and otherwise in the file's order. */
+async function pagesOf(doc: PdfDocument): Promise<PlanFile["pages"]> {
+  const pages: { page: number; title: string; rank: number }[] = [];
+  for (let page = 1; page <= doc.numPages; page++) {
+    let [title, rank, size] = ["", TITLES.length, 0];
+    const titles: { text: string; size: number }[] = [];
+    if (doc.numPages > 1)
+      for (const line of await linesOf(doc, page).catch(() => [])) {
+        const text = line.text.replace(/\s+/g, " ").trim();
+        const r = TITLES.findIndex((t) => t.test(text));
+        if (r < 0 || text.length > TITLE_CHARS) continue;
+        titles.push({ text, size: line.size });
+        // The largest one is the sheet's title; among equals, the likelier.
+        if (line.size > size * 1.05 || (line.size > size * 0.95 && r < rank)) [title, rank, size] = [text, r, line.size];
+      }
+    // A page that names one drawing after another is the list of them.
+    if (new Set(titles.filter((t) => t.size > size * 0.95).map((t) => t.text)).size >= INDEX_TITLES) [title, rank] = ["", TITLES.length];
+    pages.push({ page, title: title.charAt(0).toUpperCase() + title.slice(1), rank });
+  }
+  return pages.sort((a, b) => a.rank - b.rank || a.page - b.page).map(({ page, title }) => ({ page, title }));
+}
+
+/** A page's text by line, with how large it is written. */
+async function linesOf(doc: PdfDocument, page: number): Promise<{ text: string; size: number }[]> {
+  const { items } = await (await doc.getPage(page)).getTextContent();
+  const lines: { text: string; size: number }[] = [];
+  let open = false;
+  for (const item of items) {
+    if (!("str" in item)) continue;
+    const size = Math.hypot(item.transform[2], item.transform[3]);
+    const last = lines[lines.length - 1];
+    if (open && last && Math.abs(last.size - size) < 0.5) last.text += item.str;
+    else if (item.str.trim()) lines.push({ text: item.str, size });
+    open = !item.hasEOL;
+  }
+  return lines;
+}
+
+// ---------------------------------------------------------------------------
+
+/** The longest side of the picture walls are found in, and how fine it needs to be. */
+const WALLS_PX = 1500;
+const WALLS_MM_PER_PX = 10;
+/** Give up rather than leave someone waiting. */
+const WALLS_MS = 15_000;
+
+/** The room around a point, as corners in the page's units. Null when no walls close around it. */
+export async function findRoom(page: PlanPage, crop: Crop, mmPerUnit: number, at: Point): Promise<Point[] | null> {
+  const k = Math.min(WALLS_PX / Math.max(crop.width, crop.height), mmPerUnit / WALLS_MM_PER_PX);
+  const picture = await page.picture(crop, crop.width * k, crop.height * k);
+  if (!picture) return null;
+  const worker = new Worker(new URL("./planOutline.worker.ts", import.meta.url), { type: "module" });
+  try {
+    const found = await new Promise<Point[] | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), WALLS_MS);
+      const done = (room: Point[] | null) => (clearTimeout(timer), resolve(room));
+      worker.onmessage = (e: MessageEvent<Point[] | null>) => done(e.data);
+      worker.onerror = () => done(null);
+      worker.postMessage({ picture, mmPerPx: mmPerUnit / k, at: { x: (at.x - crop.x) * k, y: (at.y - crop.y) * k } }, [picture.light.buffer as ArrayBuffer]);
+    });
+    return found && found.map((p) => ({ x: crop.x + p.x / k, y: crop.y + p.y / k }));
+  } finally {
+    worker.terminate();
+  }
+}
+
+/** Store a floor plan for a package; its key goes in the package's document. */
+export async function uploadPackagePlan(packageId: string, blob: Blob): Promise<string> {
+  const form = await api.packagePlanUpload(packageId, blob.type);
+  if (blob.size > form.maxBytes) throw new Error(`Floor plans can be up to ${Math.round(form.maxBytes / 1024 / 1024)} MB. Try a smaller picture, or a PDF.`);
+  const data = new FormData();
+  for (const [k, v] of Object.entries(form.fields)) data.append(k, v);
+  data.append("file", blob);
+  const res = await fetch(form.url, { method: "POST", body: data });
+  if (!res.ok) throw new Error("The upload failed. Check the connection and try again.");
+  return form.key;
+}
