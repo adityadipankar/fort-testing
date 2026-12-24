@@ -255,6 +255,8 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
   // Cables: routed round cards (and, at a cost, through racks they don't belong to), as in the editor.
   const boxes: RouteBox[] = [
     ...areaFrames.flatMap((f) => f.cards.map(({ o, box }) => ({ id: o.id, ...box }))),
+    // A number is large enough to hide an area's name, so cables and numbers keep off it.
+    ...(numbers ? areaFrames.map((f) => ({ id: `name:${f.id}`, x: f.box.x + 6, y: f.box.y + 2, w: Math.min(f.box.w - 12, f.name.length * 5.6 + 12), h: 16, name: true })) : []),
     ...racks.flatMap((r) => [{ id: r.rack.id, ...r.box, soft: true }, ...r.devices.map(({ o, box }) => ({ id: o.id, ...box }))]),
   ];
   const bundles = bundle ? cableBundles(design) : null;

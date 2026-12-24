@@ -7,9 +7,12 @@ import {
   packagePart,
   SHEET_SIZES,
   sheetNumber,
+  SIGNAL_SYSTEMS,
   signalName,
+  signalSystem,
   wallElevations,
   type CableRow,
+  type DeviceObject,
   type IssuePurpose,
   type PackageContent,
   type PackageFlowmap,
@@ -17,10 +20,13 @@ import {
   type PackagePartKind,
   type ProductLookup,
   type Revision,
+  type RoomDesign,
+  type SignalSystem,
 } from "@signal/core";
 import { fontWeight, palette, print } from "@signal/tokens";
 import { elevationSheets } from "./elevation";
 import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument, sheetsHead, type DrawingSheetInput, type SheetLegend } from "./export";
+import { flowSize } from "./flow";
 import { rackSvg } from "./rack";
 import { formatDate, paginate } from "./report";
 import { esc } from "./svg";
@@ -80,7 +86,13 @@ export interface PackageRender {
 
 const none: ProductLookup = () => undefined;
 
-type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend" | "text">;
+type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend" | "text"> & {
+  /** What this sheet holds of a part spread over several, for the page list: "Audio". */
+  part?: string;
+};
+
+/** The smallest a flow drawing prints, in mm per drawing unit, before it is split: product names (7 units) at about 3.5 pt. */
+const FLOW_MIN_MM = 0.17;
 
 /** The sheets of one part, without their numbers. `ctx` is what takes space on every sheet. */
 function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent, ctx: Pick<DrawingSheetInput, "paper" | "revisions">): Drawn[] {
@@ -93,9 +105,31 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
       if (!design.objects.length) return [];
       // Installers pull from this sheet, so no cable hides in a bundle: each has its own line and number.
       const cables = packageCables(design, content);
-      const legend = cables.length ? cableLegend(cables, paper, content.doc.parts.some((p) => p.kind === "cables" && p.optionId === part.optionId)) : undefined;
-      const numbers = new Map(cables.map((c) => [c.connectionId, c.id]));
-      return [{ svg: flowSheetSvg(design, none, paper, { bundle: false, numbers }, legend), kind: "Signal flow", name: f.name, legend }];
+      const scheduled = content.doc.parts.some((p) => p.kind === "cables" && p.optionId === part.optionId);
+      const sheet = (shown: RoomDesign, rows: CableRow[], what?: string): Drawn & { mmPerUnit: number } => {
+        const legend = rows.length ? cableLegend(rows, paper, scheduled) : undefined;
+        const numbers = new Map(rows.map((c) => [c.connectionId, c.id]));
+        const area = sheetDrawingArea({ paper, legend });
+        const drawn = flowSize(shown, none, area.width / area.height, { bundle: false, numbers });
+        return {
+          svg: flowSheetSvg(shown, none, paper, { bundle: false, numbers }, legend),
+          kind: "Signal flow",
+          name: what ? `${f.name} · ${what}` : f.name,
+          part: what,
+          legend,
+          mmPerUnit: Math.min(area.width / drawn.w, area.height / drawn.h),
+        };
+      };
+      const whole = sheet(design, cables);
+      if (whole.mmPerUnit >= FLOW_MIN_MM) return [whole];
+      // Too much for one sheet: one for each system, then whatever has no cable yet, so nothing goes missing.
+      const systems = SIGNAL_SYSTEMS.flatMap((system) => {
+        const rows = cables.filter((c) => signalSystem(c.signal) === system);
+        return rows.length ? [sheet(onlySystem(design, rows, system), rows, system)] : [];
+      });
+      const loose = withoutCables(design);
+      const split = [...systems, ...(loose ? [sheet(loose, [], "No cables yet")] : [])];
+      return split.length > 1 ? split : [whole];
     }
     case "racks":
       return design.racks.length ? [{ svg: rackSvg(design, none), kind: "Rack layout", name: f.name }] : [];
@@ -137,6 +171,40 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
         ctx,
       ).map((svg) => ({ svg, text: true, kind: "Cable schedule", name: f.name }));
   }
+}
+
+// ---------------------------------------------------------------------------
+// A large room's flow, split
+// ---------------------------------------------------------------------------
+
+/** One system's cables, the devices they join and those devices' ports for it. A rack keeps all it holds, so no unit looks free. */
+function onlySystem(design: RoomDesign, rows: CableRow[], system: SignalSystem): RoomDesign {
+  const ids = new Set(rows.map((r) => r.connectionId));
+  const connections = design.connections.filter((c) => ids.has(c.id));
+  const ends = connections.flatMap((c) => [c.from, c.to]);
+  const joined = new Set(ends.map((e) => e.objectId));
+  const used = new Set(ends.map((e) => `${e.objectId}~${e.portId}`));
+  const shown = keepDevices(design, (o) => joined.has(o.id));
+  return { ...shown, connections, objects: shown.objects.map((o) => ({ ...o, ports: o.ports.filter((p) => used.has(`${o.id}~${p.id}`) || signalSystem(p.signal) === system) })) };
+}
+
+/** The devices no cable reaches, or null when there are none. */
+function withoutCables(design: RoomDesign): RoomDesign | null {
+  const joined = new Set(design.connections.flatMap((c) => [c.from.objectId, c.to.objectId]));
+  if (design.objects.every((o) => joined.has(o.id))) return null;
+  return { ...keepDevices(design, (o) => !joined.has(o.id)), connections: [] };
+}
+
+function keepDevices(design: RoomDesign, keep: (o: DeviceObject) => boolean): RoomDesign {
+  const kept = design.objects.filter(keep);
+  const racks = new Set(kept.flatMap((o) => (o.placement.kind === "rack" ? [o.placement.rackId] : [])));
+  const areas = new Set(kept.flatMap((o) => (o.placement.kind === "area" ? [o.placement.areaId] : [])));
+  return {
+    ...design,
+    areas: design.areas.filter((a) => areas.has(a.id)),
+    racks: design.racks.filter((r) => racks.has(r.id)),
+    objects: design.objects.filter((o) => keep(o) || (o.placement.kind === "rack" && racks.has(o.placement.rackId))),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -302,7 +370,7 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
         number,
         title,
         room,
-        label: `${part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : packagePart(part.kind).label} · ${f.roomName}`,
+        label: `${part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [packagePart(part.kind).label, d.part?.toLowerCase()].filter(Boolean).join(", ")} · ${f.roomName}`,
         html: sheetPage({ ...base, ...d, name, room, sheet: number }, part.id),
         drawing: [f.roomName, d.kind, d.name, d.scale ?? "", d.legend ? JSON.stringify(d.legend) : "", d.svg].join("\n"),
       });

@@ -100,4 +100,27 @@ describe("drawing package", () => {
     }
     expect(drawing).not.toMatch(/\d+ (×|cables)/);
   });
+
+  it("splits a large room's flow by system, losing no cable and no device", () => {
+    const c = content((d) => {
+      const [objects, connections] = [[...d.objects], [...d.connections]];
+      const inArea = new Set(objects.filter((o) => o.placement.kind === "area").map((o) => o.id));
+      for (let k = 1; k <= 5; k++) {
+        for (const o of objects) if (inArea.has(o.id)) d.objects.push({ ...o, id: `${o.id}_${k}`, ref: `${o.ref}${k}` });
+        for (const x of connections) {
+          const end = (r: typeof x.from) => (inArea.has(r.objectId) ? { ...r, objectId: `${r.objectId}_${k}` } : r);
+          d.connections.push({ ...x, id: `${x.id}_${k}`, from: end(x.from), to: end(x.to), cable: { ...x.cable, tag: undefined } });
+        }
+      }
+    });
+    const flow = renderPackage({ content: c, name: "Drawings", issues: [], draft: true }).pages.filter((p) => p.kind === "flowmap");
+    expect(flow.map((p) => p.title.split(" · ").pop())).toEqual(["Video", "Audio", "Network", "Control", "No cables yet"]);
+    expect(flow[1]!.label).toBe("Signal flow, audio · Room 0");
+    const design = c.flowmaps.o0!.design;
+    // Each cable is on one sheet, under its number; every device is on at least one.
+    for (const { id } of packageCables(design, c)) expect(flow.filter((p) => p.html.includes(`>${id}</text>`))).toHaveLength(1);
+    for (const o of design.objects) expect(flow.some((p) => p.html.includes(`>${o.ref}</text>`) || p.html.includes(`>${o.ref} `))).toBe(true);
+    // A room that fits stays on one sheet.
+    expect(renderPackage({ content: content(), name: "Drawings", issues: [], draft: true }).pages.filter((p) => p.kind === "flowmap")).toHaveLength(1);
+  });
 });
