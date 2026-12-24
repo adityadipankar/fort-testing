@@ -147,8 +147,14 @@ function Header({ c, current }: { c: SiteConfig; current: string }) {
   );
 }
 
+/** One five-pointed star, 4 units from its center to its tips. */
+const STAR = Array.from({ length: 10 }, (_, i) => {
+  const r = i % 2 ? 1.6 : 4;
+  return `${(r * Math.sin((i * Math.PI) / 5)).toFixed(2)},${(-r * Math.cos((i * Math.PI) / 5)).toFixed(2)}`;
+}).join(" ");
+
 /**
- * GDPR in a ring of twelve of the page's dots, a nod to the EU's stars without using its emblem.
+ * GDPR in a ring of twelve upright stars, the usual form of this mark. Drawn here, not taken from another site.
  * It opens our own summary of what we do. Never word it as a certification: we don't hold one.
  */
 function GdprMark({ c }: { c: SiteConfig }) {
@@ -157,7 +163,7 @@ function GdprMark({ c }: { c: SiteConfig }) {
       <span className="trust-seal">
         <svg className="trust-ring" viewBox="7 7 58 58" aria-hidden="true">
           {Array.from({ length: 12 }, (_, i) => (
-            <circle key={i} cx={(36 + 27 * Math.sin((i * Math.PI) / 6)).toFixed(2)} cy={(36 - 27 * Math.cos((i * Math.PI) / 6)).toFixed(2)} r="2" />
+            <polygon key={i} points={STAR} transform={`translate(${(36 + 25 * Math.sin((i * Math.PI) / 6)).toFixed(2)} ${(36 - 25 * Math.cos((i * Math.PI) / 6)).toFixed(2)})`} />
           ))}
         </svg>
         <strong>GDPR</strong>

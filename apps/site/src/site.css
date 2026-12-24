@@ -435,7 +435,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .site-foot-brand p { margin-top: var(--space-4); color: var(--text-tertiary); font-size: var(--text-body-sm-size); max-width: var(--size-sidebar-w); }
 .site-foot h2 { font-size: var(--text-caption-size); line-height: var(--text-caption-line); letter-spacing: var(--tracking-wide); text-transform: uppercase; color: var(--text-tertiary); font-weight: var(--weight-medium); margin-bottom: var(--space-5); }
 .site-foot-grid > div:not(.site-foot-brand) { display: flex; flex-direction: column; gap: var(--space-4); }
-/* GDPR and payments: a ring of dots and a lock on one center line, each beside its words, with no outline (Aditya, 2026-12-24). */
+/* GDPR and payments: a ring of stars and a lock on one center line, each beside its words, with no outline (Aditya, 2026-12-24). */
 .trust-marks { display: grid; gap: var(--space-5); margin-top: var(--space-7); }
 .site-foot-grid .trust-mark { display: flex; align-items: center; gap: var(--space-4); }
 .trust-seal { display: grid; place-items: center; flex: none; width: calc(var(--grid-1) + var(--grid-half)); color: var(--site-teal); }
