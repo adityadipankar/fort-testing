@@ -26,6 +26,8 @@ export const SIZE_LABEL: Record<SizeField, string> = { widthMm: "Width", depthMm
 export interface DeviceSize extends TypeSize {
   /** Its outline from above is, at least in part, the usual one for its type. */
   typical: boolean;
+  /** So is its outline from the front, as an elevation draws it. */
+  typicalFront?: boolean;
   /** Round from above. */
   round?: boolean;
 }
@@ -163,6 +165,7 @@ export function deviceSize(product: Product | undefined, objectType: string, tea
     ...own,
     // A display's screen size says how wide it is, and how deep hardly shows.
     typical: !(own.widthMm && own.depthMm) && !screen.widthMm,
+    ...((own.widthMm ?? screen.widthMm) && (own.heightMm ?? screen.heightMm) ? {} : { typicalFront: true }),
     ...(typeId && ROUND.has(typeId) ? { round: true } : {}),
   };
 }

@@ -44,7 +44,7 @@ export interface ElevationDevice {
   height: "set" | "usual" | "none";
   /** Its real size. Without one it is drawn as a symbol. */
   size?: { w: number; h: number };
-  /** That size is the usual one for its type: the catalog doesn't say. */
+  /** Whether that size is the usual one for its type, as the catalog doesn't say. Absent when only screens are sized. */
   typicalSize?: boolean;
 }
 
@@ -182,7 +182,7 @@ export function wallElevations(design: RoomDesign, lookup: ProductLookup, team?:
         xSet: o.alongWallMm !== undefined,
         heightMm: o.heightAffMm ?? usual ?? ASSUMED_DEVICE_MM,
         height: o.heightAffMm !== undefined ? "set" : usual !== undefined ? "usual" : "none",
-        ...(real ? { size: { w: real.widthMm, h: real.heightMm }, ...(real.typical ? { typicalSize: true } : {}) } : inches ? { size: { w: Math.round(inches * 25.4 * SCREEN.w), h: Math.round(inches * 25.4 * SCREEN.h) } } : {}),
+        ...(real ? { size: { w: real.widthMm, h: real.heightMm }, typicalSize: !!real.typicalFront } : inches ? { size: { w: Math.round(inches * 25.4 * SCREEN.w), h: Math.round(inches * 25.4 * SCREEN.h) } } : {}),
       };
     });
     const ceiling = design.sketch.ceilingHeightMm ?? undefined;

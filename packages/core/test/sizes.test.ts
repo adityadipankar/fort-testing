@@ -17,6 +17,14 @@ describe("device sizes", () => {
     expect(rackSize({ sizeU: 42 })).toMatchObject({ widthMm: 559, depthMm: 711, heightMm: 1967, typical: true });
   });
 
+  it("knows apart what is typical from above and from the front", () => {
+    const mic = product({ category: "microphone", widthMm: 300, depthMm: 300 });
+    expect(deviceSize(mic, "wall_object")).toMatchObject({ typical: false, typicalFront: true });
+    expect(deviceSize({ ...mic, depthMm: undefined, heightMm: 50 }, "wall_object")).toMatchObject({ typical: true });
+    expect(deviceSize({ ...mic, depthMm: undefined, heightMm: 50 }, "wall_object").typicalFront).toBeUndefined();
+    expect(deviceSize(product({ category: "display", screenInches: 75 }), "flat_panel_display").typicalFront).toBeUndefined();
+  });
+
   it("has a size for a survey object without a product, and for anything else", () => {
     expect(deviceSize(undefined, "floor_box")).toMatchObject({ widthMm: 267, typical: true });
     expect(deviceSize(undefined, "wall_object").widthMm).toBeGreaterThan(0);

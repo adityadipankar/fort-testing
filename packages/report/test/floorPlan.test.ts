@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FloorPlan, PackageDoc, packageContent, placeOnPlan, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
+import { FloorPlan, PackageDoc, packageContent, placeOnPlan, Product, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
 import { paperToPlan, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
 
 const none = () => undefined;
@@ -31,6 +31,22 @@ describe("devices on a floor plan sheet", () => {
     expect(html).toContain(`width="${+(tv.size.widthMm * perMm).toFixed(2)}"`);
     expect(html).toContain("rotate(90)");
     expect(html).toContain("stroke-dasharray");
+  });
+
+  it("draws the elevations at the catalog's sizes too", () => {
+    const tv = Product.parse({ id: "p", name: "Display", category: "display", widthMm: 1234, heightMm: 777, depthMm: 60 });
+    const lib = RoomDesign.parse({ products: { p: tv }, objects: [obj("tv", "flat_panel_display", { productId: "p", wall: "front", alongWallMm: 2000, heightAffMm: 1500 })] });
+    const c = packageContent({
+      doc: PackageDoc.parse({ unit: "mm", parts: [{ id: "e", kind: "elevations", optionId: "o" }] }),
+      project: { name: "HQ" },
+      companyName: "C",
+      rooms: [{ id: "r", name: "Room" }],
+      options: [{ id: "o", roomId: "r", name: "A", status: "approved", design: lib }],
+      lookup: none,
+    });
+    const html = renderPackage({ content: c, name: "D", issues: [], draft: true }).pages.map((p) => p.html).join("");
+    expect(html).toContain("1234 mm × 777 mm");
+    expect(html).not.toContain("(typical)");
   });
 
   it("lists what is on it, and how many of several", () => {
