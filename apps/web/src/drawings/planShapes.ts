@@ -241,13 +241,87 @@ export function keptPart({ shapes, steps, width, height }: PlanShapes, gone: Rea
   return { x, y, width: Math.min(width, b[2] + pad) - x, height: Math.min(height, b[3] + pad) - y };
 }
 
-/** Everything wholly inside a box drawn on the page, in page units. */
-export function shapesIn({ shapes, steps }: PlanShapes, gone: ReadonlySet<number>, a: Point, b: Point, apart: ReadonlySet<string> = NO_GROUPS): number[] {
-  const [x0, x1, y0, y1] = [Math.min(a.x, b.x) * steps, Math.max(a.x, b.x) * steps, Math.min(a.y, b.y) * steps, Math.max(a.y, b.y) * steps];
-  const inside = (s: Shape) => s.box[0] >= x0 && s.box[2] <= x1 && s.box[1] >= y0 && s.box[3] <= y1;
-  // A thing that is partly out of the box isn't in it.
-  const out = new Set(shapes.flatMap((s, i) => (s.group !== undefined && !apart.has(s.group) && !gone.has(i) && !inside(s) ? [s.group] : [])));
-  return shapes.flatMap((s, i) => (!gone.has(i) && inside(s) && !(s.group !== undefined && out.has(s.group)) ? [i] : []));
+/** How many straight pieces stand in for a curve. */
+const CURVE_STEPS = 12;
+/** More of the page than this, and a fill is what the drawing is on. */
+const BACKDROP = 0.8;
+
+/** A path's lines, with curves as short straight ones. `closing` ones are only there for its fill. */
+function* piecesOf(path: string): Generator<{ a: Point; b: Point; closing: boolean }> {
+  let at: Point = { x: 0, y: 0 };
+  let start = at;
+  for (const [, op, rest] of path.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
+    if (op === "z") {
+      yield { a: at, b: start, closing: false };
+      at = start;
+      continue;
+    }
+    const n = (rest!.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+    if (op === "M" || op === "m") {
+      if (at !== start) yield { a: at, b: start, closing: true };
+      at = start = op === "M" ? { x: n[0]!, y: n[1]! } : { x: at.x + n[0]!, y: at.y + n[1]! };
+      continue;
+    }
+    const from = at;
+    const to = { x: from.x + n[n.length - 2]!, y: from.y + n[n.length - 1]! };
+    if (n.length === 6)
+      for (let i = 1; i < CURVE_STEPS; i++) {
+        const t = i / CURVE_STEPS;
+        const on = (c1: number, c2: number, end: number) => 3 * (1 - t) ** 2 * t * c1 + 3 * (1 - t) * t ** 2 * c2 + t ** 3 * end;
+        const next = { x: from.x + on(n[0]!, n[2]!, n[4]!), y: from.y + on(n[1]!, n[3]!, n[5]!) };
+        yield { a: at, b: next, closing: false };
+        at = next;
+      }
+    yield { a: at, b: to, closing: false };
+    at = to;
+  }
+  if (at !== start) yield { a: at, b: start, closing: true };
+}
+
+/** Whether any of a line is in a box, its edges included. */
+function crosses(a: Point, b: Point, [x0, y0, x1, y1]: Box): boolean {
+  let [from, to] = [0, 1];
+  for (const [p, d, lo, hi] of [[a.x, b.x - a.x, x0, x1], [a.y, b.y - a.y, y0, y1]] as const) {
+    if (d === 0) {
+      if (p < lo || p > hi) return false;
+      continue;
+    }
+    const [t0, t1] = [(lo - p) / d, (hi - p) / d];
+    from = Math.max(from, Math.min(t0, t1));
+    to = Math.min(to, Math.max(t0, t1));
+    if (from > to) return false;
+  }
+  return true;
+}
+
+/** Whether a box reaches any of what is drawn: a line of it, or its fill. */
+function touches(s: Shape, box: Box, page: number): boolean {
+  const half = s.line / 2;
+  if (box[0] > s.box[2] + half || box[2] < s.box[0] - half || box[1] > s.box[3] + half || box[3] < s.box[1] - half) return false;
+  if (s.box[0] >= box[0] && s.box[2] <= box[2] && s.box[1] >= box[1] && s.box[3] <= box[3]) return true;
+  const backdrop = (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) > page * BACKDROP;
+  // Words are picked by their box, as by a press.
+  if (s.words) return !backdrop;
+  const filled = !s.style!.includes(`fill="none"`);
+  const reach: Box = [box[0] - half, box[1] - half, box[2] + half, box[3] + half];
+  // No line of it in the box leaves the box all in its fill, or all out of it.
+  const [x, y] = [box[0], box[1]];
+  let [turns, times] = [0, 0];
+  for (const { a, b, closing } of piecesOf(s.d)) {
+    if ((filled || !closing) && crosses(a, b, reach)) return true;
+    if (a.y <= y === b.y <= y || a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x) <= x) continue;
+    turns += b.y > a.y ? 1 : -1;
+    times++;
+  }
+  return filled && !backdrop && (s.style!.includes("evenodd") ? times % 2 === 1 : turns !== 0);
+}
+
+/** Everything that a box drawn on the page touches, as in Figma (Aditya, 2026-12-24), in page units. Things that belong together come whole. */
+export function shapesIn(lines: PlanShapes, gone: ReadonlySet<number>, a: Point, b: Point, apart: ReadonlySet<string> = NO_GROUPS): number[] {
+  const { shapes, steps, width, height } = lines;
+  const box: Box = [Math.min(a.x, b.x) * steps, Math.min(a.y, b.y) * steps, Math.max(a.x, b.x) * steps, Math.max(a.y, b.y) * steps];
+  const page = width * height * steps * steps;
+  return togetherWith(lines, gone, shapes.flatMap((s, i) => (!gone.has(i) && touches(s, box, page) ? [i] : [])), apart);
 }
 
 /** The groups that are picked as a whole, as far as they are still there. */

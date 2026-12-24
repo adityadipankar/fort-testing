@@ -1254,10 +1254,11 @@ function Stage({
   const aimedPath = useMemo(() => (step === "lines" && lines.lines ? outlineOf(lines.lines, lines.aimed) : ""), [step, lines.lines, lines.aimed]);
   /** Once a frame: a large drawing takes a while to look through. */
   const aiming = useRef(0);
-  const aim = (p: Point | null) => {
+  const soon = (look: () => void) => {
     cancelAnimationFrame(aiming.current);
-    aiming.current = requestAnimationFrame(() => lines.aim(p, LINE_PX / view!.k));
+    aiming.current = requestAnimationFrame(look);
   };
+  const aim = (p: Point | null) => soon(() => lines.aim(p, LINE_PX / view!.k));
   useEffect(() => () => cancelAnimationFrame(aiming.current), []);
   const lit = useMemo(() => (step === "lines" && lines.lines && lines.lit !== null ? layerOutline(lines.lines, lines.lit) : null), [step, lines.lines, lines.lit]);
   const press = (e: ReactPointerEvent) => {
@@ -1267,9 +1268,14 @@ function Stage({
       let last: [Point, Point] | null = null;
       return follow(
         e,
-        (m, from) => setBoxed((last = [from, toPage(m)])),
+        (m, from) => {
+          const box: [Point, Point] = [from, toPage(m)];
+          setBoxed((last = box));
+          soon(() => lines.aimIn(...box));
+        },
         (p) => lines.pickAt(p, LINE_PX / view.k, more),
         () => {
+          cancelAnimationFrame(aiming.current);
           if (last) lines.pickIn(...last, more);
           setBoxed(null);
         },

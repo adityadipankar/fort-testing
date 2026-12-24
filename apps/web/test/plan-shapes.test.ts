@@ -26,11 +26,29 @@ describe("a page's lines, one by one", () => {
 
   it("picks by box, by look, and knows what is left", () => {
     expect(shapesIn(page, new Set(), { x: 35, y: 25 }, { x: 15, y: 5 })).toEqual([1, 2]);
-    // Half in the box is not in it.
-    expect(shapesIn(page, new Set(), { x: 15, y: 15 }, { x: 35, y: 25 })).toEqual([]);
+    // Touching a part of one is enough.
+    expect(shapesIn(page, new Set(), { x: 15, y: 15 }, { x: 25, y: 18 })).toEqual([1]);
+    expect(shapesIn(page, new Set(), { x: 21, y: 15 }, { x: 29, y: 18 })).toEqual([]);
     expect([...shapesLike(page, new Set([1]), new Set([0]))]).toEqual([0, 3]);
     expect(keptPart(page, new Set([0, 3]))).toEqual({ x: 19, y: 9, width: 12, height: 12 });
     expect(keptPart(page, new Set([0, 1, 2, 3]))).toBeNull();
+  });
+
+  it("picks what a box touches, not what it only lies in the corner of", () => {
+    const shape = (d: string, box: [number, number, number, number], style = `fill="none"`) => ({ ...line(0), d, box, style });
+    const at = (s: PlanShapes["shapes"][number], x: number, y: number) => shapesIn({ ...page, shapes: [s] }, new Set(), { x, y }, { x: x + 2, y: y + 2 }).length === 1;
+    const slope = shape("M100 100l200 200", [100, 100, 300, 300]);
+    expect([at(slope, 19, 19), at(slope, 25, 12)]).toEqual([true, false]);
+    // A quarter of a circle: the arc, not the straight way across.
+    const swing = shape("M100 100c110 0 200 90 200 200", [100, 100, 300, 300]);
+    expect([at(swing, 23.5, 15), at(swing, 19, 19)]).toEqual([true, false]);
+    // An outline is only its lines. A fill is all of it, but for its holes.
+    const ring = "M100 100l200 0l0 200l-200 0zm50 50l100 0l0 100l-100 0z";
+    expect([at(shape(ring, [100, 100, 300, 300]), 12, 12), at(shape(ring, [100, 100, 300, 300]), 9, 20)]).toEqual([false, true]);
+    const wall = shape(ring, [100, 100, 300, 300], `fill="#888" fill-rule="evenodd"`);
+    expect([at(wall, 12, 12), at(wall, 19, 19)]).toEqual([true, false]);
+    // The white behind the whole drawing isn't picked with what is on it.
+    expect(at(shape("M0 0l1000 0l0 500l-1000 0z", [0, 0, 1000, 500], `fill="#fff"`), 20, 20)).toBe(false);
   });
 
   it("starts with furniture, text and dimensions off, by the names of their layers", () => {
