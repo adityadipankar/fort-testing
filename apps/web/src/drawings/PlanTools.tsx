@@ -45,7 +45,7 @@ export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace
         <button className="btn" onClick={() => onLock(false)}>
           <Icon name="unlock" size="sm" /> Unlock floor plan
         </button>
-        <p className="faint">Locked, so only devices move. Unlock it to crop it or change its scale.</p>
+        <p className="faint">Locked, so only devices move. Unlock it to {clean ? "change its outline, doors and windows" : "crop it or change its scale"}.</p>
       </>
     );
   return (
@@ -66,6 +66,11 @@ export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace
         <button className="btn" title="Change the length between two points, which sets the scale" onClick={() => onEdit("scale")}>
           <Icon name="ruler" size="sm" /> Set length
         </button>
+        {clean && (
+          <button className="btn" title="Mark the doors and windows in the walls" onClick={() => onEdit("openings")}>
+            <Icon name="door" size="sm" /> Doors and windows
+          </button>
+        )}
       </div>
       <div className="btn-row">
         <button className="btn" title="Move, add or remove the room's corners" onClick={() => onEdit("room")}>

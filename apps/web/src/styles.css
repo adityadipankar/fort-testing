@@ -2669,6 +2669,14 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-handle.e, .fp-handle.w { cursor: ew-resize; }
 .fp-handle.nw, .fp-handle.se { cursor: nwse-resize; }
 .fp-handle.ne, .fp-handle.sw { cursor: nesw-resize; }
+.fp-walls { fill: none; stroke: var(--border-canvas); pointer-events: none; }
+.fp-mark { cursor: var(--cursor-arrow); }
+.fp-mark path { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; pointer-events: none; }
+.fp-mark-hit { fill: var(--bg-page); stroke: transparent; stroke-width: 12; }
+.fp-mark.on path { stroke-width: 2.5; }
+.fp-edge { fill: var(--bg-page); stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
+.fp-edge.set { fill: var(--border-canvas); }
+.input.fp-width { width: var(--size-num-field-w); min-width: calc(var(--size-control-lg) * 3); }
 .fp-line { fill: none; stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
 .fp-room { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
 .fp-len { fill: var(--border-canvas); stroke: var(--bg-page); stroke-width: 3; paint-order: stroke; font-family: var(--font-mono); font-size: var(--text-caption-size); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
