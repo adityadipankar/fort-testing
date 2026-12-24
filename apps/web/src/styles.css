@@ -2631,6 +2631,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-sheet.bare > .fp-paper { box-shadow: 0 0 0 1px var(--border-default); }
 .fp-settings .btn-row { flex-wrap: wrap; }
 .fp-now { display: flex; flex-direction: column; gap: var(--gap-lg); }
+.fp-now > .seg { align-self: flex-start; }
+.fp-now p { margin: 0; }
 .fp-steps { display: flex; flex-direction: column; gap: var(--gap-sm); margin: var(--gap-md) 0 0; padding: 0; list-style: none; color: var(--text-tertiary); }
 .fp-steps li { display: flex; align-items: center; gap: var(--gap-sm); }
 .fp-steps .on { color: var(--text-primary); font-weight: var(--weight-medium); }

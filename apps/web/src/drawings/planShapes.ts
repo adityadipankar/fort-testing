@@ -191,6 +191,31 @@ export function layersOf({ shapes }: PlanShapes, gone: ReadonlySet<number>): { n
   return [...layers.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 
+/** Whole words that a layer of furniture, writing or dimensions has in its name, however the office writes it: A-FURN, Dim @ 24, Cabinetry. */
+const EXTRAS = /^(furn(iture|ishings?)?|cabinet(ry|s)?|case(work)?|millwork|appl(iances?)?|seat(s|ing)?|chairs?|desks?|tables?|te?xt|anno(tations?)?|notes?|labels?|tags?|m?leaders?|dim(s|ensions?)?)$/i;
+const isExtra = (name: string) => name.split(/[^A-Za-z]+|(?<=[a-z])(?=[A-Z])/).some((w) => EXTRAS.test(w));
+
+/** What starts switched off in a drawing with layers (Aditya, 2026-12-24): its furniture, text and dimensions, going by their names. */
+export function extrasOf({ shapes }: PlanShapes): Set<number> {
+  const off = new Set(shapes.flatMap((s, i) => (s.layer !== undefined && isExtra(s.layer) ? [i] : [])));
+  // A drawing that is nothing but these is shown as it is.
+  return off.size < shapes.length ? off : new Set();
+}
+
+/** What is gone from the whole page in the part of it that was kept. Null when that isn't a part of this page. */
+export function goneFrom(whole: PlanShapes, kept: PlanShapes): Set<number> | null {
+  const same = (s: Shape) => `${s.layer}|${s.wrap}|${s.style}|${s.d}`;
+  const left = new Map<string, number>();
+  for (const s of kept.shapes) left.set(same(s), (left.get(same(s)) ?? 0) + 1);
+  const gone = new Set<number>();
+  for (const [i, s] of whole.shapes.entries()) {
+    const n = left.get(same(s)) ?? 0;
+    if (n) left.set(same(s), n - 1);
+    else gone.add(i);
+  }
+  return whole.shapes.length - gone.size === kept.shapes.length ? gone : null;
+}
+
 /** These shapes with the rest of the things they are part of, except those taken apart. */
 export function togetherWith({ shapes }: PlanShapes, gone: ReadonlySet<number>, these: readonly number[], apart: ReadonlySet<string> = NO_GROUPS): number[] {
   const groups = new Set(these.flatMap((i) => shapes[i]!.group ?? []).filter((g) => !apart.has(g)));

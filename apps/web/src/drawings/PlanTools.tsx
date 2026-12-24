@@ -2,7 +2,7 @@ import { DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@si
 import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
 import { isClean, planScales } from "@signal/report";
-import type { PlanStep } from "./FloorPlanSteps";
+import { isCad, type PlanStep } from "./FloorPlanSteps";
 import { Select } from "../ui/Select";
 import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
@@ -31,7 +31,8 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
       </>
     );
   const clean = isClean(plan);
-  const drawnAs = plan.room.length >= 3 && (
+  // An architect's own lines have nothing to trace.
+  const drawnAs = plan.room.length >= 3 && (clean || !isCad(plan.name)) && (
     <div className="seg fp-look" role="group" aria-label="Draw the floor plan as">
       <button type="button" className={clean ? "" : "on"} aria-pressed={!clean} title="The architect's drawing, in light gray" onClick={() => clean && onClean(false)}>
         Original
@@ -78,8 +79,8 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
       </Field>
       <div className="btn-row">
         {!clean && !plan.picture && (
-          <button className="btn" title="Delete the lines this sheet doesn't need" onClick={() => onEdit("lines")}>
-            <Icon name="eraser" size="sm" /> Clean up
+          <button className="btn" title={isCad(plan.name) ? "Switch layers on or off, or hide what this sheet doesn't need" : "Hide what this sheet doesn't need"} onClick={() => onEdit("lines")}>
+            <Icon name="eraser" size="sm" /> {isCad(plan.name) ? "Layers" : "Clean up"}
           </button>
         )}
         {!clean && (

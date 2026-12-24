@@ -8,11 +8,11 @@ import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { createPortal } from "react-dom";
 import { besideLine } from "./besideLine";
 import { cropAround, CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
-import { findRoom, linesPage, openPlanFile, openStoredPlan, MAX_SVG_BYTES, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
+import { findRoom, linesPage, openPlanFile, openStoredPlan, MAX_SVG_BYTES, uploadPackagePlan, type PageFile, type PlanFile, type PlanPage } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
 import { OpeningMarks, OpeningTools } from "./OpeningTools";
 import { PlanLooks } from "./PlanLooks";
-import { keptPart, layerOutline, outlineOf, readPlanShapes, thinFor, writePlanShapes } from "./planShapes";
+import { extrasOf, goneFrom, keptPart, layerOutline, outlineOf, readPlanShapes, thinFor, writePlanShapes } from "./planShapes";
 import { usePlanLines, type PlanLines } from "./usePlanLines";
 import { useOpenings, type Openings } from "./useOpenings";
 import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
@@ -37,6 +37,9 @@ function lastUnit(): LengthUnit | undefined {
     return undefined;
   }
 }
+
+/** A drawing with the architect's own layers and lines, never traced. */
+export const isCad = (name: string) => /\.(dwg|dxf)$/i.test(name);
 
 const NO_OPENINGS: PlanOpening[] = [];
 
@@ -106,7 +109,11 @@ export function FloorPlanSteps({
   /** The page as it was before anything was deleted, and whether what is kept differs from what is stored. */
   const whole = useRef<ReturnType<PlanPage["file"]> | null>(null);
   const [edited, setEdited] = useState(false);
-  const [restored, setRestored] = useState(false);
+  /** What was deleted from a stored plan is at hand too, not only what was kept. */
+  const [hasWhole, setHasWhole] = useState(false);
+  /** The page is a scan, or is to be treated as one: Rigg traces the room. An architect's own lines are kept as they are. */
+  const [scan, setScan] = useState(false);
+  const [canSwitch, setCanSwitch] = useState(false);
   const latest = useRef("");
   const showLines = useCallback(async (svg: string, width: number, height: number) => {
     latest.current = svg;
@@ -137,26 +144,31 @@ export function FloorPlanSteps({
     thinned.current = key;
     if (next !== svg) void showLines(next, l.width, page?.height ?? l.height);
   };
-  const restore = async () => {
-    if (!("plan" in source) || !source.full) return;
-    setBusy(true);
-    try {
-      const svg = await (await fetch(source.full)).text();
-      const all = readPlanShapes(svg);
-      if (!all || !live.current) return;
-      startLines(all);
-      setEdited(true);
-      setRestored(true);
-      await showLines(svg, source.plan.width, source.plan.height);
-    } catch {
-      if (live.current) setError("The whole page couldn't be loaded. Try again in a moment.");
-    } finally {
-      if (live.current) setBusy(false);
-    }
-  };
-
   // ── Open ────────────────────────────────────────────────────────────────
   const live = useRef(true);
+  /** Start on a page from its own lines, or from the picture of it. */
+  const readPage = useCallback(async (p: PlanPage, kept: PageFile | null, asLines: boolean) => {
+    const blob = !kept || !asLines ? null : kept.picture ? kept.lines : kept.blob;
+    const svg = await blob?.text();
+    const all = svg ? readPlanShapes(svg) : null;
+    if (!live.current) return;
+    whole.current = kept && Promise.resolve(blob ? { blob, picture: false } : kept);
+    making.current = whole.current;
+    thinned.current = "";
+    const off = all && extrasOf(all);
+    startLines(all, off ?? undefined);
+    setEdited(!!off?.size);
+    if (all) await showLines(off!.size ? writePlanShapes(all, off!) : svg!, p.width, p.height);
+    else (latest.current = ""), setPage(p);
+    if (live.current) setStep(all ? "lines" : "crop");
+  }, [startLines, showLines]);
+  const opened = useRef<{ page: PlanPage; kept: PageFile | null } | null>(null);
+  const treatAsScan = (on: boolean) => {
+    const was = opened.current;
+    setScan(on);
+    // Only a page that came as a picture changes; lines are traced as they are.
+    if (was?.kept?.picture) void readPage(was.page, was.kept, !on);
+  };
   const openPage = useCallback(async (f: PlanFile, no: number) => {
     setPageNo(no);
     setPage(null);
@@ -167,16 +179,15 @@ export function FloorPlanSteps({
       const p = await f.open(no);
       if (!live.current) return;
       setSays({ mmPerUnit: p.mmPerUnit, note: p.note });
-      thinned.current = "";
-      const opened = (making.current = whole.current = p.file());
-      const kept = await opened.catch(() => null);
-      if (!live.current || making.current !== opened) return;
-      const all = kept && !kept.picture ? readPlanShapes(await kept.blob.text()) : null;
-      if (all) {
-        startLines(all);
-        setStep("lines");
-        await showLines(await kept!.blob.text(), p.width, p.height);
-      } else setPage(p);
+      const reading = (making.current = p.file());
+      const kept = await reading.catch(() => null);
+      if (!live.current || making.current !== reading) return;
+      opened.current = { page: p, kept };
+      const isScan = kept?.picture ?? true;
+      setScan(isScan);
+      setCanSwitch(f.isPdf && !!kept && (!kept.picture || !!kept.lines));
+      await readPage(p, kept, !isScan);
+      if (!live.current) return;
       fitted.current = { x: 0, y: 0, width: p.width, height: p.height };
       setCrop({ x: 0, y: 0, width: p.width, height: p.height });
       setCropped(false);
@@ -186,19 +197,29 @@ export function FloorPlanSteps({
     } catch (e) {
       if (live.current) setError(e instanceof Error ? e.message : "Couldn't read that page.");
     }
-  }, [startLines, showLines]);
+  }, [startLines, readPage]);
   useEffect(() => {
     live.current = true;
-    let opened: PlanFile | undefined;
+    let open: PlanFile | undefined;
     const fail = (e: unknown) => live.current && setError(e instanceof Error ? e.message : "That file couldn't be opened.");
-    if ("plan" in source) openStoredPlan(source.plan, source.link).then((p) => {
+    if ("plan" in source)
+      openStoredPlan(source.plan, source.link).then(async (p) => {
         if (!live.current) return;
         setPage(p);
-        if (p.svg) startLines(readPlanShapes(p.svg));
+        const kept = p.svg ? readPlanShapes(p.svg) : null;
+        if (!kept) return;
+        startLines(kept);
+        if (!source.full) return;
+        // With what was deleted at hand, its layers can be switched on again.
+        const all = await fetch(source.full).then(async (r) => (r.ok ? readPlanShapes(await r.text()) : null)).catch(() => null);
+        const gone = all && goneFrom(all, kept);
+        if (!live.current || !gone) return;
+        startLines(all, gone);
+        setHasWhole(true);
       }, fail);
     else
       openPlanFile(source.file).then((f) => {
-        opened = f;
+        open = f;
         if (!live.current) return f.close();
         setFile(f);
         // One page, or a picture, needs no choosing.
@@ -206,7 +227,7 @@ export function FloorPlanSteps({
       }, fail);
     return () => {
       live.current = false;
-      opened?.close();
+      open?.close();
     };
   }, [source, openPage, startLines]);
 
@@ -269,7 +290,7 @@ export function FloorPlanSteps({
       if (stored) {
         const from = stored.full ?? stored.key;
         // Everything brought back is the page as it was first stored.
-        if (!cut && (restored || !stored.full)) return onDone({ ...stored, ...rest, key: from, full: undefined }, restored ? blob : undefined);
+        if (!cut && hasWhole) return onDone({ ...stored, ...rest, key: from, full: undefined }, blob);
         if (!cut) return onDone({ ...stored, ...rest });
         const key = await uploadPackagePlan(packageId, blob);
         if (live.current) onDone({ ...stored, ...rest, key, full: from }, blob);
@@ -286,9 +307,10 @@ export function FloorPlanSteps({
     }
   };
 
-  // An architect's own lines are kept as they are, so there is nothing to trace.
-  const cad = "file" in source && /\.(dwg|dxf)$/i.test(source.file.name);
-  const steps = STEPS.filter((s) => (s.id !== "lines" || lines.lines) && (stored || !cad || (s.id !== "openings" && s.id !== "look")));
+  const traced = stored ? !!(stored.picture || stored.clean || stored.openings?.length) || !isCad(stored.name) : scan;
+  const extras = useMemo(() => !stored && !!lines.lines && extrasOf(lines.lines).size > 0, [stored, lines.lines]);
+  const layered = !!lines.lines?.shapes.some((s) => s.layer !== undefined);
+  const steps = STEPS.filter((s) => (s.id !== "lines" || lines.lines) && (traced || (s.id !== "openings" && s.id !== "look"))).map((s) => (s.id === "lines" && layered ? { ...s, label: "Layers" } : s));
   const at = steps.findIndex((s) => s.id === step);
   const back = at === 0 ? (file && file.pages.length > 1 ? () => setStep("page") : null) : at > 0 ? () => go(steps[at - 1]!.id) : null;
   const next = at === steps.length - 1 || (step === "room" && !closed) ? null : () => go(steps[at + 1]!.id);
@@ -361,12 +383,36 @@ export function FloorPlanSteps({
         )}
       </div>
       <div className="section fp-now">
+        {canSwitch && at === 0 && page && (
+          <>
+            <p>{scan ? "Treated as a scan: Rigg traces the room once you've outlined it." : "This page has clean lines, so they stay as the architect drew them."}</p>
+            <div className="seg" role="group" aria-label="This page is">
+              <button type="button" className={scan ? "" : "on"} aria-pressed={!scan} onClick={() => scan && treatAsScan(false)}>
+                Clean lines
+              </button>
+              <button type="button" className={scan ? "on" : ""} aria-pressed={scan} onClick={() => !scan && treatAsScan(true)}>
+                Scan
+              </button>
+            </div>
+          </>
+        )}
+        {file?.isPdf && !canSwitch && at === 0 && page && <p>This page is a scan, so Rigg traces the room once you've outlined it.</p>}
         <div className="fp-ask" aria-live="polite">
           {step === "page" && file && <p>Pick the page with this room on it.</p>}
           {step === "lines" && lines.lines && page && (
             <>
+              <div className="seg" role="group" aria-label="A click takes">
+                <button type="button" className={lines.alike ? "on" : ""} aria-pressed={lines.alike} title="A click hides everything drawn the same way" onClick={() => lines.setAlike(true)}>
+                  All alike
+                </button>
+                <button type="button" className={lines.alike ? "" : "on"} aria-pressed={!lines.alike} title="A click picks one thing" onClick={() => lines.setAlike(false)}>
+                  One by one
+                </button>
+              </div>
               <p>
-                {lines.picked.size ? `${lines.picked.size.toLocaleString()} picked.` : `${lines.lines.shapes.some((s) => s.layer !== undefined) ? "Switch off the layers this sheet doesn't need. Or click a line, or drag a box around several" : "Click a line, or drag a box around what this sheet doesn't need"}, then press Delete.`}
+                {lines.picked.size
+                  ? `${lines.picked.size.toLocaleString()} picked.`
+                  : `${extras ? "Furniture, text and dimensions start switched off. Switch on the layers this sheet needs. " : layered ? "Switch layers on or off. " : ""}${lines.alike ? "Click something this sheet doesn't need, and everything like it goes too." : "Click a line, or drag a box around several, then press Delete."}`}
                 {says.note && !lines.picked.size && <span className="muted"> {says.note}</span>}
               </p>
               {lines.picked.size > 0 && (
@@ -392,9 +438,9 @@ export function FloorPlanSteps({
                   <Icon name="undo" size="sm" /> Undo
                 </button>
               )}
-              {!lines.picked.size && !restored && "plan" in source && source.full && (
-                <button type="button" className="btn" disabled={busy} title="Bring back everything that was deleted" onClick={() => void restore()}>
-                  Bring everything back
+              {!lines.picked.size && lines.gone.size > 0 && (
+                <button type="button" className="btn" title="Bring back everything that was hidden" onClick={lines.showAll}>
+                  Show everything
                 </button>
               )}
             </>
@@ -797,6 +843,14 @@ function Stage({
   /** The box being drawn around lines, in page units. */
   const [boxed, setBoxed] = useState<[Point, Point] | null>(null);
   const pickedPath = useMemo(() => (step === "lines" && lines.lines ? outlineOf(lines.lines, lines.picked) : ""), [step, lines.lines, lines.picked]);
+  const aimedPath = useMemo(() => (step === "lines" && lines.lines ? outlineOf(lines.lines, lines.aimed) : ""), [step, lines.lines, lines.aimed]);
+  /** Once a frame: a large drawing takes a while to look through. */
+  const aiming = useRef(0);
+  const aim = (p: Point | null) => {
+    cancelAnimationFrame(aiming.current);
+    aiming.current = requestAnimationFrame(() => lines.aim(p, LINE_PX / view!.k));
+  };
+  useEffect(() => () => cancelAnimationFrame(aiming.current), []);
   const lit = useMemo(() => (step === "lines" && lines.lines && lines.lit !== null ? layerOutline(lines.lines, lines.lit) : null), [step, lines.lines, lines.lit]);
   const press = (e: ReactPointerEvent) => {
     if (!view) return;
@@ -806,7 +860,7 @@ function Stage({
       return follow(
         e,
         (m, from) => setBoxed((last = [from, toPage(m)])),
-        (p) => lines.pickAt(p, LINE_PX / view.k, more),
+        (p) => (lines.alike && !more ? lines.removeAt(p, LINE_PX / view.k) : lines.pickAt(p, LINE_PX / view.k, more)),
         () => {
           if (last) lines.pickIn(...last, more);
           setBoxed(null);
@@ -881,13 +935,15 @@ function Stage({
       ref={box}
       className={`fp-stage${step === "crop" ? "" : step === "lines" ? " pick" : " aim"}${looking ? " busy" : ""}`}
       onPointerDown={press}
-      onDoubleClick={(e) => step === "lines" && view && lines.pickAt(toPage(e), LINE_PX / view.k, false, true)}
+      onDoubleClick={(e) => step === "lines" && !lines.alike && view && lines.pickAt(toPage(e), LINE_PX / view.k, false, true)}
       onPointerMove={(e) => {
         if (step === "openings" && view && !e.buttons) return openings.move((e.target as Element).closest(".fp-mark, .fp-corner") && !openings.first ? null : toPage(e), reach(), e.metaKey || e.ctrlKey);
+        if (step === "lines" && view && !e.buttons) return aim(toPage(e));
         if (!drawing || !view || e.buttons) return;
         setHover(step === "room" ? next(toPage(e), e).point : straight(toPage(e), ends[0], e.shiftKey));
       }}
       onPointerLeave={(e) => {
+        if (step === "lines" && view) aim(null);
         // A length being typed still needs its direction.
         if (typed || e.buttons) return;
         setHover(null);
@@ -921,6 +977,7 @@ function Stage({
                     </g>
                   </>
                 )}
+                {aimedPath && <path className="fp-picked" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={aimedPath} />}
                 {pickedPath && <path className="fp-picked" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={pickedPath} />}
                 {boxed && <rect className="fp-box" x={Math.min(S(boxed[0]).x, S(boxed[1]).x)} y={Math.min(S(boxed[0]).y, S(boxed[1]).y)} width={Math.abs(boxed[1].x - boxed[0].x) * view.k} height={Math.abs(boxed[1].y - boxed[0].y) * view.k} />}
               </>

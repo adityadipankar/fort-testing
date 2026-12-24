@@ -17,19 +17,29 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
   const [lit, setLit] = useState<string | null>(null);
   /** Blocks and dimensions taken apart, to pick their lines one by one. */
   const [apart, setApart] = useState<ReadonlySet<string>>(new Set());
-  const start = useCallback((l: PlanShapes | null) => (setLines(l), setApart(new Set()), setLit(null), setPicked(NONE), setSteps([NONE]), setAt(0)), []);
+  /** One press takes everything alike, which shows while pointing at it (Aditya, 2026-12-24). Off to pick lines one by one. */
+  const [alike, setAlike] = useState(true);
+  const [aimed, setAimed] = useState(NONE);
+  /** `without`: what is gone from the start. */
+  const start = useCallback((l: PlanShapes | null, without = NONE) => (setLines(l), setApart(new Set()), setLit(null), setAimed(NONE), setPicked(NONE), setSteps([without]), setAt(0)), []);
 
   const go = (to: number, list = steps) => {
     if (!lines || !list[to]) return;
     setSteps(list);
     setAt(to);
     setPicked(NONE);
+    setAimed(NONE);
     onChange(writePlanShapes(lines, list[to]));
   };
   const remove = (these: Iterable<number>) => {
     const next = new Set([...gone, ...these]);
     // An empty page is no floor plan.
     if (lines && next.size > gone.size && next.size < lines.shapes.length) go(at + 1, [...steps.slice(0, at + 1), next]);
+  };
+  const alikeAt = (p: Point, near: number): ReadonlySet<number> => {
+    const i = lines && shapeAt(lines, gone, p, near);
+    if (i === null) return NONE;
+    return aimed.has(i) ? aimed : shapesLike(lines!, gone, new Set(togetherWith(lines!, gone, [i])));
   };
   const together = useMemo(() => (lines && picked.size ? [...wholeGroups(lines, gone, picked)].filter((g) => !apart.has(g)) : []), [lines, gone, picked, apart]);
   const ungroup = () => together.length && (setApart(new Set([...apart, ...together])), setPicked(NONE));
@@ -73,6 +83,13 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     picked,
     lit,
     light: setLit,
+    alike,
+    setAlike: (on: boolean) => (setAlike(on), setAimed(NONE), setPicked(NONE)),
+    /** Everything like what is pointed at. */
+    aimed,
+    aim: (p: Point | null, near: number) => alike && setAimed(p ? alikeAt(p, near) : NONE),
+    /** Take away everything like what is there. */
+    removeAt: (p: Point, near: number) => (picked.size ? setPicked(NONE) : remove(alikeAt(p, near))),
     start,
     /** `piece`: only the line itself, not the block it is in. */
     pickAt: (p: Point, near: number, more: boolean, piece = false) => {
@@ -83,6 +100,7 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     pickIn: (a: Point, b: Point, more: boolean) => lines && pick(shapesIn(lines, gone, a, b, apart), more),
     similar: () => lines && setPicked(shapesLike(lines, gone, picked)),
     ungroup: together.length ? ungroup : undefined,
+    showAll: () => gone.size && go(at + 1, [...steps.slice(0, at + 1), NONE]),
     removePicked: () => remove(picked),
     keepPicked: () => lines && remove(all(lines, picked)),
     /** Show or hide layers; hidden ones are deleted, and can be shown again until this is closed. */

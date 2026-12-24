@@ -14,6 +14,13 @@ export const PLAN_FILES = ["application/pdf", ".dwg", ".dxf", ...PICTURES].join(
 
 type Crop = FloorPlan["crop"];
 
+export interface PageFile {
+  blob: Blob;
+  picture: boolean;
+  /** What lines a page that seems to be a scan does have. */
+  lines?: Blob;
+}
+
 /** One page, ready to crop and measure, in its own units (points or pixels). */
 export interface PlanPage {
   width: number;
@@ -23,7 +30,7 @@ export interface PlanPage {
   /** How light each pixel of a part of it is, to find walls in. Null when it can't be read. */
   picture(crop: Crop, widthPx: number, heightPx: number): Promise<PlanPicture | null>;
   /** What to store. */
-  file(): Promise<{ blob: Blob; picture: boolean }>;
+  file(): Promise<PageFile>;
   /** A stored page's own lines, as SVG. */
   svg?: string;
   /** How long a unit is, when the file says so. */
@@ -233,7 +240,7 @@ async function openPdf(file: File): Promise<PlanFile> {
           const blob = new Blob([svg], { type: "image/svg+xml" });
           if (blob.size <= MAX_SVG_BYTES && !(images && shapes < SCAN_SHAPES)) return { blob, picture: false };
           const canvas = await render(page, scaleTo(PICTURE_PX));
-          return { blob: await grayPicture(canvas, canvas.width, canvas.height), picture: true };
+          return { blob: await grayPicture(canvas, canvas.width, canvas.height), picture: true, ...(shapes && blob.size <= MAX_SVG_BYTES ? { lines: blob } : {}) };
         },
       };
     },
