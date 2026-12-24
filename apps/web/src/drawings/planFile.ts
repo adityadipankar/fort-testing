@@ -1,6 +1,7 @@
-import type { FloorPlan, PlanPicture, Point } from "@signal/core";
+import { wallThickness, type FloorPlan, type PlanPicture, type Point } from "@signal/core";
 import { api } from "../api";
 import type { CadAnswer } from "./cad.worker";
+import { cropAround } from "./crop";
 import { pageSvg } from "./planSvg";
 import { turnedSize } from "./planTurn";
 
@@ -347,6 +348,16 @@ export async function findRoom(page: PlanPage, crop: Crop, mmPerUnit: number, at
   } finally {
     worker.terminate();
   }
+}
+
+/** How thick the drawing shows each of the room's walls, in the page's units. Null for one it doesn't tell. */
+export async function measureWalls(page: PlanPage, mmPerUnit: number, room: Point[]): Promise<(number | null)[]> {
+  // The walls are outside the outline, and a crop can run right along it.
+  const part = cropAround(room, mmPerUnit, page);
+  const seen = await wallsPicture(page, part, mmPerUnit, 2);
+  if (!seen) return room.map(() => null);
+  const { picture, k } = seen;
+  return wallThickness(picture, mmPerUnit / k, room.map((p) => ({ x: (p.x - part.x) * k, y: (p.y - part.y) * k }))).map((t) => t && t / k);
 }
 
 /** Store a floor plan for a package; its key goes in the package's document. */

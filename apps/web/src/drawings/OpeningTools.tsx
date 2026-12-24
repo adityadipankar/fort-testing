@@ -1,14 +1,32 @@
 import { useEffect, useState } from "react";
-import { formatLength, lengthFieldValue, parseLength, type LengthUnit, type OpeningOnWall, type Point } from "@signal/core";
-import { openingShape, WALL_MM } from "@signal/report";
+import { formatLength, lengthFieldValue, parseLength, wallLine, onWall, type LengthUnit, type OpeningOnWall, type Point } from "@signal/core";
+import { openingShape, outerCorners, wallThick } from "@signal/report";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { OPENING_KINDS, type OpeningKind, type Openings } from "./useOpenings";
 
+/** How thick each wall is, and the one being corrected. */
+export interface PlanWalls {
+  /** In the page's units. Null is a usual wall, for one the drawing doesn't tell. */
+  all: (number | null)[];
+  /** They are what a click picks, rather than places for a door. */
+  on: boolean;
+  picked: number | null;
+  pick: (wall: number | null) => void;
+}
+
+/** A wall's four corners on the page: its face in the room, then the back of it. */
+export function wallBand(plan: { room: Point[]; walls: (number | null)[]; mmPerUnit: number }, wall: number): [Point, Point, Point, Point] | null {
+  const line = wallLine(plan.room, wall);
+  const by = wallThick(plan, wall);
+  return line && [onWall(line, 0), onWall(line, line.long), onWall(line, line.long, by), onWall(line, 0, by)];
+}
+
 /** The openings over the drawing, as the clean plan will draw them. */
-export function OpeningMarks({ openings, room, S, unitPx, mmPerUnit, unit, onPick }: { openings: Openings; room: Point[]; S: (p: Point) => Point; /** Screen pixels to a unit of the page. */ unitPx: number; mmPerUnit: number; unit: LengthUnit; onPick: (o: OpeningOnWall, e: React.PointerEvent) => void }) {
-  const thick = (WALL_MM / mmPerUnit) * unitPx;
+export function OpeningMarks({ openings, walls, room, S, unitPx, mmPerUnit, unit, onPick }: { openings: Openings; walls: PlanWalls; room: Point[]; S: (p: Point) => Point; /** Screen pixels to a unit of the page. */ unitPx: number; mmPerUnit: number; unit: LengthUnit; onPick: (o: OpeningOnWall, e: React.PointerEvent) => void }) {
+  const plan = { room, walls: walls.all, mmPerUnit };
   const mark = (o: OpeningOnWall, key: number | string, on: boolean, press?: (e: React.PointerEvent) => void) => {
+    const thick = wallThick(plan, o.wall) * unitPx;
     const { spot, wide, jambs, thin } = openingShape(o, room, S, thick);
     const [a, b, c, d] = [spot(0, 0), spot(wide, 0), spot(wide, thick), spot(0, thick)];
     const text = formatLength((wide / unitPx) * mmPerUnit, unit, { suffix: false });
@@ -28,9 +46,23 @@ export function OpeningMarks({ openings, room, S, unitPx, mmPerUnit, unit, onPic
     );
   };
   const { first, hover, drawing, pointAt } = openings;
+  const points = (ring: Point[]) => ring.map((p) => `${S(p).x},${S(p).y}`).join(" ");
   return (
     <>
-      <polygon className="fp-walls" points={room.map((p) => `${S(p).x},${S(p).y}`).join(" ")} />
+      {[room, outerCorners(plan)].map((ring, i) => (
+        <polygon key={i} className="fp-walls" points={points(ring)} />
+      ))}
+      {walls.on &&
+        room.map((_, i) => {
+          const band = wallBand(plan, i);
+          return (
+            band && (
+              <polygon key={i} className={`fp-band${i === walls.picked ? " on" : ""}`} points={points(band)} onPointerDown={(e) => e.button === 0 && (e.preventDefault(), e.stopPropagation(), walls.pick(i))}>
+                <title>{formatLength(wallThick(plan, i) * mmPerUnit, unit)}</title>
+              </polygon>
+            )
+          );
+        })}
       {openings.placed.map((o, i) => mark(o, i, o === openings.picked, (e) => onPick(o, e)))}
       {drawing && mark(drawing, "new", true)}
       {[first, hover].map((s, i) => s && <circle key={i} className={`fp-edge${i ? "" : " set"}`} cx={S(pointAt(s)).x} cy={S(pointAt(s)).y} r={5} />)}
@@ -39,19 +71,31 @@ export function OpeningMarks({ openings, room, S, unitPx, mmPerUnit, unit, onPic
 }
 
 /** Under the drawing: what to mark next, and what can be changed about the one that is picked. */
-export function OpeningTools({ openings, unit }: { openings: Openings; unit: LengthUnit }) {
+export function OpeningTools({ openings, walls, onWalls, onAll, unit }: { openings: Openings; walls: PlanWalls; onWalls: (on: boolean) => void; /** Every wall as thick as the picked one. */ onAll: () => void; unit: LengthUnit }) {
   const { picked, first, kind } = openings;
   const one = OPENING_KINDS.find((k) => k.id === kind)!.label.toLowerCase();
   return (
     <>
       <div className="seg" role="group" aria-label="What to mark">
         {OPENING_KINDS.map((k) => (
-          <button key={k.id} type="button" className={!picked && k.id === kind ? "on" : ""} aria-pressed={!picked && k.id === kind} title={k.id === "gap" ? "An opening with nothing in it" : undefined} onClick={() => openings.setKind(k.id)}>
+          <button key={k.id} type="button" className={!walls.on && !picked && k.id === kind ? "on" : ""} aria-pressed={!walls.on && !picked && k.id === kind} title={k.id === "gap" ? "An opening with nothing in it" : undefined} onClick={() => (onWalls(false), openings.setKind(k.id))}>
             {k.label}
           </button>
         ))}
+        <button type="button" className={walls.on ? "on" : ""} aria-pressed={walls.on} title="How thick each wall is" onClick={() => onWalls(true)}>
+          Walls
+        </button>
       </div>
-      {picked ? (
+      {walls.on ? (
+        <>
+          <p>{walls.picked === null ? "The trace draws each wall as thick as the drawing shows it. Click a wall to see how thick that is, or to correct it." : "Type how thick this wall is, or click another."}</p>
+          {walls.picked !== null && (
+            <button type="button" className="btn" onClick={onAll}>
+              Use for every wall
+            </button>
+          )}
+        </>
+      ) : picked ? (
         <>
           <Select value={picked.opening.kind} aria-label="What this opening is" onChange={(e) => openings.become(e.target.value as OpeningKind)}>
             {OPENING_KINDS.map((k) => (
@@ -82,21 +126,26 @@ export function OpeningTools({ openings, unit }: { openings: Openings; unit: Len
   );
 }
 
-function Width({ openings, unit }: { openings: Openings; unit: LengthUnit }) {
-  const now = lengthFieldValue(openings.widthMm, unit);
+const Width = ({ openings, unit }: { openings: Openings; unit: LengthUnit }) => <LengthField mm={openings.widthMm} unit={unit} label="Width of this opening" title="Its width. You can type the unit too: 900 mm, 3 ft" onSet={openings.setWidth} />;
+
+/** A length that is known already, to be typed over. */
+export function LengthField({ mm: known, unit, label, title, focus, onSet }: { mm: number; unit: LengthUnit; label: string; title: string; focus?: boolean; onSet: (mm: number) => void }) {
+  const now = lengthFieldValue(known, unit);
   const [text, setText] = useState(now);
   useEffect(() => setText(now), [now]);
   const set = () => {
     const mm = parseLength(text, unit);
-    if (text !== now && mm) openings.setWidth(mm);
+    if (text !== now && mm) onSet(mm);
     else setText(now);
   };
   return (
     <input
       className="input mono fp-width"
       value={text}
-      aria-label="Width of this opening"
-      title="Its width. You can type the unit too: 900 mm, 3 ft"
+      aria-label={label}
+      title={title}
+      autoFocus={focus}
+      onFocus={(e) => e.target.select()}
       onChange={(e) => setText(e.target.value)}
       onBlur={set}
       onKeyDown={(e) => e.key === "Enter" && set()}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FloorPlan, PackageDoc, packageContent, placeOnPlan, Product, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
-import { paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
+import { outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: `Name ${id}`, objectType, placement: { kind: "room" as const }, ...x });
@@ -111,6 +111,16 @@ describe("doors and windows on a clean plan", () => {
     const full = drawn(undefined);
     expect(drawn([{ kind: "gap", a: at(300, 100), b: at(420, 100) }]).length).not.toBe(full.length);
     expect(drawn([{ kind: "gap", a: at(300, 300), b: at(420, 300) }])).toBe(full);
+  });
+});
+
+describe("walls of their own thickness", () => {
+  it("meet at the corner of both, and step where one goes on thicker", () => {
+    expect(outerCorners({ ...plan, walls: [20, null, 30, 10] })).toEqual([{ x: 90, y: 80 }, { x: 715, y: 80 }, { x: 715, y: 530 }, { x: 90, y: 530 }]);
+    const room = [plan.room[0]!, { x: 400, y: 100 }, ...plan.room.slice(1)];
+    expect(outerCorners({ ...plan, room, walls: [10, 20, 10, 10, 10] }).slice(1, 3)).toEqual([{ x: 400, y: 90 }, { x: 400, y: 80 }]);
+    // All alike, it doesn't matter which way around the room was outlined.
+    expect(outerCorners({ ...plan, room: [...plan.room].reverse() })).toEqual([...outerCorners(plan)].reverse());
   });
 });
 

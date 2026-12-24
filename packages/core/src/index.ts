@@ -66,6 +66,7 @@ export * from "./elevations";
 export * from "./drawingPackage";
 export * from "./planOutline";
 export * from "./planTilt";
+export * from "./planWallThickness";
 export * from "./planPlaces";
 export * from "./planOpenings";
 export * from "./planWallEdges";

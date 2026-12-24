@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { formatLength, gridStepMm, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, tiltOf, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
+import { formatLength, gridStepMm, keepWalls, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, tiltOf, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
@@ -8,10 +8,11 @@ import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { createPortal } from "react-dom";
 import { besideLine } from "./besideLine";
 import { cropAround, CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
-import { findRoom, linesPage, openPlanFile, openStoredPlan, MAX_SVG_BYTES, turnedPicture, uploadPackagePlan, type PageFile, type PlanFile, type PlanPage } from "./planFile";
+import { findRoom, linesPage, measureWalls, openPlanFile, openStoredPlan, MAX_SVG_BYTES, turnedPicture, uploadPackagePlan, type PageFile, type PlanFile, type PlanPage } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
-import { OpeningMarks, OpeningTools } from "./OpeningTools";
+import { LengthField, OpeningMarks, OpeningTools, wallBand, type PlanWalls } from "./OpeningTools";
 import { PlanLooks } from "./PlanLooks";
+import { wallThick } from "@signal/report";
 import { extrasOf, goneFrom, keptPart, layerOutline, outlineOf, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
 import { pointTurner, toLevel, turnPlanShapes } from "./planTurn";
 import { usePlanLines, type PlanLines } from "./usePlanLines";
@@ -25,7 +26,7 @@ const STEPS: { id: PlanStep; label: string }[] = [
   { id: "crop", label: "Crop" },
   { id: "scale", label: "Scale" },
   { id: "room", label: "Room" },
-  { id: "openings", label: "Doors and windows" },
+  { id: "openings", label: "Walls, doors, windows" },
   { id: "look", label: "Look" },
 ];
 
@@ -102,7 +103,16 @@ export function FloorPlanSteps({
   /** Until the ends or the length are touched, the scale stays exactly as it was, whatever the length was rounded to. */
   const [measured, setMeasured] = useState(false);
   const [base, setBase] = useState<number | null>(null);
-  const [room, setRoom] = useState<Point[]>(stored?.room ?? []);
+  const [room, putRoom] = useState<Point[]>(stored?.room ?? []);
+  /** How thick each wall is, in the page's units: null when the drawing doesn't tell, undefined until it is looked at. */
+  const [walls, setWalls] = useState<(number | null | undefined)[]>(stored?.walls ?? []);
+  const setRoom = (now: Point[]) => {
+    putRoom(now);
+    setWalls(keepWalls(room, now, walls));
+  };
+  /** Whether a click picks a wall to correct, and the one picked. */
+  const [onWalls, setOnWalls] = useState(false);
+  const [wall, setWall] = useState<number | null>(null);
   /** The corner picked to be removed. */
   const [corner, setCorner] = useState<number | null>(null);
   /** Clicking the corners by hand, rather than once inside the room. */
@@ -196,7 +206,7 @@ export function FloorPlanSteps({
         setCrop({ x, y, width: Math.min(next.width, mid.x + w) - x, height: Math.min(next.height, mid.y + h) - y });
       }
       if (!cut) setShape(shape.map(to));
-      setRoom(room.map(to));
+      putRoom(room.map(to));
       setEnds(ends.map(to));
       openings.turn(to);
       placed.current = placed.current?.map((p) => ({ ...p, ...to(p), angle: ((((p.angle + by) % 360) + 540) % 360) - 180 }));
@@ -240,7 +250,7 @@ export function FloorPlanSteps({
     const was = opened.current;
     setScan(on);
     // It is read from the file again, as it lies there.
-    if (was?.kept?.picture && page && before.current) (setCrop((fitted.current = { x: 0, y: 0, width: was.page.width, height: was.page.height })), setCropped(false), setShape([]), setShapeOpen(true), setRoom([]), setEnds([]), setLength(""), setMeasured(false));
+    if (was?.kept?.picture && page && before.current) (setCrop((fitted.current = { x: 0, y: 0, width: was.page.width, height: was.page.height })), setCropped(false), setShape([]), setShapeOpen(true), putRoom([]), setWalls([]), setEnds([]), setLength(""), setMeasured(false));
     // Only a page that came as a picture changes; lines are traced as they are.
     if (was?.kept?.picture) void readPage(was.page, was.kept, !on);
   };
@@ -271,7 +281,8 @@ export function FloorPlanSteps({
       setMeasured(false);
       setBase(null);
       setShape([]);
-      setRoom([]);
+      putRoom([]);
+      setWalls([]);
     } catch (e) {
       if (live.current) setError(e instanceof Error ? e.message : "Couldn't read that page.");
     }
@@ -348,7 +359,7 @@ export function FloorPlanSteps({
     const found = await findRoom(page, crop, mmPerUnit, at).catch(() => null);
     if (!live.current) return;
     setLooking(false);
-    if (found) setRoom(found);
+    if (found) (putRoom(found), setWalls([]));
     else (setNotFound(true), setByHand(true));
   };
   const cut = shaping && !shapeOpen && shape.length >= 3 ? shape : undefined;
@@ -389,13 +400,28 @@ export function FloorPlanSteps({
     setCorner(null);
   };
 
+  // ── The walls ───────────────────────────────────────────────────────────
+  const looked = room.every((_, i) => walls[i] !== undefined);
+  const lookAtWalls = async (): Promise<(number | null)[]> => {
+    const found = looked || !page || !mmPerUnit ? [] : await measureWalls(page, mmPerUnit, room).catch(() => []);
+    return room.map((_, i) => (walls[i] !== undefined ? walls[i] : found[i]) ?? null);
+  };
+  useEffect(() => {
+    if ((step !== "openings" && step !== "look") || !closed || looked) return;
+    let on = true;
+    void lookAtWalls().then((all) => on && setWalls(all));
+    return () => void (on = false);
+  }, [step, closed, looked, room, page, mmPerUnit]);
+  const planWalls: PlanWalls = { all: room.map((_, i) => walls[i] ?? null), on: onWalls, picked: onWalls ? wall : null, pick: setWall };
+
   // ── Done ────────────────────────────────────────────────────────────────
   const done = async () => {
     if (!page || !crop || !mmPerUnit || busy) return;
     setBusy(true);
     setError("");
     const shown = !stored && !cropped && closed ? cropAround(room, mmPerUnit, page) : crop;
-    const rest = { ...(placed.current ? { placed: placed.current } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, room: room.length >= 3 ? room : [], openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
+    const thick = closed && traced ? await lookAtWalls() : undefined;
+    const rest = { ...(placed.current ? { placed: placed.current } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, room: room.length >= 3 ? room : [], walls: thick, openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
@@ -442,6 +468,7 @@ export function FloorPlanSteps({
     if (step === "lines") fitCrop();
     if (step === "crop") thin();
     openings.letGo();
+    setWall(null);
     // Whoever marks the openings wants the plan they are drawn on.
     if (to === "look" && !stored && openings.placed.length) setClean(true);
     setStep(to);
@@ -450,7 +477,7 @@ export function FloorPlanSteps({
     const onKey = (e: KeyboardEvent) => {
       if ((e.key === "Delete" || e.key === "Backspace") && (step === "room" || step === "openings" || (step === "crop" && shaping)) && !(e.target as Element).closest?.("input, select")) {
         e.preventDefault();
-        if (step === "openings") openings.remove();
+        if (step === "openings") onWalls || openings.remove();
         else if (corner !== null) removeCorner(corner);
         else if (step === "crop") shapeOpen && setShape(shape.slice(0, -1));
         else if (byHand && room.length) setRoom(room.slice(0, -1));
@@ -459,6 +486,7 @@ export function FloorPlanSteps({
       if (e.key !== "Escape") return;
       e.preventDefault();
       // Leave what they were in the middle of first.
+      if (step === "openings" && wall !== null) return setWall(null);
       if (step === "openings" && openings.letGo()) return;
       if (level) return setLevel(null);
       if (corner !== null) setCorner(null);
@@ -646,7 +674,7 @@ export function FloorPlanSteps({
               )}
             </>
           )}
-          {step === "openings" && <OpeningTools openings={openings} unit={unit} />}
+          {step === "openings" && <OpeningTools openings={openings} walls={planWalls} onWalls={(on) => (openings.letGo(), setOnWalls(on), setWall(null))} onAll={() => wall !== null && mmPerUnit && setWalls(room.map(() => wallThick({ walls: planWalls.all, mmPerUnit }, wall)))} unit={unit} />}
           {step === "look" && <p>Pick how the sheet shows the room. You can switch later, and the original is always kept. A trace is a close copy of the walls, windows and doors.</p>}
           {step === "room" && (
             <>
@@ -712,12 +740,13 @@ export function FloorPlanSteps({
       {step === "page" ? (
         file ? <Pages file={file} picked={pageNo} onPick={(no) => (no === pageNo && page ? setStep(lines.lines ? "lines" : "crop") : void openPage(file, no))} /> : <div className="fp-wait">{!error && <Waiting>Opening the file</Waiting>}</div>
       ) : step === "look" && page && crop && mmPerUnit ? (
-        <PlanLooks plan={{ width: page.width, height: page.height, crop, mmPerUnit, room, openings: openings.kept }} url={page.url} unit={unit} clean={clean} onClean={setClean} />
+        <PlanLooks plan={{ width: page.width, height: page.height, crop, mmPerUnit, room, walls: planWalls.all, openings: openings.kept }} url={page.url} unit={unit} clean={clean} onClean={setClean} />
       ) : page && crop && step !== "look" ? (
         <div className="fp-work">
           <Stage
             lines={lines}
             openings={openings}
+            walls={planWalls}
             page={page}
             crop={crop}
             step={level ? "scale" : step}
@@ -737,24 +766,30 @@ export function FloorPlanSteps({
             onClosed={step === "crop" ? () => (setShapeOpen(false), cropTo(shape, false)) : () => (setByHand(false), setNotFound(false))}
             onInside={step === "crop" ? () => setCorner(null) : (p) => void pickRoom(p)}
           >
-            <input
-              className="input mono fp-length"
-              autoFocus
-              onFocus={(e) => e.target.select()}
-              value={length}
-              placeholder={lengthFieldValue(3200, lengthUnit)}
-              aria-label="Length of the line"
-              title="You can type the unit too: 3.2 m, 320 cm, 10'-6&quot;"
-              onChange={(e) => (setLength(e.target.value), setMeasured(true))}
-              onKeyDown={(e) => e.key === "Enter" && mayNext && (stored ? void done() : next?.())}
-            />
-            <Select value={lengthUnit} aria-label="Unit of the length" onChange={(e) => pickUnit(e.target.value as LengthUnit)}>
-              {LENGTH_UNITS.filter((u) => u.id !== "pt").map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.label}
-                </option>
-              ))}
-            </Select>
+            {planWalls.picked !== null && mmPerUnit ? (
+              <LengthField key={planWalls.picked} focus mm={wallThick({ walls: planWalls.all, mmPerUnit }, planWalls.picked) * mmPerUnit} unit={unit} label="How thick this wall is" title="You can type the unit too: 150 mm, 6 in" onSet={(mm) => setWalls(planWalls.all.map((t, i) => (i === planWalls.picked ? mm / mmPerUnit : t)))} />
+            ) : (
+              <>
+                <input
+                  className="input mono fp-length"
+                  autoFocus
+                  onFocus={(e) => e.target.select()}
+                  value={length}
+                  placeholder={lengthFieldValue(3200, lengthUnit)}
+                  aria-label="Length of the line"
+                  title="You can type the unit too: 3.2 m, 320 cm, 10'-6&quot;"
+                  onChange={(e) => (setLength(e.target.value), setMeasured(true))}
+                  onKeyDown={(e) => e.key === "Enter" && mayNext && (stored ? void done() : next?.())}
+                />
+                <Select value={lengthUnit} aria-label="Unit of the length" onChange={(e) => pickUnit(e.target.value as LengthUnit)}>
+                  {LENGTH_UNITS.filter((u) => u.id !== "pt").map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.label}
+                    </option>
+                  ))}
+                </Select>
+              </>
+            )}
           </Stage>
         </div>
       ) : (
@@ -832,6 +867,7 @@ const EDGE_PX = 10;
 function Stage({
   lines,
   openings,
+  walls,
   page,
   crop,
   step,
@@ -854,6 +890,7 @@ function Stage({
 }: {
   lines: PlanLines;
   openings: Openings;
+  walls: PlanWalls;
   page: PlanPage;
   crop: Crop;
   step: Exclude<Step, "page" | "look">;
@@ -1061,6 +1098,7 @@ function Stage({
       (m) => setView({ ...was, x: was.x + m.clientX - start.x, y: was.y + m.clientY - start.y }),
       (p) => {
         if (step === "scale") onEnds(ends.length === 1 ? [ends[0]!, straight(p, ends[0], shift)] : [p]);
+        else if (step === "openings" && walls.on) walls.pick(null);
         else if (step === "openings") openings.press(p, reach(), keys.metaKey || keys.ctrlKey);
         else if (outlining && !looking) {
           // A press beside a picked corner lets go of it, rather than starting on another room.
@@ -1114,6 +1152,7 @@ function Stage({
 
   const drawing = (step === "scale" && ends.length === 1) || (outlining && byHand && room.length > 0);
   const path = (pts: Point[]) => pts.map((p) => `${S(p).x},${S(p).y}`).join(" ");
+  const back = walls.picked !== null && mmPerUnit ? wallBand({ room, walls: walls.all, mmPerUnit }, walls.picked) : null;
   const outlined = outlining && room.length >= 3 && !byHand;
   return (
     <div
@@ -1122,6 +1161,7 @@ function Stage({
       onPointerDown={press}
       onDoubleClick={(e) => step === "lines" && !lines.alike && view && lines.pickAt(toPage(e), LINE_PX / view.k, false, true)}
       onPointerMove={(e) => {
+        if (step === "openings" && walls.on) return;
         if (step === "openings" && view && !e.buttons) return openings.move((e.target as Element).closest(".fp-mark, .fp-corner") && !openings.first ? null : toPage(e), reach(), e.metaKey || e.ctrlKey);
         if (step === "lines" && view && !e.buttons) return aim(toPage(e));
         if (!drawing || !view || e.buttons) return;
@@ -1194,7 +1234,7 @@ function Stage({
             )}
             {step === "openings" && mmPerUnit && (
               <>
-                <OpeningMarks openings={openings} room={room} S={S} unitPx={view.k} mmPerUnit={mmPerUnit} unit={unit} onPick={(o, e) => !openings.first && follow(e, () => undefined, () => openings.pick(o.opening))} />
+                <OpeningMarks openings={openings} walls={walls} room={room} S={S} unitPx={view.k} mmPerUnit={mmPerUnit} unit={unit} onPick={(o, e) => !walls.on && !openings.first && follow(e, () => undefined, () => openings.pick(o.opening))} />
                 {openings.picked && !openings.first && (["from", "to"] as const).map((end) => <Knob key={end} at={S(openings.picked![end])} onPointerDown={pullEdge(end)} />)}
               </>
             )}
@@ -1227,6 +1267,11 @@ function Stage({
               </>
             )}
           </svg>
+          {step === "openings" && walls.picked !== null && mmPerUnit && back && (
+            <LengthBox key={walls.picked} a={S(back[3])} b={S(back[2])} size={size}>
+              {children}
+            </LengthBox>
+          )}
           {step === "scale" && ends.length === 2 && (
             <LengthBox a={S(ends[0]!)} b={S(ends[1]!)} size={size}>
               {children}
