@@ -23,13 +23,13 @@ export function wallBand(plan: { room: Point[]; walls: (number | null)[]; mmPerU
 }
 
 /** The openings over the drawing, as the clean plan will draw them. */
-export function OpeningMarks({ openings, walls, room, S, unitPx, mmPerUnit, unit, onPick }: { openings: Openings; walls: PlanWalls; room: Point[]; S: (p: Point) => Point; /** Screen pixels to a unit of the page. */ unitPx: number; mmPerUnit: number; unit: LengthUnit; onPick: (o: OpeningOnWall, e: React.PointerEvent) => void }) {
+export function OpeningMarks({ bare, openings, walls, room, S, unitPx, mmPerUnit, unit, onPick }: { /** Without the walls around them. */ bare?: boolean; openings: Openings; walls: PlanWalls; room: Point[]; S: (p: Point) => Point; /** Screen pixels to a unit of the page. */ unitPx: number; mmPerUnit: number; /** Null without a scale: then nothing says how wide it is. */ unit: LengthUnit | null; onPick: (o: OpeningOnWall, e: React.PointerEvent) => void }) {
   const plan = { room, walls: walls.all, mmPerUnit };
   const mark = (o: OpeningOnWall, key: number | string, on: boolean, press?: (e: React.PointerEvent) => void) => {
     const thick = wallThick(plan, o.wall) * unitPx;
     const { spot, wide, jambs, thin } = openingShape(o, room, S, thick);
     const [a, b, c, d] = [spot(0, 0), spot(wide, 0), spot(wide, thick), spot(0, thick)];
-    const text = formatLength((wide / unitPx) * mmPerUnit, unit, { suffix: false });
+    const text = unit ? formatLength((wide / unitPx) * mmPerUnit, unit, { suffix: false }) : "";
     // Clear of the wall whichever way it runs: words are wider than they are high.
     const side = Math.abs(b.y - a.y) / wide;
     const mid = spot(wide / 2, thick + 14 + side * text.length * 4);
@@ -49,7 +49,7 @@ export function OpeningMarks({ openings, walls, room, S, unitPx, mmPerUnit, unit
   const points = (ring: Point[]) => ring.map((p) => `${S(p).x},${S(p).y}`).join(" ");
   return (
     <>
-      {[room, outerCorners(plan)].map((ring, i) => (
+      {!bare && [room, outerCorners(plan)].map((ring, i) => (
         <polygon key={i} className="fp-walls" points={points(ring)} />
       ))}
       {walls.on &&
@@ -58,7 +58,7 @@ export function OpeningMarks({ openings, walls, room, S, unitPx, mmPerUnit, unit
           return (
             band && (
               <polygon key={i} className={`fp-band${i === walls.picked ? " on" : ""}`} points={points(band)} onPointerDown={(e) => e.button === 0 && (e.preventDefault(), e.stopPropagation(), walls.pick(i))}>
-                <title>{formatLength(wallThick(plan, i) * mmPerUnit, unit)}</title>
+                {unit && <title>{formatLength(wallThick(plan, i) * mmPerUnit, unit)}</title>}
               </polygon>
             )
           );
@@ -71,7 +71,7 @@ export function OpeningMarks({ openings, walls, room, S, unitPx, mmPerUnit, unit
 }
 
 /** Under the drawing: what to mark next, and what can be changed about the one that is picked. */
-export function OpeningTools({ openings, walls, onWalls, onAll, unit }: { openings: Openings; walls: PlanWalls; onWalls: (on: boolean) => void; /** Every wall as thick as the picked one. */ onAll: () => void; unit: LengthUnit }) {
+export function OpeningTools({ openings, walls, onWalls, onAll, unit, unscaled }: { openings: Openings; walls: PlanWalls; onWalls: (on: boolean) => void; /** Every wall as thick as the picked one. */ onAll: () => void; unit: LengthUnit; unscaled?: boolean }) {
   const { picked, first, kind } = openings;
   const one = OPENING_KINDS.find((k) => k.id === kind)!.label.toLowerCase();
   return (
@@ -104,7 +104,7 @@ export function OpeningTools({ openings, walls, onWalls, onAll, unit }: { openin
               </option>
             ))}
           </Select>
-          <Width openings={openings} unit={unit} />
+          {!unscaled && <Width openings={openings} unit={unit} />}
           {picked.opening.kind === "door" && (
             <>
               <button type="button" className="btn" title="Put the hinge at the other edge" onClick={() => openings.flip("flipX")}>

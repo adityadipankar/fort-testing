@@ -1,4 +1,5 @@
 import type { FloorPlan } from "@signal/core";
+import { outerCorners } from "@signal/report";
 
 export type Crop = FloorPlan["crop"];
 export const CROP_SIDES = ["n", "s", "e", "w", "nw", "ne", "sw", "se"] as const;
@@ -46,6 +47,17 @@ export const viewOf = (crop: Crop, space: { width: number; height: number }): Cr
 
 /** A CAD drawing's lines as a part of what is shown: about 0.2 mm across an A3 sheet. */
 export const CAD_LINE = 0.0005;
+
+/** Clear of the walls of the rooms that were picked. */
+const BESIDE_MM = 100;
+/** A crop right around the walls of the rooms on a plan, on the page. */
+export function cropToRooms(plan: Pick<FloorPlan, "room" | "walls" | "moreRooms" | "mmPerUnit" | "width" | "height">): Crop {
+  const by = BESIDE_MM / plan.mmPerUnit;
+  const all = [plan, ...(plan.moreRooms ?? [])].flatMap((r) => outerCorners({ room: r.room, walls: r.walls, mmPerUnit: plan.mmPerUnit }));
+  const [xs, ys] = [all.map((p) => p.x), all.map((p) => p.y)];
+  const [x, y] = [Math.max(0, Math.min(...xs) - by), Math.max(0, Math.min(...ys) - by)];
+  return { x, y, width: Math.min(plan.width, Math.max(...xs) + by) - x, height: Math.min(plan.height, Math.max(...ys) + by) - y };
+}
 
 /** What is shown around a room that nobody has cropped to: enough to tell which rooms are next door. */
 const AROUND_MM = 1200;

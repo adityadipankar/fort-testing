@@ -6,7 +6,7 @@ const NONE: ReadonlySet<number> = new Set();
 const all = (l: PlanShapes, not: ReadonlySet<number>) => l.shapes.flatMap((_, i) => (not.has(i) ? [] : [i]));
 
 /** Picking and deleting a page's lines, with every deletion undoable. `onChange` gets the file as it is after each. */
-export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
+export function usePlanLines(active: boolean, onChange: (svg: string, gone: ReadonlySet<number>) => void) {
   const [lines, setLines] = useState<PlanShapes | null>(null);
   const [picked, setPicked] = useState(NONE);
   /** What was gone after each deletion, and how far back they are. */
@@ -29,7 +29,7 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     setAt(to);
     setPicked(NONE);
     setAimed(NONE);
-    onChange(writePlanShapes(lines, list[to]));
+    onChange(writePlanShapes(lines, list[to]), list[to]);
   };
   const remove = (these: Iterable<number>) => {
     const next = new Set([...gone, ...these]);
@@ -101,6 +101,7 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     /** What a box would pick, shown while it is drawn. */
     aimIn: (a: Point, b: Point) => lines && setAimed(new Set(shapesIn(lines, gone, a, b, apart))),
     pickIn: (a: Point, b: Point, more: boolean) => lines && (setAimed(NONE), pick(shapesIn(lines, gone, a, b, apart), more)),
+    letGo: () => (setPicked(NONE), setAimed(NONE)),
     similar: () => lines && setPicked(shapesLike(lines, gone, picked)),
     ungroup: together.length ? ungroup : undefined,
     showAll: () => gone.size && go(at + 1, [...steps.slice(0, at + 1), NONE]),
