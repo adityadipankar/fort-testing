@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { FloorPlan, LengthUnit } from "@signal/core";
 import { planLooks } from "@signal/report";
 
-type Drawn = Pick<FloorPlan, "width" | "height" | "crop" | "mmPerUnit" | "room">;
+type Drawn = Pick<FloorPlan, "width" | "height" | "crop" | "mmPerUnit" | "room" | "openings">;
 
 /**
  * The architect's drawing and the room traced from its corners, side by side at
@@ -11,7 +11,7 @@ type Drawn = Pick<FloorPlan, "width" | "height" | "crop" | "mmPerUnit" | "room">
  */
 export function PlanLooks({ plan, url, unit, clean, onClean }: { plan: Drawn; url: string; unit: LengthUnit; clean: boolean; onClean: (clean: boolean) => void }) {
   const [over, setOver] = useState(false);
-  const { original, traced, both } = useMemo(() => planLooks(plan, unit, url), [plan.crop, plan.mmPerUnit, plan.room, unit, url]);
+  const { original, traced, both } = useMemo(() => planLooks(plan, unit, url), [plan.crop, plan.mmPerUnit, plan.room, plan.openings, unit, url]);
   const card = (value: boolean, label: string, svg: string) => (
     <div className={`fp-look-card${clean === value ? " on" : ""}`} onClick={() => onClean(value)}>
       <div className="fp-look-head">

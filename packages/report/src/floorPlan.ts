@@ -1,4 +1,4 @@
-import { designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, type DeviceSize, type FloorPlan, type LengthUnit, type PackageContent, type PlanDevice, type PlanDevices, type PlanSpot } from "@signal/core";
+import { designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanSpot } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { sheetDrawingArea, type SheetLegend } from "./export";
 import { esc } from "./svg";
@@ -242,38 +242,41 @@ function walls(pts: Pt[], gaps: [Pt, Pt][]): string {
   return d;
 }
 
+/** An opening as it is drawn, with `at` from the plan to the drawing and walls `thick` in the drawing's units: its cut edges, and its panes or leaf. */
+export function openingShape({ opening, from, to, turned }: OpeningOnWall, room: readonly Pt[], at: (p: Pt) => Pt, thick: number) {
+  const { kind, flipX, flipY } = opening;
+  const turn = room.reduce((sum, a, i) => sum + a.x * room[(i + 1) % room.length]!.y - room[(i + 1) % room.length]!.x * a.y, 0) > 0 ? 1 : -1;
+  const [p, q] = [at(from), at(to)];
+  const wide = Math.hypot(q.x - p.x, q.y - p.y);
+  const u = { x: (q.x - p.x) / wide, y: (q.y - p.y) / wide };
+  // Out of the room, through the wall.
+  const v = { x: u.y * turn, y: -u.x * turn };
+  const spot = (along: number, out: number): Pt => ({ x: p.x + u.x * along + v.x * out, y: p.y + u.y * along + v.y * out });
+  const xy = (e: Pt) => `${n2(e.x)} ${n2(e.y)}`;
+  const line = (a: Pt, b: Pt) => `M${xy(a)}L${xy(b)}`;
+  const jambs = line(spot(0, 0), spot(0, thick)) + line(spot(wide, 0), spot(wide, thick));
+  let thin = "";
+  if (kind === "window") thin = [0, 0.4, 0.6, 1].map((k) => line(spot(0, thick * k), spot(wide, thick * k))).join("");
+  if (kind === "door") {
+    const hinge = !!flipX !== turned ? wide : 0;
+    const face = flipY ? thick : 0;
+    const open = spot(hinge, face + (flipY ? wide : -wide));
+    const [h, shut] = [spot(hinge, face), spot(wide - hinge, face)];
+    const sweep = (open.x - h.x) * (shut.y - h.y) - (open.y - h.y) * (shut.x - h.x) > 0 ? 1 : 0;
+    thin = `${line(h, open)}A${n2(wide)} ${n2(wide)} 0 0 ${sweep} ${xy(shut)}`;
+  }
+  return { kind, wide, spot, jambs, thin };
+}
+
 /** The room drawn afresh from its corners: walls in one even hatch, as areas have on the flowmap, around a white floor, with its doors and windows. */
 export function cleanRoom(plan: Shown, f: PlanFrame): string {
   const at = (p: Pt) => planToPaper(plan, f, p);
   const inside = plan.room.map(at);
   const outside = outerCorners(plan.room, WALL_MM / plan.mmPerUnit).map(at);
   const thick = (WALL_MM / plan.mmPerUnit) * f.perUnit;
-  const turn = inside.reduce((sum, a, i) => sum + a.x * inside[(i + 1) % inside.length]!.y - inside[(i + 1) % inside.length]!.x * a.y, 0) > 0 ? 1 : -1;
-  const openings = openingsOnWalls(plan).map((o) => {
-    const [p, q] = [at(o.from), at(o.to)];
-    const wide = Math.hypot(q.x - p.x, q.y - p.y);
-    const u = { x: (q.x - p.x) / wide, y: (q.y - p.y) / wide };
-    // Out of the room, through the wall.
-    const v = { x: u.y * turn, y: -u.x * turn };
-    return { ...o.opening, turned: o.turned, wide, spot: (along: number, out: number): Pt => ({ x: p.x + u.x * along + v.x * out, y: p.y + u.y * along + v.y * out }) };
-  });
-  const xy = (p: Pt) => `${n2(p.x)} ${n2(p.y)}`;
-  const line = (a: Pt, b: Pt) => `M${xy(a)}L${xy(b)}`;
+  const openings = openingsOnWalls(plan).map((o) => openingShape(o, plan.room, at, thick));
   const drawn = openings
-    .map(({ kind, flipX, flipY, turned, wide, spot }) => {
-      const jambs = line(spot(0, 0), spot(0, thick)) + line(spot(wide, 0), spot(wide, thick));
-      let thin = "";
-      if (kind === "window") thin = [0, 0.4, 0.6, 1].map((k) => line(spot(0, thick * k), spot(wide, thick * k))).join("");
-      if (kind === "door") {
-        const hinge = !!flipX !== turned ? wide : 0;
-        const face = flipY ? thick : 0;
-        const open = spot(hinge, face + (flipY ? wide : -wide));
-        const [h, shut] = [spot(hinge, face), spot(wide - hinge, face)];
-        const sweep = (open.x - h.x) * (shut.y - h.y) - (open.y - h.y) * (shut.x - h.x) > 0 ? 1 : 0;
-        thin = `${line(h, open)}A${n2(wide)} ${n2(wide)} 0 0 ${sweep} ${xy(shut)}`;
-      }
-      return `<g class="fp-opening" data-kind="${kind}"><path d="${jambs}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linecap="square"/>${thin && `<path d="${thin}" fill="none" stroke="${P.ink}" stroke-width="0.2"/>`}</g>`;
-    })
+    .map(({ kind, jambs, thin }) => `<g class="fp-opening" data-kind="${kind}"><path d="${jambs}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linecap="square"/>${thin && `<path d="${thin}" fill="none" stroke="${P.ink}" stroke-width="0.2"/>`}</g>`)
     .join("");
   const outline = walls(outside, openings.map((o) => [o.spot(0, thick), o.spot(o.wide, thick)])) + walls(inside, openings.map((o) => [o.spot(0, 0), o.spot(o.wide, 0)]));
   // An opening is one more outline to the hatch, so its lines stop at it.
@@ -319,6 +322,8 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit): string {
   const pts = plan.room.map((p) => planToPaper(plan, f, p));
   const walls = outerCorners(plan.room, WALL_MM / plan.mmPerUnit).map((p) => planToPaper(plan, f, p));
   const turn = pts.reduce((sum, a, i) => sum + a.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * a.y, 0) > 0 ? 1 : -1;
+  // A door that opens out has its swing where the length would be.
+  const swings = new Set(openingsOnWalls(plan).flatMap((o) => (o.opening.kind === "door" && o.opening.flipY ? [o.wall] : [])));
   return pts
     .map((a, i) => {
       const b = pts[(i + 1) % pts.length]!;
@@ -329,7 +334,7 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit): string {
       const u = { x: (b.x - a.x) / long, y: (b.y - a.y) / long };
       const line = (by: number) => [a, b].map((e) => ({ x: e.x + o.x * by, y: e.y + o.y * by })) as [Pt, Pt];
       const half = (text.length * LETTER) / 2 + 0.5;
-      const blocked = [-half, 0, half].some((k) => isIn({ x: (a.x + b.x) / 2 + o.x * outer + u.x * k, y: (a.y + b.y) / 2 + o.y * outer + u.y * k }, walls));
+      const blocked = swings.has(i) || [-half, 0, half].some((k) => isIn({ x: (a.x + b.x) / 2 + o.x * outer + u.x * k, y: (a.y + b.y) / 2 + o.y * outer + u.y * k }, walls));
       const [p, q] = line(blocked ? -3 : outer);
       const tick = (e: Pt) => `M${n2(e.x - u.x * 0.6 - o.x * 0.6)} ${n2(e.y - u.y * 0.6 - o.y * 0.6)}L${n2(e.x + u.x * 0.6 + o.x * 0.6)} ${n2(e.y + u.y * 0.6 + o.y * 0.6)}`;
       // Read from the bottom or the right of the sheet.

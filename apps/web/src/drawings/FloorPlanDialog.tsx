@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { formatLength, gridStepMm, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, typedUnit, type FloorPlan, type LengthUnit, type Point, type SnapGuide } from "@signal/core";
+import { formatLength, gridStepMm, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
@@ -9,18 +9,21 @@ import { useExitAnimation } from "../ui/useExitAnimation";
 import { CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
 import { findRoom, linesPage, openPlanFile, openStoredPlan, MAX_SVG_BYTES, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
+import { OpeningMarks, OpeningTools } from "./OpeningTools";
 import { PlanLooks } from "./PlanLooks";
 import { keptPart, layerOutline, outlineOf, readPlanShapes, thinFor, writePlanShapes } from "./planShapes";
 import { usePlanLines, type PlanLines } from "./usePlanLines";
+import { useOpenings, type Openings } from "./useOpenings";
 import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
 
-export type PlanStep = "lines" | "crop" | "scale" | "room" | "look";
+export type PlanStep = "lines" | "crop" | "scale" | "room" | "openings" | "look";
 type Step = "page" | PlanStep;
 const STEPS: { id: PlanStep; label: string }[] = [
   { id: "lines", label: "Clean up" },
   { id: "crop", label: "Crop" },
   { id: "scale", label: "Scale" },
   { id: "room", label: "Room" },
+  { id: "openings", label: "Doors and windows" },
   { id: "look", label: "Look" },
 ];
 
@@ -33,6 +36,8 @@ function lastUnit(): LengthUnit | undefined {
     return undefined;
   }
 }
+
+const NO_OPENINGS: PlanOpening[] = [];
 
 /** What the window starts from: a file just picked, or the plan already in the package. */
 export type PlanSource = { file: File } | { plan: FloorPlan; link: string; /** The whole page, when parts of it were deleted. */ full?: string };
@@ -235,6 +240,7 @@ export function FloorPlanDialog({
   const closed = room.length >= 3 && !byHand;
   /** The room drawn afresh, rather than the architect's drawing. */
   const [clean, setClean] = useState(!!stored?.clean);
+  const openings = useOpenings({ active: step === "openings", page, crop, mmPerUnit, room, stored: stored?.openings ?? NO_OPENINGS });
   const removeCorner = (i: number) => {
     // An outline with two corners is no outline.
     if (closed && room.length <= 3) return;
@@ -247,7 +253,7 @@ export function FloorPlanDialog({
     if (!page || !crop || !mmPerUnit || busy) return;
     setBusy(true);
     setError("");
-    const rest = { width: page.width, height: page.height, crop, mmPerUnit, room: room.length >= 3 ? room : [], clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
+    const rest = { width: page.width, height: page.height, crop, mmPerUnit, room: room.length >= 3 ? room : [], openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
@@ -283,19 +289,24 @@ export function FloorPlanDialog({
     setCorner(null);
     if (step === "lines") fitCrop();
     if (step === "crop") thin();
+    openings.letGo();
+    // Whoever marks the openings wants the plan they are drawn on.
+    if (to === "look" && !stored && openings.placed.length) setClean(true);
     setStep(to);
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.key === "Delete" || e.key === "Backspace") && step === "room" && !(e.target as Element).closest?.("input, select")) {
+      if ((e.key === "Delete" || e.key === "Backspace") && (step === "room" || step === "openings") && !(e.target as Element).closest?.("input, select")) {
         e.preventDefault();
-        if (corner !== null) removeCorner(corner);
+        if (step === "openings") openings.remove();
+        else if (corner !== null) removeCorner(corner);
         else if (byHand && room.length) setRoom(room.slice(0, -1));
         return;
       }
       if (e.key !== "Escape") return;
       e.preventDefault();
       // Leave what they were in the middle of first.
+      if (step === "openings" && openings.letGo()) return;
       if (corner !== null) setCorner(null);
       else if (step === "room" && byHand && room.length) setRoom([]);
       else if (!busy) onClose();
@@ -322,7 +333,7 @@ export function FloorPlanDialog({
                 {steps.map((s, i) => (
                   <li key={s.id} className={s.id === step ? "on" : ""} aria-current={s.id === step ? "step" : undefined}>
                     {stored ? (
-                      <button type="button" className="fp-step" disabled={busy || !mayNext || (s.id === "look" && !closed)} title={s.id === "look" && !closed ? "Outline the room first" : undefined} onClick={() => go(s.id)}>
+                      <button type="button" className="fp-step" disabled={busy || !mayNext || ((s.id === "look" || s.id === "openings") && !closed)} title={(s.id === "look" || s.id === "openings") && !closed ? "Outline the room first" : undefined} onClick={() => go(s.id)}>
                         {s.label}
                       </button>
                     ) : (
@@ -340,11 +351,12 @@ export function FloorPlanDialog({
           {step === "page" ? (
             file ? <Pages file={file} picked={pageNo} onPick={(no) => (no === pageNo && page ? setStep(lines.lines ? "lines" : "crop") : void openPage(file, no))} /> : <div className="fp-wait">{!error && <Waiting>Opening the file</Waiting>}</div>
           ) : step === "look" && page && crop && mmPerUnit ? (
-            <PlanLooks plan={{ width: page.width, height: page.height, crop, mmPerUnit, room }} url={page.url} unit={unit} clean={clean} onClean={setClean} />
+            <PlanLooks plan={{ width: page.width, height: page.height, crop, mmPerUnit, room, openings: openings.kept }} url={page.url} unit={unit} clean={clean} onClean={setClean} />
           ) : page && crop && step !== "look" ? (
             <div className="fp-work">
               <Stage
                 lines={lines}
+                openings={openings}
                 page={page}
                 crop={crop}
                 step={step}
@@ -460,6 +472,7 @@ export function FloorPlanDialog({
                   )}
                 </>
               )}
+              {step === "openings" && <OpeningTools openings={openings} unit={unit} />}
               {step === "look" && <p>Pick how the sheet shows the room. You can switch later, and the original is always kept.</p>}
               {step === "room" && (
                 <>
@@ -576,8 +589,13 @@ const NEAR_PX = 12;
 const LINE_PX = 5;
 /** How near another corner's line a corner snaps to it, as on the sketch. */
 const SNAP_PX = 6;
+/** How near a wall a press is on it, and how near an edge the drawing shows it lands on that. */
+const WALL_PX = 24;
+const WALL_REACH_MM = 350;
+const EDGE_PX = 10;
 function Stage({
   lines,
+  openings,
   page,
   crop,
   step,
@@ -596,6 +614,7 @@ function Stage({
   onInside,
 }: {
   lines: PlanLines;
+  openings: Openings;
   page: PlanPage;
   crop: Crop;
   step: Exclude<Step, "page" | "look">;
@@ -788,6 +807,7 @@ function Stage({
       (m) => setView({ ...was, x: was.x + m.clientX - start.x, y: was.y + m.clientY - start.y }),
       (p) => {
         if (step === "scale") onEnds(ends.length === 1 ? [ends[0]!, straight(p, ends[0], shift)] : [p]);
+        else if (step === "openings") openings.press(p, reach(), keys.metaKey || keys.ctrlKey);
         else if (step === "room" && !looking) {
           // A press beside a picked corner lets go of it, rather than starting on another room.
           if (corner !== null) return onCorner(null);
@@ -803,6 +823,9 @@ function Stage({
       },
     );
   };
+  /** The wall's own thickness counts as on it, however small it is drawn. */
+  const reach = () => ({ wall: Math.max(WALL_PX / view!.k, WALL_REACH_MM / mm), edge: EDGE_PX / view!.k });
+  const pullEdge = (end: "from" | "to") => (e: ReactPointerEvent) => follow(e, (m) => openings.pull(end, toPage(m), reach(), m.metaKey || m.ctrlKey));
   const resize = (side: CropSide) => (e: ReactPointerEvent) => {
     const was = crop;
     follow(e, (m, from) => {
@@ -845,6 +868,7 @@ function Stage({
       onPointerDown={press}
       onDoubleClick={(e) => step === "lines" && view && lines.pickAt(toPage(e), LINE_PX / view.k, false, true)}
       onPointerMove={(e) => {
+        if (step === "openings" && view && !e.buttons) return openings.move((e.target as Element).closest(".fp-mark, .fp-corner") && !openings.first ? null : toPage(e), reach(), e.metaKey || e.ctrlKey);
         if (!drawing || !view || e.buttons) return;
         setHover(step === "room" ? next(toPage(e), e).point : straight(toPage(e), ends[0], e.shiftKey));
       }}
@@ -853,6 +877,7 @@ function Stage({
         if (typed || e.buttons) return;
         setHover(null);
         setGuides([]);
+        if (step === "openings" && view) openings.move(null, reach(), false);
       }}
     >
       {view && (
@@ -908,6 +933,12 @@ function Stage({
                 {ends.map((p, i) => (
                   <Knob key={i} at={S(p)} onPointerDown={dragEnd(i)} />
                 ))}
+              </>
+            )}
+            {step === "openings" && mmPerUnit && (
+              <>
+                <OpeningMarks openings={openings} room={room} S={S} unitPx={view.k} mmPerUnit={mmPerUnit} unit={unit} onPick={(o, e) => !openings.first && follow(e, () => undefined, () => openings.pick(o.opening))} />
+                {openings.picked && !openings.first && (["from", "to"] as const).map((end) => <Knob key={end} at={S(openings.picked![end])} onPointerDown={pullEdge(end)} />)}
               </>
             )}
             {step === "room" && room.length > 0 && (

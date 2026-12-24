@@ -295,11 +295,18 @@ const WALLS_MM_PER_PX = 10;
 /** Give up rather than leave someone waiting. */
 const WALLS_MS = 15_000;
 
+/** What was kept of the page, fine enough to see its walls, or `fine` times that: `k` pixels to a unit. */
+export async function wallsPicture(page: PlanPage, crop: Crop, mmPerUnit: number, fine = 1): Promise<{ picture: PlanPicture; k: number } | null> {
+  const k = Math.min(WALLS_PX / Math.max(crop.width, crop.height), mmPerUnit / WALLS_MM_PER_PX) * fine;
+  const picture = await page.picture(crop, crop.width * k, crop.height * k);
+  return picture && { picture, k };
+}
+
 /** The room around a point, as corners in the page's units. Null when no walls close around it. */
 export async function findRoom(page: PlanPage, crop: Crop, mmPerUnit: number, at: Point): Promise<Point[] | null> {
-  const k = Math.min(WALLS_PX / Math.max(crop.width, crop.height), mmPerUnit / WALLS_MM_PER_PX);
-  const picture = await page.picture(crop, crop.width * k, crop.height * k);
-  if (!picture) return null;
+  const seen = await wallsPicture(page, crop, mmPerUnit);
+  if (!seen) return null;
+  const { picture, k } = seen;
   const worker = new Worker(new URL("./planOutline.worker.ts", import.meta.url), { type: "module" });
   try {
     const found = await new Promise<Point[] | null>((resolve) => {
