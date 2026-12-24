@@ -12,7 +12,7 @@ import {
   type LibraryField,
   type LibraryGroup,
 } from "@signal/core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useState, type Ref } from "react";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { MergeLibraryDialog } from "./MergeLibraryDialog";
 import { api, newId } from "../api";
@@ -49,6 +49,9 @@ const sortValue = (p: Product, f: LibraryField, text: (p: Product) => string): s
   : f === "size" ? (guessScreenInches(p) ?? null)
   : text(p) || null;
 
+/** For what shows the library to save it before it goes away. */
+export type LibraryHandle = Pick<ReturnType<typeof useLibrary>, "flush" | "unsaved" | "changed">;
+
 /**
  * The team's library as a spreadsheet: every device, rack and cable the team
  * typed in, saved from a flowmap or imported from a supplier price list. The
@@ -56,7 +59,17 @@ const sortValue = (p: Product, f: LibraryField, text: (p: Product) => string): s
  * budget tiers from here: items without a type or a price, old prices,
  * duplicates, and kinds of item with nothing in a tier.
  */
-export function LibraryView() {
+export function LibraryView({
+  inEditor,
+  itemId,
+  handle,
+}: {
+  /** Opened over a flowmap: nothing here leads away from it. */
+  inEditor?: boolean;
+  /** The item to open on. */
+  itemId?: string;
+  handle?: Ref<LibraryHandle>;
+}) {
   const session = useSession();
   const viewerSeat = session?.seat === "viewer";
   const isAdmin = !!session && session.role !== "member";
@@ -64,6 +77,8 @@ export function LibraryView() {
   // Items an admin keeps out of the Rigg catalog; null while the team doesn't share (or to members).
   const [keptOut, setKeptOut] = useState<Set<string> | null>(null);
   const lib = useLibrary();
+  const { flush, unsaved, changed } = lib;
+  useImperativeHandle(handle, () => ({ flush, unsaved, changed }), [flush, unsaved, changed]);
   const { items, latest, loads } = lib;
   const { tiers, staleDays, currency } = lib.settings;
   const [q, setQ] = useState("");
@@ -74,7 +89,10 @@ export function LibraryView() {
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; ids: string[] } | null>(null);
   const [merging, setMerging] = useState<Product[] | null>(null);
   const [importing, setImporting] = useState(false);
-  const [start, setStart] = useState<{ id: string } | null>(null);
+  const [start, setStart] = useState<{ id: string; pick?: boolean } | null>(null);
+  useEffect(() => {
+    if (itemId && loads) setStart({ id: itemId, pick: true });
+  }, [itemId, loads]);
   // Importing supplier price lists is on paid plans: on Free the button says so and offers the plans.
   const canImport = usePlanIncludes("priceListImport");
   const canCost = usePlanIncludes("costMargin");
@@ -287,13 +305,13 @@ export function LibraryView() {
     <button
       type="button"
       className="btn primary"
-      onClick={() => (canImport ? void lib.flush().then(() => setImporting(true)) : toast(featureLockedText("priceListImport"), { label: "See plans", run: () => navigate("/billing") }))}
+      onClick={() => (canImport ? void lib.flush().then(() => setImporting(true)) : toast(featureLockedText("priceListImport"), inEditor ? undefined : { label: "See plans", run: () => navigate("/billing") }))}
     >
       <Icon name="upload" size="sm" />
       Import price list
     </button>
   );
-  const catalogLink = riggCatalog && (
+  const catalogLink = riggCatalog && !inEditor && (
     <a className="btn" {...linkProps("/library/rigg-catalog")}>
       <Icon name="search" size="sm" />
       Rigg catalog

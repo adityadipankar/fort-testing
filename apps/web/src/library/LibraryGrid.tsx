@@ -74,8 +74,8 @@ interface Props {
   costLocked?: string;
   /** Changes with what the grid is showing (filter, search, order): it then starts from the top again. */
   view: unknown;
-  /** Put the cursor in this item's first cell and start typing (a row just added). */
-  start: { id: string } | null;
+  /** Put the cursor in this item's first cell and start typing (a row just added), or only pick its row. */
+  start: { id: string; pick?: boolean } | null;
   empty: ReactNode;
 }
 
@@ -173,9 +173,10 @@ export function LibraryGrid(p: Props) {
   useEffect(() => {
     const r = p.start ? cells.findIndex((x) => x.id === p.start!.id) : -1;
     if (r < 0) return;
-    setActive({ r, c: 0 });
     setAnchor(null);
-    setEditing({ text: "", typed: false, pick: -1 });
+    setActive({ r, c: 0 });
+    if (p.start!.pick) focusGrid();
+    else setEditing({ text: "", typed: false, pick: -1 });
     reveal({ r, c: 0 });
   }, [p.start]); // eslint-disable-line react-hooks/exhaustive-deps
 

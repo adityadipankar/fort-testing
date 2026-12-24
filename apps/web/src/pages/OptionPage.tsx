@@ -114,6 +114,7 @@ import { MentionPeople, NewThread, ThreadView, currentCommenter, makeCommentActi
 import { useOpenDevices } from "../editor/openDevices";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
+import { CatalogDialog } from "../editor/CatalogDialog";
 import { ProductPicker } from "../editor/ProductPicker";
 import { productTitle } from "../editor/ProductFields";
 import { LoadRows, missingText, poeText } from "../editor/Loads";
@@ -310,6 +311,9 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
   const [multiSel, setMultiSel] = useState<MapItem[]>([]);
   const [addingTemplate, setAddingTemplate] = useState(false);
   const [popup, setPopup] = useState<Popup>(null);
+  const viewerSeat = useSession()?.seat === "viewer";
+  // The team's catalog over the flowmap, opened from the product dropdown.
+  const [catalogOpen, setCatalogOpen] = useState<{ id?: string } | null>(null);
   /** The right-click menu on the map. */
   const [mapMenu, setMapMenu] = useState<{ at: Anchor; items: MenuItem[]; label: string } | null>(null);
   const closeMapMenu = useCallback(() => setMapMenu(null), []);
@@ -543,6 +547,8 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
 
   // Stable: a new callback each render would re-subscribe the key listeners mid-event and drop Esc.
   const closePopup = useCallback(() => setPopup(null), []);
+  const { libraryEdited } = ed;
+  const closeCatalog = useCallback((changed: ReadonlySet<string>) => (setCatalogOpen(null), void libraryEdited(changed)), [libraryEdited]);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
 
   const removeSelected = useCallback(() => {
@@ -578,7 +584,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
   const ready = !!design && !!ed.option;
   useEffect(() => {
     // While an older version is on screen, keys must not change the map underneath.
-    mapKeys.current = ready && !version && !naming ? onMapKey : null;
+    mapKeys.current = ready && !version && !naming && !catalogOpen ? onMapKey : null;
   });
   useEffect(() => {
     if (view !== "map") return;
@@ -1426,10 +1432,12 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
                 const item = await ed.takeFromCatalog(id);
                 if (item) pick.product(item);
               }}
+              onOpenCatalog={viewerSeat ? undefined : (id) => (setPopup(null), setCatalogOpen({ id }))}
               onClose={closePopup}
             />
           ) : null;
         })()}
+      {catalogOpen && <CatalogDialog itemId={catalogOpen.id} onClose={closeCatalog} />}
       {popup?.kind === "newComment" && (
         <Popover anchor={popup.at} onClose={closePopup} width="md">
           <NewThread

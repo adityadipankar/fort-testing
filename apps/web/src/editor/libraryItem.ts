@@ -51,3 +51,13 @@ export function hasStandardValues(product: Product, item: Product, quantity?: nu
 export function factsOf(p: Product): ProductFacts {
   return { name: p.name, brand: p.brand, model: p.model, sku: p.sku, rackUnits: p.rackUnits, powerW: p.powerW, poeDrawW: p.poeDrawW, poeBudgetW: p.poeBudgetW, weightKg: p.weightKg, source: p.source };
 }
+
+/** What to change on a flowmap's copies after library items were edited: only the items in `changed`, and only where a fact differs. */
+export function editedFacts(before: readonly Product[], after: readonly Product[], changed: ReadonlySet<string>, copies: readonly Product[]): { id: string; facts: ProductFacts }[] {
+  return copies.flatMap((copy) => {
+    // Matched as it was before: a new brand or model would no longer match the copy.
+    const was = libraryItemOf(copy, before);
+    const now = was && changed.has(was.id) ? after.find((x) => x.id === was.id) : undefined;
+    return was && now && JSON.stringify(factsOf(was)) !== JSON.stringify(factsOf(now)) ? [{ id: copy.id, facts: factsOf(now) }] : [];
+  });
+}

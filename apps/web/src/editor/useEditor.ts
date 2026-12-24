@@ -24,7 +24,7 @@ import {
 } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, newId } from "../api";
-import { libraryItemOf, type EditInLibrary } from "./libraryItem";
+import { editedFacts, libraryItemOf, type EditInLibrary } from "./libraryItem";
 import { LiveRoom, type LiveStatus, type Peer, type ServerMessage } from "./live";
 
 export type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error";
@@ -471,6 +471,23 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     },
     [flash, library, apply, lookup],
   );
+  /** Read the library again after the catalog was edited: the items changed there bring their facts to this flowmap's copies. Prices stay as each has them. */
+  const libraryEdited = useCallback(
+    async (changed: ReadonlySet<string>) => {
+      if (!changed.size) return;
+      try {
+        const next = await api.library();
+        if (latest.current) {
+          const edits = editedFacts(library, next, changed, Object.values(latest.current.products));
+          if (edits.length) apply(edits.reduce((d, e) => updateProduct(d, e.id, e.facts, lookup), latest.current));
+        }
+        setLibrary(next);
+      } catch {
+        flash("Couldn't read the library again. Refresh to see your changes.");
+      }
+    },
+    [flash, library, apply, lookup],
+  );
   /** Put a Rigg catalog product in the team's library and hand back the item, or null when it failed. */
   const takeFromCatalog = useCallback(
     async (id: string) => {
@@ -494,6 +511,7 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     library,
     saveToLibrary,
     editInLibrary,
+    libraryEdited,
     takeFromCatalog,
     lookup,
     design,

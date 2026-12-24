@@ -28,6 +28,7 @@ export function ProductPicker({
   anchor,
   onPick,
   onTake,
+  onOpenCatalog,
   onClose,
 }: {
   object: DeviceObject;
@@ -41,6 +42,8 @@ export function ProductPicker({
   onPick: (p: Product) => void;
   /** Add a Rigg catalog product to the library and use it. */
   onTake: (catalogId: string) => Promise<void>;
+  /** Open the team's catalog, on this item when one is given. Left out for people who can't change it. */
+  onOpenCatalog?: (id?: string) => void;
   onClose: () => void;
 }) {
   const [q, setQ] = useState("");
@@ -109,6 +112,11 @@ export function ProductPicker({
         </div>
       </span>
       {kind !== "type" && <span className="price">{productPrice(p)}</span>}
+      {kind === "lib" && onOpenCatalog && (
+        <button type="button" className="icon-btn small" title="Edit in the catalog" aria-label={`Edit ${productTitle(p)} in the catalog`} onClick={(e) => (e.stopPropagation(), onOpenCatalog(p.id))} onKeyDown={(e) => e.stopPropagation()}>
+          <Icon name="pencil" size="xs" />
+        </button>
+      )}
     </div>
   );
   return (
@@ -176,9 +184,16 @@ export function ProductPicker({
         <span>
           {total} option{total === 1 ? "" : "s"}
         </span>
-        <span>
-          <kbd>esc</kbd> to close
-        </span>
+        {onOpenCatalog ? (
+          <button type="button" className="btn ghost small" onClick={() => onOpenCatalog()}>
+            <Icon name="library" size="xs" />
+            Open catalog
+          </button>
+        ) : (
+          <span>
+            <kbd>esc</kbd> to close
+          </span>
+        )}
       </div>
     </Popover>
   );

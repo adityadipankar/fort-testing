@@ -35,6 +35,8 @@ export function useLibrary() {
 
   // ── Save ───────────────────────────────────────────────────────────────
   const dirty = useRef(new Set<string>());
+  /** Every item changed since this opened. */
+  const touched = useRef(new Set<string>());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const running = useRef<Promise<void> | null>(null);
   const flush = useCallback((): Promise<void> => {
@@ -72,7 +74,7 @@ export function useLibrary() {
   }, [setItems]);
   const queue = useCallback(
     (ids: Iterable<string>) => {
-      for (const id of ids) dirty.current.add(id);
+      for (const id of ids) (dirty.current.add(id), touched.current.add(id));
       if (!dirty.current.size) return;
       setSaveState("unsaved");
       clearTimeout(timer.current);
@@ -155,5 +157,8 @@ export function useLibrary() {
   /** Changes the server already has (a merge). */
   const replace = useCallback((next: Product[]) => setItems(next), [setItems]);
 
-  return { items, latest, settings, failed, saveState, loads, load, flush, change, undo, redo, remove, replace };
+  const unsaved = useCallback(() => dirty.current.size > 0, []);
+  const changed = useCallback((): ReadonlySet<string> => touched.current, []);
+
+  return { unsaved, changed, items, latest, settings, failed, saveState, loads, load, flush, change, undo, redo, remove, replace };
 }
