@@ -1,5 +1,5 @@
 import type { Point } from "@signal/core";
-import type { Crop } from "./crop";
+import { CAD_LINE, type Crop } from "./crop";
 
 /**
  * A page's own lines, one by one, so what isn't needed can be deleted before
@@ -24,6 +24,12 @@ interface Shape {
   line: number;
   /** Words: pressed anywhere in their box, as nobody aims for a letter's edge. */
   words: boolean;
+  /** All of its path is one thing, such as words or a hatch. */
+  whole?: boolean;
+  /** The layer it is on, in a CAD drawing. */
+  layer?: string;
+  /** Shapes with the same one are picked together: a door, a chair, a dimension. */
+  group?: string;
 }
 export interface PlanShapes {
   width: number;
@@ -73,6 +79,11 @@ const attrsOf = (el: Element, not: string[]) =>
     .map((a) => `${a.name}="${a.value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"`)
     .join(" ");
 
+/** What else a CAD drawing says about a shape (cadSvg.ts). */
+const partOf = (el: Element) => ({ layer: el.getAttribute("data-l") ?? undefined, group: el.getAttribute("data-g") ?? undefined });
+/** Blocks look like the others of their name. */
+const lookOf = (el: Element, look: string) => (el.hasAttribute("data-b") ? `block ${el.getAttribute("data-b")}` : el.hasAttribute("data-l") ? `${look} ${el.getAttribute("data-l")}` : look);
+
 /** Null when the file isn't lines Rigg wrote. */
 export function readPlanShapes(svg: string): PlanShapes | null {
   const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
@@ -89,6 +100,8 @@ export function readPlanShapes(svg: string): PlanShapes | null {
     if (m) clips.set(`url(#${c.id})`, m.slice(1).map(Number) as Box);
   }
   const page: Box = [0, 0, w, h];
+  // The width of lines that don't say their own.
+  const thin = Number(root.getAttribute("stroke-width"));
   const shapes: Shape[] = [];
   const walk = (parent: Element, wrap: string, seen: Box) => {
     for (const el of parent.children) {
@@ -108,18 +121,19 @@ export function readPlanShapes(svg: string): PlanShapes | null {
           const [x, y] = [m[0]! * px! + m[2]! * py! + m[4]!, m[1]! * px! + m[3]! * py! + m[5]!];
           return join(b, [x, y, x, y]);
         }, EMPTY);
-        shapes.push({ style: null, d: bare(el), wrap, box: meet(box, inside), look: words ? "words" : "picture", line: 0, words: true });
+        shapes.push({ style: null, d: bare(el), wrap, box: meet(box, inside), look: lookOf(el, words ? "words" : "picture"), line: 0, words: true, whole: true, ...partOf(el) });
         continue;
       }
       const style = attrsOf(el, ["d"]);
       const words = el.getAttribute("class") === "t";
-      const line = el.getAttribute("stroke") ? Number(el.getAttribute("stroke-width")) : 0;
-      const look = words ? "words" : attrsOf(el, ["d", "clip-path"]);
+      const whole = words || el.getAttribute("class") === "g";
+      const line = el.getAttribute("stroke") ? Number(el.getAttribute("stroke-width")) || thin : 0;
+      const look = lookOf(el, words ? "words" : attrsOf(el, ["d", "clip-path", "data-g"]));
       const d = el.getAttribute("d") ?? "";
-      const parts = words ? splitPath(d, false).reduce<{ d: string; box: Box }[]>((one, p) => (one[0] ? [{ d: one[0].d + p.d, box: join(one[0].box, p.box) }] : [p]), []) : splitPath(d, el.getAttribute("fill") === "none");
+      const parts = whole ? splitPath(d, false).reduce<{ d: string; box: Box }[]>((one, p) => (one[0] ? [{ d: one[0].d + p.d, box: join(one[0].box, p.box) }] : [p]), []) : splitPath(d, el.getAttribute("fill") === "none");
       for (const p of parts) {
         const box = meet(p.box, inside);
-        if (box[0] <= box[2] && box[1] <= box[3]) shapes.push({ style, d: p.d, wrap, box, look, line, words });
+        if (box[0] <= box[2] && box[1] <= box[3]) shapes.push({ style, d: p.d, wrap, box, look, line, words, whole, ...partOf(el) });
       }
     }
   };
@@ -134,8 +148,8 @@ export function writePlanShapes({ open, defs, shapes }: PlanShapes, gone: Readon
   let was: Shape | null = null;
   for (const [i, s] of shapes.entries()) {
     if (gone.has(i)) continue;
-    // Words stay a path each, to be picked as one the next time.
-    if (was && s.style !== null && !s.words && was.style === s.style && was.wrap === s.wrap) {
+    // Words and hatches stay a path each, to be picked as one the next time.
+    if (was && s.style !== null && !s.whole && was.style === s.style && was.wrap === s.wrap) {
       out.push(s.d);
       continue;
     }
@@ -145,6 +159,30 @@ export function writePlanShapes({ open, defs, shapes }: PlanShapes, gone: Readon
   }
   close(was);
   return out.join("") + "</svg>";
+}
+
+/** With lines as thin as they should be when only this much of the page is shown. Only CAD drawings leave that open. */
+export const thinFor = (svg: string, crop: Crop, { steps }: PlanShapes): string =>
+  svg.replace(/^(<svg [^>]*?stroke-width=")\d+(?:\.\d+)?"/, (_, start: string) => `${start}${Math.max(1, Math.round(Math.max(crop.width, crop.height) * CAD_LINE * steps))}"`);
+
+/** A drawing's layers by name, with how many shapes each has and whether any of them show. */
+export function layersOf({ shapes }: PlanShapes, gone: ReadonlySet<number>): { name: string; count: number; on: boolean }[] {
+  const layers = new Map<string, { name: string; count: number; on: boolean }>();
+  for (const [i, { layer }] of shapes.entries()) {
+    if (layer === undefined) continue;
+    let l = layers.get(layer);
+    if (!l) layers.set(layer, (l = { name: layer, count: 0, on: false }));
+    l.count++;
+    if (!gone.has(i)) l.on = true;
+  }
+  return [...layers.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/** These shapes with the rest of the things they are part of. */
+export function togetherWith({ shapes }: PlanShapes, gone: ReadonlySet<number>, these: readonly number[]): number[] {
+  const groups = new Set(these.flatMap((i) => shapes[i]!.group ?? []));
+  if (!groups.size) return [...these];
+  return shapes.flatMap((s, i) => (!gone.has(i) && s.group !== undefined && groups.has(s.group) ? [i] : [])).concat(these.filter((i) => shapes[i]!.group === undefined));
 }
 
 /** The part of the page that what is left takes up, in page units. Null when nothing is. */
@@ -159,7 +197,10 @@ export function keptPart({ shapes, steps, width, height }: PlanShapes, gone: Rea
 /** Everything wholly inside a box drawn on the page, in page units. */
 export function shapesIn({ shapes, steps }: PlanShapes, gone: ReadonlySet<number>, a: Point, b: Point): number[] {
   const [x0, x1, y0, y1] = [Math.min(a.x, b.x) * steps, Math.max(a.x, b.x) * steps, Math.min(a.y, b.y) * steps, Math.max(a.y, b.y) * steps];
-  return shapes.flatMap((s, i) => (!gone.has(i) && s.box[0] >= x0 && s.box[2] <= x1 && s.box[1] >= y0 && s.box[3] <= y1 ? [i] : []));
+  const inside = (s: Shape) => s.box[0] >= x0 && s.box[2] <= x1 && s.box[1] >= y0 && s.box[3] <= y1;
+  // A thing that is partly out of the box isn't in it.
+  const out = new Set(shapes.flatMap((s, i) => (s.group !== undefined && !gone.has(i) && !inside(s) ? [s.group] : [])));
+  return shapes.flatMap((s, i) => (!gone.has(i) && inside(s) && !(s.group !== undefined && out.has(s.group)) ? [i] : []));
 }
 
 /** Everything that looks like what is picked: the same line or fill, or all words. */

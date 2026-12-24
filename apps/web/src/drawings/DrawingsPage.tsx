@@ -667,7 +667,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               {!issue && planRooms.some((r) => mayEdit || r.part) && (
                 <div className="section">
                   <h3>Floor plans</h3>
-                  {canEdit && !planRooms.some((r) => r.part) && <p className="faint">Add the architect's plan of each room, from a PDF or a picture.</p>}
+                  {canEdit && !planRooms.some((r) => r.part) && <p className="faint">Add the architect's plan of each room, from a PDF, a DWG or DXF drawing, or a picture.</p>}
                   <div className="dp-rooms">
                     {planRooms.map(({ part, ...r }) =>
                       part ? (
