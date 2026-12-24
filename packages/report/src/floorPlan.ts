@@ -155,14 +155,20 @@ export function planSheet(plan: FloorPlan, optionId: string, content: PackageCon
   return { space, legend, devices, frame: planFrame(plan, space, unit) };
 }
 
+/** The room's walls as they were outlined, drawn firmly over the architect's lines. */
+export const planRoom = (plan: Pick<FloorPlan, "room" | "crop">, f: PlanFrame) =>
+  plan.room.length < 3 ? "" : `<path class="fp-walls" d="M${plan.room.map((p) => planToPaper(plan, f, p)).map((p) => `${n2(p.x)} ${n2(p.y)}`).join("L")}Z" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
+
 /** The plan as it prints. `href` is a link to the stored drawing. */
-export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = []): string {
+export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], outline = false): string {
   const f = planFrame(plan, space, unit);
   const c = plan.crop;
   const n = (v: number) => +v.toFixed(3);
+  // Walls outside the crop are cut off with the rest of the plan, a hair past its edge so one along it keeps its full line.
+  const kept = `x="${n(f.x - 1)}" y="${n(f.y - 1)}" width="${n(f.width + 2)}" height="${n(f.height + 2)}"`;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="Floor plan">` +
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
-    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${devicesSvg(plan, f, space, placed)}</svg>`
+    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${outline && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, f)}</svg>` : ""}${devicesSvg(plan, f, space, placed)}</svg>`
   );
 }

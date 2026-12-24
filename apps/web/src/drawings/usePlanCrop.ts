@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FloorPlan, PackagePart, Placing } from "@signal/core";
-import { planOutline, type PlanFrame } from "@signal/report";
+import { planOutline, planRoom, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R, ROTATE_HANDLE_R } from "../ui/selectionStyle";
 import { CROP_SIDES, handleAt, leastView, moveCrop, pullCrop, viewOf, type Crop, type CropSide, type CropView } from "./crop";
@@ -163,7 +163,7 @@ export function usePlanCrop({
       const f: Crop = { x: kept.x * b.px, y: kept.y * b.px, width: kept.width * b.px, height: kept.height * b.px };
       const box = (x: number, y: number, w: number, h: number, cls: string) => `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
       html =
-        `<svg width="${s.space.width}" height="${s.space.height}" overflow="hidden" pointer-events="none">${(s.devices?.placed ?? []).map((x) => planOutline(plan, at, x.size, x)).join("")}` +
+        `<svg width="${s.space.width}" height="${s.space.height}" overflow="hidden" pointer-events="none">${planRoom(plan, at)}${(s.devices?.placed ?? []).map((x) => planOutline(plan, at, x.size, x)).join("")}` +
         `<path fill="${palette.print.paper}" fill-opacity="0.5" fill-rule="evenodd" d="M0 0H${s.space.width}V${s.space.height}H0zM${kept.x} ${kept.y}h${kept.width}v${kept.height}h${-kept.width}z"/></svg>` +
         `<g transform="scale(${px})">${box(f.x, f.y, f.width, f.height, "fp-crop-frame")}${CROP_SIDES.map((side) => {
           const p = handleAt(side, f);

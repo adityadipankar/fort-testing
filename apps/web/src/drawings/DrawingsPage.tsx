@@ -1,8 +1,9 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
 import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, placesPatch, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type Placing, type PlacesPatch, type RoomDesign } from "@signal/core";
-import { changedSheets, renderPackage, type PackageRenderInput } from "@signal/report";
+import { changedSheets, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { api, newId } from "../api";
+import { exportElevations } from "../editor/exports";
 import { Field } from "../editor/PropertiesPanel";
 import { useTabTitle } from "../desktopTabs";
 import { ago } from "../pages/HomePage";
@@ -32,7 +33,7 @@ import { PLACING_CSS, usePlanPlacing } from "./usePlanPlacing";
 import { PlanTools } from "./PlanTools";
 import { CROP_CSS, usePlanCrop } from "./usePlanCrop";
 import { useWallPlacing } from "./useWallPlacing";
-import { WallDevice } from "./WallDevice";
+import { ExportElevations, WallSheets } from "./WallSheets";
 
 const partId = () => newId("dp");
 const SHEET_CSS = PLACING_CSS + CROP_CSS;
@@ -42,7 +43,6 @@ const unlessSame = <T,>(next: T) => (now: T) => (JSON.stringify(now) === JSON.st
 /** Where a part's drawing is edited. */
 const partLink = (p: PackagePart) => {
   const flowmap = `/options/${p.optionId}`;
-  if (p.kind === "elevations") return { to: `${flowmap}/elevations`, label: "Open wall elevations" };
   if (p.kind === "cables") return { to: `${flowmap}/cables`, label: "Open cable schedule" };
   return { to: flowmap, label: "Open flowmap" };
 };
@@ -287,6 +287,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const pickSheet = useCallback((id: string) => setSel({ kind: "block", id }), []);
   const placing = usePlanPlacing({ content: drawnContent, canEdit, onPlace, onPickSheet: pickSheet });
   const hanging = useWallPlacing({ content: drawnContent, canEdit, onMove, onPickSheet: pickSheet });
+  const carried = placing.carried ?? hanging.carried;
   const lockPlan = (id: string, locked: boolean) =>
     update((d) => ({
       ...d,
@@ -431,6 +432,22 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       toast("Couldn't build the PDF. Try again.");
     } finally {
       setBusy(false);
+    }
+  };
+  /** One room's elevations on their own. */
+  const exportWalls = async (part: PackagePart, format: "pdf" | "dxf") => {
+    const f = content?.flowmaps[part.optionId];
+    if (!f || !draft || !doc) return;
+    try {
+      await exportElevations(format, hanging.partOf(part.id)?.walls ?? [], (title) => sheetsDocument(draft.head, sheetsOf(part.id).map((p) => p.html), title), {
+        optionId: part.optionId,
+        room: { name: f.roomName, code: f.roomCode },
+        name: f.name,
+        unit: doc.unit,
+      });
+    } catch (e) {
+      console.error(e);
+      toast("Couldn't make that file. Try again, or pick another format.");
     }
   };
   const startIssue = async () => {
@@ -582,7 +599,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               <div className="section">
                 <p>{selected.kind === "floor" ? roomOf(selected) : flowmaps.find((f) => f.id === selected.optionId)?.label}</p>
                 <p className="faint">
-                  {count(sheetsOf(selected.id).length, "sheet")}: {sheetsOf(selected.id).map((p) => p.number).join(", ")}
+                  {sheetsOf(selected.id).length ? `${count(sheetsOf(selected.id).length, "sheet")}: ${sheetsOf(selected.id).map((p) => p.number).join(", ")}` : "No sheets yet"}
                 </p>
                 {selected.plan && (
                   <p className="faint">
@@ -602,14 +619,19 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     onReplace={() => void addPlan({ optionId: selected.optionId, name: roomOf(selected) }, selected.id)}
                   />
                 )}
-                {selected.kind !== "floor" && flowmaps.some((f) => f.id === selected.optionId) && (
-                  <a className="btn" {...fileLinkProps(partLink(selected).to)}>
-                    <Icon name="flow" size="sm" /> {partLink(selected).label}
-                  </a>
+                {selected.kind !== "floor" && (
+                  <div className="btn-row">
+                    {selected.kind === "elevations" && sheetsOf(selected.id).length > 0 && <ExportElevations onExport={(format) => void exportWalls(selected, format)} />}
+                    {flowmaps.some((f) => f.id === selected.optionId) && (
+                      <a className="btn" {...fileLinkProps(partLink(selected).to)}>
+                        <Icon name="flow" size="sm" /> {partLink(selected).label}
+                      </a>
+                    )}
+                  </div>
                 )}
               </div>
               {canEdit && selected.kind === "floor" && <FloorDevices part={selected.id} unit={doc.unit} placing={placing} />}
-              {canEdit && selected.kind === "elevations" && <WallDevice part={selected.id} unit={doc.unit} hanging={hanging} />}
+              {canEdit && selected.kind === "elevations" && <WallSheets part={selected.id} unit={doc.unit} hanging={hanging} onChange={onMove} />}
               {canEdit && (
                 <div className="section">
                   <button className="btn" onClick={() => void remove(selected.id)}>
@@ -698,6 +720,11 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                       <span className="grow ellipsis" title={partName(p)}>
                         {partName(p)}
                       </span>
+                      {p.kind === "elevations" && !!hanging.partOf(p.id)?.unplaced.length && (
+                        <button className="btn outline" aria-label={`Place devices of ${partName(p)}`} onClick={() => setSel({ kind: "block", id: p.id })}>
+                          Place devices
+                        </button>
+                      )}
                       <button className="icon-btn" title="Remove from package" aria-label={`Remove ${partName(p)}`} onClick={() => void remove(p.id)}>
                         <Icon name="close" size="sm" />
                       </button>
@@ -743,10 +770,10 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         </aside>
       </div>
 
-      {placing.carried && (
-        <span className="dp-carried mono" style={{ left: placing.carried.x, top: placing.carried.y }}>
-          <DeviceIcon kind={placing.carried.icon} size="md" />
-          {placing.carried.ref}
+      {carried && (
+        <span className="dp-carried mono" style={{ left: carried.x, top: carried.y }}>
+          <DeviceIcon kind={carried.icon} size="md" />
+          {carried.ref}
         </span>
       )}
       {addAt && <ContextMenu at={addAt} label="Add drawings" items={addItems} onClose={() => setAddAt(null)} />}

@@ -1,5 +1,5 @@
 import { ApiError, mergeDesigns, type Option, type ProjectTree, type Room } from "@signal/client";
-import { applyPlaces as withPlaces, placesPatch, acceptLibraryChanges, libraryChanges, takeAttributes, type LibraryAttribute, type LibraryUpdate,
+import { acceptLibraryChanges, libraryChanges, takeAttributes, type LibraryAttribute, type LibraryUpdate,
   DEFAULT_CABLE_ID_PATTERN,
   resolvePricing,
   type Pricing,
@@ -305,19 +305,6 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     [schedule, readOnly],
   );
 
-  /** Change where devices are, and nothing else: heights, walls and distances can still be measured again once the flowmap is approved. */
-  const applyPlaces = useCallback(
-    (change: RoomDesign) => {
-      if (!readOnly) return apply(change);
-      if (viewOnly || !latest.current) return;
-      const next = withPlaces(latest.current, placesPatch(latest.current, change));
-      latest.current = next;
-      setHistory((h) => (h ? { past: pushStep(h.past, h.present, next), present: next, future: [] } : h));
-      schedule();
-    },
-    [apply, schedule, readOnly, viewOnly],
-  );
-
   /**
    * Every cable gets its ID (C-012…) as soon as it exists: new connections,
    * pasted copies, and older flowmaps made before cable IDs, so the IDs on
@@ -554,7 +541,6 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     canUndo: (history?.past.length ?? 0) > 0,
     canRedo: (history?.future.length ?? 0) > 0,
     apply,
-    applyPlaces,
     updateRecords,
     undo,
     redo,

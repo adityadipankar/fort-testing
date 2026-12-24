@@ -8,7 +8,7 @@ import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { useExitAnimation } from "../ui/useExitAnimation";
 import { CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
 import { findRoom, openPlanFile, openStoredPlan, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
-import { movedCorner, nextCorner, onGrid, type CornerSnap, type PlanGrid } from "./roomSnap";
+import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
 
 export type PlanStep = "crop" | "scale" | "room";
 type Step = "page" | PlanStep;

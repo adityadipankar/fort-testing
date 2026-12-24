@@ -103,8 +103,9 @@ type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend
 /** The smallest a flow drawing prints, in mm per drawing unit, before it is split: product names (7 units) at about 3.5 pt. */
 const FLOW_MIN_MM = 0.17;
 
-/** The walls a package draws for one of its flowmaps, a sheet each. */
-export const packageWalls = (design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes">) => wallElevations(design, content.sizes ? designLookup(design) : none, content.deviceTypes, { sizes: !!content.sizes }).walls;
+/** The walls a package draws for one of its flowmaps, a sheet each, and the wall devices nobody has put on one. */
+export const packageElevations = (design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes">) => wallElevations(design, content.sizes ? designLookup(design) : none, content.deviceTypes, { sizes: !!content.sizes });
+export const packageWalls = (design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes">) => packageElevations(design, content).walls;
 
 /** The sheets of one part, without their numbers. `ctx` is what takes space on every sheet. */
 function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent, ctx: Pick<DrawingSheetInput, "paper" | "revisions">): Drawn[] {
@@ -114,7 +115,7 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
     case "floor": {
       if (!part.plan) return [];
       const { space, legend, devices, frame } = planSheet(part.plan, part.optionId, content);
-      return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key, devices?.placed), kind: "Floor plan", name: "", scale: frame.scaleLabel, legend, file: part.plan.key }];
+      return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key, devices?.placed, content.outlines), kind: "Floor plan", name: "", scale: frame.scaleLabel, legend, file: part.plan.key }];
     }
     case "elevations":
       return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name });

@@ -5,7 +5,6 @@ import {
   drawingHtml,
   drawingSheetHtml,
   elevationsDxf,
-  elevationSheetsHtml,
   flowDrawingSvg,
   flowDxf,
   flowSheetSvg,
@@ -132,14 +131,14 @@ export async function exportFlowmap(
   if (!paid) logged("option", ctx.optionId, format, "flowmap");
 }
 
-/** Download the wall elevations: a PDF with a sheet for each wall, or all of them in one DXF at full size. */
-export async function exportElevations(format: "pdf" | "dxf", walls: WallElevation[], design: RoomDesign, ctx: DrawingContext & { optionId: string; unit: LengthUnit }) {
+/** Download a room's wall elevations from its drawing package: its sheets as a PDF (`html`), or all the walls in one DXF at full size. */
+export async function exportElevations(format: "pdf" | "dxf", walls: WallElevation[], html: (title: string) => string, ctx: DrawingContext & { optionId: string; unit: LengthUnit }) {
   const paid = needsPaidPlan(format);
   if (paid && !(await planAllows("option", ctx.optionId, format, "elevations"))) return;
-  ctx = withRevision(ctx, design);
   const name = fileName([...base(ctx), "Elevations"], EXT[format]);
+  const title = name.replace(/\.pdf$/, "");
   if (format === "dxf") downloadDxf(name, elevationsDxf(walls, ctx.unit));
-  else printHtml(elevationSheetsHtml({ walls, unit: ctx.unit, name: ctx.name, project: ctx.project, room: ctx.room?.name, revision: ctx.revision, revisions: design.revisions }), name.replace(/\.pdf$/, ""));
+  else printHtml(html(title), title);
   if (!paid) logged("option", ctx.optionId, format, "elevations");
 }
 
