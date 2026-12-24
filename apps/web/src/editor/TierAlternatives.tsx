@@ -18,7 +18,7 @@ import {
   type RoomDesign,
   type TeamTier,
 } from "@signal/core";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 import type { Anchor } from "../ui/Popover";
@@ -44,22 +44,38 @@ interface Props {
 }
 
 /**
- * The selected device's budget tiers: what it is on the drawing, and what it
- * becomes in each of the team's other tiers. Tiers left empty use what's on
- * the drawing. Hidden while there's nothing to show and nothing to edit.
+ * The selected device in each of the team's budget tiers, worked like the BOM:
+ * the tiers as a switch beside the title, and one set of details below for the
+ * tier chosen. The drawing's own tier shows `children`; the others show what
+ * the device becomes there. Hidden while there's nothing to show and nothing
+ * to edit, which leaves the children alone.
  */
-export function TierAlternatives(p: Props) {
+export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (product: Product, extras?: BomItem[]) => ReactNode }) {
   const { product, design, readOnly, apply } = p;
   const tiers = teamTiers(p.pricing);
   const mine = design.tiers?.[product.id];
-  const [open, setOpen] = useState<string | null>(null);
-  const has = tiers.some((t) => mine?.alternatives[t.id]);
+  const [picked, setPicked] = useState<string>(BASE_TIER);
   // What the library's tier picks can fill in, for this device and for the whole flowmap.
   const fills = useMemo(() => (readOnly ? [] : tierFill(design, p.library, p.lookup, p.pricing)), [readOnly, design, p.library, p.lookup, p.pricing]);
   const here = fills.filter((f) => f.productId === product.id);
-  if (tiers.length < 2 || (readOnly && !has)) return null;
-
+  const has = tiers.some((t) => mine?.alternatives[t.id]);
   const base = tiers.find((t) => t.id === BASE_TIER)!;
+  if (tiers.length < 2 || (readOnly && !has))
+    return (
+      <>
+        <h3>Device</h3>
+        {p.children}
+        {p.lineTotal(product)}
+      </>
+    );
+
+  // A tier removed from the team's settings while it was open.
+  const tier = tiers.find((t) => t.id === picked) ?? base;
+  const chosen = (t: TeamTier) => {
+    const alt = mine?.alternatives[t.id];
+    return alt && p.lookup(alt.productId);
+  };
+  const trouble = (t: TeamTier) => (chosen(t) ? [...new Set(tierDesign(design, { [product.id]: t.id }).problems.map((x) => x.message))] : []);
   // Other products with tiers, one entry per set, that this one can be chosen together with.
   const others = tierGroups(design, p.pricing).filter((g) => !(g.productIds.length === 1 && g.productIds[0] === product.id));
   const together = others.find((g) => g.productIds.includes(product.id));
@@ -70,29 +86,54 @@ export function TierAlternatives(p: Props) {
       .filter((x): x is Product => !!x)
       .map(productTitle)
       .join(", ");
+  const other = tier.id === BASE_TIER ? undefined : chosen(tier);
   return (
-    <div className="section">
-      <h3>Budget tiers</h3>
-      <div className="tier-list">
-        {tiers.map((t) =>
-          t.id === BASE_TIER ? (
-            <div key={t.id} className="tier-row">
-              <span className="tier-name ellipsis">{t.name}</span>
-              <span className="tier-same grow">
-                <span className="ellipsis">{productTitle(product)}</span>
-                <span className="muted text-caption">On the drawing · {productPrice(product)}</span>
-              </span>
-            </div>
-          ) : (
-            <TierRow key={t.id} {...p} tier={t} base={base} open={open === t.id} setOpen={(v) => setOpen(v ? t.id : null)} />
-          ),
-        )}
+    <>
+      <div className="tier-head">
+        <h3>Device</h3>
+        <div className="seg" role="group" aria-label="Budget tier">
+          {tiers.map((t) => {
+            const x = t.id === BASE_TIER ? product : chosen(t);
+            const problems = trouble(t);
+            return (
+              <button
+                key={t.id}
+                className={t === tier ? "on" : x ? "" : "same"}
+                aria-pressed={t === tier}
+                onClick={() => setPicked(t.id)}
+                title={[`${t.name}: ${x ? `${productTitle(x)}, ${productPrice(x)}` : `same as ${base.name}`}`, ...problems].join("\n")}
+              >
+                <span className="ellipsis">{t.name}</span>
+                {problems.length > 0 && <Icon name="alert" size="xs" />}
+              </button>
+            );
+          })}
+        </div>
       </div>
+      {tier.id === BASE_TIER ? (
+        <>
+          {p.children}
+          {p.lineTotal(product)}
+        </>
+      ) : other ? (
+        <TierDetails key={tier.id} {...p} tier={tier} base={base} other={other} problems={trouble(tier)} />
+      ) : (
+        <>
+          <p className="hint">
+            {tier.name} uses the same device as {base.name}.
+          </p>
+          {!readOnly && (
+            <button className="btn" onClick={(e) => p.pick(tier.id, anchorAt(e))}>
+              <Icon name="plus" size="xs" /> Add alternative
+            </button>
+          )}
+        </>
+      )}
       {fills.length > 0 && (
         <div className="tier-fill">
           {here.length > 0 && (
             <button className="btn" onClick={() => apply(applyTierFill(design, here))} title={here.map((f) => `${f.tier.name}: ${productTitle(f.product)}, ${productPrice(f.product)}`).join("\n")}>
-              <Icon name="library" size="xs" /> Fill from the library
+              <Icon name="library" size="xs" /> Fill tiers from the library
             </button>
           )}
           {fills.length > here.length && (
@@ -123,9 +164,11 @@ export function TierAlternatives(p: Props) {
           </Select>
         </Field>
       )}
-    </div>
+    </>
   );
 }
+
+const anchorAt = (e: React.MouseEvent): Anchor => ({ x: e.clientX - 380, y: e.clientY - 40 });
 
 /**
  * With nothing selected: the tiers the library's picks can fill across the
@@ -150,119 +193,92 @@ export function TierFillSection({ design, library, lookup, pricing, readOnly, ap
   );
 }
 
-function TierRow(p: Props & { tier: TeamTier; base: TeamTier; open: boolean; setOpen: (v: boolean) => void }) {
-  const { tier, product, design, readOnly, apply } = p;
-  const alt = design.tiers?.[product.id]?.alternatives[tier.id];
-  const other = alt && p.lookup(alt.productId);
-  const at = (e: React.MouseEvent): Anchor => ({ x: e.clientX - 380, y: e.clientY - 40 });
-  if (!alt || !other)
-    return (
-      <div className="tier-row">
-        <span className="tier-name ellipsis">{tier.name}</span>
-        {readOnly ? (
-          <span className="muted grow">Same as {p.base.name}</span>
-        ) : (
-          <button className="btn ghost tier-add" onClick={(e) => p.pick(tier.id, at(e))} title={`Choose what this becomes in ${tier.name}. Left empty, it stays the same as ${p.base.name}.`}>
-            <Icon name="plus" size="xs" /> Add alternative
-          </button>
-        )}
-      </div>
-    );
-  const extras = alt.extras ?? [];
+/** What the device becomes in one tier: the same fields as the device on the drawing, and what comes with it. */
+function TierDetails(p: Props & { tier: TeamTier; base: TeamTier; other: Product; problems: string[]; lineTotal: (product: Product, extras?: BomItem[]) => ReactNode }) {
+  const { tier, product, other, design, readOnly, apply } = p;
+  const extras = design.tiers?.[product.id]?.alternatives[tier.id]?.extras ?? [];
   const setExtras = (next: BomItem[]) => apply(setAlternativeExtras(design, product.id, tier.id, next));
   const setExtra = (id: string, patch: Partial<BomItem>) => setExtras(extras.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const sameCurrency = other.unitPrice.amount && product.unitPrice.amount && other.unitPrice.currency === product.unitPrice.currency;
   const diff = sameCurrency ? other.unitPrice.amount - product.unitPrice.amount : null;
-  const problems = [...new Set(tierDesign(design, { [product.id]: tier.id }).problems.map((x) => x.message))];
   const uses = productUseCount(design, other.id);
   return (
     <>
-      <div className="tier-row">
-        <span className="tier-name ellipsis">{tier.name}</span>
-        <button className={`product-btn tier-product ${p.open ? "on" : ""}`} aria-expanded={p.open} onClick={() => p.setOpen(!p.open)}>
-          <Logo brand={other.brand} name={other.name} size="row" />
-          <span className="grow">
-            <div className="sku ellipsis">{productTitle(other)}</div>
-            <div className={`sub ellipsis ${other.unitPrice.amount ? "" : "unset"}`}>
-              {productPrice(other)}
-              {diff !== null && diff !== 0 && ` (${diff > 0 ? "+" : "−"}${formatMoney({ ...other.unitPrice, amount: Math.abs(diff) }).replace(/\.00$/, "")})`}
-            </div>
-          </span>
-          <Icon name={p.open ? "caretUp" : "chevron"} size="xs" />
-        </button>
-      </div>
-      {problems.map((m) => (
+      <button className="product-btn" disabled={readOnly} title={readOnly ? undefined : `Pick another product for ${tier.name}`} onClick={(e) => p.pick(tier.id, anchorAt(e))}>
+        <Logo brand={other.brand} name={other.name} size="md" />
+        <span className="grow">
+          <div className="sku ellipsis">{productTitle(other)}</div>
+          <div className={`sub ellipsis ${other.unitPrice.amount ? "" : "unset"}`} title={diff ? `Compared with ${p.base.name}` : undefined}>
+            {productPrice(other)}
+            {!!diff && ` (${diff > 0 ? "+" : "−"}${formatMoney({ ...other.unitPrice, amount: Math.abs(diff) }).replace(/\.00$/, "")})`}
+          </div>
+        </span>
+        {!readOnly && <Icon name="chevron" />}
+      </button>
+      {p.problems.map((m) => (
         <div key={m} className="tier-note text-caption" role="status">
           <Icon name="alert" size="xs" /> <span>{m}. The cable is still counted.</span>
         </div>
       ))}
-      {p.open && (
-        <div className="tier-edit">
-          {!readOnly && (
-            <div className="row">
-              <button className="btn grow" onClick={(e) => p.pick(tier.id, at(e))}>
-                Change
-              </button>
-              <button className="btn grow" onClick={() => (p.setOpen(false), apply(setAlternative(design, product.id, tier.id, undefined)))} title={`${tier.name} goes back to the same as ${p.base.name}`}>
-                Remove
-              </button>
-            </div>
-          )}
-          <ProductFields
-            product={other}
-            design={design}
-            readOnly={readOnly}
-            currency={p.currency}
-            pricing={p.pricing}
-            rackUnits={p.object.placement.kind === "rack"}
-            loads={other.poeBudgetW || other.category === "network" ? "poe-supply" : other.poeDrawW ? "poe-draw" : "device"}
-            onChange={(patch) => apply(updateProduct(design, other.id, patch, p.lookup))}
-            library={p.library}
-            inLibrary={p.library.some((x) => x.id === other.id)}
-            onSaveToLibrary={() => p.saveToLibrary(other)}
-          />
-          {uses === 1 && <div className="muted text-caption">Also used on the drawing. Changes here apply there too.</div>}
-          {(extras.length > 0 || !readOnly) && (
-            <div className="tier-extras">
-              <div className="text-caption muted">Comes with, per device</div>
-              {extras.map((x) => (
-                <div key={x.id} className="tier-extra">
-                  <TextField value={x.name} disabled={readOnly} placeholder="Mount, license…" title="What comes with it" onCommit={(v) => setExtra(x.id, { name: v.trim() })} />
-                  <TextField
-                    value={String(x.quantity)}
-                    type="number"
-                    mono
-                    disabled={readOnly}
-                    title="Quantity for each device"
-                    onCommit={(v) => Number(v) > 0 && setExtra(x.id, { quantity: Number(v) })}
-                  />
-                  <TextField
-                    value={x.unitPrice.amount ? String(x.unitPrice.amount / 100) : ""}
-                    type="number"
-                    mono
-                    placeholder="0.00"
-                    disabled={readOnly}
-                    title={`Unit price, ${x.unitPrice.currency}`}
-                    onCommit={(v) => Number(v) >= 0 && setExtra(x.id, { unitPrice: { ...x.unitPrice, amount: Math.round(Number(v) * 100) } })}
-                  />
-                  {!readOnly && (
-                    <button className="icon-btn small" title="Remove this line" aria-label="Remove this line" onClick={() => setExtras(extras.filter((y) => y.id !== x.id))}>
-                      <Icon name="trash" size="xs" />
-                    </button>
-                  )}
-                </div>
-              ))}
-              {!readOnly && extras.length < 20 && (
-                <button
-                  className="btn ghost tier-add"
-                  onClick={() => setExtras([...extras, BomItem.parse({ id: p.newId("bi"), unitPrice: { amount: 0, currency: other.unitPrice.amount ? other.unitPrice.currency : (p.currency ?? other.unitPrice.currency) } })])}
-                >
-                  <Icon name="plus" size="xs" /> Add a line
+      <ProductFields
+        product={other}
+        design={design}
+        readOnly={readOnly}
+        currency={p.currency}
+        pricing={p.pricing}
+        rackUnits={p.object.placement.kind === "rack"}
+        loads={other.poeBudgetW || other.category === "network" ? "poe-supply" : other.poeDrawW ? "poe-draw" : "device"}
+        onChange={(patch) => apply(updateProduct(design, other.id, patch, p.lookup))}
+        library={p.library}
+        inLibrary={p.library.some((x) => x.id === other.id)}
+        onSaveToLibrary={() => p.saveToLibrary(other)}
+      />
+      {uses === 1 && <div className="muted text-caption">Also used on the drawing. Changes here apply there too.</div>}
+      {(extras.length > 0 || !readOnly) && (
+        <div className="tier-extras">
+          <div className="text-caption muted">Comes with, per device</div>
+          {extras.map((x) => (
+            <div key={x.id} className="tier-extra">
+              <TextField value={x.name} disabled={readOnly} placeholder="Mount, license…" title="What comes with it" onCommit={(v) => setExtra(x.id, { name: v.trim() })} />
+              <TextField
+                value={String(x.quantity)}
+                type="number"
+                mono
+                disabled={readOnly}
+                title="Quantity for each device"
+                onCommit={(v) => Number(v) > 0 && setExtra(x.id, { quantity: Number(v) })}
+              />
+              <TextField
+                value={x.unitPrice.amount ? String(x.unitPrice.amount / 100) : ""}
+                type="number"
+                mono
+                placeholder="0.00"
+                disabled={readOnly}
+                title={`Unit price, ${x.unitPrice.currency}`}
+                onCommit={(v) => Number(v) >= 0 && setExtra(x.id, { unitPrice: { ...x.unitPrice, amount: Math.round(Number(v) * 100) } })}
+              />
+              {!readOnly && (
+                <button className="icon-btn small" title="Remove this line" aria-label="Remove this line" onClick={() => setExtras(extras.filter((y) => y.id !== x.id))}>
+                  <Icon name="trash" size="xs" />
                 </button>
               )}
             </div>
+          ))}
+          {!readOnly && extras.length < 20 && (
+            <button
+              className="btn ghost tier-add"
+              onClick={() => setExtras([...extras, BomItem.parse({ id: p.newId("bi"), unitPrice: { amount: 0, currency: other.unitPrice.amount ? other.unitPrice.currency : (p.currency ?? other.unitPrice.currency) } })])}
+            >
+              <Icon name="plus" size="xs" /> Add a line
+            </button>
           )}
         </div>
+      )}
+      {p.lineTotal(other, extras)}
+      {!readOnly && (
+        <button className="btn ghost" onClick={() => apply(setAlternative(design, product.id, tier.id, undefined))} title={`${tier.name} goes back to the same as ${p.base.name}`}>
+          <Icon name="trash" size="xs" /> Remove from {tier.name}
+        </button>
       )}
     </>
   );
