@@ -75,6 +75,24 @@ describe("a flowmap from a plan", () => {
     expect(cables([c("codec", "LAN", "switch", "Port", { cable_type: "string" })])[0]).toMatch(/no cable type "string".*hdmi/);
   });
 
+  it("adds no rack unless the plan or the sketch has one", () => {
+    const { design: d } = made({ devices: [{ key: "tv", type: "display_65" }] });
+    expect(d.racks).toEqual([]);
+    expect(Object.values(d.products).filter((p) => p.category === "rack")).toEqual([]);
+    expect(problems({ devices: [{ key: "sw", type: "poe_switch_24", rack: "Rack 1" }] })[0]).toContain('no rack "Rack 1"');
+    const survey = RoomDesign.parse({ ...emptyDesign(), racks: [{ id: "rk_s", ref: "RK-01", name: "Closet rack", sizeU: 12, location: "", splitUs: [] }] });
+    expect(made({ devices: [{ key: "tv", type: "display_65" }] }, survey).design.racks).toMatchObject([{ id: "rk_s", name: "Closet rack" }]);
+  });
+
+  it("names a type with its own ports without the detail those ports replace", () => {
+    const ports = [{ name: "MIC LINK", signal: "poe", direction: "in" }];
+    const names = (devices: object[]) => made({ devices, add_power: false }).design;
+    const nameOf = (d: Design) => d.products[d.objects[0]!.productId!]!.name;
+    expect(nameOf(names([{ key: "m", type: "table_mic_array", ports }]))).toBe("Table microphone array");
+    expect(nameOf(names([{ key: "m", type: "table_mic_array" }]))).toBe("Table microphone array, Dante");
+    expect(nameOf(names([{ key: "b", type: "video_bar", ports }]))).toBe("All-in-one video bar (camera, mics, speakers)");
+  });
+
   it("keeps rack units it was given, and says when something doesn't fit", () => {
     const rack = (devices: object[], size_u?: number) => ({ racks: [{ name: "R", size_u }], devices, add_power: false });
     const two = made(rack([{ key: "a", type: "amplifier_8ch", rack: "R", rack_unit: 3 }, { key: "b", type: "poe_switch_24", rack: "R" }], 12)).design;

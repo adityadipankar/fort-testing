@@ -158,7 +158,7 @@ const CREATE_FLOWMAP_SCHEMA = obj(
     },
     racks: {
       type: "array",
-      description: "Equipment racks. Leave out if nothing goes in a rack.",
+      description: "Equipment racks, for devices that go in one. Left out: no rack, other than those on the sketch.",
       items: obj({ name: str("e.g. 'Main rack'."), size_u: { type: "integer", minimum: 1, maximum: 60, description: "Height in rack units. Left out: sized to what goes in it." }, location: str("Where it stands, e.g. 'AV closet'.") }, ["name"]),
     },
     devices: {
@@ -366,6 +366,7 @@ function tools(db: Db, deps: McpDeps): Tool[] {
       title: "Create a flowmap",
       description:
         "Creates a new flowmap, the signal flow design of a room, from a plan of its devices, racks and cables. Use it when the person asks for a flowmap or a system design to be made in Rigg. " +
+        "Plan what the person asked for and only what that needs to work, such as power and network, and tell them what you added. " +
         "It starts from the room's sketch (see get_sketch), so surveyed devices are kept. Each call adds one new flowmap and never changes or replaces an existing one. " +
         "If the plan has a mistake, nothing is saved and the answer lists what to fix. Returns the flowmap's id and link, each device's reference, and what Rigg's design checks still find.",
       inputSchema: CREATE_FLOWMAP_SCHEMA,
