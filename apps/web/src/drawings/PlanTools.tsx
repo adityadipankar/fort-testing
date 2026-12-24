@@ -53,6 +53,11 @@ export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace
       {drawnAs}
       <p className="faint">{clean ? "Drawn from the room's corners. Change its outline and it is drawn again." : "Press the drawing on the sheet to crop it."}</p>
       <div className="btn-row">
+        {!clean && !plan.picture && (
+          <button className="btn" title="Delete the lines this sheet doesn't need" onClick={() => onEdit("lines")}>
+            <Icon name="eraser" size="sm" /> Clean up
+          </button>
+        )}
         {!clean && (
           <button className="btn" onClick={() => cropper.start(part)}>
             <Icon name="crop" size="sm" /> Crop
@@ -61,11 +66,11 @@ export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace
         <button className="btn" title="Change the length between two points, which sets the scale" onClick={() => onEdit("scale")}>
           <Icon name="ruler" size="sm" /> Set length
         </button>
+      </div>
+      <div className="btn-row">
         <button className="btn" title="Move, add or remove the room's corners" onClick={() => onEdit("room")}>
           <Icon name="pencil" size="sm" /> Room outline
         </button>
-      </div>
-      <div className="btn-row">
         <button className="btn" onClick={onReplace}>
           <Icon name="upload" size="sm" /> Replace file
         </button>

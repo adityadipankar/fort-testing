@@ -373,7 +373,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   };
   const editPlan = (part: PackagePart, start?: PlanStep) => {
     const link = part.plan && links[part.plan.key];
-    if (link) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source: { plan: part.plan!, link }, partId: part.id, start });
+    if (link) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source: { plan: part.plan!, link, full: part.plan!.full ? links[part.plan!.full] : undefined }, partId: part.id, start });
     else toast("The floor plan is still loading. Try again in a moment.");
   };
   const planDone = (plan: FloorPlan, blob?: Blob) => {

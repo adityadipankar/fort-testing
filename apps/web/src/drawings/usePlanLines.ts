@@ -1,0 +1,81 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Point } from "@signal/core";
+import { shapeAt, shapesIn, shapesLike, writePlanShapes, type PlanShapes } from "./planShapes";
+
+const NONE: ReadonlySet<number> = new Set();
+const all = (l: PlanShapes, not: ReadonlySet<number>) => l.shapes.flatMap((_, i) => (not.has(i) ? [] : [i]));
+
+/** Picking and deleting a page's lines, with every deletion undoable. `onChange` gets the file as it is after each. */
+export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
+  const [lines, setLines] = useState<PlanShapes | null>(null);
+  const [picked, setPicked] = useState(NONE);
+  /** What was gone after each deletion, and how far back they are. */
+  const [steps, setSteps] = useState<ReadonlySet<number>[]>([NONE]);
+  const [at, setAt] = useState(0);
+  const gone = steps[at]!;
+  const start = useCallback((l: PlanShapes | null) => (setLines(l), setPicked(NONE), setSteps([NONE]), setAt(0)), []);
+
+  const go = (to: number, list = steps) => {
+    if (!lines || !list[to]) return;
+    setSteps(list);
+    setAt(to);
+    setPicked(NONE);
+    onChange(writePlanShapes(lines, list[to]));
+  };
+  const remove = (these: Iterable<number>) => {
+    const next = new Set([...gone, ...these]);
+    // An empty page is no floor plan.
+    if (lines && next.size > gone.size && next.size < lines.shapes.length) go(at + 1, [...steps.slice(0, at + 1), next]);
+  };
+  const pick = (these: Iterable<number>, more: boolean) =>
+    setPicked((was) => {
+      if (!more) return new Set(these);
+      const next = new Set(was);
+      const list = [...these];
+      // Pressed again with Shift, one is let go of.
+      if (list.length === 1 && next.delete(list[0]!)) return next;
+      list.forEach((i) => next.add(i));
+      return next;
+    });
+
+  const onKey = useRef((_: KeyboardEvent) => {});
+  onKey.current = (e) => {
+    if (!lines || (e.target as Element).closest?.("input, select")) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+    if ((key === "delete" || key === "backspace") && !mod) remove(picked);
+    else if (mod && key === "z") go(e.shiftKey ? at + 1 : at - 1);
+    else if (mod && key === "y") go(at + 1);
+    else if (mod && key === "a") setPicked(new Set(all(lines, gone)));
+    else if (key === "escape" && picked.size) setPicked(NONE);
+    else return;
+    // The package under the window has keys of its own.
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  useEffect(() => {
+    if (!active) return;
+    const listen = (e: KeyboardEvent) => onKey.current(e);
+    window.addEventListener("keydown", listen, true);
+    return () => window.removeEventListener("keydown", listen, true);
+  }, [active]);
+
+  return {
+    lines,
+    gone,
+    picked,
+    start,
+    pickAt: (p: Point, near: number, more: boolean) => {
+      const i = lines && shapeAt(lines, gone, p, near);
+      if (i !== null) pick([i], more);
+      else if (!more) setPicked(NONE);
+    },
+    pickIn: (a: Point, b: Point, more: boolean) => lines && pick(shapesIn(lines, gone, a, b), more),
+    similar: () => lines && setPicked(shapesLike(lines, gone, picked)),
+    removePicked: () => remove(picked),
+    keepPicked: () => lines && remove(all(lines, picked)),
+    undo: at > 0 ? () => go(at - 1) : undefined,
+    redo: at < steps.length - 1 ? () => go(at + 1) : undefined,
+  };
+}
+export type PlanLines = ReturnType<typeof usePlanLines>;

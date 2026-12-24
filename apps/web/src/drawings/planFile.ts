@@ -22,6 +22,8 @@ export interface PlanPage {
   picture(crop: Crop, widthPx: number, heightPx: number): Promise<PlanPicture | null>;
   /** What to store. */
   file(): Promise<{ blob: Blob; picture: boolean }>;
+  /** A stored page's own lines, as SVG. */
+  svg?: string;
 }
 
 export interface PlanFile {
@@ -63,15 +65,27 @@ export async function openPlanFile(file: File): Promise<PlanFile> {
 export async function openStoredPlan(plan: FloorPlan, link: string): Promise<PlanPage> {
   // Read as a file of our own where storage allows it, so its walls can be found again.
   let url = link;
+  let svg: string | undefined;
   try {
     const res = await fetch(link);
-    if (res.ok) url = URL.createObjectURL(await res.blob());
+    if (res.ok) {
+      const blob = await res.blob();
+      url = URL.createObjectURL(blob);
+      if (!plan.picture) svg = await blob.text();
+    }
   } catch {
     // It can still be shown.
   }
   const page = imagePage(await loadImage(url), url);
   // The size it was saved with: an SVG's own can be rounded.
-  return { ...page, width: plan.width, height: plan.height, file: () => Promise.reject(new Error("It is stored already.")) };
+  return { ...page, svg, width: plan.width, height: plan.height, file: () => Promise.reject(new Error("It is stored already.")) };
+}
+
+/** A page as the lines that were kept of it. */
+export async function linesPage(svg: string, width: number, height: number): Promise<PlanPage> {
+  const blob = new Blob([svg], { type: "image/svg+xml" });
+  const url = URL.createObjectURL(blob);
+  return { ...imagePage(await loadImage(url), url), width, height, file: async () => ({ blob, picture: false }) };
 }
 
 const loadImage = (url: string) =>

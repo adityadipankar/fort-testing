@@ -235,7 +235,7 @@ export function planSvg(input: PlanSvgInput): PlanSvg {
   let st: State = { ...base };
   const stack: State[] = [];
 
-  const draw = (path: ReturnType<typeof pathOf>, how: { fill?: boolean; stroke?: boolean; evenOdd?: boolean }) => {
+  const draw = (path: ReturnType<typeof pathOf>, how: { fill?: boolean; stroke?: boolean; evenOdd?: boolean; words?: boolean }) => {
     if (!path) return;
     const lw = Math.max(HAIRLINE, st.lineWidth * scaleOf(st.ctm));
     const grow = how.stroke ? lw / 2 : 0;
@@ -257,6 +257,7 @@ export function planSvg(input: PlanSvgInput): PlanSvg {
       const dash = st.dash.map((v) => Math.round(v * scaleOf(st.ctm) * STEP));
       if (dash.some((v) => v > 0)) attrs.push(`stroke-dasharray="${dash.join(" ")}"${st.dashAt ? ` stroke-dashoffset="${Math.round(st.dashAt * scaleOf(st.ctm) * STEP)}"` : ""}`);
     } else if (attrs[0] === `fill="none"`) return;
+    if (how.words) attrs.push(`class="t"`);
     shapes++;
     const clip = clipped(st.clips, within(b, st.box) || within(page, st.box) ? null : st.box);
     if (!clip.length) return add(attrs.join(" "), path.d);
@@ -313,7 +314,10 @@ export function planSvg(input: PlanSvgInput): PlanSvg {
     const per = font.isType3Font ? size : size * fm[0]!;
     const h = st.hScale * st.direction;
     const hidden = (st.mode & 3) === 3;
-    const how = { fill: (st.mode & 3) === 0 || (st.mode & 3) === 2, stroke: (st.mode & 3) === 1 || (st.mode & 3) === 2 };
+    const how = { fill: (st.mode & 3) === 0 || (st.mode & 3) === 2, stroke: (st.mode & 3) === 1 || (st.mode & 3) === 2, words: true };
+    // Words are a path of their own, so they can be picked and deleted as one.
+    flush();
+    style = "";
     // Type 3 letters are little drawings of their own.
     const at = times(times(st.ctm, st.text), [h, 0, 0, st.direction, st.x, st.y + st.rise]);
     let x = 0;
@@ -369,6 +373,8 @@ export function planSvg(input: PlanSvgInput): PlanSvg {
       const t = times(at, [1, 0, 0, -1, 0, 0]).map((v) => +(v * STEP).toFixed(3));
       out.push(`<text transform="matrix(${t.join(" ")})" font-family="Arial, sans-serif" font-size="${size}"${font.bold ? ` font-weight="bold"` : ""}${font.italic ? ` font-style="italic"` : ""} fill="${hex(st.fill)}" textLength="${+Math.abs(x).toFixed(2)}" lengthAdjust="spacingAndGlyphs">${xml(plain)}</text>`);
     }
+    flush();
+    style = "";
     if (font.vertical) st.y -= x;
     else st.x += x * h;
   };

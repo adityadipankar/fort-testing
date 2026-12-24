@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { formatLength, gridStepMm, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, typedUnit, type FloorPlan, type LengthUnit, type Point, type SnapGuide } from "@signal/core";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
@@ -7,13 +7,16 @@ import { Select } from "../ui/Select";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { useExitAnimation } from "../ui/useExitAnimation";
 import { CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
-import { findRoom, openPlanFile, openStoredPlan, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
+import { findRoom, linesPage, openPlanFile, openStoredPlan, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
 import { PlanLooks } from "./PlanLooks";
+import { keptPart, outlineOf, readPlanShapes } from "./planShapes";
+import { usePlanLines, type PlanLines } from "./usePlanLines";
 import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
 
-export type PlanStep = "crop" | "scale" | "room" | "look";
+export type PlanStep = "lines" | "crop" | "scale" | "room" | "look";
 type Step = "page" | PlanStep;
 const STEPS: { id: PlanStep; label: string }[] = [
+  { id: "lines", label: "Clean up" },
   { id: "crop", label: "Crop" },
   { id: "scale", label: "Scale" },
   { id: "room", label: "Room" },
@@ -31,7 +34,7 @@ function lastUnit(): LengthUnit | undefined {
 }
 
 /** What the window starts from: a file just picked, or the plan already in the package. */
-export type PlanSource = { file: File } | { plan: FloorPlan; link: string };
+export type PlanSource = { file: File } | { plan: FloorPlan; link: string; /** The whole page, when parts of it were deleted. */ full?: string };
 
 /**
  * Adding a room's floor plan (Aditya, 2026-12-24), one step at a time: which
@@ -86,32 +89,87 @@ export function FloorPlanDialog({
   const [busy, setBusy] = useState(false);
   const making = useRef<ReturnType<PlanPage["file"]> | null>(null);
 
+  // ── The page's own lines ────────────────────────────────────────────────
+  /** The page as it was before anything was deleted, and whether what is kept differs from what is stored. */
+  const whole = useRef<ReturnType<PlanPage["file"]> | null>(null);
+  const [edited, setEdited] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const latest = useRef("");
+  const showLines = useCallback(async (svg: string, width: number, height: number) => {
+    latest.current = svg;
+    const p = await linesPage(svg, width, height);
+    // Only the newest: a big page takes a moment to draw.
+    if (!live.current || latest.current !== svg) return;
+    making.current = p.file();
+    setPage(p);
+  }, []);
+  const lines = usePlanLines(step === "lines", (svg) => {
+    setEdited(true);
+    if (lines.lines) void showLines(svg, lines.lines.width, page?.height ?? lines.lines.height);
+  });
+  const { start: startLines } = lines;
+  /** The crop follows what is left of the page until someone sets it. */
+  const fitted = useRef<Crop | null>(null);
+  const fitCrop = () => {
+    const part = lines.lines && crop && fitted.current && JSON.stringify(crop) === JSON.stringify(fitted.current) && (lines.gone.size ? keptPart(lines.lines, lines.gone) : { x: 0, y: 0, width: page!.width, height: page!.height });
+    if (part) setCrop((fitted.current = part));
+  };
+  const restore = async () => {
+    if (!("plan" in source) || !source.full) return;
+    setBusy(true);
+    try {
+      const svg = await (await fetch(source.full)).text();
+      const all = readPlanShapes(svg);
+      if (!all || !live.current) return;
+      startLines(all);
+      setEdited(true);
+      setRestored(true);
+      await showLines(svg, source.plan.width, source.plan.height);
+    } catch {
+      if (live.current) setError("The whole page couldn't be loaded. Try again in a moment.");
+    } finally {
+      if (live.current) setBusy(false);
+    }
+  };
+
   // ── Open ────────────────────────────────────────────────────────────────
   const live = useRef(true);
   const openPage = useCallback(async (f: PlanFile, no: number) => {
     setPageNo(no);
     setPage(null);
     setStep("crop");
+    startLines(null);
+    setEdited(false);
     try {
       const p = await f.open(no);
       if (!live.current) return;
-      setPage(p);
+      const opened = (making.current = whole.current = p.file());
+      const kept = await opened.catch(() => null);
+      if (!live.current || making.current !== opened) return;
+      const all = kept && !kept.picture ? readPlanShapes(await kept.blob.text()) : null;
+      if (all) {
+        startLines(all);
+        setStep("lines");
+        await showLines(await kept!.blob.text(), p.width, p.height);
+      } else setPage(p);
+      fitted.current = { x: 0, y: 0, width: p.width, height: p.height };
       setCrop({ x: 0, y: 0, width: p.width, height: p.height });
       setEnds([]);
       setLength("");
       setRoom([]);
-      // Get what is stored ready while they crop and measure.
-      making.current = p.file();
-      making.current.catch(() => undefined);
     } catch (e) {
       if (live.current) setError(e instanceof Error ? e.message : "Couldn't read that page.");
     }
-  }, []);
+  }, [startLines, showLines]);
   useEffect(() => {
     live.current = true;
     let opened: PlanFile | undefined;
     const fail = (e: unknown) => live.current && setError(e instanceof Error ? e.message : "That file couldn't be opened.");
-    if ("plan" in source) openStoredPlan(source.plan, source.link).then((p) => live.current && setPage(p), fail);
+    if ("plan" in source) openStoredPlan(source.plan, source.link).then((p) => {
+        if (!live.current) return;
+        setPage(p);
+        if (p.svg) startLines(readPlanShapes(p.svg));
+      }, fail);
     else
       openPlanFile(source.file).then((f) => {
         opened = f;
@@ -124,7 +182,7 @@ export function FloorPlanDialog({
       live.current = false;
       opened?.close();
     };
-  }, [source, openPage]);
+  }, [source, openPage, startLines]);
 
   // ── Scale and room ──────────────────────────────────────────────────────
   const span = ends.length === 2 ? distance(ends) : 0;
@@ -176,11 +234,21 @@ export function FloorPlanDialog({
     setError("");
     const rest = { width: page.width, height: page.height, crop, mmPerUnit, room: room.length >= 3 ? room : [], clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
-      if (stored) return onDone({ ...stored, ...rest });
+      if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
-      const key = await uploadPackagePlan(packageId, blob);
+      const cut = edited && lines.gone.size > 0;
+      if (stored) {
+        const from = stored.full ?? stored.key;
+        // Everything brought back is the page as it was first stored.
+        if (!cut && (restored || !stored.full)) return onDone({ ...stored, ...rest, key: from, full: undefined }, restored ? blob : undefined);
+        if (!cut) return onDone({ ...stored, ...rest });
+        const key = await uploadPackagePlan(packageId, blob);
+        if (live.current) onDone({ ...stored, ...rest, key, full: from }, blob);
+        return;
+      }
+      const [key, full] = await Promise.all([uploadPackagePlan(packageId, blob), cut ? whole.current!.then((w) => uploadPackagePlan(packageId, w.blob)) : undefined]);
       if (!live.current) return;
-      onDone({ key, name: file!.name.slice(0, 300), ...(file!.isPdf ? { page: pageNo! } : {}), ...(picture ? { picture } : {}), ...rest }, blob);
+      onDone({ key, ...(full ? { full } : {}), name: file!.name.slice(0, 300), ...(file!.isPdf ? { page: pageNo! } : {}), ...(picture ? { picture } : {}), ...rest }, blob);
     } catch (e) {
       // Read the page again next time, in case that was what failed.
       making.current = null;
@@ -189,13 +257,15 @@ export function FloorPlanDialog({
     }
   };
 
-  const at = STEPS.findIndex((s) => s.id === step);
-  const back = step === "crop" ? (file && file.pages.length > 1 ? () => setStep("page") : null) : at > 0 ? () => go(STEPS[at - 1]!.id) : null;
-  const next = step === "look" || (step === "room" && !closed) ? null : () => go(STEPS[at + 1]!.id);
+  const steps = STEPS.filter((s) => s.id !== "lines" || lines.lines);
+  const at = steps.findIndex((s) => s.id === step);
+  const back = at === 0 ? (file && file.pages.length > 1 ? () => setStep("page") : null) : at > 0 ? () => go(steps[at - 1]!.id) : null;
+  const next = step === "look" || (step === "room" && !closed) ? null : () => go(steps[at + 1]!.id);
   // Two ends picked again but no length yet: there is nothing to save until it is typed.
-  const mayNext = !!page && (step === "crop" || (!!mmPerUnit && !(measured && ends.length > 0 && !(lengthMm > 0))));
+  const mayNext = !!page && (step === "lines" || step === "crop" || (!!mmPerUnit && !(measured && ends.length > 0 && !(lengthMm > 0))));
   const go = (to: Step) => {
     setCorner(null);
+    if (step === "lines") fitCrop();
     setStep(to);
   };
   useEffect(() => {
@@ -232,7 +302,7 @@ export function FloorPlanDialog({
             </h2>
             {step !== "page" && (
               <ol className="fp-steps">
-                {STEPS.map((s, i) => (
+                {steps.map((s, i) => (
                   <li key={s.id} className={s.id === step ? "on" : ""} aria-current={s.id === step ? "step" : undefined}>
                     {stored ? (
                       <button type="button" className="fp-step" disabled={busy || !mayNext || (s.id === "look" && !closed)} title={s.id === "look" && !closed ? "Outline the room first" : undefined} onClick={() => go(s.id)}>
@@ -251,11 +321,12 @@ export function FloorPlanDialog({
           </div>
 
           {step === "page" ? (
-            file ? <Pages file={file} picked={pageNo} onPick={(no) => (no === pageNo && page ? setStep("crop") : void openPage(file, no))} /> : <div className="fp-wait">{!error && <Waiting>Opening the file</Waiting>}</div>
+            file ? <Pages file={file} picked={pageNo} onPick={(no) => (no === pageNo && page ? setStep(lines.lines ? "lines" : "crop") : void openPage(file, no))} /> : <div className="fp-wait">{!error && <Waiting>Opening the file</Waiting>}</div>
           ) : step === "look" && page && crop && mmPerUnit ? (
             <PlanLooks plan={{ width: page.width, height: page.height, crop, mmPerUnit, room }} url={page.url} unit={unit} clean={clean} onClean={setClean} />
           ) : page && crop && step !== "look" ? (
             <Stage
+              lines={lines}
               page={page}
               crop={crop}
               step={step}
@@ -286,6 +357,34 @@ export function FloorPlanDialog({
           <div className="fp-foot">
             <div className="fp-ask" aria-live="polite">
               {step === "page" && file && <p>Pick the page with this room on it.</p>}
+              {step === "lines" && lines.lines && page && (
+                <>
+                  <p>{lines.picked.size ? `${lines.picked.size.toLocaleString()} picked.` : "Click a line, or drag a box around what this sheet doesn't need, then press Delete."}</p>
+                  {lines.picked.size > 0 && (
+                    <>
+                      <button type="button" className="btn" title="Delete (⌫)" onClick={lines.removePicked}>
+                        <Icon name="trash" size="sm" /> Delete
+                      </button>
+                      <button type="button" className="btn" title="Pick everything drawn the same way: all words, or all lines of this kind" onClick={lines.similar}>
+                        Select similar
+                      </button>
+                      <button type="button" className="btn" title="Delete everything else" onClick={lines.keepPicked}>
+                        Keep only this
+                      </button>
+                    </>
+                  )}
+                  {lines.undo && (
+                    <button type="button" className="btn" title="Undo (⌘Z)" onClick={lines.undo}>
+                      <Icon name="undo" size="sm" /> Undo
+                    </button>
+                  )}
+                  {!lines.picked.size && !restored && "plan" in source && source.full && (
+                    <button type="button" className="btn" disabled={busy} title="Bring back everything that was deleted" onClick={() => void restore()}>
+                      Bring everything back
+                    </button>
+                  )}
+                </>
+              )}
               {step === "crop" && page && crop && (
                 <>
                   <p>Drag the frame to what the sheet should show, or keep the whole page. You can change it later.</p>
@@ -440,9 +539,12 @@ const MAX_ZOOM = 40;
 const CLICK_PX = 4;
 /** How near a corner counts as on it. */
 const NEAR_PX = 12;
+/** How far from a thin line a press still picks it. */
+const LINE_PX = 5;
 /** How near another corner's line a corner snaps to it, as on the sketch. */
 const SNAP_PX = 6;
 function Stage({
+  lines,
   page,
   crop,
   step,
@@ -460,6 +562,7 @@ function Stage({
   onClosed,
   onInside,
 }: {
+  lines: PlanLines;
   page: PlanPage;
   crop: Crop;
   step: Exclude<Step, "page" | "look">;
@@ -499,10 +602,10 @@ function Stage({
   cropNow.current = crop;
   const fitted = useCallback((): View | null => {
     if (!size.w || !size.h) return null;
-    const on = step === "crop" ? { x: 0, y: 0, width: page.width, height: page.height } : cropNow.current;
+    const on = step === "crop" || step === "lines" ? { x: 0, y: 0, width: page.width, height: page.height } : cropNow.current;
     const k = Math.min((size.w - 2 * MARGIN) / on.width, (size.h - 2 * MARGIN) / on.height);
     return { k, x: (size.w - on.width * k) / 2 - on.x * k, y: (size.h - on.height * k) / 2 - on.y * k };
-  }, [size, step, page]);
+  }, [size, step, page.width, page.height]);
   useLayoutEffect(() => {
     const v = fitted();
     if (v) setView(v);
@@ -624,8 +727,24 @@ function Stage({
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
+  /** The box being drawn around lines, in page units. */
+  const [boxed, setBoxed] = useState<[Point, Point] | null>(null);
+  const pickedPath = useMemo(() => (step === "lines" && lines.lines ? outlineOf(lines.lines, lines.picked) : ""), [step, lines.lines, lines.picked]);
   const press = (e: ReactPointerEvent) => {
     if (!view) return;
+    if (step === "lines") {
+      const more = e.shiftKey;
+      let last: [Point, Point] | null = null;
+      return follow(
+        e,
+        (m, from) => setBoxed((last = [from, toPage(m)])),
+        (p) => lines.pickAt(p, LINE_PX / view.k, more),
+        () => {
+          if (last) lines.pickIn(...last, more);
+          setBoxed(null);
+        },
+      );
+    }
     const was = view;
     const start = { x: e.clientX, y: e.clientY };
     const shift = e.shiftKey;
@@ -688,7 +807,7 @@ function Stage({
   return (
     <div
       ref={box}
-      className={`fp-stage${step === "crop" ? "" : " aim"}${looking ? " busy" : ""}`}
+      className={`fp-stage${step === "crop" ? "" : step === "lines" ? " pick" : " aim"}${looking ? " busy" : ""}`}
       onPointerDown={press}
       onPointerMove={(e) => {
         if (!drawing || !view || e.buttons) return;
@@ -706,11 +825,17 @@ function Stage({
           <img className="fp-image" src={page.url} alt="" draggable={false} style={{ left: view.x, top: view.y, width: page.width * view.k, height: page.height * view.k }} />
           {grid && <div className="fp-grid" style={{ backgroundSize: `${grid.step * view.k}px ${grid.step * view.k}px`, backgroundPosition: `${S(grid.origin).x - (grid.step * view.k) / 2}px ${S(grid.origin).y - (grid.step * view.k) / 2}px` }} />}
           <svg className="fp-over" width={size.w} height={size.h} aria-hidden="true">
-            <path
+            {step !== "lines" && <path
               className="fp-outside"
               fillRule="evenodd"
               d={`M0 0H${size.w}V${size.h}H0zM${S(crop).x} ${S(crop).y}h${crop.width * view.k}v${crop.height * view.k}h${-crop.width * view.k}z`}
-            />
+            />}
+            {step === "lines" && lines.lines && (
+              <>
+                {pickedPath && <path className="fp-picked" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={pickedPath} />}
+                {boxed && <rect className="fp-box" x={Math.min(S(boxed[0]).x, S(boxed[1]).x)} y={Math.min(S(boxed[0]).y, S(boxed[1]).y)} width={Math.abs(boxed[1].x - boxed[0].x) * view.k} height={Math.abs(boxed[1].y - boxed[0].y) * view.k} />}
+              </>
+            )}
             {step === "crop" && (
               <>
                 <rect className="fp-frame" x={S(crop).x} y={S(crop).y} width={crop.width * view.k} height={crop.height * view.k} />

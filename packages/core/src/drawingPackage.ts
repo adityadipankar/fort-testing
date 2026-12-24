@@ -76,6 +76,8 @@ const at = z.number().finite().min(-1e6).max(1e6);
 export const FloorPlan = z.object({
   /** Where the drawing is stored. */
   key: z.string().min(1).max(300),
+  /** The whole page, when parts of it were deleted: what `key` was before. */
+  full: z.string().min(1).max(300).optional(),
   /** The file it came from. */
   name: z.string().max(300).default(""),
   /** Its page in a PDF. */
@@ -258,8 +260,8 @@ export function defaultPackageFlowmaps(rooms: readonly { flowmaps: PackageFlowma
   return rooms.flatMap((r) => defaultFlowmapOf(r.flowmaps)?.id ?? []);
 }
 
-/** The stored drawings a package's floor plans show. */
-export const packagePlanKeys = (doc: PackageDoc): string[] => [...new Set(doc.parts.flatMap((p) => (p.plan ? [p.plan.key] : [])))];
+/** The stored drawings a package's floor plans show, and the whole pages they were cut from. */
+export const packagePlanKeys = (doc: PackageDoc): string[] => [...new Set(doc.parts.flatMap((p) => (p.plan ? [p.plan.key, ...(p.plan.full ? [p.plan.full] : [])] : [])))];
 
 /** A package for a copied project, pointing at the copied flowmaps. */
 export function remapPackageDoc(doc: PackageDoc, optionIds: ReadonlyMap<string, string>): PackageDoc {
