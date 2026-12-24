@@ -382,15 +382,17 @@ const issuesTable = (issues: PackageIssueRow[], locale: string) =>
 /** The newest issues the cover has room for. */
 const COVER_ISSUES = 8;
 
-/** What an empty floor plan sheet says: the room it is for, and where the plan goes. */
-const planDrop = (room: string) =>
-  `<div class="plan-drop"><p>Drag and drop the ${esc(room)} floor plan here</p><button type="button" aria-label="Upload the ${esc(room)} floor plan">Upload</button><small>PDF, DWG, DXF or a picture</small></div>`;
+/** An empty floor plan sheet is an upload area for its room. It is only ever on screen, so on any paper it is as big as it is on A3. */
+const planDrop = (room: string, widthMm: number) =>
+  `<div class="plan-drop"><div style="zoom:${+(widthMm / SHEET_SIZES.A3.widthMm).toFixed(3)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 14v5.5h16V14"/></svg><p>Drag and drop the ${esc(room)} floor plan here</p><small>PDF, DWG, DXF or a picture</small><button type="button" aria-label="Upload the ${esc(room)} floor plan">Upload</button></div></div>`;
 
 const css = `
-.plan-drop { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: ${print.space[8]}mm; padding: ${print.space[13]}mm; border: ${print.rule * 2}pt dashed ${P.grey}; background: ${P.panel}; text-align: center; }
-.plan-drop p { margin: 0; font-size: ${print.type["display-sm"]}pt; line-height: ${print.line.snug}; overflow-wrap: anywhere; }
-.plan-drop button { padding: ${print.space[7]}mm ${print.space[12]}mm; border: 0; border-radius: ${print.space[5]}mm; background: ${palette.primary[800]}; color: ${P.white}; font: inherit; font-size: ${print.type.title}pt; cursor: pointer; }
-.plan-drop small { color: ${P.grey}; font-size: ${print.type.subtitle}pt; }
+.plan-drop { height: 100%; display: flex; align-items: center; justify-content: center; padding: ${print.space[13]}mm; border: ${print.rule}pt dashed ${P.line}; border-radius: ${print.space[5]}mm; background: ${P.panel}; text-align: center; }
+.plan-drop > div { display: flex; flex-direction: column; align-items: center; }
+.plan-drop svg { width: ${print.space[11]}mm; height: ${print.space[11]}mm; margin-bottom: ${print.space[6]}mm; fill: none; stroke: ${P.grey}; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.plan-drop p { margin: 0; font-size: ${print.type["subtitle-lg"]}pt; line-height: ${print.line.normal}; overflow-wrap: anywhere; }
+.plan-drop small { margin-top: ${print.space[1]}mm; color: ${P.grey}; font-size: ${print.type.subtitle}pt; line-height: ${print.line.normal}; }
+.plan-drop button { margin-top: ${print.space[8]}mm; padding: ${print.space[3]}mm ${print.space[7]}mm; border: ${print.rule}pt solid ${P.line}; border-radius: ${print.space[3]}mm; background: ${P.white}; color: ${P.ink}; font: inherit; font-size: ${print.type.subtitle}pt; cursor: pointer; }
 .sched { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type.body}pt; line-height: ${print.line.normal}; }
 .sched th, .sched td { padding: ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .sched th, .index th, .issues th { color: ${P.grey}; font-size: ${print.type.caption}pt; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; }
@@ -443,7 +445,7 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     if (part.kind === "floor" && !part.plan) {
       if (!input.waiting) continue;
       const room = f.roomCode ? `${f.roomName} (${f.roomCode})` : f.roomName;
-      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(f.roomName), text: true, kind: "Floor plan", name: "", room }, part.id), drawing: "", waiting: true });
+      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(f.roomName, size.widthMm), text: true, kind: "Floor plan", name: "", room }, part.id), drawing: "", waiting: true });
       continue;
     }
     const drawn = drawPart(part, f, content, { paper: doc.paper });
