@@ -242,6 +242,9 @@ importers:
       '@fontsource-variable/jetbrains-mono':
         specifier: ^5.3.1
         version: 5.3.1
+      '@node-projects/acad-ts':
+        specifier: 3.10.0
+        version: 3.10.0
       '@phosphor-icons/react':
         specifier: ^2.1.10
         version: 2.1.10(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1671,6 +1674,9 @@ packages:
   '@napi-rs/canvas@1.2.1':
     resolution: {integrity: sha512-dTFJYKi4eE9Yr9FlLi7hN/Q+15VVmpnA1HrKkTzGQuWiVw5MWBL2reLXAaXUMENmzKxtlqYCtCp1NIeQqx+uEA==}
     engines: {node: '>= 10'}
+
+  '@node-projects/acad-ts@3.10.0':
+    resolution: {integrity: sha512-7z3z6GwfGneXXckxbOGKXdAkJSwskLEwJ5jehIO9Iea1eOGiS3cuYCpTujUlcQ/m/C9cn+FLio8Ss5BZ09fZgw==}
 
   '@nolyfill/is-core-module@1.0.39':
     resolution: {integrity: sha512-nn5ozdjYQpUCZlWGuxcJY/KpxkWQs4DcbMCmKojjyrYDEAGy4Ce19NN4v5MduafTwJlbKc99UA8YhSVqq9yPZA==}
@@ -7393,6 +7399,8 @@ snapshots:
       '@napi-rs/canvas-win32-arm64-msvc': 1.2.1
       '@napi-rs/canvas-win32-x64-msvc': 1.2.1
     optional: true
+
+  '@node-projects/acad-ts@3.10.0': {}
 
   '@nolyfill/is-core-module@1.0.39': {}
 

@@ -13,6 +13,8 @@ const tokensInHtml = (): Plugin => ({
 // which the dev server forwards there (WebSockets too, for live editing at /api/live). On Vercel /api is the API function.
 export default defineConfig({
   plugins: [react(), tokensInHtml()],
+  // The CAD reader tells a DXF's parts by the names of its classes, so they keep them (drawings/cad.worker.ts).
+  worker: { rolldownOptions: { output: { keepNames: true } } },
   server: {
     port: 5173,
     proxy: {

@@ -1,14 +1,16 @@
 import type { FloorPlan, PlanPicture, Point } from "@signal/core";
 import { api } from "../api";
+import type { CadAnswer } from "./cad.worker";
 import { pageSvg } from "./planSvg";
 
 /*
  * A floor plan file (Aditya, 2026-12-24): a PDF, whose pages keep their own
- * lines, or a picture. Everything happens in the browser. What is stored is
+ * lines, a CAD drawing, or a picture. Everything happens in the browser. What is stored is
  * one page, as an SVG of its lines, or as a picture when it is a scan.
  */
 
-export const PLAN_FILES = "application/pdf,image/png,image/jpeg,image/webp";
+const PICTURES = ["image/png", "image/jpeg", "image/webp"];
+export const PLAN_FILES = ["application/pdf", ".dwg", ".dxf", ...PICTURES].join(",");
 
 type Crop = FloorPlan["crop"];
 
@@ -24,6 +26,10 @@ export interface PlanPage {
   file(): Promise<{ blob: Blob; picture: boolean }>;
   /** A stored page's own lines, as SVG. */
   svg?: string;
+  /** How long a unit is, when the file says so. */
+  mmPerUnit?: number;
+  /** Something about the file they should know. */
+  note?: string;
 }
 
 export interface PlanFile {
@@ -44,11 +50,13 @@ const MAX_SCALE = 8;
 /** A page with a picture on it and fewer lines and letters than this is a scan. */
 const SCAN_SHAPES = 150;
 /** Lines past this are slow to show and print: a picture of the page is kept instead. */
-const MAX_SVG_BYTES = 12 * 1024 * 1024;
+export const MAX_SVG_BYTES = 12 * 1024 * 1024;
 
 export async function openPlanFile(file: File): Promise<PlanFile> {
   if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return openPdf(file);
-  if (!PLAN_FILES.split(",").includes(file.type)) throw new Error("Use a PDF, or a PNG, JPG or WebP picture.");
+  if (/\.(dwg|dxf)$/i.test(file.name)) return openCad(file);
+  if (/\.(dwfx?|dgn|rvt|skp)$/i.test(file.name)) throw new Error("Rigg can't read that kind of drawing. Ask for a DWG, a DXF or a PDF of it.");
+  if (!PICTURES.includes(file.type)) throw new Error("Use a PDF, a DWG or DXF drawing, or a PNG, JPG or WebP picture.");
   const url = URL.createObjectURL(file);
   let img: HTMLImageElement;
   try {
@@ -59,6 +67,22 @@ export async function openPlanFile(file: File): Promise<PlanFile> {
   }
   const page = { ...imagePage(img, url), file: async () => ({ blob: await grayPicture(img, img.naturalWidth, img.naturalHeight), picture: true }) };
   return { name: file.name, pages: [{ page: 1, title: "" }], isPdf: false, thumbnail: async () => url, open: async () => page, close: () => URL.revokeObjectURL(url) };
+}
+
+/** A CAD drawing: everything drawn at full size in it is the page. */
+async function openCad(file: File): Promise<PlanFile> {
+  const data = await file.arrayBuffer();
+  const worker = new Worker(new URL("./cad.worker.ts", import.meta.url), { type: "module" });
+  const answer = await new Promise<CadAnswer>((resolve) => {
+    worker.onmessage = (e: MessageEvent<CadAnswer>) => resolve(e.data);
+    worker.onerror = () => resolve({ error: "That drawing couldn't be opened." });
+    worker.postMessage({ file: data, name: file.name }, [data]);
+  }).finally(() => worker.terminate());
+  if ("error" in answer) throw new Error(answer.error);
+  const { svg, width, height, mmPerUnit, missing } = answer.drawing;
+  const page = await linesPage(svg, width, height);
+  const note = missing.length ? `Part of this drawing is in ${missing.length === 1 ? "another file" : "other files"} (${missing.join(", ")}). Ask for one with ${missing.length === 1 ? "it" : "them"} bound in if something is missing.` : undefined;
+  return { name: file.name, pages: [{ page: 1, title: "" }], isPdf: false, thumbnail: async () => page.url, open: async () => ({ ...page, mmPerUnit: mmPerUnit ?? undefined, note }), close: () => URL.revokeObjectURL(page.url) };
 }
 
 /** A plan already in the package, to change its crop, scale or outline. */

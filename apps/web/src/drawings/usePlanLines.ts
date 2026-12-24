@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Point } from "@signal/core";
-import { shapeAt, shapesIn, shapesLike, writePlanShapes, type PlanShapes } from "./planShapes";
+import { shapeAt, shapesIn, shapesLike, togetherWith, writePlanShapes, type PlanShapes } from "./planShapes";
 
 const NONE: ReadonlySet<number> = new Set();
 const all = (l: PlanShapes, not: ReadonlySet<number>) => l.shapes.flatMap((_, i) => (not.has(i) ? [] : [i]));
@@ -33,14 +33,14 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
       const next = new Set(was);
       const list = [...these];
       // Pressed again with Shift, one is let go of.
-      if (list.length === 1 && next.delete(list[0]!)) return next;
-      list.forEach((i) => next.add(i));
+      if (list.length && list.every((i) => was.has(i))) list.forEach((i) => next.delete(i));
+      else list.forEach((i) => next.add(i));
       return next;
     });
 
   const onKey = useRef((_: KeyboardEvent) => {});
   onKey.current = (e) => {
-    if (!lines || (e.target as Element).closest?.("input, select")) return;
+    if (!lines || (e.target as Element).closest?.("input:not([type=checkbox]), select")) return;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
     if ((key === "delete" || key === "backspace") && !mod) remove(picked);
@@ -67,13 +67,20 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     start,
     pickAt: (p: Point, near: number, more: boolean) => {
       const i = lines && shapeAt(lines, gone, p, near);
-      if (i !== null) pick([i], more);
+      if (i !== null) pick(togetherWith(lines!, gone, [i]), more);
       else if (!more) setPicked(NONE);
     },
     pickIn: (a: Point, b: Point, more: boolean) => lines && pick(shapesIn(lines, gone, a, b), more),
     similar: () => lines && setPicked(shapesLike(lines, gone, picked)),
     removePicked: () => remove(picked),
     keepPicked: () => lines && remove(all(lines, picked)),
+    /** Show or hide layers; hidden ones are deleted, and can be shown again until this is closed. */
+    showLayers: (names: ReadonlySet<string>, on: boolean) => {
+      if (!lines) return;
+      const next = new Set(gone);
+      for (const [i, { layer }] of lines.shapes.entries()) if (layer !== undefined && names.has(layer)) on ? next.delete(i) : next.add(i);
+      go(at + 1, [...steps.slice(0, at + 1), next]);
+    },
     undo: at > 0 ? () => go(at - 1) : undefined,
     redo: at < steps.length - 1 ? () => go(at + 1) : undefined,
   };

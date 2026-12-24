@@ -43,3 +43,6 @@ const FILL = 0.85;
 export const leastView = (page: { width: number; height: number }, space: { width: number; height: number }) => Math.min(space.width / page.width, space.height / page.height) * FILL;
 /** The kept part, as big as the space allows. */
 export const viewOf = (crop: Crop, space: { width: number; height: number }): CropView => ({ x: crop.x + crop.width / 2, y: crop.y + crop.height / 2, perUnit: Math.min(space.width / crop.width, space.height / crop.height) * FILL });
+
+/** A CAD drawing's lines as a part of what is shown: about 0.2 mm across an A3 sheet. */
+export const CAD_LINE = 0.0005;

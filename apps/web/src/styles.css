@@ -2635,6 +2635,12 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-page.on { background: var(--bg-selected); color: var(--text-selected); }
 .fp-thumb { display: grid; place-items: center; aspect-ratio: 3 / 2; margin-bottom: var(--gap-xs); overflow: hidden; border-radius: var(--radius-md); background: var(--bg-page); box-shadow: 0 0 0 1px var(--border-default); }
 .fp-thumb img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.fp-work { flex: 1; min-height: 0; display: flex; gap: var(--gap-lg); }
+.fp-work .fp-stage { min-width: 0; }
+.fp-layers { flex: none; display: flex; flex-direction: column; width: var(--size-popover-sm); overflow: auto; }
+.fp-layers-head { display: flex; align-items: center; gap: var(--gap-sm); margin-bottom: var(--gap-sm); }
+.fp-layers-head h3 { margin: 0; }
+.fp-layer { flex: none; display: flex; gap: var(--gap-sm); min-height: var(--size-control-sm); }
 .fp-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: var(--radius-lg); background: var(--bg-canvas); touch-action: none; user-select: none; cursor: grab; }
 .fp-stage.aim { cursor: crosshair; }
 .fp-stage.pick { cursor: var(--cursor-arrow); }
@@ -2666,6 +2672,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-zoom { position: absolute; right: var(--gap-md); bottom: var(--gap-md); display: flex; padding: 2px; border-radius: var(--radius-md); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); cursor: var(--cursor-arrow); }
 .fp-looking { position: absolute; top: var(--gap-md); left: 50%; transform: translateX(-50%); padding: var(--inset-sm) var(--inset-md); border-radius: var(--radius-md); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); }
 .fp-looks { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-lg); }
+.seg.fp-look { margin-right: var(--gap-sm); }
 .fp-look-card { display: flex; flex-direction: column; gap: var(--gap-sm); min-width: 0; min-height: 0; padding: var(--inset-md); border-radius: var(--radius-lg); background: var(--bg-canvas); box-shadow: 0 0 0 1px var(--border-default) inset; cursor: pointer; }
 .fp-look-card.on { background: var(--bg-selected); box-shadow: 0 0 0 2px var(--border-selected) inset; }
 .fp-look-head { display: flex; align-items: center; gap: var(--gap-md); min-height: var(--size-control-md); }

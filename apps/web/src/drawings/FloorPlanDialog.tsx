@@ -7,9 +7,10 @@ import { Select } from "../ui/Select";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { useExitAnimation } from "../ui/useExitAnimation";
 import { CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
-import { findRoom, linesPage, openPlanFile, openStoredPlan, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
+import { findRoom, linesPage, openPlanFile, openStoredPlan, MAX_SVG_BYTES, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
+import { PlanLayers } from "./PlanLayers";
 import { PlanLooks } from "./PlanLooks";
-import { keptPart, outlineOf, readPlanShapes } from "./planShapes";
+import { keptPart, outlineOf, readPlanShapes, thinFor, writePlanShapes } from "./planShapes";
 import { usePlanLines, type PlanLines } from "./usePlanLines";
 import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
 
@@ -87,6 +88,8 @@ export function FloorPlanDialog({
   const [looking, setLooking] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** How long a unit of the page is by the file's own word, and anything else it says. */
+  const [says, setSays] = useState<Pick<PlanPage, "mmPerUnit" | "note">>({});
   const making = useRef<ReturnType<PlanPage["file"]> | null>(null);
 
   // ── The page's own lines ────────────────────────────────────────────────
@@ -113,6 +116,16 @@ export function FloorPlanDialog({
   const fitCrop = () => {
     const part = lines.lines && crop && fitted.current && JSON.stringify(crop) === JSON.stringify(fitted.current) && (lines.gone.size ? keptPart(lines.lines, lines.gone) : { x: 0, y: 0, width: page!.width, height: page!.height });
     if (part) setCrop((fitted.current = part));
+  };
+  /** A CAD drawing's lines get thinner the less of it is shown, or a room's would be as thick as a building's. */
+  const thinned = useRef("");
+  const thin = () => {
+    const [l, key] = [lines.lines, JSON.stringify(crop)];
+    if (!l || !crop || thinned.current === key) return;
+    const svg = writePlanShapes(l, lines.gone);
+    const next = thinFor(svg, crop, l);
+    thinned.current = key;
+    if (next !== svg) void showLines(next, l.width, page?.height ?? l.height);
   };
   const restore = async () => {
     if (!("plan" in source) || !source.full) return;
@@ -143,6 +156,8 @@ export function FloorPlanDialog({
     try {
       const p = await f.open(no);
       if (!live.current) return;
+      setSays({ mmPerUnit: p.mmPerUnit, note: p.note });
+      thinned.current = "";
       const opened = (making.current = whole.current = p.file());
       const kept = await opened.catch(() => null);
       if (!live.current || making.current !== opened) return;
@@ -201,7 +216,7 @@ export function FloorPlanDialog({
     // A bare number is now in this unit; one typed with its unit is converted to it.
     if (typed && lengthMm > 0) setLength(u === "ft-in" ? lengthFieldValue(lengthMm, u) : String(+(lengthMm / parseLength("1", u)!).toFixed(3)));
   };
-  const mmPerUnit = (!stored || measured) && span > 0 && lengthMm > 0 ? lengthMm / span : (stored?.mmPerUnit ?? null);
+  const mmPerUnit = (!stored || measured) && span > 0 && lengthMm > 0 ? lengthMm / span : (stored?.mmPerUnit ?? says.mmPerUnit ?? null);
   const pickRoom = async (at: Point) => {
     if (!page || !crop || !mmPerUnit || looking) return;
     setLooking(true);
@@ -236,6 +251,7 @@ export function FloorPlanDialog({
     try {
       if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
+      if (!picture && blob.size > MAX_SVG_BYTES) throw new Error("This drawing is too large to draw on a sheet. Go back to Clean up and switch off layers, or delete what the sheet doesn't need.");
       const cut = edited && lines.gone.size > 0;
       if (stored) {
         const from = stored.full ?? stored.key;
@@ -246,7 +262,7 @@ export function FloorPlanDialog({
         if (live.current) onDone({ ...stored, ...rest, key, full: from }, blob);
         return;
       }
-      const [key, full] = await Promise.all([uploadPackagePlan(packageId, blob), cut ? whole.current!.then((w) => uploadPackagePlan(packageId, w.blob)) : undefined]);
+      const [key, full] = await Promise.all([uploadPackagePlan(packageId, blob), cut ? whole.current!.then((w) => (w.blob.size > MAX_SVG_BYTES ? undefined : uploadPackagePlan(packageId, w.blob))) : undefined]);
       if (!live.current) return;
       onDone({ key, ...(full ? { full } : {}), name: file!.name.slice(0, 300), ...(file!.isPdf ? { page: pageNo! } : {}), ...(picture ? { picture } : {}), ...rest }, blob);
     } catch (e) {
@@ -262,10 +278,11 @@ export function FloorPlanDialog({
   const back = at === 0 ? (file && file.pages.length > 1 ? () => setStep("page") : null) : at > 0 ? () => go(steps[at - 1]!.id) : null;
   const next = step === "look" || (step === "room" && !closed) ? null : () => go(steps[at + 1]!.id);
   // Two ends picked again but no length yet: there is nothing to save until it is typed.
-  const mayNext = !!page && (step === "lines" || step === "crop" || (!!mmPerUnit && !(measured && ends.length > 0 && !(lengthMm > 0))));
+  const mayNext = !!page && (step === "lines" ? lines.gone.size < (lines.lines?.shapes.length ?? 0) : step === "crop" || (!!mmPerUnit && !(measured && ends.length > 0 && !(lengthMm > 0))));
   const go = (to: Step) => {
     setCorner(null);
     if (step === "lines") fitCrop();
+    if (step === "crop") thin();
     setStep(to);
   };
   useEffect(() => {
@@ -325,25 +342,28 @@ export function FloorPlanDialog({
           ) : step === "look" && page && crop && mmPerUnit ? (
             <PlanLooks plan={{ width: page.width, height: page.height, crop, mmPerUnit, room }} url={page.url} unit={unit} clean={clean} onClean={setClean} />
           ) : page && crop && step !== "look" ? (
-            <Stage
-              lines={lines}
-              page={page}
-              crop={crop}
-              step={step}
-              unit={unit}
-              mmPerUnit={mmPerUnit}
-              ends={ends}
-              room={room}
-              byHand={byHand}
-              looking={looking}
-              corner={corner}
-              onCorner={setCorner}
-              onCrop={setCrop}
-              onEnds={(p) => (setEnds(p), setMeasured(true))}
-              onRoom={setRoom}
-              onClosed={() => (setByHand(false), setNotFound(false))}
-              onInside={(p) => void pickRoom(p)}
-            />
+            <div className="fp-work">
+              <Stage
+                lines={lines}
+                page={page}
+                crop={crop}
+                step={step}
+                unit={unit}
+                mmPerUnit={mmPerUnit}
+                ends={ends}
+                room={room}
+                byHand={byHand}
+                looking={looking}
+                corner={corner}
+                onCorner={setCorner}
+                onCrop={setCrop}
+                onEnds={(p) => (setEnds(p), setMeasured(true))}
+                onRoom={setRoom}
+                onClosed={() => (setByHand(false), setNotFound(false))}
+                onInside={(p) => void pickRoom(p)}
+              />
+              {step === "lines" && <PlanLayers lines={lines} />}
+            </div>
           ) : (
             <div className="fp-wait">{!error && <Waiting>Reading the page</Waiting>}</div>
           )}
@@ -359,7 +379,10 @@ export function FloorPlanDialog({
               {step === "page" && file && <p>Pick the page with this room on it.</p>}
               {step === "lines" && lines.lines && page && (
                 <>
-                  <p>{lines.picked.size ? `${lines.picked.size.toLocaleString()} picked.` : "Click a line, or drag a box around what this sheet doesn't need, then press Delete."}</p>
+                  <p>
+                    {lines.picked.size ? `${lines.picked.size.toLocaleString()} picked.` : `${lines.lines.shapes.some((s) => s.layer !== undefined) ? "Switch off the layers this sheet doesn't need. Or click a line, or drag a box around several" : "Click a line, or drag a box around what this sheet doesn't need"}, then press Delete.`}
+                    {says.note && !lines.picked.size && <span className="muted"> {says.note}</span>}
+                  </p>
                   {lines.picked.size > 0 && (
                     <>
                       <button type="button" className="btn" title="Delete (⌫)" onClick={lines.removePicked}>
@@ -397,7 +420,7 @@ export function FloorPlanDialog({
               )}
               {step === "scale" && crop && (
                 <>
-                  <p>{ends.length < 2 ? (ends.length ? "Now click its other end." : stored ? "To change the scale, click one end of something whose length you know." : "Click one end of something whose length you know, such as a dimension line or a wall.") : stored && !measured ? "This is the length the scale was set from. Type another, or click two other points." : "How long is it?"}</p>
+                  <p>{ends.length < 2 ? (ends.length ? "Now click its other end." : !stored && says.mmPerUnit ? "This size comes from the drawing. If it's wrong, click one end of something whose length you know." : stored ? "To change the scale, click one end of something whose length you know." : "Click one end of something whose length you know, such as a dimension line or a wall.") : stored && !measured ? "This is the length the scale was set from. Type another, or click two other points." : "How long is it?"}</p>
                   {ends.length === 2 && (
                     <div className="fp-measure">
                       <input
@@ -419,6 +442,11 @@ export function FloorPlanDialog({
                         ))}
                       </Select>
                     </div>
+                  )}
+                  {!stored && says.mmPerUnit && measured && (
+                    <button type="button" className="btn" onClick={() => (setEnds([]), setLength(""), setMeasured(false))}>
+                      Use the drawing's size
+                    </button>
                   )}
                   {mmPerUnit && (
                     <span className="muted">
