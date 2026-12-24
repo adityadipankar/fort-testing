@@ -14,7 +14,6 @@ import {
   formatMoney,
   getObjectType,
   otherEnd,
-  removeObject,
   removeRack,
   updateConnection,
   updateObject,
@@ -554,13 +553,6 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
       </div>
       {objIssues.length > 0 && <IssuesList issues={objIssues} design={design} select={p.select} title="Issues" />}
       {!readOnly && mapLockOf(design, o.id) && <LockedNote design={design} id={o.id} apply={apply} />}
-      {!readOnly && !mapLockOf(design, o.id) && (
-        <div className="section">
-          <button className="btn danger ghost" onClick={() => (apply(removeObject(design, o.id)), p.select(null))}>
-            <Icon name="trash" /> Delete {o.ref}
-          </button>
-        </div>
-      )}
     </aside>
   );
 }
@@ -924,7 +916,7 @@ export function IssuesList({ issues, design, select, title = "Checks" }: { issue
 }
 
 /**
- * In place of Delete while something is locked on the map: say so, with an Unlock button (for an
+ * While something is locked on the map: say so, with an Unlock button (for an
  * object in a locked area or rack, it unlocks that area or rack).
  */
 function LockedNote({ design, id, apply }: { design: RoomDesign; id: string; apply: (d: RoomDesign) => void }) {
