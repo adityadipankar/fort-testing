@@ -388,21 +388,24 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     return optionId ? [{ id: r.id, name: r.name, optionId, part }] : [];
   });
   const roomOf = (part: PackagePart) => planRooms.find((r) => r.part?.id === part.id)?.name ?? "";
+  /** The plan a part has, to edit it or to line up the one that replaces it. */
+  const stored = ({ plan }: PackagePart) => (plan && links[plan.key] ? { plan, link: links[plan.key]!, full: plan.full ? links[plan.full] : undefined } : undefined);
   const addPlan = async (r: { optionId: string; name: string }, partId?: string) => {
     const file = await pickFile(PLAN_FILES);
-    if (file) setPlanning({ optionId: r.optionId, roomName: r.name, source: { file }, partId });
+    const old = doc?.parts.find((p) => p.id === partId);
+    if (file) setPlanning({ optionId: r.optionId, roomName: r.name, source: { file, old: old && stored(old) }, partId });
   };
   const planFor = (id: string, file: File) => {
     const part = doc?.parts.find((p) => p.id === id);
-    if (part && canEdit) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source: { file }, partId: id });
+    if (part && canEdit) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source: { file, old: stored(part) }, partId: id });
   };
   const uploadFor = async (id: string) => {
     const file = await pickFile(PLAN_FILES);
     if (file) planFor(id, file);
   };
   const editPlan = (part: PackagePart, start?: PlanStep) => {
-    const link = part.plan && links[part.plan.key];
-    if (link) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source: { plan: part.plan!, link, full: part.plan!.full ? links[part.plan!.full] : undefined }, partId: part.id, start });
+    const source = stored(part);
+    if (source) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source, partId: part.id, start });
     else toast("The floor plan is still loading. Try again in a moment.");
   };
   const planDone = (made: FloorPlan, blob?: Blob) => {
@@ -411,7 +414,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const id = planning.partId ?? partId();
     const was = doc?.parts.find((p) => p.id === id);
     // Of another size, it no longer belongs where it was put on the sheet.
-    const plan = was?.plan?.mmPerUnit === made.mmPerUnit ? made : { ...made, sheet: undefined };
+    const plan = was?.plan && (was.plan.mmPerUnit === made.mmPerUnit || was.plan.key !== made.key) ? made : { ...made, sheet: undefined };
     const f = content?.flowmaps[planning.optionId];
     const part: PackagePart = { id, kind: "floor", optionId: planning.optionId, plan };
     // Always with the other floor plans, ahead of the elevations, whatever is selected.

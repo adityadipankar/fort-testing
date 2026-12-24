@@ -202,6 +202,15 @@ export function extrasOf({ shapes }: PlanShapes): Set<number> {
   return off.size < shapes.length ? off : new Set();
 }
 
+/** What starts switched off in a newer file of a drawing: the layers that were off in the old one, and of those it didn't have, the usual ones. */
+export function offLike(lines: PlanShapes, whole: PlanShapes, kept: PlanShapes): Set<number> {
+  const names = (l: PlanShapes) => new Set(l.shapes.map((s) => s.layer));
+  const [had, shown] = [names(whole), names(kept)];
+  const usual = extrasOf(lines);
+  const off = new Set(lines.shapes.flatMap((s, i) => ((s.layer !== undefined && had.has(s.layer) ? !shown.has(s.layer) : usual.has(i)) ? [i] : [])));
+  return off.size < lines.shapes.length ? off : usual;
+}
+
 /** What is gone from the whole page in the part of it that was kept. Null when that isn't a part of this page. */
 export function goneFrom(whole: PlanShapes, kept: PlanShapes): Set<number> | null {
   const same = (s: Shape) => `${s.layer}|${s.wrap}|${s.style}|${s.d}`;

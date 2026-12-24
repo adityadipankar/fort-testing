@@ -65,6 +65,7 @@ export * from "./rackArrange";
 export * from "./elevations";
 export * from "./drawingPackage";
 export * from "./planOutline";
+export * from "./planLineUp";
 export * from "./planTilt";
 export * from "./planWallThickness";
 export * from "./planPlaces";

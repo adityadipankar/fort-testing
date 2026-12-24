@@ -93,7 +93,7 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
         </button>
         {clean && (
           <button className="btn" title="Mark the doors and windows in the walls" onClick={() => onEdit("openings")}>
-            <Icon name="door" size="sm" /> Doors and windows
+            <Icon name="door" size="sm" /> Walls, doors, windows
           </button>
         )}
       </div>

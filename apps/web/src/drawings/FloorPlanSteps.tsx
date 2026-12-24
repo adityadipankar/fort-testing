@@ -13,8 +13,9 @@ import { PlanLayers } from "./PlanLayers";
 import { LengthField, OpeningMarks, OpeningTools, wallBand, type PlanWalls } from "./OpeningTools";
 import { PlanLooks } from "./PlanLooks";
 import { wallThick } from "@signal/report";
-import { extrasOf, goneFrom, keptPart, layerOutline, outlineOf, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
+import { extrasOf, goneFrom, offLike, keptPart, layerOutline, outlineOf, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
 import { pointTurner, toLevel, turnPlanShapes } from "./planTurn";
+import { carriedOver, findOldPlan, movedByPoints, movedWalls, type Moved } from "./planReplace";
 import { usePlanLines, type PlanLines } from "./usePlanLines";
 import { useOpenings, type Openings } from "./useOpenings";
 import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
@@ -48,8 +49,15 @@ const TILT_PX = 700;
 
 const NO_OPENINGS: PlanOpening[] = [];
 
+/** The plan a new file replaces, and where it is stored. */
+export interface OldPlan {
+  plan: FloorPlan;
+  link: string;
+  full?: string;
+}
+
 /** What the window starts from: a file just picked, or the plan already in the package. */
-export type PlanSource = { file: File } | { plan: FloorPlan; link: string; /** The whole page, when parts of it were deleted. */ full?: string };
+export type PlanSource = { file: File; /** The plan it takes the place of. */ old?: OldPlan } | { plan: FloorPlan; link: string; /** The whole page, when parts of it were deleted. */ full?: string };
 
 /**
  * Adding a room's floor plan (Aditya, 2026-12-24), one step at a time: which
@@ -109,6 +117,8 @@ export function FloorPlanSteps({
   const setRoom = (now: Point[]) => {
     putRoom(now);
     setWalls(keepWalls(room, now, walls));
+    // A wall they put somewhere else is where they want it.
+    if (gone.length) setGone(keepWalls(room, now, gone));
   };
   /** Whether a click picks a wall to correct, and the one picked. */
   const [onWalls, setOnWalls] = useState(false);
@@ -134,12 +144,15 @@ export function FloorPlanSteps({
   const [scan, setScan] = useState(false);
   const [canSwitch, setCanSwitch] = useState(false);
   const latest = useRef("");
+  /** The page as it is shown now, for what runs between two renders. */
+  const shownPage = useRef<PlanPage | null>(null);
   const showLines = useCallback(async (svg: string, width: number, height: number) => {
     latest.current = svg;
     const p = await linesPage(svg, width, height);
     // Only the newest: a big page takes a moment to draw.
     if (!live.current || latest.current !== svg) return;
     making.current = p.file();
+    shownPage.current = p;
     setPage(p);
   }, []);
   const lines = usePlanLines(step === "lines", (svg) => {
@@ -228,6 +241,79 @@ export function FloorPlanSteps({
 
   // ── Open ────────────────────────────────────────────────────────────────
   const live = useRef(true);
+  /** The plan this file replaces, opened, with its lines and what they were before some were hidden. */
+  const oldPlan = useRef<Promise<{ plan: FloorPlan; page: PlanPage; kept: PlanShapes | null; whole: PlanShapes | null } | null>>(Promise.resolve(null));
+  /** Whether the old plan was found in this file. "looking" while Rigg looks, "lost" when it needs a hand, "fresh" when they would rather start again. */
+  const [carried, setCarried] = useState<"looking" | "lost" | "yes" | "fresh" | null>(null);
+  /** The room's walls that the new drawing doesn't show where they were. */
+  const [gone, setGone] = useState<(boolean | undefined)[]>([]);
+  /** Two points on the old drawing, then the same two on the new one. */
+  const [match, setMatch] = useState<{ page: PlanPage; plan: FloorPlan; old: Point[]; now: Point[] } | null>(null);
+  /** Put everything of the old plan where it is on the new drawing. */
+  const carry = async (moved: Moved) => {
+    const was = await oldPlan.current;
+    const on = shownPage.current;
+    if (!was || !on || !live.current) return;
+    const mm = saysMm.current ?? was.plan.mmPerUnit / moved.scale;
+    const c = carriedOver(was.plan, moved, on, mm);
+    setCrop(c.crop);
+    setCropped(true);
+    setShape(c.cropShape ?? []);
+    setShaping(!!c.cropShape);
+    setShapeOpen(!c.cropShape);
+    putRoom(c.room);
+    setByHand(false);
+    openings.put(c.openings ?? []);
+    placed.current = c.placed;
+    sheet.current = c.sheet;
+    setClean(!!was.plan.clean && !isCad(file?.name ?? ""));
+    setEnds(c.measure ?? []);
+    setMeasured(false);
+    setBase(saysMm.current ? null : mm);
+    setLength(c.measure ? lengthFieldValue(distance(c.measure) * mm, pickedUnit) : "");
+    const lost = c.room.length >= 3 ? await movedWalls(was.plan, was.page, on, c.room, mm).catch(() => []) : [];
+    if (!live.current) return;
+    setGone(lost);
+    setWalls((c.walls ?? []).map((t, i) => (lost[i] ? undefined : t)));
+    setCarried("yes");
+    setStep(c.room.length ? "room" : "crop");
+  };
+  const startFresh = () => {
+    if (!page) return;
+    setCarried("fresh");
+    setMatch(null);
+    setGone([]);
+    setCrop((fitted.current = { x: 0, y: 0, width: page.width, height: page.height }));
+    setCropped(false);
+    setShape([]);
+    setShaping(false);
+    setShapeOpen(true);
+    putRoom([]);
+    setWalls([]);
+    openings.put([]);
+    placed.current = undefined;
+    sheet.current = undefined;
+    setEnds([]);
+    setBase(null);
+    setMeasured(false);
+    setLength("");
+    setStep(lines.lines ? "lines" : "crop");
+  };
+  const matchPoints = (p: Point[]) => {
+    if (!match) return;
+    if (match.old.length < 2) return setMatch({ ...match, old: p });
+    if (p.length < 2) return setMatch({ ...match, now: p });
+    const moved = movedByPoints(match.old, p, saysMm.current ? match.plan.mmPerUnit / saysMm.current : undefined);
+    setMatch(null);
+    if (moved) void carry(moved);
+  };
+  const startMatching = () => void oldPlan.current.then((was) => was && live.current && setMatch({ page: was.page, plan: was.plan, old: [], now: [] }));
+  // Lined up, it comes past the crop step, which is where lines get as thin as the crop asks for.
+  useEffect(() => {
+    if (carried === "yes") thin();
+  }, [carried]);
+  const saysMm = useRef<number | undefined>(undefined);
+  const sheet = useRef<FloorPlan["sheet"]>(undefined);
   /** Start on a page from its own lines, or from the picture of it. */
   const readPage = useCallback(async (p: PlanPage, kept: PageFile | null, asLines: boolean) => {
     const blob = !kept || !asLines ? null : kept.picture ? kept.lines : kept.blob;
@@ -238,11 +324,13 @@ export function FloorPlanSteps({
     making.current = whole.current;
     before.current = null;
     thinned.current = "";
-    const off = all && extrasOf(all);
+    const was = await oldPlan.current;
+    if (!live.current) return;
+    const off = all && (was?.whole && was.kept ? offLike(all, was.whole, was.kept) : extrasOf(all));
     startLines(all, off ?? undefined);
     setEdited(!!off?.size);
     if (all) await showLines(off!.size ? writePlanShapes(all, off!) : svg!, p.width, p.height);
-    else (latest.current = ""), setPage(p);
+    else (latest.current = ""), (shownPage.current = p), setPage(p);
     if (live.current) setStep(all ? "lines" : "crop");
   }, [startLines, showLines]);
   const opened = useRef<{ page: PlanPage; kept: PageFile | null } | null>(null);
@@ -254,6 +342,8 @@ export function FloorPlanSteps({
     // Only a page that came as a picture changes; lines are traced as they are.
     if (was?.kept?.picture) void readPage(was.page, was.kept, !on);
   };
+  const carryNow = useRef(carry);
+  carryNow.current = carry;
   const openPage = useCallback(async (f: PlanFile, no: number) => {
     setPageNo(no);
     setPage(null);
@@ -263,6 +353,7 @@ export function FloorPlanSteps({
     try {
       const p = await f.open(no);
       if (!live.current) return;
+      saysMm.current = p.mmPerUnit;
       setSays({ mmPerUnit: p.mmPerUnit, note: p.note });
       const reading = (making.current = p.file());
       const kept = await reading.catch(() => null);
@@ -283,6 +374,14 @@ export function FloorPlanSteps({
       setShape([]);
       putRoom([]);
       setWalls([]);
+      setGone([]);
+      const [was, on] = [await oldPlan.current, shownPage.current];
+      if (!live.current || !was || !on) return;
+      setCarried("looking");
+      const moved = await findOldPlan(was.plan, was.page, on, p.mmPerUnit).catch(() => null);
+      if (!live.current || shownPage.current !== on) return;
+      if (moved) await carryNow.current(moved);
+      else setCarried("lost");
     } catch (e) {
       if (live.current) setError(e instanceof Error ? e.message : "Couldn't read that page.");
     }
@@ -306,7 +405,18 @@ export function FloorPlanSteps({
         startLines(all, gone);
         setHasWhole(true);
       }, fail);
-    else
+    else {
+      const { old } = source;
+      if (old)
+        oldPlan.current = openStoredPlan(old.plan, old.link).then(
+          async (page) => ({
+            plan: old.plan,
+            page,
+            kept: page.svg ? readPlanShapes(page.svg) : null,
+            whole: old.full ? await fetch(old.full).then(async (r) => (r.ok ? readPlanShapes(await r.text()) : null)).catch(() => null) : null,
+          }),
+          () => null,
+        );
       openPlanFile(source.file).then((f) => {
         open = f;
         if (!live.current) return f.close();
@@ -314,6 +424,7 @@ export function FloorPlanSteps({
         // One page, or a picture, needs no choosing.
         if (f.pages.length === 1) void openPage(f, 1);
       }, fail);
+    }
     return () => {
       live.current = false;
       open?.close();
@@ -359,7 +470,7 @@ export function FloorPlanSteps({
     const found = await findRoom(page, crop, mmPerUnit, at).catch(() => null);
     if (!live.current) return;
     setLooking(false);
-    if (found) (putRoom(found), setWalls([]));
+    if (found) (putRoom(found), setWalls([]), setGone([]));
     else (setNotFound(true), setByHand(true));
   };
   const cut = shaping && !shapeOpen && shape.length >= 3 ? shape : undefined;
@@ -421,7 +532,7 @@ export function FloorPlanSteps({
     setError("");
     const shown = !stored && !cropped && closed ? cropAround(room, mmPerUnit, page) : crop;
     const thick = closed && traced ? await lookAtWalls() : undefined;
-    const rest = { ...(placed.current ? { placed: placed.current } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, room: room.length >= 3 ? room : [], walls: thick, openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
+    const rest = { ...(placed.current ? { placed: placed.current } : {}), ...(carried === "yes" ? { sheet: sheet.current, fade: old?.fade, unlocked: old?.unlocked } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, room: room.length >= 3 ? room : [], walls: thick, openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
@@ -453,6 +564,7 @@ export function FloorPlanSteps({
     }
   };
 
+  const old = "file" in source ? source.old?.plan : undefined;
   const traced = stored ? !!(stored.picture || stored.clean || stored.openings?.length) || !isCad(stored.name) : scan;
   const extras = useMemo(() => !stored && !!lines.lines && extrasOf(lines.lines).size > 0, [stored, lines.lines]);
   const layered = !!lines.lines?.shapes.some((s) => s.layer !== undefined);
@@ -465,6 +577,7 @@ export function FloorPlanSteps({
   const go = (to: Step) => {
     setCorner(null);
     setLevel(null);
+    setMatch(null);
     if (step === "lines") fitCrop();
     if (step === "crop") thin();
     openings.letGo();
@@ -489,6 +602,7 @@ export function FloorPlanSteps({
       if (step === "openings" && wall !== null) return setWall(null);
       if (step === "openings" && openings.letGo()) return;
       if (level) return setLevel(null);
+      if (match) return setMatch(null);
       if (corner !== null) setCorner(null);
       else if (step === "room" && byHand && room.length) setRoom([]);
       else if (step === "crop" && shaping && shapeOpen && shape.length) setShape([]);
@@ -549,7 +663,42 @@ export function FloorPlanSteps({
           </>
         )}
         {file?.isPdf && !canSwitch && at === 0 && page && <p>This page is a scan, so Rigg traces the room once you've outlined it.</p>}
-        <div className="fp-ask" aria-live="polite">
+        {carried && step !== "page" && (
+          <div className="fp-tilt" aria-live="polite">
+            <p>
+              {match
+                ? match.old.length < 2
+                  ? `This is the old plan. Click ${match.old.length ? "the second" : "the first of two"} ${match.old.length ? "point" : "points"} that ${match.old.length ? "is" : "are"} still in the new one, such as two far corners of the room.`
+                  : `Now the new one: click the same ${match.now.length ? "second" : "first"} point.`
+                : carried === "looking"
+                  ? "Lining it up with the old plan…"
+                  : carried === "lost"
+                    ? "Rigg couldn't find the old plan in this file. Show it two points that are on both, and the crop, outline and devices come along."
+                    : carried === "yes"
+                      ? `Lined up with the old plan. Its crop, scale, outline and devices are kept.${gone.some(Boolean) ? ` ${gone.filter(Boolean).length === 1 ? "One wall isn't" : `${gone.filter(Boolean).length} walls aren't`} where the old plan had ${gone.filter(Boolean).length === 1 ? "it" : "them"}, marked on the drawing. Drag ${gone.filter(Boolean).length === 1 ? "its" : "their"} corners to where ${gone.filter(Boolean).length === 1 ? "it is" : "they are"} now.` : ""}`
+                      : "Starting again, without the old crop and outline."}
+            </p>
+            {match ? (
+              <button type="button" className="btn" onClick={() => setMatch(null)}>
+                Stop
+              </button>
+            ) : (
+              carried !== "looking" && (
+                <div className="btn-row">
+                  <button type="button" className="btn" disabled={busy} onClick={startMatching}>
+                    Line up by two points
+                  </button>
+                  {carried === "yes" && (
+                    <button type="button" className="btn" disabled={busy} title="Leave the old crop, outline and doors behind" onClick={startFresh}>
+                      Start again
+                    </button>
+                  )}
+                </div>
+              )
+            )}
+          </div>
+        )}
+        <div className="fp-ask" aria-live="polite" style={match ? { display: "none" } : undefined}>
           {step === "page" && file && <p>Pick the page with this room on it.</p>}
           {step === "lines" && lines.lines && page && (
             <>
@@ -720,8 +869,13 @@ export function FloorPlanSteps({
                 {action}
               </button>
             )}
+            {!stored && next && step !== "page" && carried === "yes" && (
+              <button type="button" className="btn primary" disabled={busy || looking || !mayNext || !!match} onClick={() => void done()}>
+                {busy ? <Waiting>Replacing</Waiting> : action}
+              </button>
+            )}
             {!stored && next && step !== "page" && (
-              <button type="button" className="btn primary" disabled={!mayNext || looking} onClick={next}>
+              <button type="button" className={carried === "yes" ? "btn" : "btn primary"} disabled={!mayNext || looking || carried === "looking" || !!match} onClick={next}>
                 Next
               </button>
             )}
@@ -744,24 +898,26 @@ export function FloorPlanSteps({
       ) : page && crop && step !== "look" ? (
         <div className="fp-work">
           <Stage
+            key={match ? (match.old.length < 2 ? "old" : "new") : "page"}
+            gone={gone}
             lines={lines}
             openings={openings}
             walls={planWalls}
-            page={page}
-            crop={crop}
-            step={level ? "scale" : step}
+            page={match && match.old.length < 2 ? match.page : page}
+            crop={match ? (match.old.length < 2 ? match.plan.crop : { x: 0, y: 0, width: page.width, height: page.height }) : crop}
+            step={level || match ? "scale" : step}
             unit={unit}
             mmPerUnit={mmPerUnit}
-            ends={level ?? ends}
-            shaping={step === "crop" && shaping && !level}
-            cut={cut}
+            ends={match ? (match.old.length < 2 ? match.old : match.now) : (level ?? ends)}
+            shaping={step === "crop" && shaping && !level && !match}
+            cut={match ? undefined : cut}
             room={step === "crop" ? shape : room}
             byHand={step === "crop" ? shapeOpen : byHand}
             looking={looking}
             corner={corner}
             onCorner={setCorner}
             onCrop={(c) => (setCrop(c), setCropped(true))}
-            onEnds={level ? (p) => (p.length === 2 ? void straighten(toLevel(p[0]!, p[1]!)) : setLevel(p)) : measure}
+            onEnds={match ? matchPoints : level ? (p) => (p.length === 2 ? void straighten(toLevel(p[0]!, p[1]!)) : setLevel(p)) : measure}
             onRoom={step === "crop" ? (p) => cropTo(p, shapeOpen) : setRoom}
             onClosed={step === "crop" ? () => (setShapeOpen(false), cropTo(shape, false)) : () => (setByHand(false), setNotFound(false))}
             onInside={step === "crop" ? () => setCorner(null) : (p) => void pickRoom(p)}
@@ -865,6 +1021,7 @@ const WALL_PX = 24;
 const WALL_REACH_MM = 350;
 const EDGE_PX = 10;
 function Stage({
+  gone,
   lines,
   openings,
   walls,
@@ -888,6 +1045,8 @@ function Stage({
   onInside,
   children,
 }: {
+  /** Walls to point out, as the drawing has nothing there. */
+  gone: readonly (boolean | undefined)[];
   lines: PlanLines;
   openings: Openings;
   walls: PlanWalls;
@@ -1254,6 +1413,7 @@ function Stage({
                     return (
                       <g key={`w${i}`} className="fp-wall" onPointerDown={addCorner(i)}>
                         <title>Press to add a corner</title>
+                        {outlined && step === "room" && gone[i] && <line className="fp-wall-gone" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />}
                         <line className="fp-wall-hit" x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={NEAR_PX} />
                         {dot && <circle className="fp-wall-dot" cx={(a.x + b.x) / 2} cy={(a.y + b.y) / 2} r={3} />}
                       </g>
