@@ -1414,7 +1414,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               openProductPicker={(objectId, at, tier) => setPopup({ kind: "product", objectId, at, tier })}
               openPortPicker={(objectId, portId, at) => setPopup({ kind: "port", from: { objectId, portId }, at })}
               summary={summary}
-              multi={{ items: liveMulti, grouped: !!selectedGroup, arrange: arrangeSelected, group: groupSelected, ungroup: ungroupSelected, remove: removeSelected }}
+              multi={{ items: liveMulti, grouped: !!selectedGroup, arrange: arrangeSelected, group: groupSelected, ungroup: ungroupSelected }}
             />
             </UnitProvider>
               )}

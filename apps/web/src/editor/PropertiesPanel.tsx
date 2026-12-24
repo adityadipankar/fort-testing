@@ -4,17 +4,14 @@ import {
   areaKindLabel,
   billableLength,
   moveObjectToArea,
-  removeArea,
   updateArea,
   type Area,
   cablesFor,
   connectionsAt,
-  disconnect,
   findPort,
   formatMoney,
   getObjectType,
   otherEnd,
-  removeRack,
   updateConnection,
   updateObject,
   updateRack,
@@ -201,7 +198,6 @@ export interface MultiActions {
   arrange: (op: ArrangeOp) => void;
   group: () => void;
   ungroup: () => void;
-  remove: () => void;
 }
 
 const ALIGN: { op: ArrangeOp; icon: "alignLeft" | "alignHCenter" | "alignRight" | "alignTop" | "alignVCenter" | "alignBottom"; label: string; key: string }[] = [
@@ -265,9 +261,6 @@ function MultiProps({ multi: m, design, readOnly }: Props & { multi: MultiAction
                 <Icon name="group" /> Group
               </button>
             )}
-            <button className="btn" onClick={m.remove} title="Delete all selected">
-              <Icon name="trash" /> Delete
-            </button>
           </div>
           <div className="hint">Grouped things select and move together. Click a selected group's member to pick just it. Shift-click adds or removes one; drag a box on empty map to pick several.</div>
         </div>
@@ -692,13 +685,6 @@ function ConnectionProps(p: Props & { connectionId: string }) {
         <textarea className="textarea" placeholder="Add a note…" disabled={readOnly} defaultValue={c.note} onBlur={(e) => e.target.value !== c.note && set({ note: e.target.value })} />
       </div>
       {p.issues.some((i) => i.refs.includes(c.id)) && <IssuesList issues={p.issues.filter((i) => i.refs.includes(c.id))} design={design} select={p.select} title="Issues" />}
-      {!readOnly && (
-        <div className="section">
-          <button className="btn danger ghost" onClick={() => (apply(disconnect(design, c.id)), p.select(null))}>
-            <Icon name="trash" /> Remove connection
-          </button>
-        </div>
-      )}
     </aside>
   );
 }
@@ -748,7 +734,6 @@ function RackProps(p: Props & { rack: Rack }) {
   const racks = catalog.filter((x) => x.category === "rack");
   const product = rack.productId ? lookup(rack.productId) : undefined;
   const set = (patch: Partial<Rack>) => apply(updateRack(design, rack.id, patch));
-  const count = design.objects.filter((o) => o.placement.kind === "rack" && o.placement.rackId === rack.id).length;
   const loads = useMemo(() => designLoads(design, lookup).racks.find((r) => r.rackId === rack.id), [design, lookup, rack.id]);
   return (
     <aside className="panel right">
@@ -804,13 +789,6 @@ function RackProps(p: Props & { rack: Rack }) {
       </div>
       {loads && <LoadRows totals={loads} title="Totals" />}
       {!readOnly && rack.mapLocked && <LockedNote design={design} id={rack.id} apply={apply} />}
-      {!readOnly && !rack.mapLocked && (
-        <div className="section">
-          <button className="btn danger ghost" onClick={() => (apply(removeRack(design, rack.id)), p.select(null))}>
-            <Icon name="trash" /> Delete rack{count ? ` and its ${count} device${count > 1 ? "s" : ""}` : ""}
-          </button>
-        </div>
-      )}
     </aside>
   );
 }
@@ -865,18 +843,6 @@ function AreaProps(p: Props & { area: Area }) {
         ))}
       </div>
       {!readOnly && area.mapLocked && <LockedNote design={design} id={area.id} apply={apply} />}
-      {!readOnly && !area.mapLocked && (
-        <div className="section">
-          <button className="btn danger ghost" onClick={() => (apply(removeArea(design, area.id)), p.select(null))}>
-            <Icon name="trash" /> Delete area
-          </button>
-          {objects.length > 0 && (
-            <div className="hint">
-              Its {objects.length} object{objects.length > 1 ? "s stay" : " stays"} in the room, outside any area.
-            </div>
-          )}
-        </div>
-      )}
     </aside>
   );
 }
