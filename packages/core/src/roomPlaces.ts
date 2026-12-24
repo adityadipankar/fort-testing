@@ -215,10 +215,14 @@ export function applySketchHeights(design: RoomDesign, heights: SketchHeights): 
 export function keepPlaces(saved: RoomDesign, incoming: RoomDesign): RoomDesign {
   const objects = new Map(saved.objects.filter((o) => o.wall || o.alongWallMm !== undefined).map((o) => [o.id, o]));
   const areas = new Map(saved.areas.filter((a) => a.wall).map((a) => [a.id, a]));
-  const ceiling = saved.sketch.ceilingHeightMm;
+  const { ceilingHeightMm: ceiling, wallLengthsMm: lengths } = saved.sketch;
   return {
     ...incoming,
-    sketch: ceiling && incoming.sketch.ceilingHeightMm === undefined ? { ...incoming.sketch, ceilingHeightMm: ceiling } : incoming.sketch,
+    sketch: {
+      ...incoming.sketch,
+      ...(ceiling && incoming.sketch.ceilingHeightMm === undefined ? { ceilingHeightMm: ceiling } : {}),
+      ...(lengths && !incoming.sketch.wallLengthsMm ? { wallLengthsMm: lengths } : {}),
+    },
     areas: areas.size ? incoming.areas.map((a) => (areas.has(a.id) && a.kind === "wall" ? { ...a, wall: areas.get(a.id)!.wall } : a)) : incoming.areas,
     objects: objects.size
       ? incoming.objects.map((o) => {

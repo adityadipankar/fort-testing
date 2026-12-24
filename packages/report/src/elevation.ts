@@ -1,0 +1,334 @@
+import { formatLength, fromNearestCorner, isImperial, type ElevationDevice, type LengthUnit, type WallElevation } from "@signal/core";
+import { fontFamily, palette } from "@signal/tokens";
+import { Dxf, type DrawingPen } from "./dxf";
+import { drawingSheetsHtml, sheetDrawingArea, type DrawingSheetInput, type SheetLegend } from "./export";
+import { esc } from "./svg";
+
+/*
+ * A wall elevation: the wall as someone facing it sees it, every device where
+ * it goes, with its tag, its height from the floor and its distance from the
+ * nearest corner. Drawn in millimetres of paper, so a sheet is to a real scale
+ * ("1:25", "1/2" = 1'-0""). On screen the same drawing just fits its box.
+ */
+
+const P = palette.print;
+const MONO = fontFamily.mono.replace(/"/g, "'");
+const SANS = `'Report Sans', 'Merriweather Sans', Arial, sans-serif`;
+
+/** The scales drawings are made to, largest first. */
+const METRIC = [5, 10, 20, 25, 50, 100, 200].map((n) => ({ n, label: `1:${n}` }));
+const IMPERIAL = [
+  { n: 8, label: `1 1/2" = 1'-0"` },
+  { n: 12, label: `1" = 1'-0"` },
+  { n: 16, label: `3/4" = 1'-0"` },
+  { n: 24, label: `1/2" = 1'-0"` },
+  { n: 32, label: `3/8" = 1'-0"` },
+  { n: 48, label: `1/4" = 1'-0"` },
+  { n: 96, label: `1/8" = 1'-0"` },
+  { n: 192, label: `1/16" = 1'-0"` },
+];
+
+export interface ElevationOptions {
+  unit: LengthUnit;
+  /** The space it is drawn in, in millimetres of paper. */
+  width: number;
+  height: number;
+  /** To the largest standard scale that fits, named under the drawing. Otherwise it fills the space. */
+  toScale?: boolean;
+}
+
+/** Where a wall lands on the paper, so a point on the drawing can be read back as a place on the wall. */
+export interface ElevationFrame {
+  /** The wall's left end and the floor, in millimetres of paper. */
+  x: number;
+  floor: number;
+  /** Millimetres of paper for one on the wall. */
+  scale: number;
+  width: number;
+  height: number;
+  scaleLabel?: string;
+}
+
+const TEXT = 2.6;
+const SMALL = 2.1;
+const ROW = 5;
+/** Room for heights on the left, the ceiling's on the right, and the ceiling line above. */
+const LEFT = 21;
+const RIGHT = 15;
+const TOP = 6;
+const SYMBOL = 2.6;
+
+interface Span {
+  from: number;
+  to: number;
+  label: string;
+  row: number;
+}
+
+/** Distances from the nearest corner, each on the first row where it has room. */
+function spans(wall: WallElevation, unit: LengthUnit, perMm: number): { list: Span[]; rows: number } {
+  const seen = new Set<number>();
+  const list: Span[] = [];
+  const reach = (d: ElevationDevice) => fromNearestCorner(d.xMm, wall.lengthMm);
+  for (const d of [...wall.devices].sort((a, b) => reach(a).mm - reach(b).mm)) {
+    if (!d.xSet || seen.has(d.xMm) || reach(d).mm <= 0) continue;
+    seen.add(d.xMm);
+    const { corner, mm } = reach(d);
+    const [from, to] = corner === "left" ? [0, d.xMm] : [d.xMm, wall.lengthMm];
+    const label = formatLength(mm, unit);
+    // The number may be wider than what it measures.
+    const pad = Math.max(0, (label.length * SMALL * 0.62) / perMm - (to - from)) / 2;
+    let row = 0;
+    while (list.some((s) => s.row === row && s.from < to + pad && from - pad < s.to)) row++;
+    list.push({ from, to, label, row });
+  }
+  return { list, rows: list.length ? Math.max(...list.map((s) => s.row)) + 1 : 0 };
+}
+
+/** The most rows of distances the drawing leaves room for: one a device at worst. */
+const rowsAtMost = (wall: WallElevation) => new Set(wall.devices.filter((d) => d.xSet).map((d) => d.xMm)).size;
+/** On screen there is always room for a few, so the wall keeps its size while the first distances are set. */
+const rowsOnScreen = (wall: WallElevation, rows: number) => Math.max(rows, Math.min(3, wall.devices.length));
+const footOf = (rows: number) => 3 + (rows + 1) * ROW + 5;
+
+export function elevationFrame(wall: WallElevation, opts: ElevationOptions): ElevationFrame {
+  const top = Math.max(wall.heightMm, ...wall.devices.map((d) => d.heightMm + (d.size?.h ?? 0) / 2));
+  const fit = (rows: number) => Math.min((opts.width - LEFT - RIGHT) / wall.lengthMm, (opts.height - TOP - footOf(rows)) / top);
+  const used = spans(wall, opts.unit, fit(rowsAtMost(wall))).rows;
+  const rows = opts.toScale ? used : rowsOnScreen(wall, used);
+  let scale = fit(rows);
+  let scaleLabel: string | undefined;
+  if (opts.toScale) {
+    const list = isImperial(opts.unit) ? IMPERIAL : METRIC;
+    const s = list.find((x) => 1 / x.n <= scale) ?? { n: Math.ceil(1 / scale / 100) * 100, label: `1:${Math.ceil(1 / scale / 100) * 100}` };
+    scale = 1 / s.n;
+    // A wall whose size nobody has given can't be measured off the sheet.
+    scaleLabel = wall.length === "none" || !wall.heightKnown ? undefined : s.label;
+  }
+  const w = wall.lengthMm * scale;
+  const h = top * scale;
+  const block = TOP + h + footOf(rows);
+  // A sheet centers it. On screen it stays put while a drag adds or drops a row of distances.
+  const above = opts.toScale ? (opts.height - block) / 2 : 0;
+  return { x: LEFT + (opts.width - LEFT - RIGHT - w) / 2, floor: above + TOP + h, scale, width: opts.width, height: opts.height, ...(scaleLabel ? { scaleLabel } : {}) };
+}
+
+/** How tall a drawing `width` wide has to be for its wall, up to `max`. */
+export function elevationHeight(wall: WallElevation, width: number, max: number): number {
+  const top = Math.max(wall.heightMm, ...wall.devices.map((d) => d.heightMm + (d.size?.h ?? 0) / 2));
+  return Math.min(max, Math.ceil(TOP + (top * (width - LEFT - RIGHT)) / wall.lengthMm + footOf(rowsOnScreen(wall, rowsAtMost(wall)))));
+}
+
+/** Labels one above another, each at least a line apart, as near to where they belong as that allows. */
+function spread(at: number[], gap: number): number[] {
+  const order = at.map((y, i) => ({ y, i })).sort((a, b) => b.y - a.y);
+  const out = [...at];
+  let last = Infinity;
+  for (const { y, i } of order) out[i] = last = Math.min(y, last - gap);
+  return out;
+}
+
+/** The heights to name, each once, with the way it was set. */
+function levels(wall: WallElevation) {
+  const by = new Map<number, number>();
+  for (const d of wall.devices) if (d.height !== "none") by.set(d.heightMm, Math.min(by.get(d.heightMm) ?? Infinity, d.xMm));
+  return [...by].map(([mm, xMm]) => ({ mm, xMm }));
+}
+
+const tag = (d: ElevationDevice) => (d.quantity > 1 ? `${d.ref} ×${d.quantity}` : d.ref);
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/** Where each symbol's tag goes, by its left and baseline: under it, or whichever side of it is clear. */
+function tagSpots(wall: WallElevation, f: ElevationFrame): Map<string, { x: number; y: number }> {
+  const at = (d: ElevationDevice) => ({ x: f.x + d.xMm * f.scale, y: f.floor - d.heightMm * f.scale });
+  const wide = (d: ElevationDevice) => tag(d).length * TEXT * 0.62;
+  const symbols = wall.devices.filter((d) => !d.size);
+  const taken: Box[] = [
+    ...symbols.map((d) => ({ x: at(d).x - SYMBOL, y: at(d).y - SYMBOL, w: 2 * SYMBOL, h: 2 * SYMBOL })),
+    ...wall.devices.flatMap((d): Box[] => {
+      if (!d.size) return [];
+      const [{ x, y }, w, h] = [at(d), d.size.w * f.scale, d.size.h * f.scale];
+      // A screen's outline and its own tag; the rest of it is free to write on.
+      return [
+        { x: x - w / 2, y: y - h / 2 - 0.2, w, h: 0.4 },
+        { x: x - w / 2, y: y + h / 2 - 0.2, w, h: 0.4 },
+        { x: x - w / 2 - 0.2, y: y - h / 2, w: 0.4, h },
+        { x: x + w / 2 - 0.2, y: y - h / 2, w: 0.4, h },
+        { x: x - wide(d) / 2, y: y + 1.2, w: wide(d), h: TEXT },
+      ];
+    }),
+  ];
+  const out = new Map<string, { x: number; y: number }>();
+  for (const d of symbols) {
+    const { x, y } = at(d);
+    const w = wide(d);
+    const spots = [
+      { x: x - w / 2, y: y + SYMBOL + TEXT },
+      { x: x - w / 2, y: y - SYMBOL - 0.8 },
+      { x: x + SYMBOL + 0.8, y: y + TEXT * 0.35 },
+      { x: x - SYMBOL - 0.8 - w, y: y + TEXT * 0.35 },
+    ].map((s) => ({ s, box: { x: s.x, y: s.y - TEXT * 0.8, w, h: TEXT } }));
+    const cost = (b: Box) => taken.reduce((sum, t) => sum + overlap(b, t), 0);
+    const best = spots.reduce((a, b) => (cost(b.box) < cost(a.box) - 1e-6 ? b : a));
+    taken.push(best.box);
+    out.set(d.id, best.s);
+  }
+  return out;
+}
+
+/** One wall as an SVG. Each part has an `el-*` class (the web app draws it in the theme's colors) and each device its id. */
+export function elevationSvg(wall: WallElevation, opts: ElevationOptions): string {
+  const f = elevationFrame(wall, opts);
+  const { list } = spans(wall, opts.unit, f.scale);
+  const n = (v: number) => String(Math.round(v * 100) / 100);
+  const X = (mm: number) => f.x + mm * f.scale;
+  const Y = (mm: number) => f.floor - mm * f.scale;
+  const [x0, x1, top] = [X(0), X(wall.lengthMm), Y(wall.heightMm)];
+  const len = (mm: number) => formatLength(mm, opts.unit);
+  const line = (cls: string, ax: number, ay: number, bx: number, by: number, stroke: string, width: number, dash?: string) =>
+    `<line class="${cls}" x1="${n(ax)}" y1="${n(ay)}" x2="${n(bx)}" y2="${n(by)}" stroke="${stroke}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+  const text = (cls: string, x: number, y: number, s: string, o: { size?: number; anchor?: string; fill?: string; mono?: boolean; turn?: boolean } = {}) =>
+    `<text class="${cls}" x="${n(x)}" y="${n(y)}" font-size="${o.size ?? SMALL}" font-family="${o.mono === false ? SANS : MONO}" fill="${o.fill ?? P.ink}" text-anchor="${o.anchor ?? "middle"}"${o.turn ? ` transform="rotate(-90 ${n(x)} ${n(y)})"` : ""}>${esc(s)}</text>`;
+  /** A measured line with a tick at each end. */
+  const across = (a: number, b: number, y: number, s: string) =>
+    line("el-dim", a, y, b, y, P.grey, 0.15) +
+    [a, b].map((x) => line("el-dim", x - 0.7, y + 0.7, x + 0.7, y - 0.7, P.grey, 0.3)).join("") +
+    text("el-num", (a + b) / 2, y - 0.8, s);
+
+  const out: string[] = [];
+  // The wall. Its floor is always real; an edge nobody has measured is dashed.
+  out.push(`<rect class="el-wall" x="${n(x0)}" y="${n(top)}" width="${n(x1 - x0)}" height="${n(f.floor - top)}" fill="${P.white}"/>`);
+  const guess = "1.6 1.2";
+  out.push(line("el-edge", x0, top, x1, top, P.ink, 0.25, wall.heightKnown ? undefined : guess));
+  for (const x of [x0, x1]) out.push(line("el-edge", x, top, x, f.floor, P.ink, 0.25, wall.length === "none" ? guess : undefined));
+  out.push(line("el-edge", x0 - 3, f.floor, x1 + 3, f.floor, P.ink, 0.6));
+
+  // Heights, on the left.
+  const lv = levels(wall);
+  const labelY = spread(lv.map((l) => Y(l.mm)), SMALL + 0.7);
+  lv.forEach((l, i) => {
+    const y = Y(l.mm);
+    out.push(line("el-dim", x0 - 3, y, X(l.xMm), y, P.grey, 0.12, "0.8 0.8"), line("el-dim", x0 - 3, y, x0 - 4.5, labelY[i]!, P.grey, 0.12));
+    out.push(text("el-num", x0 - 5, labelY[i]! + SMALL * 0.35, len(l.mm), { anchor: "end" }));
+  });
+  // The ceiling's, on the right.
+  const cx = x1 + 6;
+  out.push(line("el-dim", cx, top, cx, f.floor, P.grey, 0.15), ...[top, f.floor].map((y) => line("el-dim", cx - 0.7, y + 0.7, cx + 0.7, y - 0.7, P.grey, 0.3)));
+  out.push(text("el-num", cx + 3, (top + f.floor) / 2, wall.heightKnown ? `${len(wall.heightMm)} ceiling` : "Ceiling not set", { turn: true }));
+
+  // Distances from the nearest corner, then the whole wall.
+  const rowY = (row: number) => f.floor + 3 + (row + 0.7) * ROW;
+  const rows = list.length ? Math.max(...list.map((s) => s.row)) + 1 : 0;
+  for (const s of list) {
+    const inner = s.from === 0 ? s.to : s.from;
+    out.push(line("el-dim", X(inner), f.floor, X(inner), rowY(s.row) + 0.7, P.grey, 0.12, "0.8 0.8"), across(X(s.from), X(s.to), rowY(s.row), s.label));
+  }
+  out.push(across(x0, x1, rowY(rows), wall.length === "none" ? "Length not set" : len(wall.lengthMm)));
+
+  // Devices, the big ones behind.
+  const spots = tagSpots(wall, f);
+  const area = (d: ElevationDevice) => (d.size ? d.size.w * d.size.h : 0);
+  for (const d of [...wall.devices].sort((a, b) => area(b) - area(a))) {
+    const [x, y] = [X(d.xMm), Y(d.heightMm)];
+    // Not decided yet, in either direction.
+    const dash = d.xSet && d.height !== "none" ? "" : ` stroke-dasharray="${guess}"`;
+    const look = `fill="${P.white}" stroke="${P.ink}" stroke-width="0.35"${dash}`;
+    out.push(`<g class="el-device" data-id="${esc(d.id)}"><title>${esc(`${d.ref} ${d.name}`)}</title>`);
+    if (d.size) {
+      const [w, h] = [d.size.w * f.scale, d.size.h * f.scale];
+      out.push(`<rect class="el-shape" x="${n(x - w / 2)}" y="${n(y - h / 2)}" width="${n(w)}" height="${n(h)}" ${look}/>`);
+      out.push(line("el-dim", x - 1.2, y, x + 1.2, y, P.grey, 0.15), line("el-dim", x, y - 1.2, x, y + 1.2, P.grey, 0.15));
+      out.push(text("el-tag", x, y + 1.2 + TEXT, tag(d), { size: TEXT }));
+    } else {
+      out.push(`<circle class="el-shape" cx="${n(x)}" cy="${n(y)}" r="${SYMBOL}" ${look}/>`);
+      out.push(text("el-sym", x, y + SMALL * 0.35, d.ref.split("-")[0] ?? "", { size: SMALL }));
+      const spot = spots.get(d.id)!;
+      out.push(text("el-tag", spot.x, spot.y, tag(d), { size: TEXT, anchor: "start" }));
+    }
+    out.push("</g>");
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(f.width)} ${n(f.height)}">${out.join("")}</svg>`;
+}
+
+// ---------------------------------------------------------------------------
+// Sheets, one a wall
+// ---------------------------------------------------------------------------
+
+const cornerText = (d: ElevationDevice, wall: WallElevation, unit: LengthUnit) => {
+  if (!d.xSet) return "Not set";
+  const { corner, mm } = fromNearestCorner(d.xMm, wall.lengthMm);
+  return `${formatLength(mm, unit)} from ${corner}`;
+};
+const heightText = (d: ElevationDevice, unit: LengthUnit) => (d.height === "none" ? "Not set" : formatLength(d.heightMm, unit));
+
+function legendOf(wall: WallElevation, unit: LengthUnit): SheetLegend {
+  const open = wall.length === "none" || !wall.heightKnown || wall.devices.some((d) => !d.xSet || d.height === "none");
+  return {
+    head: ["Tag", "Device", "Height AFF", "Position"],
+    rows: wall.devices.map((d) => [tag(d), d.name, heightText(d, unit), cornerText(d, wall, unit)]),
+    note: `Heights are from the finished floor to the center of the device.${open ? " Dashed: not set yet, shown in a likely place." : ""}`,
+  };
+}
+
+export interface ElevationSheetsInput extends Pick<DrawingSheetInput, "project" | "room" | "revision" | "date" | "locale" | "paper" | "revisions"> {
+  walls: WallElevation[];
+  unit: LengthUnit;
+  /** The flowmap's name. */
+  name: string;
+}
+
+/** The walls as printable sheets, one each: to scale, with a legend and numbered EL-01 on. */
+export function elevationSheetsHtml({ walls, unit, name, ...ctx }: ElevationSheetsInput): string {
+  const sheets = walls.map((wall, i): DrawingSheetInput => {
+    const legend = legendOf(wall, unit);
+    const opts = { ...sheetDrawingArea({ ...ctx, legend }), unit, toScale: true };
+    return {
+      ...ctx,
+      svg: elevationSvg(wall, opts),
+      kind: "Elevation",
+      name: wall.areaName ? `${wall.label} (${wall.areaName})` : wall.label,
+      sheet: `EL-${String(i + 1).padStart(2, "0")}`,
+      scale: elevationFrame(wall, opts).scaleLabel ?? "Not to scale",
+      legend,
+    };
+  });
+  return drawingSheetsHtml(sheets, [ctx.room, name, "Elevations"].filter(Boolean).join(" "));
+}
+
+// ---------------------------------------------------------------------------
+// DXF, at full size in millimetres
+// ---------------------------------------------------------------------------
+
+/** Space between two walls in the DXF. */
+const APART = 1500;
+
+/** The walls side by side in real millimetres, standing on one floor line. */
+export function elevationsDxf(walls: WallElevation[], unit: LengthUnit): string {
+  return drawElevations(new Dxf({ units: "mm" }), walls, unit).toString();
+}
+
+export function drawElevations<Pen extends DrawingPen>(d: Pen, walls: WallElevation[], unit: LengthUnit): Pen {
+  d.layer("WALLS", 7).layer("WALL-NAMES", 8).layer("DEVICES", 1).layer("DEVICE-TAGS", 1).layer("DIMENSIONS", 4);
+  let x0 = 0;
+  for (const wall of walls) {
+    d.rect("WALLS", x0, -wall.heightMm, wall.lengthMm, wall.heightMm, { dashed: wall.length === "none" || !wall.heightKnown });
+    d.text("WALL-NAMES", x0, -wall.heightMm - 150, (wall.areaName ? `${wall.label} (${wall.areaName})` : wall.label).toUpperCase(), 120);
+    d.text("DIMENSIONS", x0 + wall.lengthMm / 2, 250, wall.length === "none" ? "Length not set" : formatLength(wall.lengthMm, unit), 80, { align: "center" });
+    for (const v of wall.devices) {
+      const [x, y] = [x0 + v.xMm, -v.heightMm];
+      if (v.size) d.rect("DEVICES", x - v.size.w / 2, y - v.size.h / 2, v.size.w, v.size.h);
+      else d.circle("DEVICES", x, y, 60);
+      d.text("DEVICE-TAGS", x, y + 180, tag(v), 70, { align: "center" });
+      d.text("DIMENSIONS", x, y + 280, `${heightText(v, unit)} AFF, ${cornerText(v, wall, unit)}`, 50, { align: "center" });
+    }
+    x0 += wall.lengthMm + APART;
+  }
+  return d;
+}

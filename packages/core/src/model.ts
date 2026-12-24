@@ -376,6 +376,10 @@ export type CanvasImage = z.infer<typeof CanvasImage>;
 export const SketchGuide = z.object({ id: Id, axis: z.enum(["x", "y"]), at: z.number() });
 export type SketchGuide = z.infer<typeof SketchGuide>;
 
+/** A wall by where it is in the room: the display wall is the front, left and right are as you face it (roomPlaces.ts). */
+export const WallSide = z.enum(["front", "back", "left", "right"]);
+export type WallSide = z.infer<typeof WallSide>;
+
 export const Sketch = z.object({
   shapes: z.array(Shape).default([]),
   fixtures: z.array(Fixture).default([]),
@@ -392,6 +396,10 @@ export const Sketch = z.object({
   guides: z.array(SketchGuide).optional(),
   /** Finished floor to ceiling. Null: cleared. Absent: never set, or a build that doesn't know it. */
   ceilingHeightMm: z.number().positive().nullable().optional(),
+  /** How long each wall is, where someone typed it. A wall left out is measured from the drawing (elevations.ts). */
+  wallLengthsMm: z
+    .object({ front: z.number().positive().optional(), back: z.number().positive().optional(), left: z.number().positive().optional(), right: z.number().positive().optional() })
+    .optional(),
   /** Pictures placed on the sketch. Absent: none (or an older build that doesn't know them; the server keeps the saved ones). */
   images: z.array(CanvasImage).optional(),
 });
@@ -403,10 +411,6 @@ export type Sketch = z.infer<typeof Sketch>;
 
 export const AreaKind = z.enum(["wall", "floor", "ceiling", "table", "other"]);
 export type AreaKind = z.infer<typeof AreaKind>;
-
-/** A wall by where it is in the room: the display wall is the front, left and right are as you face it (roomPlaces.ts). */
-export const WallSide = z.enum(["front", "back", "left", "right"]);
-export type WallSide = z.infer<typeof WallSide>;
 
 export const Area = z.object({
   id: Id,
