@@ -17,14 +17,11 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
   const [lit, setLit] = useState<string | null>(null);
   /** Blocks and dimensions taken apart, to pick their lines one by one. */
   const [apart, setApart] = useState<ReadonlySet<string>>(new Set());
-  /** A press only picks. With the eraser it deletes what was pointed out first (Aditya, 2026-12-24). */
-  const [erasing, setErasing] = useState(false);
-  /** The eraser takes everything drawn the same way too. */
-  const [alike, setAlike] = useState(false);
-  /** What a press would pick or delete. */
+  /** What a press would pick. */
   const [aimed, setAimed] = useState(NONE);
+  const aimedAlike = useRef(false);
   /** `without`: what is gone from the start. */
-  const start = useCallback((l: PlanShapes | null, without = NONE) => (setLines(l), setApart(new Set()), setLit(null), setErasing(false), setAlike(false), setAimed(NONE), setPicked(NONE), setSteps([without]), setAt(0)), []);
+  const start = useCallback((l: PlanShapes | null, without = NONE) => (setLines(l), setApart(new Set()), setLit(null), setAimed(NONE), setPicked(NONE), setSteps([without]), setAt(0)), []);
 
   const go = (to: number, list = steps) => {
     if (!lines || !list[to]) return;
@@ -39,14 +36,15 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     // An empty page is no floor plan.
     if (lines && next.size > gone.size && next.size < lines.shapes.length) go(at + 1, [...steps.slice(0, at + 1), next]);
   };
-  const thingAt = (p: Point, near: number): ReadonlySet<number> => {
+  /** `alike`: with everything drawn the same way. */
+  const thingAt = (p: Point, near: number, alike: boolean): ReadonlySet<number> => {
     const i = lines && shapeAt(lines, gone, p, near);
     if (i === null) return NONE;
-    if (aimed.has(i)) return aimed;
+    if (aimed.has(i) && aimedAlike.current === alike) return aimed;
+    aimedAlike.current = alike;
     const thing = new Set(togetherWith(lines!, gone, [i], apart));
-    return erasing && alike ? shapesLike(lines!, gone, thing) : thing;
+    return alike ? shapesLike(lines!, gone, thing) : thing;
   };
-  const erase = (on: boolean) => (setErasing(on), setAimed(NONE), setPicked(NONE));
   const together = useMemo(() => (lines && picked.size ? [...wholeGroups(lines, gone, picked)].filter((g) => !apart.has(g)) : []), [lines, gone, picked, apart]);
   const ungroup = () => together.length && (setApart(new Set([...apart, ...together])), setAimed(NONE), setPicked(NONE));
   const pick = (these: Iterable<number>, more: boolean) =>
@@ -70,9 +68,6 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     else if (mod && key === "y") go(at + 1);
     else if (mod && key === "a") setPicked(new Set(all(lines, gone)));
     else if (mod && e.shiftKey && key === "g") ungroup();
-    else if (key === "e" && !mod) erase(!erasing);
-    else if (key === "v" && !mod) erase(false);
-    else if (key === "escape" && erasing) erase(false);
     else if (key === "escape" && picked.size) setPicked(NONE);
     else return;
     // The package under the window has keys of its own.
@@ -92,21 +87,15 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     picked,
     lit,
     light: setLit,
-    erasing,
-    erase,
-    alike,
-    setAlike: (on: boolean) => (setAlike(on), setAimed(NONE)),
     aimed,
-    aim: (p: Point | null, near: number) => setAimed(p ? thingAt(p, near) : NONE),
-    /** Only ever what is pointed out: a second press on the same spot takes nothing unseen. A finger can't point first. */
-    eraseAt: (p: Point, near: number, finger: boolean) => remove(finger ? thingAt(p, near) : aimed),
+    aim: (p: Point | null, near: number, alike: boolean) => setAimed(p ? thingAt(p, near, alike) : NONE),
     start,
     /** The same lines on a page that was turned. What is gone stays gone. */
     swap: (l: PlanShapes) => (setLines(l), setPicked(NONE), setAimed(NONE)),
     /** `piece`: only the line itself, not the block it is in. */
-    pickAt: (p: Point, near: number, more: boolean, piece = false) => {
+    pickAt: (p: Point, near: number, { more = false, alike = false, piece = false }) => {
       const i = lines && shapeAt(lines, gone, p, near);
-      if (i !== null) pick(piece ? [i] : togetherWith(lines!, gone, [i], apart), more && !piece);
+      if (i !== null) pick(piece ? [i] : thingAt(p, near, alike), more && !piece);
       else if (!more) setPicked(NONE);
     },
     /** What a box would pick, shown while it is drawn. */
