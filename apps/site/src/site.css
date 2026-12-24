@@ -234,6 +234,9 @@ p { margin: 0; }
 .hero-note { display: flex; align-items: center; gap: var(--space-3); margin: 0; color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--grid-1); }
 .hero-note { color: var(--logo-tile); font-weight: var(--weight-medium); }
 .hero-note svg { color: var(--logo-tile); }
+/* The line about Claude under the button: one grid step tall, one step below. */
+.hero-news { display: inline-flex; align-items: center; gap: var(--space-3); margin-top: var(--grid-1); color: var(--text-secondary); font-size: var(--text-body-sm-size); line-height: var(--grid-1); text-decoration: none; }
+.hero-news:hover { color: var(--logo-tile); }
 /* The scene: the flowmap frame runs off the right edge of the page; the phone sits over its corner. */
 .hero-scene { position: relative; }
 /* The living system (src/living.ts): a canvas over the page's own dots, running off the right edge. */
@@ -837,6 +840,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .home-hero .ctas .btn svg { width: var(--size-icon-md); height: var(--size-icon-md); }
 /* The extra step comes out of the space under it: the headline stays where it was. */
 @media (min-width: 640px) { .home-hero .ctas { margin-bottom: calc(-1 * var(--grid-1)); } }
+@media (min-width: 640px) { .home-hero .hero-news { margin-top: var(--grid-2); } } /* past the pulled-up button row, so still one step below it */
+@media (min-width: 640px) and (max-width: 1200px) { .hero-grid { min-height: max-content; } } /* the longer headline here needs more steps than a low window gives */
 /* Section heads in the headline's ExtraLight (Aditya, 2026-12-21). */
 /* A size up from other pages' section titles (Aditya, 2026-12-22). */
 .grid-band .section-title { font-weight: var(--weight-extralight); font-size: var(--text-h1-size); }
@@ -1457,6 +1462,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 
 /* Rigg with Claude: a real question on the right, as in a chat, and its answer from the cable schedule below. */
 .ask-claude { margin: 0; }
+.section-title + .ask-claude { margin-top: var(--grid-1); }
 .ask-claude-card { box-sizing: border-box; padding: var(--grid-1); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-soft); }
 .ask-claude-q { width: fit-content; max-width: var(--size-measure-sm); margin: 0 0 var(--grid-1) auto; padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--site-teal-light) 20%, transparent); }
 .ask-claude .table-scroll { margin-top: var(--space-5); }

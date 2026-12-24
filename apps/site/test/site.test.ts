@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderPages } from "../build";
 import { CLAUDE_LISTING, PRODUCTS } from "../src/content";
-import { LONG_CABLES, QUESTION } from "../src/claude";
+import { LONG_CABLES, MADE_CABLES, QUESTION, REQUEST } from "../src/claude";
 import { MAC_DOWNLOAD_PATH, MAC_DOWNLOAD_START, PAGES } from "../src/pages";
 
 const dir = mkdtempSync(join(tmpdir(), "rigg-site-"));
@@ -112,9 +112,12 @@ describe("website", () => {
     expect(h.replace(/<!-- -->/g, "")).toContain(`Six of the flowmap's ${QUESTION.cables} cables`);
     expect(LONG_CABLES).toHaveLength(6);
     for (const x of LONG_CABLES) expect(h).toContain(`<td>${x.id}</td>`);
+    expect(h).toContain(REQUEST);
+    expect(MADE_CABLES).toHaveLength(5);
+    for (const x of MADE_CABLES) expect(h).toContain(`<td>${x.id}</td><td>${x.from}</td>`);
     expect(h).toContain("isn't affiliated with Rigg");
     expect(h).not.toMatch(/read-only|only reads|partner(ed|ship)? with (Anthropic|Claude)|official/i);
-    expect(html("index")).toContain('href="/claude"');
+    expect(html("index")).toMatch(/class="hero-news" href="\/claude"/);
     for (const path of ["/claude", "/help/connect-claude", "/developers"]) expect(html(PAGES.find((p) => p.path === path)!.file), path).toContain(`href="${CLAUDE_LISTING}"`);
   });
 
