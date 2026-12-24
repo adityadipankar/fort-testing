@@ -2418,7 +2418,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .device-spec-unset { color: var(--text-warning); }
 /* The page behind these is the color a field usually has. */
 .device-type .input, .device-type .select { background: var(--bg-surface-raised); }
-.device-type > .field { grid-template-columns: var(--space-12) var(--size-popover-sm); margin: 0; }
+.device-type-site { display: flex; flex-direction: column; gap: var(--gap-md); padding-top: var(--inset-md); }
+.device-type > .field, .device-type-site > .field { grid-template-columns: var(--space-12) var(--size-popover-sm); margin: 0; }
 .device-spec-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm); }
 .device-spec-new > * { flex: none; width: auto; }
 .lib-sections { flex: none; }

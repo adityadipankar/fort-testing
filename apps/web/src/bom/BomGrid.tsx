@@ -21,6 +21,8 @@ import {
   type BomItem,
   type BomLine,
   type Product,
+  partiesText,
+  suppliedShort,
 } from "@signal/core";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
@@ -692,14 +694,14 @@ export function BomGrid(p: Props) {
           })()
         ) : f === "unitPrice" ? (
           <>
-            {l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}
+            {l.suppliedBy ? <span className="muted" title={partiesText(l)}>{suppliedShort(l.suppliedBy)}</span> : l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}
             {l.sourceUnitPrice && <span className="converted" title={`Entered as ${formatMoney(l.sourceUnitPrice)}, converted at the team's rate`}>*</span>}
           </>
         ) : f === "total" ? (
-          formatMoney(l.total)
+          l.suppliedBy ? "—" : formatMoney(l.total)
         ) : f === "notes" && l.notes ? (
           <span title={lineCellText(l, f)}>
-            {l.refs.length > 0 && <span className="muted">{l.refs.join(", ")} · </span>}
+            {(l.refs.length > 0 || partiesText(l)) && <span className="muted">{[l.refs.join(", "), partiesText(l)].filter(Boolean).join(" · ")} · </span>}
             <span className="line-note">{l.notes}</span>
           </span>
         ) : (
@@ -720,7 +722,7 @@ export function BomGrid(p: Props) {
             ""
           )
         ) : f === "total" ? (
-          line ? formatMoney(line.total) : it.unitPrice.amount ? formatMoney({ amount: Math.round(it.unitPrice.amount * it.quantity), currency: it.unitPrice.currency }) : ""
+          line?.suppliedBy ? "" : line ? formatMoney(line.total) : it.unitPrice.amount ? formatMoney({ amount: Math.round(it.unitPrice.amount * it.quantity), currency: it.unitPrice.currency }) : ""
         ) : f === "priceUnit" ? (
           unitShort(it.priceUnit)
         ) : f === "unitCost" ? (

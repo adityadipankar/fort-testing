@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, type PackageContent } from "@signal/core";
+import { packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, type PackageContent } from "@signal/core";
 import { changedSheets, renderPackage, type PackageIssueRow } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
@@ -122,5 +122,22 @@ describe("drawing package", () => {
     for (const o of design.objects) expect(flow.some((p) => p.html.includes(`>${o.ref}</text>`) || p.html.includes(`>${o.ref} `))).toBe(true);
     // A room that fits stays on one sheet.
     expect(renderPackage({ content: content(), name: "Drawings", issues: [], draft: true }).pages.filter((p) => p.kind === "flowmap")).toHaveLength(1);
+  });
+
+  it("draws who supplies and installs, and what is needed on site, with totals", () => {
+    const c = content((d) => {
+      d.objects[0]!.suppliedBy = "client";
+      d.objects[0]!.siteNeeds = { outlets: 7 };
+    });
+    const r = renderPackage({ content: c, name: "Drawings", issues: [], draft: true });
+    const [parties, site] = [r.pages.find((p) => p.kind === "parties")!, r.pages.filter((p) => p.kind === "site")];
+    expect([parties.number, site[0]!.number]).toEqual(["AV-801", "AV-901"]);
+    expect(parties.html).toContain("<td>Client</td><td>AV integrator</td>");
+    const rows = siteSchedule(c.flowmaps.o0!.design, () => undefined);
+    const all = site.map((p) => p.html).join("");
+    for (const x of rows) expect(all).toContain(`<td>${x.ref}</td>`);
+    expect(all).toContain("Set for device");
+    expect(all).toContain("<td>Total</td>");
+    expect(all).toContain(`<td>${rows.reduce((t, x) => t + x.outlets, 0)}</td>`);
   });
 });

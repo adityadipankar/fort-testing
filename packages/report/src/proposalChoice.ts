@@ -77,7 +77,7 @@ export function proposalChoiceOffer(input: PricedInput): ChoiceOffer | null {
       return [{ id: itemId(f.id, g), title, options }];
     });
     const fixed = new Map<string, number>();
-    for (const o of f.design.objects) if (o.productId && o.bomQuantity && !chosen.has(o.productId)) fixed.set(o.productId, (fixed.get(o.productId) ?? 0) + o.bomQuantity);
+    for (const o of f.design.objects) if (o.productId && o.bomQuantity && (o.suppliedBy || !chosen.has(o.productId))) fixed.set(o.productId, (fixed.get(o.productId) ?? 0) + o.bomQuantity);
     return {
       id: f.id,
       name: input.rooms[f.roomId]?.name ?? "Room",

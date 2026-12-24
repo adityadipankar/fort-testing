@@ -105,6 +105,8 @@ import {
   areaWalls,
   objectSurface,
   setCeilingHeight,
+  partiesText,
+  suppliedShort,
 } from "@signal/core";
 import { TierFillSection } from "../editor/TierAlternatives";
 import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
@@ -2713,11 +2715,11 @@ export function GroupRows({ location, lines }: { location: string; lines: Return
           <td className="num mono">{l.priceUnit === "meter" ? l.quantity.toFixed(1) : l.quantity}</td>
           <td className="muted">{unitShort(l.priceUnit)}</td>
           <td className="num mono" title={l.sourceUnitPrice ? `Entered as ${formatMoney(l.sourceUnitPrice)}, converted at the team's rate` : undefined}>
-            {l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}
+            {l.suppliedBy ? suppliedShort(l.suppliedBy) : l.unitPrice.amount ? formatMoney(l.unitPrice) : "—"}
             {l.sourceUnitPrice && <span className="converted" aria-label={`converted from ${l.sourceUnitPrice.currency}`}>*</span>}
           </td>
-          <td className="num mono">{formatMoney(l.total)}</td>
-          <td className="notes">{l.refs.join(", ")}</td>
+          <td className="num mono">{l.suppliedBy ? "—" : formatMoney(l.total)}</td>
+          <td className="notes">{[l.refs.join(", "), partiesText(l)].filter(Boolean).join(" · ")}</td>
         </tr>
       ))}
     </>

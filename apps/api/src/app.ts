@@ -32,6 +32,7 @@ import {
   freezeSheetCosts,
   keepProducts,
   keepPlaces,
+  keepSiteWork,
   keepTiers,
   lockBudget,
   withoutTiers,
@@ -443,7 +444,9 @@ const RenameRoomInput = z
   .refine((v) => v.name !== undefined || v.sketchName !== undefined || v.type !== undefined, { message: "Give a name, a sketchName or a type." });
 /** places: the app knows walls and ceiling heights, so one it leaves out was cleared (core keepPlaces). Older apps drop them. */
 const KnowsPlaces = z.literal(true).optional();
-const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign, places: KnowsPlaces });
+/** The same for who supplies and installs a device and what it needs on site (core keepSiteWork). */
+const KnowsSiteWork = z.literal(true).optional();
+const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign, places: KnowsPlaces, siteWork: KnowsSiteWork });
 const SurveyStatusInput = z.object({ status: SurveyStatus });
 /** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the sketch. */
 const OptionInput = z.object({ id: ClientId, name: z.string().min(1), templateId: z.string().min(1).max(100).optional() });
@@ -452,7 +455,7 @@ const VersionLabelInput = z.object({ name: z.string().trim().max(120), descripti
 const SaveVersionInput = VersionLabelInput.extend({ name: z.string().trim().min(1).max(120) });
 const RestoreVersionInput = z.object({ liveId: z.string().max(40).optional() });
 const CopyVersionInput = z.object({ name: z.string().trim().max(200).optional() });
-const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional(), places: KnowsPlaces });
+const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional(), places: KnowsPlaces, siteWork: KnowsSiteWork });
 const OptionStatusInput = z.object({ status: OptionStatus });
 const ReviewedInput = z.object({ rev: z.number().int().positive().optional() });
 const ApprovalLinkInput = z.object({
@@ -3183,14 +3186,18 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await renameRoom(db, c.req.param("id"), { name, sketchName, type }));
   });
   app.put("/rooms/:id/survey", async (c) => {
-    const { baseVersion, survey: incoming, places } = await body(c, SaveSurveyInput);
+    const { baseVersion, survey: incoming, places, siteWork } = await body(c, SaveSurveyInput);
     let survey = incoming;
     // The mobile app from before revision tables drops them on save: keep the stored ones.
     if (survey.revisions === undefined) {
       const stored = (await getRoom(db, c.req.param("id"))).survey.revisions;
       if (stored) survey = { ...survey, revisions: stored };
     }
-    if (!places) survey = keepPlaces((await getRoom(db, c.req.param("id"))).survey, survey);
+    if (!places || !siteWork) {
+      const { survey: stored } = await getRoom(db, c.req.param("id"));
+      if (!places) survey = keepPlaces(stored, survey);
+      if (!siteWork) survey = keepSiteWork(stored, survey);
+    }
     const saved = await saveSurvey(db, c.req.param("id"), baseVersion, survey);
     await emit("sketch", saved.id, "sketch.changed", c.var.session.user);
     return c.json(saved);
@@ -3400,6 +3407,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (design.bomNotes === undefined && current.design.bomNotes) design = { ...design, bomNotes: current.design.bomNotes };
     if (design.moreBoms === undefined && current.design.moreBoms) design = { ...design, moreBoms: current.design.moreBoms };
     if (!input.places) design = keepPlaces(current.design, design);
+    if (!input.siteWork) design = keepSiteWork(current.design, design);
     design = keepTiers(current.design, design);
     if (design.budgetLock === undefined && current.design.budgetLock) design = { ...design, budgetLock: current.design.budgetLock };
     if (design.revisions === undefined && current.design.revisions) design = { ...design, revisions: current.design.revisions };

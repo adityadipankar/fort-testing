@@ -19,6 +19,7 @@ import {
   drawnDesign,
 } from "@signal/core";
 import { palette, print } from "@signal/tokens";
+import { lineDesc, lineMoney } from "./bomLine";
 import { docFontCss, type DocFont } from "./docFont";
 import { flowSvg } from "./flow";
 import { DRAWING_GLYPH, paperCss } from "./proposalDoc";
@@ -346,12 +347,12 @@ export function surveyReportHtml(input: SurveyReportInput): string {
       head: `<colgroup><col style="width:7%"><col style="width:23%"><col style="width:22%"><col style="width:18%"><col style="width:8%"><col style="width:11%"><col style="width:11%"></colgroup><thead><tr><th>No.</th><th>Item</th><th>Desc.</th><th>Location</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th></tr></thead>`,
       rows: bom.lines,
       row: (l, n) =>
-        `<tr><td>${pad2(n)}</td><td class="ink">${esc(clip(productLabel(l), 44))}</td><td>${esc(clip(l.name, 44))}</td><td>${esc(clip(l.location, 30))}</td><td class="num">${l.quantity}${
+        `<tr><td>${pad2(n)}</td><td class="ink">${esc(clip(productLabel(l), 44))}</td><td>${esc(clip(lineDesc(l), 44))}</td><td>${esc(clip(l.location, 30))}</td><td class="num">${l.quantity}${
           l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""
-        }</td><td class="num">${esc(formatMoney(l.unitPrice, locale))}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td></tr>`,
+        }</td><td class="num">${lineMoney(l, l.unitPrice, locale)}</td><td class="num ink">${lineMoney(l, l.total, locale)}</td></tr>`,
       height: (l) => {
         const lines = (text: string, chars: number) => Math.max(1, Math.ceil(text.length / chars));
-        const n = Math.max(lines(clip(l.name, 44), 33), lines(clip(l.location, 30), 26), lines(clip(productLabel(l), 44), 35));
+        const n = Math.max(lines(clip(lineDesc(l), 44), 33), lines(clip(l.location, 30), 26), lines(clip(productLabel(l), 44), 35));
         return 7 + (n - 1) * 3.8;
       },
       empty: "No line items yet.",

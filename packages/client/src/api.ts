@@ -420,12 +420,12 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     renameSketch: (id: string, sketchName: string) => call<Room>("PATCH", `/rooms/${id}`, { sketchName }),
     setRoomType: (id: string, type: RoomType) => call<Room>("PATCH", `/rooms/${id}`, { type }),
     saveSurvey: (id: string, baseVersion: number, survey: RoomDesign) =>
-      call<Room>("PUT", `/rooms/${id}/survey`, { baseVersion, survey, places: true }),
+      call<Room>("PUT", `/rooms/${id}/survey`, { baseVersion, survey, places: true, siteWork: true }),
     setSurveyStatus: (id: string, status: SurveyStatus) => call<Room>("POST", `/rooms/${id}/survey/status`, { status }),
     option: (id: string) => call<Option>("GET", `/options/${id}`),
     /** liveId: this editor's live connection, so the server doesn't echo the save back to it. */
     saveDesign: (id: string, baseVersion: number, design: RoomDesign, liveId?: string) =>
-      call<Option>("PUT", `/options/${id}/design`, { baseVersion, design, places: true, ...(liveId ? { liveId } : {}) }),
+      call<Option>("PUT", `/options/${id}/design`, { baseVersion, design, places: true, siteWork: true, ...(liveId ? { liveId } : {}) }),
     /** A one-use ticket for the map's live room; ticket null when the server has no live editing. */
     liveTicket: (id: string) => call<{ ticket: string | null; url: string | null }>("POST", `/options/${id}/live`),
     /** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the room's sketch. */

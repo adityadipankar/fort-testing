@@ -1,5 +1,6 @@
-import { ProductCategory, type BomItem, type Money, type PriceUnit, type Product, type RoomDesign } from "./model";
+import { ProductCategory, type BomItem, type DeviceObject, type Money, type OtherParty, type PriceUnit, type Product, type RoomDesign } from "./model";
 import { designLookup, type ProductLookup } from "./ops";
+import { partyLabel, suppliedText } from "./parties";
 import { convertMoney, labourRateFor, marginPercent, taxAmount, taxLabel, type Pricing } from "./pricing";
 
 /** How a BOM line is counted: each, by the metre, or (labour lines) by the hour. */
@@ -38,6 +39,10 @@ export interface BomLine {
   labourRateId?: string;
   /** A line made by adding up the install hours of the other lines, at one labour rate. */
   labour?: boolean;
+  /** Supplied by someone other than the integrator: listed, with no equipment price or cost. */
+  suppliedBy?: OtherParty;
+  /** Installed by someone other than the integrator, so without install hours. */
+  installedBy?: OtherParty;
   /** Object / rack references this line covers, e.g. ["FP-01", "FP-02"]. */
   refs: string[];
   /** Ids of the objects, racks or connections behind this line. */
@@ -107,6 +112,8 @@ function lineTotal(unit: Money, quantity: number): Money {
  * Derive the bill of materials from a design:
  *  - every object with a product → one unit × bomQuantity, grouped by product and location
  *  - every rack with a product → one line under the rack's name
+ *  - what someone else supplies keeps a line of its own with no price, and what
+ *    someone else installs has no install hours
  *  - every connection with a cable product → grouped under "Cabling",
  *    summed in metres for per-metre cables or counted for each-priced cables
  * Lines are ordered by location (areas in design order, racks, then cabling).
@@ -127,8 +134,8 @@ export function generateBom(design: RoomDesign, fallback: ProductLookup, pricing
   for (const r of design.racks) locationOrder.push(`${r.ref} ${r.name}`);
   locationOrder.push(CABLING_LOCATION, LABOUR_LOCATION, EXTRAS_LOCATION);
 
-  const addTo = (product: Product, location: string, qty: number, ref: string | undefined, sourceId: string) => {
-    const key = `${product.id}@${location}`;
+  const addTo = (product: Product, location: string, qty: number, ref: string | undefined, sourceId: string, by: Pick<DeviceObject, "suppliedBy" | "installedBy"> = {}) => {
+    const key = `${product.id}@${location}${byKey(by)}`;
     let line = lines.get(key);
     if (!line) {
       line = {
@@ -141,10 +148,12 @@ export function generateBom(design: RoomDesign, fallback: ProductLookup, pricing
         location,
         quantity: 0,
         priceUnit: product.priceUnit,
-        unitPrice: product.unitPrice,
+        unitPrice: by.suppliedBy ? { ...product.unitPrice, amount: 0 } : product.unitPrice,
         total: { amount: 0, currency: product.unitPrice.currency },
-        ...(product.unitCost?.amount ? { unitCost: product.unitCost } : {}),
-        ...(product.labourHours ? { unitLabourHours: product.labourHours } : {}),
+        ...(by.suppliedBy ? { suppliedBy: by.suppliedBy } : {}),
+        ...(by.installedBy ? { installedBy: by.installedBy } : {}),
+        ...(product.unitCost?.amount && !by.suppliedBy ? { unitCost: product.unitCost } : {}),
+        ...(product.labourHours && !by.installedBy ? { unitLabourHours: product.labourHours } : {}),
         ...(product.labourRateId ? { labourRateId: product.labourRateId } : {}),
         refs: [],
         sourceIds: [],
@@ -172,7 +181,7 @@ export function generateBom(design: RoomDesign, fallback: ProductLookup, pricing
         : obj.placement.kind === "rack"
           ? (rackName.get(obj.placement.rackId) ?? "Unassigned rack")
           : ROOM_LOCATION;
-    addTo(product, location, obj.bomQuantity, obj.ref, obj.id);
+    addTo(product, location, obj.bomQuantity, obj.ref, obj.id, obj);
   }
 
   for (const rack of design.racks) {
@@ -182,7 +191,7 @@ export function generateBom(design: RoomDesign, fallback: ProductLookup, pricing
       gaps.push({ kind: "unknown_product", id: rack.id, label: `${rack.ref} ${rack.name}` });
       continue;
     }
-    addTo(product, `${rack.ref} ${rack.name}`, 1, rack.ref, rack.id);
+    addTo(product, `${rack.ref} ${rack.name}`, 1, rack.ref, rack.id, rack);
   }
 
   const refOf = new Map(design.objects.map((o) => [o.id, o.ref]));
@@ -216,6 +225,9 @@ export function generateBom(design: RoomDesign, fallback: ProductLookup, pricing
   const extras = (design.bomExtras ?? []).filter(itemHasContent).map((it) => itemLine(it, EXTRAS_LOCATION));
   return finishBom([...lines.values(), ...extras], gaps, locationOrder, pricing);
 }
+
+/** Tells lines of one product apart when someone else supplies or installs some of them. */
+const byKey = (x: Pick<DeviceObject, "suppliedBy" | "installedBy">) => (x.suppliedBy || x.installedBy ? `#${x.suppliedBy ?? ""}/${x.installedBy ?? ""}` : "");
 
 /** Each different note once, or undefined when there are none. */
 const joinNotes = (notes: (string | undefined)[]): string | undefined => [...new Set(notes.filter(Boolean))].join("; ") || undefined;
@@ -256,6 +268,8 @@ export function itemLine(it: BomItem, location: string): BomLine {
     priceUnit: it.priceUnit,
     unitPrice: it.unitPrice,
     total: { amount: 0, currency: it.unitPrice.currency },
+    // Someone typed a price for it after all.
+    ...(it.suppliedBy && !it.unitPrice.amount ? { suppliedBy: it.suppliedBy } : {}),
     ...(it.unitCost?.amount ? { unitCost: it.unitCost } : {}),
     ...(it.labourHours ? { unitLabourHours: it.labourHours } : {}),
     ...(it.labourRateId ? { labourRateId: it.labourRateId } : {}),
@@ -279,7 +293,7 @@ export function finishBom(raw: BomLine[], gaps: BomGap[], locationOrder: string[
   // A product nobody has priced yet: listed once, so the total isn't read as complete.
   const unpriced = new Set<string>();
   for (const l of lines.values()) {
-    if (l.unitPrice.amount !== 0 || unpriced.has(l.productId)) continue;
+    if (l.unitPrice.amount !== 0 || l.suppliedBy || unpriced.has(l.productId)) continue;
     unpriced.add(l.productId);
     if (l.labour) gaps.push({ kind: "labour_without_rate", id: l.key, label: l.name });
     else gaps.push({ kind: "product_without_price", id: l.sourceIds[0] ?? l.key, label: [l.brand, l.model].filter(Boolean).join(" ") || l.name });
@@ -440,7 +454,7 @@ export function bomToCsv(bom: Bom): string {
       (l.unitPrice.amount / 100).toFixed(2),
       (l.total.amount / 100).toFixed(2),
       l.total.currency,
-      l.refs.join(" "),
+      [l.refs.join(" "), suppliedText(l)].filter(Boolean).join(" · "),
     ]),
   ];
   const sum = (label: string, m: Money) => rows.push([label, "", "", "", "", "", "", (m.amount / 100).toFixed(2), m.currency, ""]);
@@ -462,8 +476,10 @@ export function bomTable(bom: Bom, grouping: "area" | "product" = "area", opts: 
   const money = (m: Money) => Math.round(m.amount) / 100;
   const unit = (l: BomLine) => unitShort(l.priceUnit);
   const byArea = grouping === "area";
-  const header = ["Item", "Brand", "Model", byArea ? "Location" : "Category", "Qty", "Unit", "Unit price", "Total", "Currency", "References", ...(opts.notes ? ["Notes"] : [])];
-  const notes = (l?: BomLine) => (opts.notes ? [l?.notes ?? ""] : []);
+  // Only worth a column when someone else supplies part of it.
+  const others = bom.lines.some((l) => l.suppliedBy);
+  const header = ["Item", "Brand", "Model", byArea ? "Location" : "Category", "Qty", "Unit", "Unit price", "Total", "Currency", "References", ...(others ? ["Supplied by"] : []), ...(opts.notes ? ["Notes"] : [])];
+  const notes = (l?: BomLine) => [...(others ? [l && !l.labour ? partyLabel(l.suppliedBy) : ""] : []), ...(opts.notes ? [l?.notes ?? ""] : [])];
   const rows: (string | number | null)[][] =
     grouping === "area"
       ? bom.lines.map((l) => [l.name, l.brand, l.model, l.location, l.quantity, unit(l), money(l.unitPrice), money(l.total), l.total.currency, l.refs.join(" "), ...notes(l)])
@@ -513,8 +529,10 @@ export function bomByProduct(lines: BomLine[]): { category: ProductCategory; lab
   const labour = lines.filter((l) => l.labour);
   for (const l of lines) {
     if (l.itemId || l.labour) continue;
-    const m = merged.get(l.productId);
-    if (!m) merged.set(l.productId, { ...l, key: l.productId, location: "", refs: [...l.refs], sourceIds: [...l.sourceIds] });
+    // What someone else supplies has no price, or no install hours, so it stays apart from the rest.
+    const key = `${l.productId}${byKey(l)}`;
+    const m = merged.get(key);
+    if (!m) merged.set(key, { ...l, key, location: "", refs: [...l.refs], sourceIds: [...l.sourceIds] });
     else {
       m.quantity = Math.round((m.quantity + l.quantity) * 10) / 10;
       m.total = { ...m.total, amount: m.total.amount + l.total.amount };

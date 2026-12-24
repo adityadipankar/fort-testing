@@ -59,6 +59,7 @@ import {
 import { colors, fontWeight, opacity, palette, print } from "@signal/tokens";
 import { flowBundleLegend, flowSvg, type BundleLegendRow } from "./flow";
 import { rackSvg } from "./rack";
+import { lineDesc, lineMoney, suppliedMark } from "./bomLine";
 import { docFontCss, type DocFont } from "./docFont";
 import { fadeLayers, FONT_FACE, formatDate, IOS_SHADE_CSS, paginate, iosPageCss, toPoints } from "./report";
 import { paginateRich, richHeight, richHtml, richPageHtml } from "./richText";
@@ -975,10 +976,10 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
         const qty = `${l.quantity}${l.priceUnit === "meter" ? " m" : l.priceUnit === "hour" ? " h" : ""}`;
         const item = withBrand(brands, l, esc(clip(productLabel(l), 44)));
         // Quantities and gear we worked out say so, in place of a name the item column already has.
-        const mark = l.notes === ESTIMATE_NOTE || l.notes === ASSUMED_NOTE ? l.notes : "";
+        const mark = suppliedMark(l) || (l.notes === ESTIMATE_NOTE || l.notes === ASSUMED_NOTE ? l.notes : "");
         const same = productLabel(l) === l.name;
-        const what = mark ? (same ? mark : `${clip(l.name, 32)} · ${mark}`) : budget && same ? "" : l.name;
-        const money = `<td class="num">${esc(formatMoney(l.unitPrice, locale))}</td><td class="num ink">${esc(formatMoney(l.total, locale))}</td>`;
+        const what = mark ? (same ? mark : l.suppliedBy ? lineDesc(l) : `${clip(l.name, 32)} · ${mark}`) : budget && same ? "" : l.name;
+        const money = `<td class="num">${lineMoney(l, l.unitPrice, locale)}</td><td class="num ink">${lineMoney(l, l.total, locale)}</td>`;
         return narrow
           ? `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip([what, l.location].filter(Boolean).join(" · "), 50))}</td><td class="num">${qty}</td>${money}</tr>`
           : `<tr><td>${pad2(n)}</td><td class="ink">${item}</td><td>${esc(clip(what, 44))}</td><td>${esc(clip(l.location, 30))}</td><td class="num">${qty}</td>${money}</tr>`;
@@ -987,8 +988,8 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
         const scaleW = (W - 14) / (narrow ? 196 : 283);
         const lines = (text: string, chars: number) => Math.max(1, Math.ceil(text.length / (chars * scaleW)));
         const n = narrow
-          ? Math.max(lines(clip(`${l.name} · ${l.location}`, 50), 34), lines(clip(productLabel(l), 44), brands ? 27 : 34))
-          : Math.max(lines(clip(l.name, 44), 40), lines(clip(l.location, 30), 32), lines(clip(productLabel(l), 44), brands ? 35 : 42));
+          ? Math.max(lines(clip(`${lineDesc(l)} · ${l.location}`, 50), 34), lines(clip(productLabel(l), 44), brands ? 27 : 34))
+          : Math.max(lines(clip(lineDesc(l), 44), 40), lines(clip(l.location, 30), 32), lines(clip(productLabel(l), 44), brands ? 35 : 42));
         return TABLE_ROW + (n - 1) * 3.8;
       },
       empty: "No line items yet.",
