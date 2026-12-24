@@ -33,7 +33,7 @@ export function BudgetTierSettings({
     return canEdit ? (
       <div className="section pp-stack">
         <h3>Budget tiers</h3>
-        <p className="faint pp-note">Offer this job at several budgets: select a device on a flowmap and add an alternative under Budget tiers.</p>
+        <p className="faint pp-note">Offer this job at several budgets: select a device on a flowmap, switch to a tier and add an alternative.</p>
       </div>
     ) : null;
   const ready = tiers.filter((t) => t.ready);

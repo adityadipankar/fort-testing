@@ -27,6 +27,7 @@ import {
   type CommentThread,
   type DeviceObject,
   type Issue,
+  type BomItem,
   type Product,
   type Rack,
   type RoomDesign,
@@ -47,7 +48,7 @@ import { TypeSymbol } from "../ui/TypeSymbol";
 import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
 import { LoadRows } from "./Loads";
-import { TierAlternatives } from "./TierAlternatives";
+import { DeviceTiers } from "./TierAlternatives";
 import type { Anchor } from "../ui/Popover";
 import { bundleCables, type MapItem, type Selection } from "./Canvas";
 import type { ArrangeOp, Pricing } from "@signal/core";
@@ -360,6 +361,53 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
     </>
   );
 
+  const pickButton = (
+    <button
+      className="product-btn"
+      disabled={readOnly}
+      title={readOnly ? undefined : "Pick from this flowmap, your team library or the item types"}
+      onClick={(e) => p.openProductPicker(o.id, { x: e.clientX - 380, y: e.clientY - 40 })}
+    >
+      {product ? (
+        <>
+          <Logo brand={product.brand} name={product.name} size="md" />
+          <span className="grow">
+            <div className="sku ellipsis">{productTitle(product)}</div>
+            <div className={`sub ellipsis ${product.brand || product.model ? "" : "unset"}`}>{product.brand || product.model ? product.name : "Brand and model not set"}</div>
+          </span>
+          {!readOnly && <Icon name="chevron" />}
+        </>
+      ) : (
+        <span className="muted row gap-xs">{readOnly ? "No device details yet" : <><Icon name="plus" size="xs" /> Choose a device type</>}</span>
+      )}
+    </button>
+  );
+  const quantity = (
+    <Field label="BOM quantity">
+      <TextField
+        value={String(o.bomQuantity)}
+        type="number"
+        mono
+        disabled={readOnly}
+        onCommit={(v) => {
+          const n = Math.round(Number(v));
+          if (n >= 1) set({ bomQuantity: n });
+        }}
+      />
+    </Field>
+  );
+  /** How many the BOM counts and what they come to, for the product and what comes with it. */
+  const lineTotal = (x: Product, extras: BomItem[] = []) => {
+    const each = x.unitPrice.amount + extras.reduce((sum, e) => sum + (e.unitPrice.currency === x.unitPrice.currency ? Math.round(e.unitPrice.amount * e.quantity) : 0), 0);
+    return (
+      <>
+        {quantity}
+        <Field label={x.priceBasis === "estimate" ? "Line total (estimate)" : "Line total"}>
+          <span className="mono">{formatMoney({ ...x.unitPrice, amount: each * o.bomQuantity })}</span>
+        </Field>
+      </>
+    );
+  };
   return (
     <aside className="panel right">
       <div className="section">
@@ -439,58 +487,45 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
         )}
       </div>
       <div className="section">
-        <h3>Device</h3>
-        <button
-          className="product-btn"
-          disabled={readOnly}
-          title={readOnly ? undefined : "Pick from this flowmap, your team library or the item types"}
-          onClick={(e) => p.openProductPicker(o.id, { x: e.clientX - 380, y: e.clientY - 40 })}
-        >
-          {product ? (
-            <>
-              <Logo brand={product.brand} name={product.name} size="md" />
-              <span className="grow">
-                <div className="sku ellipsis">{productTitle(product)}</div>
-                <div className={`sub ellipsis ${product.brand || product.model ? "" : "unset"}`}>{product.brand || product.model ? product.name : "Brand and model not set"}</div>
-              </span>
-              {!readOnly && <Icon name="chevron" />}
-            </>
-          ) : (
-            <span className="muted row gap-xs">{readOnly ? "No device details yet" : <><Icon name="plus" size="xs" /> Choose a device type</>}</span>
-          )}
-        </button>
-        {product && (
-          <ProductFields
+        {product ? (
+          <DeviceTiers
+            key={o.id}
+            object={o}
             product={product}
             design={design}
             readOnly={readOnly}
             currency={p.currency}
             pricing={p.pricing}
-            rackUnits={o.placement.kind === "rack"}
-            loads={product.poeBudgetW || product.category === "network" ? "poe-supply" : product.poeDrawW || o.ports.some((x) => x.signal === "poe" && x.direction === "in") ? "poe-draw" : "device"}
-            onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
             library={p.library}
-            inLibrary={p.library.some((x) => x.id === product.id)}
-            onSaveToLibrary={() => p.saveToLibrary({ ...product, ports: o.ports.map(({ id: _id, ...spec }) => spec) })}
-            onDetach={() => apply(detachProduct(design, o.id, p.newId("pd"), lookup))}
-          />
-        )}
-        <Field label="BOM quantity">
-          <TextField
-            value={String(o.bomQuantity)}
-            type="number"
-            mono
-            disabled={readOnly}
-            onCommit={(v) => {
-              const n = Math.round(Number(v));
-              if (n >= 1) set({ bomQuantity: n });
-            }}
-          />
-        </Field>
-        {product && (
-          <Field label={product.priceBasis === "estimate" ? "Line total (estimate)" : "Line total"}>
-            <span className="mono">{formatMoney({ ...product.unitPrice, amount: product.unitPrice.amount * o.bomQuantity })}</span>
-          </Field>
+            lookup={lookup}
+            newId={p.newId}
+            apply={apply}
+            pick={(tier, at) => p.openProductPicker(o.id, at, tier)}
+            saveToLibrary={p.saveToLibrary}
+            lineTotal={lineTotal}
+          >
+            {pickButton}
+            <ProductFields
+              product={product}
+              design={design}
+              readOnly={readOnly}
+              currency={p.currency}
+              pricing={p.pricing}
+              rackUnits={o.placement.kind === "rack"}
+              loads={product.poeBudgetW || product.category === "network" ? "poe-supply" : product.poeDrawW || o.ports.some((x) => x.signal === "poe" && x.direction === "in") ? "poe-draw" : "device"}
+              onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
+              library={p.library}
+              inLibrary={p.library.some((x) => x.id === product.id)}
+              onSaveToLibrary={() => p.saveToLibrary({ ...product, ports: o.ports.map(({ id: _id, ...spec }) => spec) })}
+              onDetach={() => apply(detachProduct(design, o.id, p.newId("pd"), lookup))}
+            />
+          </DeviceTiers>
+        ) : (
+          <>
+            <h3>Device</h3>
+            {pickButton}
+            {quantity}
+          </>
         )}
         {product?.source && !design.products[product.id] && (
           <Field label="Specs">
@@ -500,22 +535,6 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           </Field>
         )}
       </div>
-      {product && (
-        <TierAlternatives
-          object={o}
-          product={product}
-          design={design}
-          readOnly={readOnly}
-          currency={p.currency}
-          pricing={p.pricing}
-          library={p.library}
-          lookup={lookup}
-          newId={p.newId}
-          apply={apply}
-          pick={(tier, at) => p.openProductPicker(o.id, at, tier)}
-          saveToLibrary={p.saveToLibrary}
-        />
-      )}
       <div className="section">
         <h3>Connections</h3>
         {o.ports.length === 0 ? (
