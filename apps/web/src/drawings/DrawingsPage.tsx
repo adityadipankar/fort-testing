@@ -331,7 +331,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     });
   const measurable = !!doc?.parts.some((p) => p.plan || p.kind === "elevations");
   const toolsOn = canEdit && measurable && !planning && !cropper.cropping;
-  const tools = useSheetTools({ content: drawnContent, on: toolsOn, placing, hanging, onDims, onPlace, onPickSheet: pickSheet, onCleanUp: (part) => editPlan(part, "lines") });
+  const tools = useSheetTools({ content: drawnContent, on: toolsOn, placing, hanging, onDims, onPickSheet: pickSheet });
   const onToolsDrawn = tools.onDraw;
   const [onPlansDrawn, onWallsDrawn, onCropDrawn, onMoveDrawn] = [placing.onDraw, hanging.onDraw, cropper.onDraw, mover.onDraw];
   const onDropDrawn = usePlanDrop({

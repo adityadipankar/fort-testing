@@ -80,7 +80,7 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
       <div className="btn-row">
         {!clean && !plan.picture && (
           <button className="btn" title={isCad(plan.name) ? "Switch layers on or off, or hide what this sheet doesn't need" : "Hide what this sheet doesn't need"} onClick={() => onEdit("lines")}>
-            <Icon name="eraser" size="sm" /> {isCad(plan.name) ? "Layers" : "Clean up"}
+            <Icon name="select" size="sm" /> {isCad(plan.name) ? "Layers" : "Clean up"}
           </button>
         )}
         {!clean && (

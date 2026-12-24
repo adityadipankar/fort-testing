@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { planOfPart, SHEET_SIZES, type PackageContent, type PackagePart, type Placing, type SheetDim, type SheetDimEnd } from "@signal/core";
+import { planOfPart, SHEET_SIZES, type PackageContent, type PackagePart, type SheetDim, type SheetDimEnd } from "@signal/core";
 import { dimsSvg, elevationFrame, elevationLayout, planDims, wallDims, type DimSheet, type Pt } from "@signal/report";
-import { palette, print } from "@signal/tokens";
+import { palette } from "@signal/tokens";
 import { PX_PER_MM } from "../ui/PageView";
 import { toast } from "../ui/Toast";
 import { dimEnd, placeDim, type Snapped } from "./dimSnap";
@@ -9,23 +9,21 @@ import type { usePlanPlacing } from "./usePlanPlacing";
 import type { useWallPlacing } from "./useWallPlacing";
 
 /*
- * The package's toolbar (Aditya, 2026-12-24): Select, an eraser and a dimension
- * tool, for its floor plans and wall elevations. The eraser shows what a click
- * takes away before it does. A dimension takes three clicks, as in CAD: its two
- * points, then where its line goes.
+ * The package's toolbar (Aditya, 2026-12-24): Select and a dimension tool, for
+ * its floor plans and wall elevations. A dimension takes three clicks, as in
+ * CAD: its two points, then where its line goes. Things are deleted by picking
+ * them and pressing Delete, so there is no eraser.
  */
 
-export type SheetTool = "select" | "erase" | "dim";
+export type SheetTool = "select" | "dim";
 /** A press that moves less than this is a click. */
 const HOLD_PX = 4;
 const AZURE = palette.azure[600];
-const RED = palette.error[600];
 
 export const TOOLS_CSS =
   `.selecting .sh-dim{cursor:move;}.selecting .sh-dim:hover :is(.sh-line),.sh-dim.on .sh-line,.sh-ghost .sh-line{stroke:${AZURE};}.sh-dim.on text,.sh-ghost text{fill:${AZURE};}` +
   `.sh-dim.lifted{visibility:hidden;}.sh-ghost{pointer-events:none;}.sh-ghost :is(.sh-spot,.sh-along){fill:none;stroke:${AZURE};}.sh-ghost .sh-spot.exact{fill:${AZURE};}` +
-  `.dimming .fig>svg,.dimming .fig>svg *{cursor:crosshair !important;}` +
-  `.erasing :is(.sh-dim,.fp-device){cursor:pointer;}.erasing .sh-dim:hover .sh-line{stroke:${RED};}.erasing :is(.sh-dim,.fp-device):hover text{fill:${RED};}.erasing .fp-device:hover .fp-shape{stroke:${RED};stroke-width:${print.rule};stroke-dasharray:none;}`;
+  `.dimming .fig>svg,.dimming .fig>svg *{cursor:crosshair !important;}`;
 
 /** A sheet dimensions can be put on. */
 interface Sheet {
@@ -62,9 +60,7 @@ export function useSheetTools({
   placing,
   hanging,
   onDims,
-  onPlace,
   onPickSheet,
-  onCleanUp,
 }: {
   content: PackageContent | null;
   /** Off while something else has the sheets: a crop, a floor plan being added, an issue. */
@@ -72,10 +68,7 @@ export function useSheetTools({
   placing: ReturnType<typeof usePlanPlacing>;
   hanging: ReturnType<typeof useWallPlacing>;
   onDims: (part: string, change: (dims: SheetDim[]) => SheetDim[]) => void;
-  onPlace: (part: PackagePart, next: Placing) => void;
   onPickSheet: (part: string) => void;
-  /** Open the drawing's own lines, to delete some. */
-  onCleanUp: (part: PackagePart) => void;
 }) {
   const [picked, setTool] = useState<SheetTool>("select");
   const tool = on ? picked : "select";
@@ -192,20 +185,6 @@ export function useSheetTools({
         s.svg.setPointerCapture(e.pointerId);
         return true;
       }
-      if (tool === "erase") {
-        if (!s) return true;
-        if (g) return remove(s.part.id, i), true;
-        const key = t.closest<SVGGElement>(".fp-device")?.dataset.key;
-        const plan = s.part.kind === "elevations" ? null : placing.sheetOf(s.part.id);
-        if (key && plan) {
-          const [part, was] = [plan.part, { plan: plan.plan, design: plan.design }];
-          placing.remove({ part: s.part.id, key });
-          toast("Back on the To place list.", { label: "Undo", run: () => onPlace(part, was) });
-        } else if (plan?.part.plan && !plan.plan.picture && !plan.plan.clean && t.closest("image")) {
-          toast("The architect's own lines are erased in Clean up.", { label: "Open it", run: () => (choose("select"), onCleanUp(plan.part)) });
-        }
-        return true;
-      }
       if (!s) return true;
       const p = s.at(e);
       if (draft && (draft.part !== s.part.id || draft.page !== s.page)) stop();
@@ -275,7 +254,6 @@ export function useSheetTools({
       } else if (e.metaKey || e.ctrlKey || e.altKey) return false;
       else if (dim && (key === "delete" || key === "backspace")) remove(dim.part, dim.i);
       else if (key === "v") choose("select");
-      else if (key === "e") choose("erase");
       else if (key === "d") choose("dim");
       else return false;
       e.preventDefault();
@@ -289,7 +267,7 @@ export function useSheetTools({
     const d = frame.current?.contentDocument;
     if (!d) return;
     const { dim, tool, on } = now.current;
-    for (const [name, is] of [["selecting", on && tool === "select"], ["erasing", tool === "erase"], ["dimming", tool === "dim"]] as const) d.body.classList.toggle(name, is);
+    for (const [name, is] of [["selecting", on && tool === "select"], ["dimming", tool === "dim"]] as const) d.body.classList.toggle(name, is);
     for (const g of d.querySelectorAll<SVGGElement>(".sh-dim")) g.classList.toggle("on", !!dim && g.dataset.dim === String(dim.i) && g.closest<HTMLElement>(".page")?.dataset.block === dim.part);
   }, []);
   useEffect(mark, [mark, dim, tool, on]);
@@ -333,6 +311,6 @@ export function useSheetTools({
     [mark],
   );
 
-  const hint = tool !== "dim" ? (tool === "erase" ? "Click a dimension or a device to take it off" : "") : !draft ? "Click the first point" : !draft.b ? "Click the second point" : "Click where the line goes";
+  const hint = tool !== "dim" ? "" : !draft ? "Click the first point" : !draft.b ? "Click the second point" : "Click where the line goes";
   return { tool, choose, hint, onKey: (e: KeyboardEvent) => act.current.onKey(e), onDraw };
 }

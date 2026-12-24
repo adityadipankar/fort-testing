@@ -1,9 +1,8 @@
 import { Icon } from "../ui/Icon";
 import type { SheetTool, useSheetTools } from "./useSheetTools";
 
-const TOOLS: { id: SheetTool; icon: "select" | "eraser" | "ruler"; label: string; title: string }[] = [
+const TOOLS: { id: SheetTool; icon: "select" | "ruler"; label: string; title: string }[] = [
   { id: "select", icon: "select", label: "Select", title: "Select (V)" },
-  { id: "erase", icon: "eraser", label: "Eraser", title: "Eraser (E): click a dimension or a device to take it off" },
   { id: "dim", icon: "ruler", label: "Dimension", title: "Dimension (D): click two points, then where the line goes" },
 ];
 

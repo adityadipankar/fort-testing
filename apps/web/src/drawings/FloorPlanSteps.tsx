@@ -13,6 +13,7 @@ import { PlanLayers } from "./PlanLayers";
 import { LengthField, OpeningMarks, OpeningTools, wallBand, type PlanWalls } from "./OpeningTools";
 import { PlanLooks } from "./PlanLooks";
 import { wallThick } from "@signal/report";
+import { IS_MAC } from "../editor/shortcuts";
 import { extrasOf, goneFrom, offLike, keptPart, layerOutline, outlineOf, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
 import { pointTurner, toLevel, turnPlanShapes } from "./planTurn";
 import { carriedOver, findOldPlan, movedByPoints, movedWalls, type Moved } from "./planReplace";
@@ -32,6 +33,7 @@ const STEPS: { id: PlanStep; label: string }[] = [
 ];
 
 /** The unit lengths were last typed in here: the next room's plan is mostly dimensioned the same way. */
+const ALT = IS_MAC ? "⌥" : "Alt";
 const UNIT_KEY = "rigg.plan-length-unit";
 function lastUnit(): LengthUnit | undefined {
   try {
@@ -723,23 +725,11 @@ export function FloorPlanSteps({
           {step === "page" && file && <p>Pick the page with this room on it.</p>}
           {step === "lines" && lines.lines && page && (
             <>
-              {lines.erasing && (
-                <div className="seg" role="group" aria-label="The eraser takes">
-                  <button type="button" className={lines.alike ? "" : "on"} aria-pressed={!lines.alike} title="A click deletes one thing" onClick={() => lines.setAlike(false)}>
-                    One by one
-                  </button>
-                  <button type="button" className={lines.alike ? "on" : ""} aria-pressed={lines.alike} title="A click deletes everything drawn the same way" onClick={() => lines.setAlike(true)}>
-                    All alike
-                  </button>
-                </div>
-              )}
               <p>
-                {lines.erasing
-                  ? `Point at something and it turns red. A click deletes ${lines.alike ? "everything in red, which is all that is drawn the same way" : "what is red"}.`
-                  : lines.picked.size
-                    ? `${lines.picked.size.toLocaleString()} picked.`
-                    : `${extras ? "Furniture, text and dimensions start switched off. Switch on the layers this sheet needs. " : layered ? "Switch layers on or off. " : ""}To delete something, use the eraser at the bottom of the drawing. A click only selects.`}
-                {says.note && !lines.picked.size && !lines.erasing && <span className="muted"> {says.note}</span>}
+                {lines.picked.size
+                  ? `${lines.picked.size.toLocaleString()} picked.`
+                  : `${extras ? "Furniture, text and dimensions start switched off. Switch on the layers this sheet needs. " : layered ? "Switch layers on or off. " : ""}To delete something, click it or drag a box over it, then press Delete. ${ALT}-click picks everything drawn the same way.`}
+                {says.note && !lines.picked.size && <span className="muted"> {says.note}</span>}
               </p>
               {lines.picked.size > 0 && (
                 <>
@@ -1258,13 +1248,13 @@ function Stage({
     cancelAnimationFrame(aiming.current);
     aiming.current = requestAnimationFrame(look);
   };
-  const aim = (p: Point | null) => soon(() => lines.aim(p, LINE_PX / view!.k));
+  const aim = (p: Point | null, alike = false) => soon(() => lines.aim(p, LINE_PX / view!.k, alike));
   useEffect(() => () => cancelAnimationFrame(aiming.current), []);
   const lit = useMemo(() => (step === "lines" && lines.lines && lines.lit !== null ? layerOutline(lines.lines, lines.lit) : null), [step, lines.lines, lines.lit]);
   const press = (e: ReactPointerEvent) => {
     if (!view) return;
-    if (step === "lines" && !lines.erasing) {
-      const more = e.shiftKey;
+    if (step === "lines") {
+      const [more, alike] = [e.shiftKey, e.altKey];
       let last: [Point, Point] | null = null;
       return follow(
         e,
@@ -1273,7 +1263,7 @@ function Stage({
           setBoxed((last = box));
           soon(() => lines.aimIn(...box));
         },
-        (p) => lines.pickAt(p, LINE_PX / view.k, more),
+        (p) => lines.pickAt(p, LINE_PX / view.k, { more, alike }),
         () => {
           cancelAnimationFrame(aiming.current);
           if (last) lines.pickIn(...last, more);
@@ -1284,14 +1274,12 @@ function Stage({
     const was = view;
     const start = { x: e.clientX, y: e.clientY };
     const shift = e.shiftKey;
-    const finger = e.pointerType === "touch";
     const keys = { metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey };
     follow(
       e,
       (m) => setView({ ...was, x: was.x + m.clientX - start.x, y: was.y + m.clientY - start.y }),
       (p) => {
-        if (step === "lines") lines.eraseAt(p, LINE_PX / view.k, finger);
-        else if (step === "scale") onEnds(ends.length === 1 ? [ends[0]!, straight(p, ends[0], shift)] : [p]);
+        if (step === "scale") onEnds(ends.length === 1 ? [ends[0]!, straight(p, ends[0], shift)] : [p]);
         else if (step === "openings" && walls.on) walls.pick(null);
         else if (step === "openings") openings.press(p, reach(), keys.metaKey || keys.ctrlKey);
         else if (outlining && !looking) {
@@ -1354,11 +1342,8 @@ function Stage({
       {step === "lines" && lines.lines && (
         <>
           <div className="tool-grid">
-            <button type="button" className={`icon-btn${lines.erasing ? "" : " on"}`} aria-pressed={!lines.erasing} title="Select (V)" aria-label="Select" onClick={() => lines.erase(false)}>
+            <button type="button" className="icon-btn on" aria-pressed title="Select" aria-label="Select">
               <Icon name="select" size="lg" />
-            </button>
-            <button type="button" className={`icon-btn${lines.erasing ? " on" : ""}`} aria-pressed={lines.erasing} title="Eraser (E): click things to delete them" aria-label="Eraser" onClick={() => lines.erase(!lines.erasing)}>
-              <Icon name="eraser" size="lg" />
             </button>
             <button type="button" className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!lines.undo} onClick={lines.undo}>
               <Icon name="undo" size="lg" />
@@ -1396,13 +1381,13 @@ function Stage({
   return (
     <div
       ref={box}
-      className={`fp-stage${step === "crop" && !shaping ? "" : step === "lines" ? (lines.erasing ? " erase" : " pick") : " aim"}${looking ? " busy" : ""}`}
+      className={`fp-stage${step === "crop" && !shaping ? "" : step === "lines" ? " pick" : " aim"}${looking ? " busy" : ""}`}
       onPointerDown={press}
-      onDoubleClick={(e) => step === "lines" && !lines.erasing && view && lines.pickAt(toPage(e), LINE_PX / view.k, false, true)}
+      onDoubleClick={(e) => step === "lines" && !e.altKey && view && lines.pickAt(toPage(e), LINE_PX / view.k, { piece: true })}
       onPointerMove={(e) => {
         if (step === "openings" && walls.on) return;
         if (step === "openings" && view && !e.buttons) return openings.move((e.target as Element).closest(".fp-mark, .fp-corner") && !openings.first ? null : toPage(e), reach(), e.metaKey || e.ctrlKey);
-        if (step === "lines" && view && !e.buttons) return aim(toPage(e));
+        if (step === "lines" && view && !e.buttons) return aim(toPage(e), e.altKey);
         if (!drawing || !view || e.buttons) return;
         setHover(outlining ? next(toPage(e), e).point : straight(toPage(e), ends[0], e.shiftKey));
       }}
@@ -1441,7 +1426,7 @@ function Stage({
                     </g>
                   </>
                 )}
-                {aimedPath && <path className={lines.erasing ? "fp-picked fp-erase" : "fp-picked"} transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={aimedPath} />}
+                {aimedPath && <path className="fp-picked" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={aimedPath} />}
                 {pickedPath && <path className="fp-picked" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={pickedPath} />}
                 {boxed && <rect className="fp-box" x={Math.min(S(boxed[0]).x, S(boxed[1]).x)} y={Math.min(S(boxed[0]).y, S(boxed[1]).y)} width={Math.abs(boxed[1].x - boxed[0].x) * view.k} height={Math.abs(boxed[1].y - boxed[0].y) * view.k} />}
               </>
