@@ -548,6 +548,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
   // Stable: a new callback each render would re-subscribe the key listeners mid-event and drop Esc.
   const closePopup = useCallback(() => setPopup(null), []);
   const { libraryEdited } = ed;
+  const openCatalog = useCallback((id?: string) => (setPopup(null), setCatalogOpen({ id })), []);
   const closeCatalog = useCallback((changed: ReadonlySet<string>) => (setCatalogOpen(null), void libraryEdited(changed)), [libraryEdited]);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
 
@@ -1369,7 +1370,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               catalog={catalog}
               library={ed.library}
               saveToLibrary={(p) => void ed.saveToLibrary(p)}
-              editInLibrary={ed.editInLibrary}
+              openCatalog={viewerSeat ? undefined : openCatalog}
               newId={newId}
               lookup={lookup}
               selection={liveSelection}
@@ -1432,12 +1433,12 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
                 const item = await ed.takeFromCatalog(id);
                 if (item) pick.product(item);
               }}
-              onOpenCatalog={viewerSeat ? undefined : (id) => (setPopup(null), setCatalogOpen({ id }))}
+              onOpenCatalog={viewerSeat ? undefined : openCatalog}
               onClose={closePopup}
             />
           ) : null;
         })()}
-      {catalogOpen && <CatalogDialog itemId={catalogOpen.id} onClose={closeCatalog} />}
+      {catalogOpen && <CatalogDialog itemId={catalogOpen.id} currency={ed.pricing.currency} pricing={ed.pricing} onSave={ed.saveCatalogItem} onClose={closeCatalog} />}
       {popup?.kind === "newComment" && (
         <Popover anchor={popup.at} onClose={closePopup} width="md">
           <NewThread

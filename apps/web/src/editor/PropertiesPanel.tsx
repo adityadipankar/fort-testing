@@ -47,7 +47,7 @@ import { SeverityIcon } from "./ChecksPanel";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
-import { standardValues, type EditInLibrary } from "./libraryItem";
+import { standardValues } from "./libraryItem";
 import { LoadRows } from "./Loads";
 import { DeviceTiers } from "./TierAlternatives";
 import type { Anchor } from "../ui/Popover";
@@ -63,7 +63,8 @@ interface Props {
   /** The team's library. */
   library: Product[];
   saveToLibrary: (p: Product) => void;
-  editInLibrary: EditInLibrary;
+  /** Open an item in the team's catalog. Left out for people who can't change it. */
+  openCatalog?: (id: string) => void;
   lookup: (id: string) => Product | undefined;
   newId: (prefix: string) => string;
   selection: Selection;
@@ -504,7 +505,6 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             apply={apply}
             pick={(tier, at) => p.openProductPicker(o.id, at, tier)}
             saveToLibrary={p.saveToLibrary}
-            editInLibrary={p.editInLibrary}
             lineTotal={lineTotal}
           >
             {pickButton}
@@ -518,10 +518,8 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
               loads={product.poeBudgetW || product.category === "network" ? "poe-supply" : product.poeDrawW || o.ports.some((x) => x.signal === "poe" && x.direction === "in") ? "poe-draw" : "device"}
               onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
               library={p.library}
-              onEditInLibrary={p.editInLibrary}
               quantity={o.bomQuantity}
               onUseStandard={(item) => apply(updateObject(updateProduct(design, product.id, standardValues(item), lookup), o.id, { bomQuantity: item.defaultQuantity ?? 1 }))}
-              onChangeProduct={(e) => p.openProductPicker(o.id, { x: e.clientX - 380, y: e.clientY - 40 })}
               onSaveToLibrary={() => p.saveToLibrary({ ...product, ports: o.ports.map(({ id: _id, ...spec }) => spec) })}
               onDetach={() => apply(detachProduct(design, o.id, p.newId("pd"), lookup))}
             />
@@ -657,7 +655,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
             priceUnit
             onChange={(patch) => apply(updateProduct(design, cable.id, patch, lookup))}
             library={p.library}
-            onEditInLibrary={p.editInLibrary}
+            onOpenCatalog={p.openCatalog}
             onSaveToLibrary={() => p.saveToLibrary(cable)}
           />
         )}
@@ -795,7 +793,7 @@ function RackProps(p: Props & { rack: Rack }) {
             loads="rack"
             onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
             library={p.library}
-            onEditInLibrary={p.editInLibrary}
+            onOpenCatalog={p.openCatalog}
             onSaveToLibrary={() => p.saveToLibrary(product)}
           />
         )}

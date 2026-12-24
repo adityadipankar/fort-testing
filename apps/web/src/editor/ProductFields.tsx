@@ -1,13 +1,12 @@
-import { formatMoney, marginPercent, percentText, priceAge, priceAgeText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
-import { useMemo, useState, type MouseEvent } from "react";
+import { formatMoney, libraryItemOf, marginPercent, percentText, priceAge, priceAgeText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
+import { useMemo } from "react";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { linkProps } from "../router";
 import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { BrandField } from "./BrandField";
-import { EditInLibraryDialog } from "./EditInLibraryDialog";
-import { hasStandardValues, libraryItemOf, standardValues, type EditInLibrary } from "./libraryItem";
+import { hasStandardValues, standardValues } from "./libraryItem";
 import { Field, TextField } from "./PropertiesPanel";
 
 export type ProductLoads = "device" | "poe-draw" | "poe-supply" | "rack";
@@ -25,8 +24,7 @@ export function ProductFields({
   readOnly,
   onChange,
   onSaveToLibrary,
-  onEditInLibrary,
-  onChangeProduct,
+  onOpenCatalog,
   quantity,
   onUseStandard,
   onDetach,
@@ -43,10 +41,8 @@ export function ProductFields({
   onChange: (patch: Partial<Omit<Product, "id">>) => void;
   /** Offered for a product typed in by hand, until the library has it. */
   onSaveToLibrary?: () => void;
-  /** Correct a library product's facts for the whole team, and in this flowmap. */
-  onEditInLibrary: EditInLibrary;
-  /** Pick another product (where there's no list to choose from beside the fields). */
-  onChangeProduct?: (e: MouseEvent) => void;
+  /** Open the product's item in the catalog. For cables and racks only: a device's dropdown has it on every row. */
+  onOpenCatalog?: (id: string) => void;
   /** Give the selected item its own copy (shown when others share the product). */
   onDetach?: () => void;
   /** The device's BOM quantity, to compare with the library's standard one. */
@@ -74,8 +70,45 @@ export function ProductFields({
   // A library product's facts are the same on every job, so they're hidden here
   // and corrected in the library (Aditya, 2026-12-24). What's decided per job stays.
   const libraryItem = libraryItemOf(product, library);
-  const [editing, setEditing] = useState(false);
   const uses = productUseCount(design, product.id);
+  return (
+    <>
+      {libraryItem && !readOnly && onOpenCatalog && (
+        <div className="product-actions">
+          <button className="btn" onClick={() => onOpenCatalog(libraryItem.id)} title="Change its details wherever it's used">
+            Edit in catalog
+          </button>
+        </div>
+      )}
+      {!libraryItem && <ProductIdentity product={product} readOnly={readOnly} brands={brands} onChange={onChange} />}
+      <ProductPricing product={product} readOnly={readOnly} currency={currency} pricing={pricing} priceUnit={priceUnit} onChange={onChange} />
+      {libraryItem && !readOnly && !hasStandardValues(product, libraryItem, quantity) && (
+        <button className="btn ghost" onClick={() => (onUseStandard ? onUseStandard(libraryItem) : onChange(standardValues(libraryItem)))} title="Put back the standard price, cost, install time and quantity from your team's library">
+          <Icon name="library" size="xs" /> Use library values
+        </button>
+      )}
+      {!libraryItem && <ProductSpecs product={product} readOnly={readOnly} rackUnits={rackUnits} loads={loads} onChange={onChange} />}
+      {uses > 1 && (
+        <div className="product-shared muted text-caption">
+          Used by {uses} items in this flowmap. Changes apply to all of them.
+          {!readOnly && onDetach && (
+            <button className="link-btn" onClick={onDetach}>
+              Make this one separate
+            </button>
+          )}
+        </div>
+      )}
+      {!readOnly && !libraryItem && onSaveToLibrary && (
+        <button className="btn ghost" onClick={onSaveToLibrary} title="Reuse it in this team's other designs">
+          <Icon name="plus" size="xs" /> Save to team library
+        </button>
+      )}
+    </>
+  );
+}
+
+/** What it sells for, costs and takes to install. */
+export function ProductPricing({ product, readOnly, currency, pricing, priceUnit, onChange }: Facts & { currency?: string; pricing?: Pricing; priceUnit?: boolean }) {
   // Cost and margin are on paid plans; a cost already entered still shows.
   const costOpen = usePlanIncludes("costMargin");
   const price = product.unitPrice.amount ? String(product.unitPrice.amount / 100) : "";
@@ -88,29 +121,6 @@ export function ProductFields({
   const rates = pricing?.labourRates ?? [];
   return (
     <>
-      {libraryItem && !readOnly && (
-        <div className="product-actions">
-          {onChangeProduct && (
-            <button className="btn" onClick={onChangeProduct}>
-              Change product
-            </button>
-          )}
-          <button className="btn" onClick={() => setEditing(true)} title="Correct its details for the whole team">
-            Edit in library
-          </button>
-        </div>
-      )}
-      {libraryItem && editing && (
-        <EditInLibraryDialog
-          item={libraryItem}
-          brands={brands}
-          rackUnits={rackUnits}
-          loads={loads}
-          onClose={() => setEditing(false)}
-          onSave={(facts) => onEditInLibrary(libraryItem, facts, product.id)}
-        />
-      )}
-      {!libraryItem && <ProductIdentity product={product} readOnly={readOnly} brands={brands} onChange={onChange} />}
       <Field label={priceUnit && product.priceUnit === "meter" ? "Price per m" : "Unit price"}>
         <div className="row">
           <TextField
@@ -239,27 +249,6 @@ export function ProductFields({
             ))}
           </div>
         </Field>
-      )}
-      {libraryItem && !readOnly && !hasStandardValues(product, libraryItem, quantity) && (
-        <button className="btn ghost" onClick={() => (onUseStandard ? onUseStandard(libraryItem) : onChange(standardValues(libraryItem)))} title="Put back the standard price, cost, install time and quantity from your team's library">
-          <Icon name="library" size="xs" /> Use library values
-        </button>
-      )}
-      {!libraryItem && <ProductSpecs product={product} readOnly={readOnly} rackUnits={rackUnits} loads={loads} onChange={onChange} />}
-      {uses > 1 && (
-        <div className="product-shared muted text-caption">
-          Used by {uses} items in this flowmap. Changes apply to all of them.
-          {!readOnly && onDetach && (
-            <button className="link-btn" onClick={onDetach}>
-              Make this one separate
-            </button>
-          )}
-        </div>
-      )}
-      {!readOnly && !libraryItem && onSaveToLibrary && (
-        <button className="btn ghost" onClick={onSaveToLibrary} title="Reuse it in this team's other designs">
-          <Icon name="plus" size="xs" /> Save to team library
-        </button>
       )}
     </>
   );

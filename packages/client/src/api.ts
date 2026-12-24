@@ -274,6 +274,10 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     /** The team's private library of devices, racks and cables. */
     library: () => call<Product[]>("GET", "/library"),
     saveLibraryItem: (item: Product) => call<Product>("PUT", `/library/${encodeURIComponent(item.id)}`, item),
+    /** How many open flowmaps an edit to this item would change, and how many it leaves alone. */
+    libraryUses: (id: string) => call<{ flowmaps: number; projects: number; approved: number; noAccess: number }>("GET", `/library/${encodeURIComponent(id)}/uses`),
+    /** Save an edited item and carry the edit to every open flowmap that uses it. */
+    saveLibraryItemEverywhere: (item: Product) => call<{ item: Product; flowmaps: number }>("PUT", `/library/${encodeURIComponent(item.id)}/everywhere`, item),
     /** Save cells edited in the library's grid: at most 500 items a call. Returns them as saved, with prices dated. */
     saveLibraryItems: (items: Product[], remove: string[] = []) => call<Product[]>("POST", "/library/save", { items, remove }),
     deleteLibraryItem: (id: string) => call<{ ok: true }>("DELETE", `/library/${encodeURIComponent(id)}`),

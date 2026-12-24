@@ -24,7 +24,6 @@ import {
 } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, newId } from "../api";
-import { editedFacts, libraryItemOf, type EditInLibrary } from "./libraryItem";
 import { LiveRoom, type LiveStatus, type Peer, type ServerMessage } from "./live";
 
 export type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error";
@@ -453,40 +452,39 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     },
     [flash, library, apply],
   );
-  /** Correct a library item's facts, here and in this flowmap's copies of it. Prices stay as each has them. */
-  const editInLibrary = useCallback<EditInLibrary>(
-    async (item, facts, productId) => {
+  /**
+   * Save an item edited in the catalog, there and in every flowmap that uses
+   * it. The server changes this one too, so what's unsaved here goes first and
+   * its copy is read back.
+   */
+  const saveCatalogItem = useCallback(
+    async (item: Product, fresh: boolean) => {
       try {
-        const saved = await api.saveLibraryItem({ ...item, ...facts });
-        if (latest.current) {
-          const copies = new Set([productId, ...Object.values(latest.current.products).filter((x) => libraryItemOf(x, library)?.id === item.id).map((x) => x.id)]);
-          apply([...copies].reduce((d, id) => updateProduct(d, id, facts, lookup), latest.current));
+        if (fresh) {
+          const [saved] = await api.saveLibraryItems([item]);
+          setLibrary((l) => [...l, saved!]);
+          flash(`Added ${[saved!.brand, saved!.model].filter(Boolean).join(" ") || saved!.name} to the catalog`);
+          return true;
         }
-        setLibrary((l) => l.map((x) => (x.id === saved.id ? saved : x)));
-        flash(`Updated ${[saved.brand, saved.model].filter(Boolean).join(" ") || saved.name} in your team library`);
+        if (!(await flush())) return false;
+        const { item: saved, flowmaps } = await api.saveLibraryItemEverywhere(item);
+        setLibrary((l) => [...l.filter((x) => x.id !== saved.id), saved]);
+        flash(`Updated ${[saved.brand, saved.model].filter(Boolean).join(" ") || saved.name}${flowmaps ? ` in ${flowmaps} flowmap${flowmaps === 1 ? "" : "s"}` : ""}`);
+        // Already saved: if this can't be read now, the live room brings it.
+        await api.option(optionId).then((o) => receive.current({ type: "saved", version: o.version, design: o.design, status: o.status, by: null }), () => undefined);
         return true;
       } catch {
         return false;
       }
     },
-    [flash, library, apply, lookup],
+    [flash, flush, optionId],
   );
-  /** Read the library again after the catalog was edited: the items changed there bring their facts to this flowmap's copies. Prices stay as each has them. */
+  /** Read the library again after items were removed, merged or marked in the catalog. */
   const libraryEdited = useCallback(
     async (changed: ReadonlySet<string>) => {
-      if (!changed.size) return;
-      try {
-        const next = await api.library();
-        if (latest.current) {
-          const edits = editedFacts(library, next, changed, Object.values(latest.current.products));
-          if (edits.length) apply(edits.reduce((d, e) => updateProduct(d, e.id, e.facts, lookup), latest.current));
-        }
-        setLibrary(next);
-      } catch {
-        flash("Couldn't read the library again. Refresh to see your changes.");
-      }
+      if (changed.size) await api.library().then(setLibrary, () => flash("Couldn't read the catalog again. Refresh to see your changes."));
     },
-    [flash, library, apply, lookup],
+    [flash],
   );
   /** Put a Rigg catalog product in the team's library and hand back the item, or null when it failed. */
   const takeFromCatalog = useCallback(
@@ -510,7 +508,7 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     catalog,
     library,
     saveToLibrary,
-    editInLibrary,
+    saveCatalogItem,
     libraryEdited,
     takeFromCatalog,
     lookup,

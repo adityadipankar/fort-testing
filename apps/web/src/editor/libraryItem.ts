@@ -1,26 +1,5 @@
 import type { Product } from "@signal/core";
 
-/** The facts about a product that are the same on every job, kept in the team library. */
-export type ProductFacts = Pick<Product, "name" | "brand" | "model" | "sku" | "rackUnits" | "powerW" | "poeDrawW" | "poeBudgetW" | "weightKg" | "source">;
-
-/** Save corrected facts to a library item and to this flowmap's copies of it. `productId` is the copy being looked at. False when it failed. */
-export type EditInLibrary = (item: Product, facts: ProductFacts, productId: string) => Promise<boolean>;
-
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
-/**
- * The team library's item for a product in a flowmap. A device made separate
- * has a copy under its own id, so the same brand, model and part number count too.
- */
-export function libraryItemOf(product: Product, library: readonly Product[]): Product | undefined {
-  return (
-    library.find((x) => x.id === product.id) ??
-    (product.brand.trim() && product.model.trim()
-      ? library.find((x) => x.category === product.category && same(x.brand, product.brand) && same(x.model, product.model) && same(x.sku, product.sku))
-      : undefined)
-  );
-}
-
 /** What the library says a product costs, sells for and takes to install: the flowmap's starting values. */
 export function standardValues(item: Product): Partial<Omit<Product, "id">> {
   return {
@@ -48,16 +27,16 @@ export function hasStandardValues(product: Product, item: Product, quantity?: nu
   );
 }
 
-export function factsOf(p: Product): ProductFacts {
-  return { name: p.name, brand: p.brand, model: p.model, sku: p.sku, rackUnits: p.rackUnits, powerW: p.powerW, poeDrawW: p.poeDrawW, poeBudgetW: p.poeBudgetW, weightKg: p.weightKg, source: p.source };
-}
+const flowmaps = (n: number) => `${n} flowmap${n === 1 ? "" : "s"}`;
 
-/** What to change on a flowmap's copies after library items were edited: only the items in `changed`, and only where a fact differs. */
-export function editedFacts(before: readonly Product[], after: readonly Product[], changed: ReadonlySet<string>, copies: readonly Product[]): { id: string; facts: ProductFacts }[] {
-  return copies.flatMap((copy) => {
-    // Matched as it was before: a new brand or model would no longer match the copy.
-    const was = libraryItemOf(copy, before);
-    const now = was && changed.has(was.id) ? after.find((x) => x.id === was.id) : undefined;
-    return was && now && JSON.stringify(factsOf(was)) !== JSON.stringify(factsOf(now)) ? [{ id: copy.id, facts: factsOf(now) }] : [];
-  });
+/** What saving a catalog item does, said before it's done. */
+export function usesText(u: { flowmaps: number; projects: number; approved: number; noAccess: number }): string {
+  const stays = [u.approved && `${flowmaps(u.approved)} already approved`, u.noAccess && `${flowmaps(u.noAccess)} you can't edit`].filter(Boolean).join(" and ");
+  return [
+    `This item is used in ${flowmaps(u.flowmaps)}${u.projects > 1 ? ` across ${u.projects} projects` : ""}. Saving changes it in the catalog and in ${u.flowmaps === 1 ? "that flowmap" : "all of them"}.`,
+    "A price, cost, install time or quantity someone set for a job stays.",
+    stays && `Not changed: ${stays}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

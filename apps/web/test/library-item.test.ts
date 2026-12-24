@@ -1,22 +1,8 @@
 import { Product } from "@signal/core";
 import { describe, expect, it } from "vitest";
-import { editedFacts, hasStandardValues, libraryItemOf, standardValues } from "../src/editor/libraryItem";
+import { hasStandardValues, standardValues, usesText } from "../src/editor/libraryItem";
 
 const nec = Product.parse({ id: "lib_1", sku: "NEC-P501", brand: "NEC", model: "P501", name: "Display", category: "display" });
-
-describe("libraryItemOf", () => {
-  it("finds a flowmap's copy by id, whatever its own details say", () => {
-    expect(libraryItemOf({ ...nec, model: "P502" }, [nec])).toBe(nec);
-  });
-  it("still finds a copy made separate, under its own id", () => {
-    expect(libraryItemOf({ ...nec, id: "pd_9", unitPrice: { amount: 100, currency: "USD" } }, [nec])).toBe(nec);
-  });
-  it("leaves a product typed in by hand editable", () => {
-    expect(libraryItemOf({ ...nec, id: "pd_9", sku: "OTHER" }, [nec])).toBeUndefined();
-    const blank = { ...nec, brand: "", model: "", sku: "" };
-    expect(libraryItemOf({ ...blank, id: "pd_9" }, [blank])).toBeUndefined();
-  });
-});
 
 describe("standard values", () => {
   const item = { ...nec, unitCost: { amount: 185000, currency: "USD" }, labourHours: 2, defaultQuantity: 2 };
@@ -28,15 +14,13 @@ describe("standard values", () => {
   });
 });
 
-describe("after editing the catalog", () => {
-  it("brings changed facts to this flowmap's copies, and leaves prices and other items alone", () => {
-    const after = { ...nec, model: "P502", unitPrice: { amount: 1, currency: "USD" } };
-    const copy = { ...nec, id: "pd_copy" };
-    const [edit, ...rest] = editedFacts([nec], [after], new Set([nec.id]), [copy]);
-    expect(rest).toEqual([]);
-    expect(edit).toMatchObject({ id: "pd_copy", facts: { model: "P502" } });
-    expect(edit!.facts).not.toHaveProperty("unitPrice");
-    expect(editedFacts([nec], [after], new Set(), [copy])).toEqual([]);
-    expect(editedFacts([nec], [{ ...nec, unitPrice: after.unitPrice }], new Set([nec.id]), [copy])).toEqual([]);
+describe("what saving a catalog item says first", () => {
+  it("counts the flowmaps it reaches and those it leaves alone", () => {
+    expect(usesText({ flowmaps: 1, projects: 1, approved: 0, noAccess: 0 })).toBe(
+      "This item is used in 1 flowmap. Saving changes it in the catalog and in that flowmap. A price, cost, install time or quantity someone set for a job stays.",
+    );
+    const many = usesText({ flowmaps: 5, projects: 2, approved: 1, noAccess: 2 });
+    expect(many).toContain("5 flowmaps across 2 projects");
+    expect(many).toContain("Not changed: 1 flowmap already approved and 2 flowmaps you can't edit.");
   });
 });

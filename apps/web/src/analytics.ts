@@ -202,6 +202,7 @@ export const API_EVENTS: Record<string, Mapper> = {
   setOptionStatus: (args) => ["flowmap_status", { status: a<string>(args, 1) }],
   markReviewed: () => ["sketch_changes_reviewed"],
   saveLibraryItem: () => ["library_item_save"],
+  saveLibraryItemEverywhere: () => ["library_item_save"],
   deleteLibraryItem: () => ["library_item_delete"],
   takeFromCatalog: () => ["catalog_product_add"],
   setCatalogSharing: (args) => ["catalog_sharing", { on: Boolean(a<{ on?: boolean }>(args, 0)?.on) }],

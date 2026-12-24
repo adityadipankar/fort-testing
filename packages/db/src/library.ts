@@ -1,8 +1,8 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
-import { Product, mergeLibraryItems } from "@signal/core";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { Product, RoomDesign, applyLibraryEdit, isCopyOf, mergeLibraryItems } from "@signal/core";
 import type { Db } from "./client";
-import { libraryItems } from "./schema";
-import { NotFoundError } from "./repo";
+import { libraryItems, projects, roomOptions, rooms } from "./schema";
+import { NotFoundError, saveDesign, type RoomOptionRow } from "./repo";
 import { syncContributions, withdrawItems } from "./sharedCatalog";
 
 /**
@@ -25,12 +25,12 @@ export async function saveLibraryItem(db: Db, teamId: string, item: Product, use
   return db.transaction((tx) => saveItem(tx, teamId, item, userId));
 }
 
-async function saveItem(db: Db, teamId: string, item: Product, userId?: string): Promise<Product> {
+async function saveItem(db: Db, teamId: string, item: Product, userId?: string, keepTier = true): Promise<Product> {
   let data = Product.parse(item);
   const [existing] = await db.select({ teamId: libraryItems.teamId, data: libraryItems.data }).from(libraryItems).where(eq(libraryItems.id, data.id));
   if (existing && existing.teamId !== teamId) throw new NotFoundError(`Library item ${data.id} not found`);
   // Tier picks are set in the library's own grid (saveLibraryItems): a flowmap's copy, or an older app, doesn't know the current ones. An older app leaves out the standard quantity too.
-  data = { ...stampHandPrice(existing?.data, data), budgetTier: existing?.data.budgetTier, tierRank: existing?.data.tierRank, defaultQuantity: data.defaultQuantity ?? existing?.data.defaultQuantity };
+  data = { ...stampHandPrice(existing?.data, data), ...(keepTier ? { budgetTier: existing?.data.budgetTier, tierRank: existing?.data.tierRank } : {}), defaultQuantity: data.defaultQuantity ?? existing?.data.defaultQuantity };
   if (existing) {
     await db
       .update(libraryItems)
@@ -41,6 +41,69 @@ async function saveItem(db: Db, teamId: string, item: Product, userId?: string):
   }
   await syncContributions(db, teamId, [data.id]);
   return data;
+}
+
+/** The flowmaps that use a library item, by what an edit to it can do there. */
+export interface LibraryUses {
+  /** An edit reaches these. */
+  open: { optionId: string; projectId: string }[];
+  /** Approved flowmaps, which stay as they were approved. */
+  approved: number;
+  /** In projects the person asking can't edit. */
+  noAccess: number;
+}
+
+/** Where a library item is used among the team's flowmaps, leaving out Recently Deleted. `editable` are the projects whose flowmaps the person may edit. */
+export async function libraryUses(db: Db, teamId: string, id: string, editable: ReadonlySet<string>): Promise<LibraryUses> {
+  const [row] = await db.select({ data: libraryItems.data }).from(libraryItems).where(and(eq(libraryItems.id, id), eq(libraryItems.teamId, teamId)));
+  if (!row) throw new NotFoundError(`Library item ${id} not found`);
+  // Only the products are read: whole designs are big.
+  const rows = await db
+    .select({ optionId: roomOptions.id, projectId: rooms.projectId, status: roomOptions.status, products: sql<Record<string, Product> | null>`${roomOptions.design} -> 'products'` })
+    .from(roomOptions)
+    .innerJoin(rooms, eq(rooms.id, roomOptions.roomId))
+    .innerJoin(projects, eq(projects.id, rooms.projectId))
+    .where(and(eq(projects.teamId, teamId), isNull(roomOptions.deletedAt), isNull(rooms.deletedAt), isNull(projects.deletedAt)));
+  const uses: LibraryUses = { open: [], approved: 0, noAccess: 0 };
+  for (const r of rows) {
+    // Older saves may lack fields the schema now fills in.
+    if (!Object.values(r.products ?? {}).some((p) => isCopyOf({ ...p, brand: p.brand ?? "", model: p.model ?? "", sku: p.sku ?? "" }, row.data))) continue;
+    if (!editable.has(r.projectId)) uses.noAccess++;
+    else if (r.status === "approved") uses.approved++;
+    else uses.open.push({ optionId: r.optionId, projectId: r.projectId });
+  }
+  return uses;
+}
+
+/**
+ * Save an edited library item and carry the edit to every open flowmap that
+ * uses it (core applyLibraryEdit), all or nothing. Returns the item and each
+ * flowmap changed, as it was and as it is.
+ */
+export async function saveLibraryItemEverywhere(
+  db: Db,
+  teamId: string,
+  item: Product,
+  editable: ReadonlySet<string>,
+  by: { id: string; name: string },
+): Promise<{ item: Product; changed: { before: RoomOptionRow; saved: RoomOptionRow }[] }> {
+  return db.transaction(async (t) => {
+    const tx = t as unknown as Db;
+    const [had] = await tx.select({ data: libraryItems.data }).from(libraryItems).where(and(eq(libraryItems.id, item.id), eq(libraryItems.teamId, teamId))).for("update");
+    if (!had) throw new NotFoundError(`Library item ${item.id} not found`);
+    const { open } = await libraryUses(tx, teamId, item.id, editable);
+    const after = await saveItem(tx, teamId, item, by.id, false);
+    const changed: { before: RoomOptionRow; saved: RoomOptionRow }[] = [];
+    for (const { optionId } of open.sort((a, b) => a.optionId.localeCompare(b.optionId))) {
+      // Held until the end, so a save from someone working on it waits and then merges.
+      const [before] = await tx.select().from(roomOptions).where(eq(roomOptions.id, optionId)).for("update");
+      if (!before || before.status === "approved" || before.deletedAt) continue;
+      const was = RoomDesign.parse(before.design);
+      const design = applyLibraryEdit(was, had.data, after);
+      if (design !== was) changed.push({ before, saved: await saveDesign(tx, optionId, before.version, design, by.name) });
+    }
+    return { item: after, changed };
+  });
 }
 
 export async function deleteLibraryItem(db: Db, teamId: string, id: string): Promise<void> {

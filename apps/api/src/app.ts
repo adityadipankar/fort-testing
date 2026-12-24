@@ -303,6 +303,8 @@ import {
   listProjects,
   setProjectCover,
   saveDesign,
+  libraryUses,
+  saveLibraryItemEverywhere,
   listMyFiles,
   searchTeam,
   markOpened,
@@ -1572,7 +1574,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.use("/bom-sheets/:id", ownBomSheet);
   // A viewer seat opens and comments; making projects or changing the team's
   // library and templates needs an editor seat (project writes are capped in sharing.ts).
-  const VIEWER_SEAT_BLOCKED = /^\/(projects|sample-project|library\/[^/]+|shared-catalog\/[^/]+\/take|templates\/[^/]+)$/;
+  const VIEWER_SEAT_BLOCKED = /^\/(projects|sample-project|library\/[^/]+(\/everywhere)?|shared-catalog\/[^/]+\/take|templates\/[^/]+)$/;
   app.use("*", async (c, next) => {
     if (c.var.session.seat === "viewer" && c.req.method !== "GET" && VIEWER_SEAT_BLOCKED.test(c.req.path))
       throw new ForbiddenError("You have a viewer seat in this team. Ask a team admin for an editor seat to make or change designs.");
@@ -2239,6 +2241,34 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const item = await body(c, Product);
     if (item.id !== c.req.param("id")) throw new HTTPException(400, { message: "Item id does not match the address" });
     return c.json(await saveLibraryItem(db, c.var.session.team.id, item, c.var.session.user.id));
+  });
+  /** Projects whose flowmaps this person may edit, in the team they're working in. */
+  const flowmapsEditable = async (c: Context<Env>) =>
+    new Set(
+      [...(await accessibleProjects(db, viewer(c))).values()]
+        .filter((a) => a.teamId === c.var.session.team.id && (a.rights ? capRight(a.role, a.rights.flowmap) : a.role) === "edit")
+        .map((a) => a.projectId),
+    );
+  // How many flowmaps an edit to this item would change, to say so before it's made.
+  app.get("/library/:id/uses", async (c) => {
+    const uses = await libraryUses(db, c.var.session.team.id, c.req.param("id"), await flowmapsEditable(c));
+    return c.json({ flowmaps: uses.open.length, projects: new Set(uses.open.map((o) => o.projectId)).size, approved: uses.approved, noAccess: uses.noAccess });
+  });
+  // Edit an item and carry the edit to every open flowmap that uses it.
+  app.put("/library/:id/everywhere", async (c) => {
+    let item = await body(c, Product);
+    if (item.id !== c.req.param("id")) throw new HTTPException(400, { message: "Item id does not match the address" });
+    const { user, team } = c.var.session;
+    // Costs are on paid plans, as on a flowmap.
+    if (!(await featureOpen(team.id, "costMargin"))) item = { ...item, unitCost: (await listLibrary(db, team.id)).find((x) => x.id === item.id)?.unitCost };
+    const { item: saved, changed } = await saveLibraryItemEverywhere(db, team.id, item, await flowmapsEditable(c), { id: user.id, name: user.name || user.email });
+    for (const { before, saved: o } of changed) {
+      await autoKeepFlowmapVersion(db, before).catch((e) => (console.error("versions", e), reportError(e, { job: "versions" })));
+      opts.live?.broadcast(o.id, { version: o.version, design: o.design, status: o.status }, null);
+      await emit("flowmap", o.id, "flowmap.changed", user);
+    }
+    await audit.team(team.id, user, "team.library_item_changed", { kind: "team", name: [saved.brand, saved.model].filter(Boolean).join(" ") || saved.name }, { flowmaps: changed.length });
+    return c.json({ item: saved, flowmaps: changed.length });
   });
   // The library's grid: cells typed or pasted, saved together as the person goes.
   app.post("/library/save", async (c) => {

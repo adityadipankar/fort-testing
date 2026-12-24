@@ -12,10 +12,11 @@ import {
   type LibraryField,
   type LibraryGroup,
 } from "@signal/core";
-import { useCallback, useEffect, useImperativeHandle, useMemo, useState, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { MergeLibraryDialog } from "./MergeLibraryDialog";
 import { api, newId } from "../api";
+import type { OpenItem } from "../editor/CatalogItem";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { LibraryGrid, type GridSection, type GridSort } from "../library/LibraryGrid";
 import { useLibrary } from "../library/useLibrary";
@@ -50,7 +51,7 @@ const sortValue = (p: Product, f: LibraryField, text: (p: Product) => string): s
   : text(p) || null;
 
 /** For what shows the library to save it before it goes away. */
-export type LibraryHandle = Pick<ReturnType<typeof useLibrary>, "flush" | "unsaved" | "changed">;
+export type LibraryHandle = Pick<ReturnType<typeof useLibrary>, "flush" | "unsaved" | "changed" | "load">;
 
 /**
  * The team's library as a spreadsheet: every device, rack and cable the team
@@ -60,13 +61,13 @@ export type LibraryHandle = Pick<ReturnType<typeof useLibrary>, "flush" | "unsav
  * duplicates, and kinds of item with nothing in a tier.
  */
 export function LibraryView({
-  inEditor,
+  onOpen,
   itemId,
   handle,
 }: {
-  /** Opened over a flowmap: nothing here leads away from it. */
-  inEditor?: boolean;
-  /** The item to open on. */
+  /** Over a flowmap: clicking a row opens the item instead of a cell, and nothing here leads away. */
+  onOpen?: (open: OpenItem) => void;
+  /** The item to open as soon as the list is there. */
   itemId?: string;
   handle?: Ref<LibraryHandle>;
 }) {
@@ -77,8 +78,8 @@ export function LibraryView({
   // Items an admin keeps out of the Rigg catalog; null while the team doesn't share (or to members).
   const [keptOut, setKeptOut] = useState<Set<string> | null>(null);
   const lib = useLibrary();
-  const { flush, unsaved, changed } = lib;
-  useImperativeHandle(handle, () => ({ flush, unsaved, changed }), [flush, unsaved, changed]);
+  const { flush, unsaved, changed, load } = lib;
+  useImperativeHandle(handle, () => ({ flush, unsaved, changed, load }), [flush, unsaved, changed, load]);
   const { items, latest, loads } = lib;
   const { tiers, staleDays, currency } = lib.settings;
   const [q, setQ] = useState("");
@@ -89,10 +90,17 @@ export function LibraryView({
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; ids: string[] } | null>(null);
   const [merging, setMerging] = useState<Product[] | null>(null);
   const [importing, setImporting] = useState(false);
-  const [start, setStart] = useState<{ id: string; pick?: boolean } | null>(null);
+  const [start, setStart] = useState<{ id: string } | null>(null);
+  const openItem = (id: string) => {
+    const item = latest.current.find((p) => p.id === id);
+    if (item) onOpen?.({ item, items: latest.current.filter((p) => p.name), tiers });
+  };
+  const opened = useRef(false);
   useEffect(() => {
-    if (itemId && loads) setStart({ id: itemId, pick: true });
-  }, [itemId, loads]);
+    if (!itemId || !loads || opened.current) return;
+    opened.current = true;
+    openItem(itemId);
+  }, [itemId, loads]); // eslint-disable-line react-hooks/exhaustive-deps
   // Importing supplier price lists is on paid plans: on Free the button says so and offers the plans.
   const canImport = usePlanIncludes("priceListImport");
   const canCost = usePlanIncludes("costMargin");
@@ -225,6 +233,7 @@ export function LibraryView({
   };
   const blank = (): Product => ({ ...Product.parse({ id: newId("pd"), name: "-", category: "accessory", unitPrice: { amount: 0, currency } }), name: "" });
   const add = () => {
+    if (onOpen) return onOpen({ item: blank(), fresh: true, items: named, tiers });
     // An empty row left from before is used again rather than a second one added.
     const open = latest.current.find((p) => !p.name && fresh.includes(p.id));
     const p = open ?? blank();
@@ -301,17 +310,18 @@ export function LibraryView({
         {label}
       </button>
     );
-  const importButton = !viewerSeat && (
+  // A price list changes the library alone, not the flowmaps, so it stays on the library's own page.
+  const importButton = !viewerSeat && !onOpen && (
     <button
       type="button"
       className="btn primary"
-      onClick={() => (canImport ? void lib.flush().then(() => setImporting(true)) : toast(featureLockedText("priceListImport"), inEditor ? undefined : { label: "See plans", run: () => navigate("/billing") }))}
+      onClick={() => (canImport ? void lib.flush().then(() => setImporting(true)) : toast(featureLockedText("priceListImport"), { label: "See plans", run: () => navigate("/billing") }))}
     >
       <Icon name="upload" size="sm" />
       Import price list
     </button>
   );
-  const catalogLink = riggCatalog && !inEditor && (
+  const catalogLink = riggCatalog && !onOpen && (
     <a className="btn" {...linkProps("/library/rigg-catalog")}>
       <Icon name="search" size="sm" />
       Rigg catalog
@@ -400,6 +410,7 @@ export function LibraryView({
         onEdit={(edits) => void edit(edits)}
         onAppend={append}
         onAdd={add}
+        onOpen={onOpen && openItem}
         onRemove={(ids) => void remove(ids)}
         onMenu={(ids, at) => setMenu({ ids, at })}
         onUndo={() => void lib.undo()}
