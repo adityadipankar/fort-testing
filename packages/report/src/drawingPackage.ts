@@ -122,7 +122,7 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
       return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key, devices?.placed, content, below), kind: "Floor plan", name: "", scale: frame.scaleLabel, legend, file: isClean(part.plan) ? undefined : part.plan.key }];
     }
     case "elevations":
-      return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name });
+      return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name, dims: part.dims });
     case "flowmap": {
       if (!design.objects.length) return [];
       // Installers pull from this sheet, so no cable hides in a bundle: each has its own line and number.

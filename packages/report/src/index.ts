@@ -12,6 +12,7 @@ export * from "./export";
 export * from "./elevation";
 export * from "./drawingPackage";
 export * from "./floorPlan";
+export * from "./dims";
 export * from "./vsdx";
 export * from "./formats";
 export * from "./richText";

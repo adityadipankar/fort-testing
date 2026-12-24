@@ -1,0 +1,183 @@
+import { formatLength, ON_WALL, openingsOnWalls, unitKey, type FloorPlan, type LengthUnit, type PlanDevice, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
+import { fontFamily, palette } from "@signal/tokens";
+import type { ElevationFrame } from "./elevation";
+import { outerCorners, paperToPlan, planToPaper, type PlanFrame } from "./floorPlan";
+import { esc } from "./svg";
+
+/*
+ * Dimensions put on a sheet by hand, the way architects draw them: a line
+ * beside what it measures with a tick at each end, and thin lines from there to
+ * the two points. Floor plans and wall elevations each say where an end is on
+ * the paper; the drawing is the same.
+ */
+
+const P = palette.print;
+const MONO = fontFamily.mono.replace(/"/g, "'");
+const TEXT = 2.4;
+const LETTER = TEXT * 0.62;
+/** From a point to where its thin line starts, and how far that runs past the dimension's own. */
+const [GAP, PAST] = [0.8, 0.9];
+/** Around the line, to point at it. */
+const HIT = 2.4;
+const n2 = (v: number) => +v.toFixed(2);
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+/** Where an end is on the paper. */
+export interface DimSpot extends Pt {
+  /** In a way that nobody has set, so what it measures would be a guess. */
+  guess?: { x?: boolean; y?: boolean };
+  /** At the edge of a device whose size is only the usual one for its type. */
+  typical?: boolean;
+}
+/** What dimensions can be put on: a point, or anywhere along a line. */
+export interface DimSheet {
+  /** Null when what it is on isn't on the sheet. */
+  spot: (end: SheetDimEnd) => DimSpot | null;
+  /** Millimetres of paper to a real one. */
+  perMm: number;
+  wall?: SheetDim["wall"];
+  points: { at: Pt; end: SheetDimEnd }[];
+  /** `end` for a place on the line, given on the paper. */
+  lines: { a: Pt; b: Pt; end: (p: Pt) => SheetDimEnd }[];
+  /** A place that is on nothing. */
+  free: (p: Pt) => SheetDimEnd;
+}
+
+const ACROSS = [
+  [0, 0],
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+] as const;
+/** The points of something with a middle, edges and, unless it is round, corners. */
+const handles = (on: string, spot: DimSheet["spot"], round = false) =>
+  ACROSS.slice(0, round ? 5 : 9).flatMap(([x, y]) => {
+    const end = { x, y, on };
+    const at = spot(end);
+    return at ? [{ at: { x: at.x, y: at.y }, end }] : [];
+  });
+
+/** A floor plan as dimensions see it: the room's corners and walls, its openings and its devices. */
+export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDevice[]): DimSheet {
+  const free = (p: Pt) => paperToPlan(plan, f, p);
+  const devices = new Map(placed.map((d) => [d.key, d]));
+  const spot: DimSheet["spot"] = (e) => {
+    if (!e.on) return planToPaper(plan, f, e);
+    const d = devices.get(e.on);
+    if (!d) return null;
+    const [w, h] = [(e.x * d.size.widthMm) / 2 / plan.mmPerUnit, (e.y * d.size.depthMm) / 2 / plan.mmPerUnit];
+    const [cos, sin] = [Math.cos((d.angle * Math.PI) / 180), Math.sin((d.angle * Math.PI) / 180)];
+    return { ...planToPaper(plan, f, { x: d.x + w * cos - h * sin, y: d.y + w * sin + h * cos }), ...(d.size.typical && (e.x || e.y) ? { typical: true } : {}) };
+  };
+  const inside = plan.room.length >= 3 ? plan.room : [];
+  const outside = inside.length ? outerCorners(plan) : [];
+  const edges = inside.length ? openingsOnWalls(plan).flatMap((o) => [o.from, o.to]) : [];
+  return {
+    spot,
+    free,
+    perMm: f.perUnit / plan.mmPerUnit,
+    points: [...[...inside, ...edges, ...outside].map((p) => ({ at: planToPaper(plan, f, p), end: { x: p.x, y: p.y } })), ...placed.flatMap((d) => handles(d.key, spot, d.size.round))],
+    lines: [inside, outside].flatMap((ring) => ring.map((p, i) => ({ a: planToPaper(plan, f, p), b: planToPaper(plan, f, ring[(i + 1) % ring.length]!), end: free }))),
+  };
+}
+
+/** A wall elevation as dimensions see it: the wall's corners and edges, the floor and the ceiling, and the devices on it. */
+export function wallDims(wall: WallElevation, f: ElevationFrame): DimSheet {
+  const at = (xMm: number, heightMm: number): Pt => ({ x: f.x + xMm * f.scale, y: f.floor - heightMm * f.scale });
+  const free = (p: Pt) => ({ x: (p.x - f.x) / f.scale, y: (f.floor - p.y) / f.scale });
+  const devices = new Map(wall.devices.map((d) => [unitKey(d.id, d.unit), d]));
+  const spot: DimSheet["spot"] = (e) => {
+    if (!e.on) return at(e.x, e.y);
+    if (e.on === ON_WALL) return { ...at((wall.lengthMm * (1 + e.x)) / 2, (wall.heightMm * (1 - e.y)) / 2), guess: { x: wall.length === "none" && e.x > -1, y: !wall.heightKnown && e.y < 1 } };
+    const d = devices.get(e.on);
+    if (!d) return null;
+    const p = at(d.xMm + ((d.size?.w ?? 0) * e.x) / 2, d.heightMm - ((d.size?.h ?? 0) * e.y) / 2);
+    return { ...p, guess: { x: !d.xSet, y: d.height === "none" }, ...(d.typicalSize && (e.x || e.y) ? { typical: true } : {}) };
+  };
+  const onWall = (p: Pt): SheetDimEnd => {
+    const m = free(p);
+    return { x: (2 * m.x) / wall.lengthMm - 1, y: 1 - (2 * m.y) / wall.heightMm, on: ON_WALL };
+  };
+  const corners = [at(0, 0), at(wall.lengthMm, 0), at(wall.lengthMm, wall.heightMm), at(0, wall.heightMm)];
+  return {
+    spot,
+    free,
+    perMm: f.scale,
+    wall: wall.side,
+    // A symbol has only a middle: its edges aren't the device's.
+    points: [...corners.map((p) => ({ at: p, end: onWall(p) })), ...wall.devices.flatMap((d) => handles(unitKey(d.id, d.unit), spot).slice(0, d.size ? 9 : 1))],
+    lines: corners.map((a, i) => ({ a, b: corners[(i + 1) % 4]!, end: onWall })),
+  };
+}
+
+/** Which way a dimension's line is moved away from what it measures. */
+export function dimNormal(a: Pt, b: Pt, way: SheetDim["way"]): Pt {
+  if (way) return way === "x" ? { x: 0, y: 1 } : { x: 1, y: 0 };
+  const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
+}
+
+/** A dimension on the paper: both points, the ends of its line, and how long that is. Null when an end isn't on the sheet, or there is nothing to measure. */
+export function dimLine(d: Pick<SheetDim, "a" | "b" | "way" | "off">, sheet: Pick<DimSheet, "spot">) {
+  const [a, b] = [sheet.spot(d.a), sheet.spot(d.b)];
+  if (!a || !b) return null;
+  const n = dimNormal(a, b, d.way);
+  const on = (p: Pt) => {
+    const by = d.off + (a.x - p.x) * n.x + (a.y - p.y) * n.y;
+    return { x: p.x + n.x * by, y: p.y + n.y * by };
+  };
+  const [p, q] = [on(a), on(b)];
+  const long = Math.hypot(q.x - p.x, q.y - p.y);
+  return long < 1e-3 ? null : { a, b, p, q, long };
+}
+
+/** What a dimension says. A place nobody has set gives no number. */
+export function dimText(d: Pick<SheetDim, "a" | "b" | "way" | "off">, sheet: Pick<DimSheet, "spot" | "perMm">, unit: LengthUnit): string {
+  const l = dimLine(d, sheet);
+  if (!l) return "";
+  const across = Math.abs(l.q.x - l.p.x) > 1e-3;
+  const up = Math.abs(l.q.y - l.p.y) > 1e-3;
+  if ([l.a, l.b].some((e) => (across && e.guess?.x) || (up && e.guess?.y))) return "Not set";
+  return formatLength(l.long / sheet.perMm, unit) + (l.a.typical || l.b.typical ? " (typical)" : "");
+}
+
+function dimSvg(d: SheetDim, i: number, sheet: DimSheet, unit: LengthUnit): string {
+  const l = dimLine(d, sheet);
+  if (!l) return "";
+  const { a, b, p, q, long } = l;
+  const u = { x: (q.x - p.x) / long, y: (q.y - p.y) / long };
+  const text = dimText(d, sheet, unit);
+  const line = (from: Pt, to: Pt) => `M${n2(from.x)} ${n2(from.y)}L${n2(to.x)} ${n2(to.y)}`;
+  const reach = (from: Pt, to: Pt) => {
+    const far = Math.hypot(to.x - from.x, to.y - from.y);
+    if (far <= GAP) return "";
+    const v = { x: (to.x - from.x) / far, y: (to.y - from.y) / far };
+    return line({ x: from.x + v.x * GAP, y: from.y + v.y * GAP }, { x: to.x + v.x * PAST, y: to.y + v.y * PAST });
+  };
+  const tick = (e: Pt) => line({ x: e.x - (u.x - u.y) * 0.7, y: e.y - (u.y + u.x) * 0.7 }, { x: e.x + (u.x - u.y) * 0.7, y: e.y + (u.y + u.x) * 0.7 });
+  // Read from the bottom or the right of the sheet.
+  let turned = (Math.atan2(u.y, u.x) * 180) / Math.PI;
+  if (turned >= 89.9) turned -= 180;
+  if (turned < -90.1) turned += 180;
+  // Too short to hold its number, it has it past its end.
+  const wide = text.length * LETTER;
+  const out = long < wide + 2.5 ? long / 2 + wide / 2 + 1.5 : 0;
+  const mid = { x: (p.x + q.x) / 2 + u.x * out, y: (p.y + q.y) / 2 + u.y * out };
+  return (
+    `<g class="sh-dim" data-dim="${i}"><path class="sh-hit" d="${line(p, q)}" fill="none" stroke="none" stroke-width="${HIT}" pointer-events="stroke"/>` +
+    `<path class="sh-line" d="${reach(a, p)}${reach(b, q)}${line(p, q)}" fill="none" stroke="${P.ink}" stroke-width="0.18"/><path class="sh-line" d="${tick(p)}${tick(q)}" fill="none" stroke="${P.ink}" stroke-width="0.35"/>` +
+    `<text transform="translate(${n2(mid.x)} ${n2(mid.y)}) rotate(${n2(turned)})" y="${n2(TEXT * 0.35)}" font-size="${TEXT}" font-family="${MONO}" text-anchor="middle" fill="${P.ink}" stroke="${P.white}" stroke-width="1.2" paint-order="stroke">${esc(text)}</text></g>`
+  );
+}
+
+/** A sheet's dimensions, each with its place in the list. On an elevation, those of other walls are left out. */
+export const dimsSvg = (dims: readonly SheetDim[], sheet: DimSheet, unit: LengthUnit): string => dims.map((d, i) => (d.wall === sheet.wall ? dimSvg(d, i, sheet, unit) : "")).join("");

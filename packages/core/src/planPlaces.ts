@@ -442,7 +442,8 @@ export function carryPlan(before: FloorPlan, after: FloorPlan, design: RoomDesig
   const k = before.mmPerUnit / after.mmPerUnit;
   const move = <T extends PlanSpot>(p: T): T => (same ? p : { ...p, x: to.x + (p.x - from.x) * k, y: to.y + (p.y - from.y) * k });
   const placed = !same && after.placed ? after.placed : (before.placed ?? []).map(move);
-  const next = { ...plan, ...(placed.length ? { placed } : {}) };
+  const dims = same ? before.dims : after.dims;
+  const next = { ...plan, ...(placed.length ? { placed } : {}), dims };
   const sized = takeLengths(design, next, before);
   if (!same || next.front === undefined || !planRoom(next)) return { plan: next, design: sized };
   const on = planDevices(before, design, lookup, team).placed.filter((p) => p.side);
