@@ -387,21 +387,14 @@ const issuesTable = (issues: PackageIssueRow[], locale: string) =>
 /** The newest issues the cover has room for. */
 const COVER_ISSUES = 8;
 
-/** An empty floor plan sheet is an upload area for its room. It is only ever on screen, so on any paper it is as big as it is on A3. */
+/** An empty floor plan sheet stays an empty sheet, with one quiet line on it (Aditya, 2026-12-24): the whole of it takes the file. Only ever on screen, so on any paper the line is as big as it is on A3. */
 const planDrop = (room: string, widthMm: number) =>
-  `<div class="plan-drop"><div style="zoom:${+(widthMm / SHEET_SIZES.A3.widthMm).toFixed(3)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 14v5.5h16V14"/></svg><p>Drag and drop the ${esc(room)} floor plan here</p><small>PDF, DWG, DXF or a picture</small><button type="button" aria-label="Upload the ${esc(room)} floor plan">Upload</button></div></div>`;
+  `<div class="plan-drop"><p style="zoom:${+(widthMm / SHEET_SIZES.A3.widthMm).toFixed(3)}">Drag and drop the ${esc(room)} floor plan here, or <button type="button" title="A PDF, a DWG or DXF drawing, or a picture" aria-label="Upload the ${esc(room)} floor plan">upload it</button></p></div>`;
 
 const css = `
-.plan-drop { height: 100%; display: flex; align-items: center; justify-content: center; padding: ${print.space[13]}mm; border: ${print.rule * 2}pt dashed ${P.grey}; border-bottom: 0; background: ${P.panel}; text-align: center; }
-/* All of the sheet down to its title block, with a dashed edge in place of the sheet's own line. */
-.frame:has(.plan-drop) { border-color: transparent; }
-.frame:has(.plan-drop) > .tb { box-shadow: 0 0 0 ${print.rule}pt ${P.ink}; }
-.fig:has(> .plan-drop) { inset: -${print.rule}pt -${print.rule}pt 19mm !important; }
-.plan-drop > div { display: flex; flex-direction: column; align-items: center; }
-.plan-drop svg { width: ${print.space[11]}mm; height: ${print.space[11]}mm; margin-bottom: ${print.space[6]}mm; fill: none; stroke: ${P.grey}; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.plan-drop p { margin: 0; font-size: ${print.type["subtitle-lg"]}pt; line-height: ${print.line.normal}; overflow-wrap: anywhere; }
-.plan-drop small { margin-top: ${print.space[1]}mm; color: ${P.grey}; font-size: ${print.type.subtitle}pt; line-height: ${print.line.normal}; }
-.plan-drop button { margin-top: ${print.space[8]}mm; padding: ${print.space[3]}mm ${print.space[7]}mm; border: ${print.rule}pt solid ${P.line}; border-radius: ${print.space[3]}mm; background: ${P.white}; color: ${P.ink}; font: inherit; font-size: ${print.type.subtitle}pt; cursor: pointer; }
+.plan-drop { height: 100%; display: flex; align-items: center; justify-content: center; padding: ${print.space[13]}mm; text-align: center; }
+.plan-drop p { margin: 0; color: ${P.grey}; font-size: ${print.type.subtitle}pt; line-height: ${print.line.normal}; overflow-wrap: anywhere; }
+.plan-drop button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
 .sched { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type.body}pt; line-height: ${print.line.normal}; }
 .sched th, .sched td { padding: ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .sched th, .index th, .issues th { color: ${P.grey}; font-size: ${print.type.caption}pt; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; }
