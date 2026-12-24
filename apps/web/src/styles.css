@@ -2665,6 +2665,13 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-over { position: absolute; inset: 0; }
 .fp-grid { position: absolute; inset: 0; background-image: radial-gradient(var(--map-grid) 1px, transparent 1px); pointer-events: none; }
 .fp-outside { fill: var(--bg-page); opacity: var(--opacity-soft); pointer-events: none; }
+/* Outside the crop: nothing, as on the sheet. */
+.fp-outside.gone { opacity: 1; }
+/* A room Rigg found, to pick. */
+.fp-offer { fill: transparent; stroke: var(--border-canvas); stroke-width: 1.5; stroke-opacity: 0.45; pointer-events: none; }
+.fp-offer.over { fill: color-mix(in srgb, var(--border-canvas) 8%, transparent); stroke-opacity: 1; }
+.fp-offer.on { fill: color-mix(in srgb, var(--border-canvas) 18%, transparent); stroke-width: 2.5; stroke-opacity: 1; }
+.fp-above { position: absolute; cursor: var(--cursor-arrow); box-shadow: var(--elevation-2); border-radius: var(--radius-md); }
 .fp-frame { fill: none; stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
 .fp-hit { fill: transparent; }
 .fp-knob { fill: var(--bg-page); stroke: var(--border-canvas); stroke-width: 2; }

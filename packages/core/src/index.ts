@@ -67,6 +67,7 @@ export * from "./drawingPackage";
 export * from "./sheetDims";
 export * from "./planOutline";
 export * from "./planRooms";
+export * from "./planDoors";
 export * from "./planLineUp";
 export * from "./planTilt";
 export * from "./planWallThickness";

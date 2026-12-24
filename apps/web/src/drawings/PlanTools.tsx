@@ -3,12 +3,13 @@ import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
 import { isClean, planScales } from "@signal/report";
 import { isCad, type PlanStep } from "./FloorPlanSteps";
+import type { PlanTool } from "./PlanEditor";
 import { Select } from "../ui/Select";
 import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, onReplace, onClean, onFade }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void }) {
+export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, onTool, onReplace, onClean, onFade }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onTool: (tool: PlanTool) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void }) {
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
@@ -32,7 +33,7 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
     );
   const clean = isClean(plan);
   // An architect's own lines have nothing to trace.
-  const drawnAs = plan.room.length >= 3 && (clean || !isCad(plan.name)) && (
+  const drawnAs = plan.room.length >= 3 && !plan.moreRooms?.length && (clean || !isCad(plan.name)) && (
     <div className="seg fp-look" role="group" aria-label="Draw the floor plan as">
       <button type="button" className={clean ? "" : "on"} aria-pressed={!clean} title="The architect's drawing, in light gray" onClick={() => clean && onClean(false)}>
         Original
@@ -59,13 +60,16 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
         <p className="faint">Locked, so only devices move. Unlock it to move or resize it, or to change {clean ? "its outline, doors and windows" : "its crop or its length"}.</p>
       </>
     );
+  // A page of a PDF has tools of its own on the sheet.
+  const tools = !!plan.page;
   const scales = planScales(unit);
   const fits = mover.fitLabel(part);
   return (
     <>
       {drawnAs}
       {around}
-      <p className="faint">Drag the drawing to move it, or a corner to resize it.{clean ? "" : " Double-click it to crop."}</p>
+      <p className="faint">Drag the drawing to move it, or a corner to resize it.{tools ? " Double-click it to change it." : clean ? "" : " Double-click it to crop."}</p>
+      {plan.unscaled && <p className="faint">Not to scale yet: use Scale to say how long something on it is.</p>}
       <Field label="Scale">
         <Select value={plan.sheet ? String(plan.sheet.scale) : ""} aria-label="Scale on the sheet" onChange={(e) => mover.scaleTo(part, e.target.value ? Number(e.target.value) : null)}>
           <option value="">Fit to sheet{fits ? ` (${fits})` : ""}</option>
@@ -77,30 +81,51 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
           ))}
         </Select>
       </Field>
-      <div className="btn-row">
-        {!clean && !plan.picture && (
-          <button className="btn" title={isCad(plan.name) ? "Switch layers on or off, or hide what this sheet doesn't need" : "Hide what this sheet doesn't need"} onClick={() => onEdit("lines")}>
-            <Icon name="select" size="sm" /> {isCad(plan.name) ? "Layers" : "Clean up"}
-          </button>
-        )}
-        {!clean && (
-          <button className="btn" onClick={() => cropper.start(part)}>
+      {tools ? (
+        <div className="btn-row">
+          {!plan.picture && (
+            <button className="btn" title="Pick a room, or lines to delete" onClick={() => onTool("select")}>
+              <Icon name="select" size="sm" /> Select
+            </button>
+          )}
+          <button className="btn" onClick={() => onTool("crop")}>
             <Icon name="crop" size="sm" /> Crop
           </button>
-        )}
-        <button className="btn" title="Measure something to check the scale, or type its length to change it" onClick={() => onEdit("scale")}>
-          <Icon name="ruler" size="sm" /> Measure
-        </button>
-        {clean && (
-          <button className="btn" title="Mark the doors and windows in the walls" onClick={() => onEdit("openings")}>
-            <Icon name="door" size="sm" /> Walls, doors, windows
+          <button className="btn" title="Draw the room afresh, over the original" onClick={() => onTool("trace")}>
+            <Icon name="pen" size="sm" /> Trace
+          </button>
+          <button className="btn" title="Give the length of something on the plan" onClick={() => onTool("scale")}>
+            <Icon name="ruler" size="sm" /> Scale
+          </button>
+        </div>
+      ) : (
+        <div className="btn-row">
+          {!clean && !plan.picture && (
+            <button className="btn" title={isCad(plan.name) ? "Switch layers on or off, or hide what this sheet doesn't need" : "Hide what this sheet doesn't need"} onClick={() => onEdit("lines")}>
+              <Icon name="select" size="sm" /> {isCad(plan.name) ? "Layers" : "Clean up"}
+            </button>
+          )}
+          {!clean && (
+            <button className="btn" onClick={() => cropper.start(part)}>
+              <Icon name="crop" size="sm" /> Crop
+            </button>
+          )}
+          <button className="btn" title="Measure something to check the scale, or type its length to change it" onClick={() => onEdit("scale")}>
+            <Icon name="ruler" size="sm" /> Measure
+          </button>
+          {clean && (
+            <button className="btn" title="Mark the doors and windows in the walls" onClick={() => onEdit("openings")}>
+              <Icon name="door" size="sm" /> Walls, doors, windows
+            </button>
+          )}
+        </div>
+      )}
+      <div className="btn-row">
+        {!tools && (
+          <button className="btn" title="Move, add or remove the room's corners" onClick={() => onEdit("room")}>
+            <Icon name="pencil" size="sm" /> Room outline
           </button>
         )}
-      </div>
-      <div className="btn-row">
-        <button className="btn" title="Move, add or remove the room's corners" onClick={() => onEdit("room")}>
-          <Icon name="pencil" size="sm" /> Room outline
-        </button>
         <button className="btn" onClick={onReplace}>
           <Icon name="upload" size="sm" /> Replace file
         </button>

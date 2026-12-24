@@ -37,6 +37,8 @@ export interface PlanPage {
   svg?: string;
   /** How long a unit is, when the file says so. */
   mmPerUnit?: number;
+  /** What a unit would be by the scale written on the page. Printed smaller or larger than it was drawn, it is wrong: a guess, no more. */
+  printedMm?: number;
   /** Something about the file they should know. */
   note?: string;
 }
@@ -61,8 +63,9 @@ const SCAN_SHAPES = 150;
 /** Lines past this are slow to show and print: a picture of the page is kept instead. */
 export const MAX_SVG_BYTES = 12 * 1024 * 1024;
 
+export const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
 export async function openPlanFile(file: File): Promise<PlanFile> {
-  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return openPdf(file);
+  if (isPdf(file)) return openPdf(file);
   if (/\.(dwg|dxf)$/i.test(file.name)) return openCad(file);
   if (/\.(dwfx?|dgn|rvt|skp)$/i.test(file.name)) throw new Error("Rigg can't read that kind of drawing. Ask for a DWG, a DXF or a PDF of it.");
   if (!PICTURES.includes(file.type)) throw new Error("Use a PDF, a DWG or DXF drawing, or a PNG, JPG or WebP picture.");
@@ -255,6 +258,7 @@ async function openPdf(file: File): Promise<PlanFile> {
         width,
         height,
         url: urls[urls.push(URL.createObjectURL(shown)) - 1]!,
+        printedMm: await linesOf(doc, page).then((lines) => printedMm(lines.map((l) => l.text)), () => undefined),
         picture: async (crop, w) => pictureOf(await render(page, w / crop.width, crop)),
         file: async () => {
           const { svg, shapes, images } = await pageSvg(p, pdfjs.OPS, layers);
@@ -267,6 +271,23 @@ async function openPdf(file: File): Promise<PlanFile> {
     },
     close: () => (urls.forEach((u) => URL.revokeObjectURL(u)), void task.destroy()),
   };
+}
+
+const MM_PER_POINT = 25.4 / 72;
+/** A page that names no scale is taken for a usual one, 1:100, to know a room from a table by. */
+export const GUESSED_MM_PER_UNIT = 100 * MM_PER_POINT;
+/** Smaller than these are details, larger ones are maps. */
+const [LEAST_RATIO, MOST_RATIO] = [15, 500];
+
+/** How long a point of the page is by the scales written on it. Of several, the plan is the one drawn smallest. */
+export function printedMm(texts: readonly string[]): number | undefined {
+  const ratios = texts.flatMap((t) => [
+    ...[...t.matchAll(/\b1\s*:\s*(\d{2,4})\b/g)].map((m) => Number(m[1])),
+    // 1/4" = 1'-0", or 1 1/2" = 1'
+    ...[...t.matchAll(/(?:(\d+)[\s-]+)?(\d+)(?:\s*\/\s*(\d+))?\s*(?:"|”|″|'')\s*=\s*1\s*(?:'|’|′)/g)].map((m) => 12 / (Number(m[1] ?? 0) + Number(m[2]) / Number(m[3] ?? 1))),
+  ]);
+  const usual = ratios.filter((n) => n >= LEAST_RATIO && n <= MOST_RATIO);
+  return usual.length ? Math.max(...usual) * MM_PER_POINT : undefined;
 }
 
 /** Words a sheet is titled with, the likeliest floor plans first. */

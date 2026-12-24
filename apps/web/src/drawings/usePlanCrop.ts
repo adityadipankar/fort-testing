@@ -54,6 +54,7 @@ export function usePlanCrop({
   onPlace,
   onLock,
   onShape,
+  onOpen,
 }: {
   placing: ReturnType<typeof usePlanPlacing>;
   /** The part whose sheet is picked. */
@@ -63,6 +64,8 @@ export function usePlanCrop({
   onLock: (part: string, locked: boolean) => void;
   /** Crop a plan that isn't cropped to a rectangle. */
   onShape: (part: PackagePart) => void;
+  /** Double-clicked. False when it is cropped right here. */
+  onOpen: (part: PackagePart) => boolean;
 }) {
   const [cropping, show] = useState<Cropping | null>(null);
   /** The same, for what runs between two renders. */
@@ -300,7 +303,10 @@ export function usePlanCrop({
       const t = e.target as Element;
       const part = t.closest<HTMLElement>(".page")?.dataset.block;
       if (t.closest(".fp-tools, .fp-crop-page, image")) e.stopPropagation();
-      if (part && !cropping && canEdit && t.closest("image")) start(part);
+      if (part && !cropping && canEdit && t.closest("image")) {
+        const s = sheetOf(part);
+        if (!s?.plan.unlocked || !onOpen(s.part)) start(part);
+      }
     },
     onKey,
   };

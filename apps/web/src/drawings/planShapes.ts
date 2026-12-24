@@ -1,4 +1,4 @@
-import type { Point } from "@signal/core";
+import { quarterCircle, type PlanArc, type Point } from "@signal/core";
 import { CAD_LINE, type Crop } from "./crop";
 
 /**
@@ -318,6 +318,78 @@ export function closedShapes({ shapes, steps, width, height }: PlanShapes): Poin
   }
   return out;
 }
+
+/** The quarter circles among the lines that are left, as doors swing, in page units. However they are drawn: as a curve, as many short lines, or in dashes. */
+export function quarterCircles({ shapes, steps }: PlanShapes, gone: ReadonlySet<number>): PlanArc[] {
+  const out: PlanArc[] = [];
+  const straight: { a: Point; b: Point }[] = [];
+  let run: Point[] = [];
+  let [way, style] = [0, ""];
+  const end = () => {
+    const arc = quarterCircle(run);
+    // The smallest are corners of furniture and parts of symbols.
+    if (arc && Math.hypot(arc.ends[0].x - arc.center.x, arc.ends[0].y - arc.center.y) > SMALLEST_SWING * steps) out.push(arc);
+    [run, way] = [[], 0];
+  };
+  for (const [i, s] of shapes.entries()) {
+    if (s.words || s.style === null || gone.has(i)) continue;
+    for (const { d } of splitPath(s.d, true)) {
+      const pieces = [...piecesOf(d)].filter(({ a, b, closing }) => !closing && (a.x !== b.x || a.y !== b.y));
+      const first = pieces[0];
+      if (!first) continue;
+      const long = pieces.reduce((sum, { a, b }) => sum + Math.hypot(b.x - a.x, b.y - a.y), 0);
+      // The next dash of the same line: it starts near where the last one ended, and goes on the same way.
+      const last = run[run.length - 1];
+      const dash = last && style === s.style && Math.hypot(first.a.x - last.x, first.a.y - last.y) < 2 * long && bend(run[run.length - 2]!, last, first.a) < MOST_BEND;
+      if (dash) (run.push(first.a), (way = 0));
+      else end();
+      style = s.style;
+      for (const { a: from, b } of pieces) {
+        straight.push({ a: from, b });
+        const a = run[run.length - 1] ?? from;
+        // Points this near each other only say how the file was rounded.
+        if (Math.hypot(b.x - a.x, b.y - a.y) < ROUNDED * steps) continue;
+        const p = run[run.length - 2];
+        const turn = p ? bend(p, a, b) : 0;
+        const side = p ? Math.sign((a.x - p.x) * (b.y - a.y) - (a.y - p.y) * (b.x - a.x)) : 0;
+        // A swing ends where its line turns sharply, or the other way: at the leaf, or at the wall.
+        if (turn > MOST_BEND || (way && side === -way && turn > WOBBLE)) end();
+        else way = side || way;
+        if (!run.length) run.push(a);
+        run.push(b);
+      }
+    }
+  }
+  end();
+  const toPage = (p: Point) => ({ x: p.x / steps, y: p.y / steps });
+  return out.map(({ center, ends }) => {
+    // The open leaf is drawn from the hinge to one end; the wall's opening is at the other.
+    const leaf = ends.map((e) => drawnAlong(straight, center, e) > 0.8);
+    return { center: toPage(center), ends: ends.map(toPage) as PlanArc["ends"], ...(leaf[0] !== leaf[1] ? { open: leaf[0] ? (0 as const) : (1 as const) } : {}) };
+  });
+}
+/** How much of the way from one point to another has a line drawn along it, 0 to 1. */
+function drawnAlong(lines: readonly { a: Point; b: Point }[], p: Point, q: Point): number {
+  const long = Math.hypot(q.x - p.x, q.y - p.y);
+  const u = { x: (q.x - p.x) / long, y: (q.y - p.y) / long };
+  const seen = new Array<boolean>(20).fill(false);
+  for (const { a, b } of lines) {
+    const [s, t, m, n] = [(a.x - p.x) * u.x + (a.y - p.y) * u.y, (b.x - p.x) * u.x + (b.y - p.y) * u.y, (a.y - p.y) * u.x - (a.x - p.x) * u.y, (b.y - p.y) * u.x - (b.x - p.x) * u.y];
+    if (Math.abs(m) > 0.08 * long || Math.abs(n) > 0.08 * long) continue;
+    for (let i = 0; i < 20; i++) if (((i + 0.5) / 20) * long >= Math.min(s, t) && ((i + 0.5) / 20) * long <= Math.max(s, t)) seen[i] = true;
+  }
+  return seen.filter(Boolean).length / 20;
+}
+/** How sharply a line turns at a point, in radians. */
+const bend = (p: Point, q: Point, r: Point) => Math.abs(Math.atan2((q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x), (q.x - p.x) * (r.x - q.x) + (q.y - p.y) * (r.y - q.y)));
+/** Between two short lines that stand in for a curve, in radians. */
+const MOST_BEND = 0.5;
+/** How far a curve in short lines may turn the other way, as its points are rounded. */
+const WOBBLE = 0.3;
+/** In page units. */
+const ROUNDED = 0.3;
+/** In page units: about a door at 1:200. */
+const SMALLEST_SWING = 6;
 
 /** Whether any of a line is in a box, its edges included. */
 function crosses(a: Point, b: Point, [x0, y0, x1, y1]: Box): boolean {
