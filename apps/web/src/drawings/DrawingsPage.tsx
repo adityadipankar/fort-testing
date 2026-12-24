@@ -24,9 +24,10 @@ import { Select } from "../ui/Select";
 import { toast } from "../ui/Toast";
 import { useDocSave } from "../ui/useDocSave";
 import { deleteDrawings } from "./actions";
-import { FloorPlanDialog, type PlanSource, type PlanStep } from "./FloorPlanDialog";
+import { FloorPlanSteps, type PlanSource, type PlanStep } from "./FloorPlanSteps";
 import { IssueDialog } from "./IssueDialog";
 import { FloorDevices } from "./FloorDevices";
+import { OnSheet } from "./OnSheet";
 import { PLAN_FILES } from "./planFile";
 import { SheetSizeSelect } from "./SheetSizeSelect";
 import { PLACING_CSS, usePlanPlacing } from "./usePlanPlacing";
@@ -351,7 +352,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      // The floor plan window has keys of its own.
+      // A floor plan being added or changed has keys of its own.
       if (planning) return;
       if (mover.onKey(e) || cropper.onKey(e) || placing.onKey(e) || hanging.onKey(e)) return;
       if (t.closest("input, textarea, select, [role='dialog']") || !canEdit || !selected) return;
@@ -376,6 +377,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   // ── Floor plans ─────────────────────────────────────────────────────────
   // One for each room, kept on the flowmap the package shows for it.
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep } | null>(null);
+  /** Its steps' own part of the settings. */
+  const [panel, setPanel] = useState<HTMLElement | null>(null);
   const planRooms = (tree?.rooms ?? []).flatMap((r) => {
     const part = doc?.parts.find((p) => p.kind === "floor" && r.options.some((o) => o.id === p.optionId));
     const optionId =
@@ -576,7 +579,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       <div className="workspace pp-workspace">
         <PanelHandle side="pages" width={panelW.width("pages")} other={panelW.width("doc")} onResize={(w) => panelW.set("pages", w)} />
         <PanelHandle side="doc" width={panelW.width("doc")} other={panelW.width("pages")} onResize={(w) => panelW.set("doc", w)} />
-        <aside className="panel left pp-pages" aria-label="Sheets">
+        <aside className="panel left pp-pages" aria-label="Sheets" inert={!!planning}>
           <div className="panel-head">
             <span className="grow">Sheets</span>
             <span className="faint w-regular">{render.pages.filter((p) => !p.waiting).length}</span>
@@ -614,10 +617,17 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
             </div>
           )}
           <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} css={SHEET_CSS} onDraw={onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
+          {planning && (
+            <OnSheet paper={doc.paper} head={render.head} html={render.pages.find((p) => p.blockId === planning.partId && planning.partId)?.html}>
+              <FloorPlanSteps packageId={packageId} roomName={planning.roomName} unit={doc.unit} source={planning.source} start={planning.start} replacing={!!doc.parts.find((p) => p.id === planning.partId)?.plan} panel={panel} onClose={() => setPlanning(null)} onDone={planDone} />
+            </OnSheet>
+          )}
         </main>
 
         <aside className="panel right pp-inspector" aria-label="Settings">
-          {selected ? (
+          {planning ? (
+            <div ref={setPanel} />
+          ) : selected ? (
             <>
               <div className="panel-head">
                 <button className="icon-btn" title="Package settings" aria-label="Back to package settings" onClick={() => setSel(null)}>
@@ -824,7 +834,6 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
           items={sheetMenu(menu.id)}
         />
       )}
-      {planning && <FloorPlanDialog packageId={packageId} roomName={planning.roomName} unit={doc.unit} source={planning.source} start={planning.start} replacing={!!doc.parts.find((p) => p.id === planning.partId)?.plan} onClose={() => setPlanning(null)} onDone={planDone} />}
       {issuing && <IssueDialog pkg={pkg} warnings={warnings} changed={since ? [...since.changed, ...since.removed] : []} onClose={() => setIssuing(false)} onIssued={(p) => (setPkg(p), setContent(p.content), setIssuing(false), open(p.latestIssue!.id))} />}
     </div>
   );

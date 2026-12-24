@@ -158,7 +158,7 @@ export function PageList({
 }
 
 /** One page, drawn small. Unchanged pages keep their frame, so only edited pages redraw. */
-function Thumb({ head, html, pxW, pxH, width }: { head: string; html: string; pxW: number; pxH: number; width: number }) {
+export function Thumb({ head, html, pxW, pxH, width }: { head: string; html: string; pxW: number; pxH: number; width: number }) {
   const scale = width / pxW;
   const src = useMemo(() => `<!DOCTYPE html><html><head>${head}</head><body>${html}</body></html>`, [head, html]);
   return (
