@@ -2661,6 +2661,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-stage.busy { cursor: progress; }
 .fp-image { position: absolute; max-width: none; background: var(--bg-page); pointer-events: none; }
 .fp-over { position: absolute; inset: 0; }
+.fp-grid { position: absolute; inset: 0; background-image: radial-gradient(var(--map-grid) 1px, transparent 1px); pointer-events: none; }
 .fp-outside { fill: var(--bg-canvas); opacity: var(--opacity-soft); pointer-events: none; }
 .fp-frame { fill: none; stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
 .fp-hit { fill: transparent; }

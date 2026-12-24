@@ -52,12 +52,13 @@ import { space } from "@signal/tokens";
 import { AREA_DASH, AREA_HATCH, AREA_STROKE } from "../ui/areaStyle";
 import { clampObjectStroke } from "../ui/objectStroke";
 import { dragHasFiles, imageFiles } from "../ui/canvasImages";
-import { alongAxis, deleteSketchItems, dragRectCorner, duplicateSketchItem, duplicateSketchItems, moveSketchItems, sketchItemsBox, sketchItemsInBox, evenDraw, evenScale, type SketchItem, deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, pointAtLength, rectCorner, type LengthUnit } from "@signal/core";
+import { alongAxis, deleteSketchItems, dragRectCorner, duplicateSketchItem, duplicateSketchItems, moveSketchItems, sketchItemsBox, sketchItemsInBox, evenDraw, evenScale, type SketchItem, deleteGuide, doorGaps, lengthFieldValue, setEdgeLength, setFixtureWidth, fixtureOpening, fixtureTransform, gridStepMm, resizeFixture, rulerTicks, setGuide, snapToGrid, type SketchGuide, type SnapBox, formatLength, parseLength, type LengthUnit } from "@signal/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../ui/Icon";
 import { resizeCursor, vertexCursor, type ResizeCursor } from "../ui/resizeCursor";
 import { anglePill, bearing, CORNER_HANDLE_R, HANDLE_DEG, menuPosition, OBJECT_HANDLE_GAP, polar, ROTATE_HANDLE_GAP, ROTATE_HANDLE_R, ROTATE_HIT_PX, selectionRing, shapeHandle } from "../ui/selectionStyle";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
+import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "./typedLength";
 import { useChipLength, useLengthUnit } from "./unit";
 
 /**
@@ -236,37 +237,6 @@ function edgeChipText(shape: Shape, i: number, fmt: (mm: number) => string): str
   return `${fmt(len.mm)}${len.measured ? "" : "~"}`;
 }
 
-/** A shape being drawn. `armed`: a line, box or circle started with a click, following the pointer until the next click. */
-type Draft = { kind: ShapeKind; points: Point[]; /** Where a box drawn from its centre (⌥/Alt) started. */ anchor?: Point; cursor?: Point; closes?: boolean; armed?: boolean };
-/** Lengths typed while drawing (CAD-style dynamic input): length/angle, width/height or radius. */
-type Typed = { fields: string[]; active: number };
-
-const TYPED_LABELS: Record<ShapeKind, string[]> = { polygon: ["Length", "Angle"], line: ["Length", "Angle"], rectangle: ["Width", "Height"], circle: ["Radius"] };
-
-/** The draft with what was typed applied: the next point lands at the typed length (and angle), towards the pointer. */
-function applyTyped(dr: Draft, typed: Typed | null, unit: LengthUnit): Draft {
-  if (!typed) return dr;
-  const len = (i: number) => {
-    const v = typed.fields[i] ? parseLength(typed.fields[i]!, unit) : null;
-    return v !== null && v > 0 ? v : null;
-  };
-  const deg = (i: number) => {
-    const n = parseFloat((typed.fields[i] ?? "").replace(",", ".").replace("°", ""));
-    return Number.isFinite(n) ? n : null;
-  };
-  if (dr.kind === "polygon") {
-    const prev = dr.points[dr.points.length - 1];
-    const L = len(0);
-    if (!prev || !dr.cursor || L === null) return dr;
-    return { ...dr, cursor: pointAtLength(prev, dr.cursor, L, deg(1)), closes: false };
-  }
-  const [a, b] = dr.points as [Point, Point];
-  if (dr.kind === "rectangle") return { ...dr, points: [a, rectCorner(a, b, len(0), len(1))] };
-  const L = len(0);
-  if (L === null) return dr;
-  return { ...dr, points: [a, pointAtLength(a, b, L, dr.kind === "line" ? deg(1) : null)] };
-}
-
 export function SurveyCanvas(p: SurveyCanvasProps) {
   const { design, viewport: v, selection } = p;
   const root = useRef<HTMLDivElement>(null);
@@ -347,39 +317,13 @@ export function SurveyCanvas(p: SurveyCanvasProps) {
         e.preventDefault();
         e.stopImmediatePropagation();
       };
-      const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
-      if (ready && plain && e.key.length === 1 && (/[0-9.]/.test(e.key) || (ty && /[0-9.,'"/ a-z°-]/i.test(e.key)))) {
+      const next = ready ? typeLength(ty, e, n) : undefined;
+      if (next !== undefined) {
         take();
-        setTyped((cur) => {
-          const c = cur ?? { fields: Array(n).fill(""), active: 0 };
-          const fields = [...c.fields];
-          fields[c.active] = (fields[c.active] ?? "") + e.key;
-          return { ...c, fields };
-        });
+        setTyped(next);
         return;
       }
       if (ty) {
-        if (e.key === "Backspace") {
-          take();
-          setTyped((cur) => {
-            if (!cur) return cur;
-            const fields = [...cur.fields];
-            if (fields[cur.active]) fields[cur.active] = fields[cur.active]!.slice(0, -1);
-            else if (cur.active > 0) return { ...cur, active: cur.active - 1 };
-            return fields.every((f) => !f) ? null : { ...cur, fields };
-          });
-          return;
-        }
-        if (e.key === "Tab") {
-          take();
-          setTyped((cur) => (cur ? { ...cur, active: (cur.active + (e.shiftKey ? n - 1 : 1)) % n } : cur));
-          return;
-        }
-        if (e.key === "Escape") {
-          take();
-          setTyped(null);
-          return;
-        }
         if (e.key === "Enter") {
           take();
           const eff = applyTyped(dr, ty, latest.current.unit);
@@ -1623,33 +1567,6 @@ function ScalePick({ points, hover, v }: { points: Point[]; hover: Point | null;
           <path d={`M${x.x - 10},${x.y} h20 M${x.x},${x.y - 10} v20`} />
         </g>
       ))}
-    </g>
-  );
-}
-
-/** The typed length (and angle or height) by the point it places, the field being typed into marked. */
-function TypedBox({ draft, typed, v }: { draft: Draft; typed: Typed; v: Viewport }) {
-  const end = draft.kind === "polygon" ? draft.cursor : draft.points[1];
-  if (!end) return null;
-  const at = toScreen(end, v);
-  const labels = TYPED_LABELS[draft.kind];
-  let x = at.x + 16;
-  return (
-    <g className="sk-typed">
-      {labels.map((label, i) => {
-        const text = `${label} ${typed.fields[i] || "–"}${i === typed.active ? "▏" : ""}${label === "Angle" && typed.fields[i] ? "°" : ""}`;
-        const w = text.length * 6.8 + 12;
-        const g = (
-          <g key={label} className={i === typed.active ? "on" : ""}>
-            <rect x={x} y={at.y + 14} width={w} height={20} rx={4} />
-            <text x={x + 6} y={at.y + 28}>
-              {text}
-            </text>
-          </g>
-        );
-        x += w + 4;
-        return g;
-      })}
     </g>
   );
 }

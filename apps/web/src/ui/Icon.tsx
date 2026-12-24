@@ -16,6 +16,7 @@ import {
   TextAlignRight,
   TextAlignJustify,
   DotsSixVertical,
+  DotsNine,
   FileText,
   Receipt,
   BookOpen,
@@ -280,6 +281,7 @@ const ICONS = {
   textJustify: TextAlignJustify,
   /** A drag handle. */
   grip: DotsSixVertical,
+  gridDots: DotsNine,
   /** A proposal: a document of pages. */
   proposal: FileText,
   /** A drawing package: numbered sheets to build from. */

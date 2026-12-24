@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { formatLength, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, typedUnit, type FloorPlan, type LengthUnit, type Point } from "@signal/core";
+import { formatLength, gridStepMm, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, typedUnit, type FloorPlan, type LengthUnit, type Point, type SnapGuide } from "@signal/core";
+import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
+import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
+import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { useExitAnimation } from "../ui/useExitAnimation";
 import { CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
 import { findRoom, openPlanFile, openStoredPlan, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
+import { movedCorner, nextCorner, onGrid, type CornerSnap, type PlanGrid } from "./roomSnap";
 
 export type PlanStep = "crop" | "scale" | "room";
 type Step = "page" | PlanStep;
@@ -324,7 +328,7 @@ export function FloorPlanDialog({
                     {looking
                       ? "Finding the walls…"
                       : byHand
-                        ? `${notFound ? "Rigg couldn't find walls all the way round. " : ""}Click each corner of the room, then the first one again.`
+                        ? `${notFound ? "Rigg couldn't find walls all the way round. " : ""}Click each corner of the room, then the first one again. Type a length to set a wall exactly.`
                         : closed
                           ? "Drag a corner to move it. Press a wall to add one, or pick one and press Delete to remove it. Click elsewhere to outline another room."
                           : "Click an empty part of the floor in this room, and Rigg outlines its walls."}
@@ -429,6 +433,8 @@ const MAX_ZOOM = 40;
 const CLICK_PX = 4;
 /** How near a corner counts as on it. */
 const NEAR_PX = 12;
+/** How near another corner's line a corner snaps to it, as on the sketch. */
+const SNAP_PX = 6;
 function Stage({
   page,
   crop,
@@ -468,6 +474,11 @@ function Stage({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<View | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
+  // The room's corners snap as on the sketch, and "Snap to grid" is the sketch's own setting.
+  const [prefs, setPrefs] = useSketchView();
+  const [guides, setGuides] = useState<SnapGuide[]>([]);
+  const [typed, setTyped] = useState<Typed | null>(null);
+  const taps = useSnapTaps();
   useLayoutEffect(() => {
     const el = box.current!;
     const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
@@ -519,7 +530,7 @@ function Stage({
   };
   const S = (p: Point) => ({ x: p.x * view!.k + view!.x, y: p.y * view!.k + view!.y });
   /** Follow a press until it ends. `click` runs when it never went anywhere. */
-  const follow = (e: ReactPointerEvent, move: (e: PointerEvent, from: Point) => void, click?: (p: Point) => void) => {
+  const follow = (e: ReactPointerEvent, move: (e: PointerEvent, from: Point) => void, click?: (p: Point) => void, end?: () => void) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
@@ -536,6 +547,7 @@ function Stage({
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       if (!moved) click?.(from);
+      end?.();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -550,11 +562,67 @@ function Stage({
   };
   const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) * view!.k <= NEAR_PX;
 
+  // ── Snapping the room's corners ─────────────────────────────────────────
+  /** The grid runs through the first corner, so walls along it get round lengths. */
+  const grid: PlanGrid | null = step === "room" && view && mmPerUnit ? { step: gridStepMm(view.k / mmPerUnit) / mmPerUnit, origin: room[0] ?? crop } : null;
+  type Keys = { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean };
+  /** Show what a corner snapped to, and give the trackpad a tap when that is new. ⌘/Ctrl puts it anywhere. */
+  const snapped = (e: Keys, raw: Point, by: (g: PlanGrid | null) => CornerSnap, prev?: Point): CornerSnap => {
+    const free = e.metaKey || e.ctrlKey;
+    const s = free ? { point: raw, guides: [], closes: false } : by(prefs.snapGrid ? grid : null);
+    setGuides(s.guides);
+    const square = free || !prev || near(prev, s.point) ? [] : (["x", "y"] as const).filter((k) => s.point[k] === prev[k]).map((k) => `square-${k}`);
+    taps.hold(s.closes ? ["close"] : [...square, ...snapKeys(s.guides, prefs.snapGrid && !free ? s.point : null)]);
+    return s;
+  };
+  const next = (p: Point, e: Keys) => {
+    const last = room[room.length - 1];
+    // Shift holds the wall to 45° steps instead.
+    if (last && e.shiftKey) return { point: straight(p, last, true), guides: [], closes: false };
+    return snapped(e, p, (g) => nextCorner(room, p, SNAP_PX / view!.k, NEAR_PX / view!.k, g), last);
+  };
+  const moveCorner = (points: Point[], i: number) => (m: PointerEvent) => {
+    const at = toPage(m);
+    const { point } = snapped(m, at, (g) => movedCorner(points, i, at, SNAP_PX / view!.k, g));
+    onRoom(points.map((q, k) => (k === i ? point : q)));
+  };
+  const letGo = () => (setGuides([]), taps.reset());
+
+  // Typed lengths, in millimeters like the sketch's.
+  const mm = mmPerUnit ?? 1;
+  const toMm = (p: Point): Point => ({ x: p.x * mm, y: p.y * mm });
+  const wall: Draft | null = step === "room" && byHand && !looking && room.length > 0 && hover ? { kind: "polygon", points: room.map(toMm), cursor: toMm(hover) } : null;
+  const typedWall = wall && typed ? applyTyped(wall, typed, unit) : null;
+  const to: Point | null = typedWall ? { x: typedWall.cursor!.x / mm, y: typedWall.cursor!.y / mm } : hover;
+  const place = (p: Point) => {
+    onRoom([...room, p]);
+    setTyped(null);
+    letGo();
+  };
+  if (typed && !(step === "room" && byHand && room.length)) setTyped(null);
+  useEffect(() => {
+    if (step !== "room" || !byHand || !room.length) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as Element).closest?.("input, select")) return;
+      const now = wall ? typeLength(typed, e, TYPED_LABELS.polygon.length) : undefined;
+      const enter = e.key === "Enter" && (typed ? to : room.length >= 3);
+      if (now === undefined && !enter) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (now !== undefined) setTyped(now);
+      else if (typed) place(to!);
+      else (onClosed(), letGo());
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
   const press = (e: ReactPointerEvent) => {
     if (!view) return;
     const was = view;
     const start = { x: e.clientX, y: e.clientY };
     const shift = e.shiftKey;
+    const keys = { metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey };
     follow(
       e,
       (m) => setView({ ...was, x: was.x + m.clientX - start.x, y: was.y + m.clientY - start.y }),
@@ -564,8 +632,13 @@ function Stage({
           // A press beside a picked corner lets go of it, rather than starting on another room.
           if (corner !== null) return onCorner(null);
           if (!byHand) onInside(p);
-          else if (room.length >= 3 && near(p, room[0]!)) onClosed();
-          else onRoom([...room, straight(p, room[room.length - 1], shift)]);
+          else if (typedWall && to) place(to);
+          else {
+            const s = next(p, keys);
+            if (s.closes) onClosed();
+            else onRoom([...room, s.point]);
+            letGo();
+          }
         }
       },
     );
@@ -577,15 +650,17 @@ function Stage({
       onCrop(pullCrop(was, side, p.x - from.x, p.y - from.y, page));
     });
   };
-  const dragPoint = (points: Point[], i: number, set: (p: Point[]) => void, against?: number) => (e: ReactPointerEvent) =>
+  const dragEnd = (i: number) => (e: ReactPointerEvent) =>
+    follow(e, (m) => onEnds(ends.map((p, k) => (k === i ? straight(toPage(m), ends.length === 2 ? ends[1 - i] : undefined, m.shiftKey) : p))));
+  const dragCorner = (i: number) => (e: ReactPointerEvent) =>
     follow(
       e,
-      (m) => set(points.map((p, k) => (k === i ? straight(toPage(m), against === undefined ? undefined : points[against], m.shiftKey) : p))),
+      moveCorner(room, i),
       () => {
-        if (step !== "room") return;
-        if (byHand && i === 0 && points.length >= 3) onClosed();
+        if (byHand && i === 0 && room.length >= 3) onClosed();
         else onCorner(i === corner ? null : i);
       },
+      letGo,
     );
   /** Press a wall to put a corner there, and pull it on from there. */
   const addCorner = (i: number) => (e: ReactPointerEvent) => {
@@ -597,11 +672,10 @@ function Stage({
     const next = [...room.slice(0, i + 1), { x: a.x + t * l.x, y: a.y + t * l.y }, ...room.slice(i + 1)];
     onRoom(next);
     onCorner(i + 1);
-    follow(e, (m) => onRoom(next.map((q, k) => (k === i + 1 ? toPage(m) : q))));
+    follow(e, moveCorner(next, i + 1), undefined, letGo);
   };
 
   const drawing = (step === "scale" && ends.length === 1) || (step === "room" && byHand && room.length > 0);
-  const last = step === "scale" ? ends[0] : room[room.length - 1];
   const path = (pts: Point[]) => pts.map((p) => `${S(p).x},${S(p).y}`).join(" ");
   const outlined = step === "room" && room.length >= 3 && !byHand;
   return (
@@ -609,12 +683,21 @@ function Stage({
       ref={box}
       className={`fp-stage${step === "crop" ? "" : " aim"}${looking ? " busy" : ""}`}
       onPointerDown={press}
-      onPointerMove={(e) => drawing && view && setHover(straight(toPage(e), last, e.shiftKey))}
-      onPointerLeave={() => setHover(null)}
+      onPointerMove={(e) => {
+        if (!drawing || !view || e.buttons) return;
+        setHover(step === "room" ? next(toPage(e), e).point : straight(toPage(e), ends[0], e.shiftKey));
+      }}
+      onPointerLeave={(e) => {
+        // A length being typed still needs its direction.
+        if (typed || e.buttons) return;
+        setHover(null);
+        setGuides([]);
+      }}
     >
       {view && (
         <>
           <img className="fp-image" src={page.url} alt="" draggable={false} style={{ left: view.x, top: view.y, width: page.width * view.k, height: page.height * view.k }} />
+          {grid && <div className="fp-grid" style={{ backgroundSize: `${grid.step * view.k}px ${grid.step * view.k}px`, backgroundPosition: `${S(grid.origin).x - (grid.step * view.k) / 2}px ${S(grid.origin).y - (grid.step * view.k) / 2}px` }} />}
           <svg className="fp-over" width={size.w} height={size.h} aria-hidden="true">
             <path
               className="fp-outside"
@@ -642,13 +725,17 @@ function Stage({
               <>
                 <polyline className="fp-line" points={path(ends.length === 1 && hover ? [ends[0]!, hover] : ends)} />
                 {ends.map((p, i) => (
-                  <Knob key={i} at={S(p)} onPointerDown={dragPoint(ends, i, onEnds, ends.length === 2 ? 1 - i : undefined)} />
+                  <Knob key={i} at={S(p)} onPointerDown={dragEnd(i)} />
                 ))}
               </>
             )}
             {step === "room" && room.length > 0 && (
               <>
-                {outlined ? <polygon className="fp-room" points={path(room)} /> : <polyline className="fp-line" points={path(hover ? [...room, hover] : room)} />}
+                {outlined ? <polygon className="fp-room" points={path(room)} /> : <polyline className="fp-line" points={path(to ? [...room, to] : room)} />}
+                {guides.map((l, i) => {
+                  const [a, b] = l.axis === "x" ? [S({ x: l.at, y: l.from }), S({ x: l.at, y: l.to })] : [S({ x: l.from, y: l.at }), S({ x: l.to, y: l.at })];
+                  return <line key={`g${i}`} className="sk-guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
+                })}
                 {!looking &&
                   room.map((p, i) => {
                     if (!outlined && i === room.length - 1) return null;
@@ -664,15 +751,21 @@ function Stage({
                     );
                   })}
                 {room.map((p, i) => (
-                  <Knob key={i} at={S(p)} on={i === corner} first={byHand && i === 0 && room.length >= 3} onPointerDown={dragPoint(room, i, onRoom)} />
+                  <Knob key={i} at={S(p)} on={i === corner} first={byHand && i === 0 && room.length >= 3} onPointerDown={dragCorner(i)} />
                 ))}
-                {outlined && mmPerUnit && <Lengths room={room} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}
+                {typedWall && typed && <TypedBox draft={typedWall} typed={typed} v={{ scale: view.k / mm, tx: view.x, ty: view.y }} />}
+                {mmPerUnit && <Lengths room={outlined || !to ? room : [...room, to]} open={!outlined} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}
               </>
             )}
           </svg>
         </>
       )}
       <div className="fp-zoom" onPointerDown={(e) => e.stopPropagation()}>
+        {step === "room" && (
+          <button type="button" className={`icon-btn${prefs.snapGrid ? " on" : ""}`} aria-pressed={prefs.snapGrid} title="Snap to grid" aria-label="Snap to grid" onClick={() => setPrefs({ snapGrid: !prefs.snapGrid })}>
+            <Icon name="gridDots" size="sm" />
+          </button>
+        )}
         <button type="button" className="icon-btn" title="Zoom out" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
           <Icon name="zoomOut" size="sm" />
         </button>
@@ -700,11 +793,12 @@ const Knob = ({ at, first, on, onPointerDown }: { at: Point; first?: boolean; /*
 );
 
 /** Each wall's length, just outside it, where it is long enough to carry one. */
-function Lengths({ room, S, text }: { room: Point[]; S: (p: Point) => Point; text: (units: number) => string }) {
+function Lengths({ room, open, S, text }: { room: Point[]; /** Still being drawn: nothing joins its last corner to its first. */ open: boolean; S: (p: Point) => Point; text: (units: number) => string }) {
   const area = room.reduce((sum, p, i) => sum + p.x * room[(i + 1) % room.length]!.y - room[(i + 1) % room.length]!.x * p.y, 0);
   return (
     <>
       {room.map((p, i) => {
+        if (open && i === room.length - 1) return null;
         const q = room[(i + 1) % room.length]!;
         const [a, b] = [S(p), S(q)];
         const len = Math.hypot(b.x - a.x, b.y - a.y);
