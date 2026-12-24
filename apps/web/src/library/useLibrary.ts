@@ -1,6 +1,7 @@
 import { DEFAULT_CURRENCY, DEFAULT_TIERS, PRICE_STALE_DAYS, type Product, type TeamTier } from "@signal/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { announceLibraryChange } from "./libraryNews";
 import type { SaveState } from "../editor/useEditor";
 
 /** Most items one save may hold (the API's limit). */
@@ -35,8 +36,6 @@ export function useLibrary() {
 
   // ── Save ───────────────────────────────────────────────────────────────
   const dirty = useRef(new Set<string>());
-  /** Every item changed since this opened. */
-  const touched = useRef(new Set<string>());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const running = useRef<Promise<void> | null>(null);
   const flush = useCallback((): Promise<void> => {
@@ -53,6 +52,7 @@ export function useLibrary() {
       if (!save.length && !remove.length) return;
       setSaveState("saving");
       const saved = await api.saveLibraryItems(save, remove);
+      announceLibraryChange();
       const sent = new Map(save.map((p, i) => [p, saved[i]!]));
       // The server dates new prices: take that in, unless the row has changed again since.
       setItems(latest.current.map((p) => sent.get(p) ?? p));
@@ -74,7 +74,7 @@ export function useLibrary() {
   }, [setItems]);
   const queue = useCallback(
     (ids: Iterable<string>) => {
-      for (const id of ids) (dirty.current.add(id), touched.current.add(id));
+      for (const id of ids) dirty.current.add(id);
       if (!dirty.current.size) return;
       setSaveState("unsaved");
       clearTimeout(timer.current);
@@ -157,8 +157,5 @@ export function useLibrary() {
   /** Changes the server already has (a merge). */
   const replace = useCallback((next: Product[]) => setItems(next), [setItems]);
 
-  const unsaved = useCallback(() => dirty.current.size > 0, []);
-  const changed = useCallback((): ReadonlySet<string> => touched.current, []);
-
-  return { unsaved, changed, items, latest, settings, failed, saveState, loads, load, flush, change, undo, redo, remove, replace };
+  return { items, latest, settings, failed, saveState, loads, load, flush, change, undo, redo, remove, replace };
 }

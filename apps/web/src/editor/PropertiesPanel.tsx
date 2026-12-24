@@ -357,7 +357,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
     <button
       className="product-btn"
       disabled={readOnly}
-      title={readOnly ? undefined : "Pick from this flowmap, your team library or the item types"}
+      title={readOnly ? undefined : "Pick from this flowmap, your team catalog or the item types"}
       onClick={(e) => p.openProductPicker(o.id, { x: e.clientX - 380, y: e.clientY - 40 })}
     >
       {product ? (

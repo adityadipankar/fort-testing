@@ -1,5 +1,5 @@
 import type { InboxItem } from "@signal/client";
-import { COMMENT_REASONS, isRequest, loudestSound, wantsDesktop, type NotificationPrefs } from "@signal/core";
+import { COMMENT_REASONS, isRequest, loudestSound, wantsDesktop, type NotificationPrefs, type NotificationSound } from "@signal/core";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "../api";
 import { navigate } from "../router";
@@ -74,6 +74,30 @@ function popUp(n: InboxItem, silent: boolean) {
     note.onclick = () => {
       window.focus();
       void open(n);
+      note.close();
+    };
+  } catch {
+    // Some browsers only allow notifications from a service worker.
+  }
+}
+
+/** The person's notification settings, for what notifies them outside the inbox. */
+const alertPrefs = async () => (prefs ??= await api.notificationPrefs());
+
+/** Something on this page needs an answer, once per id: Rigg's sound, if they have sounds on. */
+export async function sound(ids: string[], which: NotificationSound) {
+  const p = await alertPrefs().catch(() => null);
+  if (p?.desktop && p.desktopSound && (await claimSound(ids))) await playSound(which);
+}
+
+/** The same while this tab is out of view: a desktop notification that leads back to it. The sound waits until they're back. */
+export async function popUpHere(title: string, body: string, tag: string) {
+  const p = await alertPrefs().catch(() => null);
+  if (!p?.desktop || desktopPermission() !== "granted" || document.visibilityState === "visible") return;
+  try {
+    const note = new Notification(title, { body, tag, silent: true });
+    note.onclick = () => {
+      window.focus();
       note.close();
     };
   } catch {

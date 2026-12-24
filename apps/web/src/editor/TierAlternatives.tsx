@@ -137,7 +137,7 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
             </button>
           )}
           {fills.length > here.length && (
-            <button className="btn ghost" onClick={() => apply(applyTierFill(design, fills))} title="Give every device on this flowmap your library's first choice in each tier it has none for. Alternatives you chose stay.">
+            <button className="btn ghost" onClick={() => apply(applyTierFill(design, fills))} title="Give every device on this flowmap your catalog's first choice in each tier it has none for. Alternatives you chose stay.">
               Fill the whole flowmap ({fills.length})
             </button>
           )}

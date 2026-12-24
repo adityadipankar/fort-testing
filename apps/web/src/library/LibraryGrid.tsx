@@ -76,8 +76,6 @@ interface Props {
   view: unknown;
   /** Put the cursor in this item's first cell and start typing (a row just added). */
   start: { id: string } | null;
-  /** Rows open their item instead of being edited in place. */
-  onOpen?: (id: string) => void;
   empty: ReactNode;
 }
 
@@ -223,11 +221,10 @@ export function LibraryGrid(p: Props) {
 
   // ── Editing ────────────────────────────────────────────────────────────
   const blocked = (f: LibraryField) =>
-    readOnly ? "You can view the library, not change it." : p.onOpen ? "Open the item to change it." : LIBRARY_COMPUTED.has(f) ? "Rigg fills this in when the price changes." : f === "cost" || f === "margin" ? p.costLocked : undefined;
+    readOnly ? "You can view the library, not change it." : LIBRARY_COMPUTED.has(f) ? "Rigg fills this in when the price changes." : f === "cost" || f === "margin" ? p.costLocked : undefined;
 
   const startEdit = (initial?: string) => {
     if (!current || !field) return;
-    if (p.onOpen) return initial === undefined ? p.onOpen(current.id) : undefined;
     const why = blocked(field);
     if (why) return p.onMessage(why);
     setEditing({ text: initial ?? libraryCellText(current, field, tiers), typed: initial !== undefined, pick: -1 });
@@ -313,7 +310,7 @@ export function LibraryGrid(p: Props) {
     } else if (e.key === "PageDown" || e.key === "PageUp") run(() => go({ r: active.r + (e.key === "PageDown" ? page : -page), c: active.c }, e.shiftKey));
     else if (e.key === "Home" || e.key === "End") run(() => go({ r: mod ? (e.key === "Home" ? 0 : cells.length - 1) : active.r, c: e.key === "Home" ? 0 : F.length - 1 }, e.shiftKey));
     else if (e.key === "Tab") run(() => right(active, e.shiftKey));
-    else if (e.key === "Enter") run(() => (e.shiftKey ? go({ r: active.r - 1, c: active.c }) : !p.onOpen && blocked(field!) ? go({ r: active.r + 1, c: active.c }) : startEdit()));
+    else if (e.key === "Enter") run(() => (e.shiftKey ? go({ r: active.r - 1, c: active.c }) : blocked(field!) ? go({ r: active.r + 1, c: active.c }) : startEdit()));
     else if (e.key === "F2") run(() => startEdit());
     else if (e.key === "Escape") setAnchor(null);
     else if (e.key === "Delete" || e.key === "Backspace")
@@ -336,7 +333,7 @@ export function LibraryGrid(p: Props) {
     // Inside a cell being edited, a single value pastes as text.
     if (editing && table.length === 1 && table[0]!.length === 1) return;
     e.preventDefault();
-    if (readOnly || p.onOpen) return p.onMessage(blocked("name")!);
+    if (readOnly) return p.onMessage(blocked("name")!);
     ended.current = editing;
     setEditing(null);
     focusGrid();
@@ -489,9 +486,9 @@ export function LibraryGrid(p: Props) {
         </td>
       );
     return (
-      <td key={f} className={cls} title={tip(x, f)} data-cell={`${r}:${c}`} aria-selected={inRange(r, c)} onMouseDown={(e) => onCellDown(e, { r, c })} onMouseEnter={() => onCellEnter({ r, c })} onClick={(e) => !e.shiftKey && p.onOpen?.(x.id)} onDoubleClick={() => !p.onOpen && startEdit()}>
+      <td key={f} className={cls} title={tip(x, f)} data-cell={`${r}:${c}`} aria-selected={inRange(r, c)} onMouseDown={(e) => onCellDown(e, { r, c })} onMouseEnter={() => onCellEnter({ r, c })} onDoubleClick={() => startEdit()}>
         <div className="cell-text">{shown(x, f)}</div>
-        {on && STRICT.has(f) && !readOnly && !p.onOpen && (
+        {on && STRICT.has(f) && !readOnly && (
           <button className="lib-open" tabIndex={-1} title={`Choose the ${LIBRARY_FIELD_LABEL[f].toLowerCase()}`} aria-label={`Choose the ${LIBRARY_FIELD_LABEL[f].toLowerCase()}`} onMouseDown={(e) => (e.preventDefault(), e.stopPropagation())} onClick={() => startEdit()}>
             <Icon name="chevron" size="2xs" />
           </button>
@@ -502,7 +499,7 @@ export function LibraryGrid(p: Props) {
 
   const cols = F.length + (readOnly ? 1 : 2);
   return (
-    <div ref={wrap} className={`lib-grid${readOnly ? " read-only" : ""}${p.onOpen ? " opens" : ""}`} tabIndex={0} role="grid" aria-label="Team library" aria-rowcount={cells.length} aria-multiselectable onKeyDown={onGridKey} onCopy={onCopy} onCut={onCopy} onPaste={onPaste}>
+    <div ref={wrap} className={`lib-grid${readOnly ? " read-only" : ""}`} tabIndex={0} role="grid" aria-label="Team library" aria-rowcount={cells.length} aria-multiselectable onKeyDown={onGridKey} onCopy={onCopy} onCut={onCopy} onPaste={onPaste}>
       <table>
         <colgroup>
           <col className="col-n" />

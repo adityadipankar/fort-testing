@@ -3,20 +3,36 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
+import { popUpHere, sound } from "../ui/Inbox";
 import { useExitAnimation } from "../ui/useExitAnimation";
 import { productTitle } from "./ProductFields";
 
 type Changed = ReturnType<typeof libraryChanges>;
 type Review = (picks: { update: LibraryUpdate; attributes: LibraryAttribute[] }[], accept: boolean) => Promise<void>;
 
+/** Short, to tell one edit of an item from the next. */
+const hash = (s: string) => [...s].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0).toString(36);
+
 /** Catalog items used in this flowmap were edited: a notice at the bottom right of the map, and the window it opens. */
-export function LibraryUpdates({ changed, onReview }: { changed: Changed; onReview: Review }) {
+export function LibraryUpdates({ flowmap, changed, onReview }: { flowmap: { id: string; name: string }; changed: Changed; onReview: Review }) {
   const [open, setOpen] = useState(false);
   const n = changed.reduce((sum, c) => sum + c.changes.length, 0);
   // The last one answered closes the window, and it stays closed when others come in.
   useEffect(() => {
     if (!n) setOpen(false);
   }, [n]);
+  // Told once about each edit: a desktop notification while this tab is out of view, and a sound when it's looked at.
+  const edits = changed.map((c) => `${flowmap.id}:${c.update.productId}:${hash(JSON.stringify(c.update.item))}`).slice(0, 50).join(" ");
+  const told = useRef("");
+  useEffect(() => {
+    if (!edits) return;
+    const chime = () => document.visibilityState === "visible" && void sound(edits.split(" "), "request");
+    if (document.visibilityState !== "visible" && told.current !== edits) void popUpHere(`${flowmap.name}: ${n} catalog update${n === 1 ? "" : "s"} to review`, "Accept or ignore them in the flowmap.", `library-updates:${flowmap.id}`);
+    told.current = edits;
+    chime();
+    document.addEventListener("visibilitychange", chime);
+    return () => document.removeEventListener("visibilitychange", chime);
+  }, [edits]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!n) return null;
   return (
     <>

@@ -115,8 +115,8 @@ import { MentionPeople, NewThread, ThreadView, currentCommenter, makeCommentActi
 import { useOpenDevices } from "../editor/openDevices";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
-import { CatalogDialog } from "../editor/CatalogDialog";
 import { LibraryUpdates } from "../editor/LibraryUpdates";
+import { openLibrary } from "../library/libraryNews";
 import { ProductPicker } from "../editor/ProductPicker";
 import { productTitle } from "../editor/ProductFields";
 import { LoadRows, missingText, poeText } from "../editor/Loads";
@@ -314,8 +314,6 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
   const [addingTemplate, setAddingTemplate] = useState(false);
   const [popup, setPopup] = useState<Popup>(null);
   const viewerSeat = useSession()?.seat === "viewer";
-  // The team's catalog over the flowmap, opened from the product dropdown.
-  const [catalogOpen, setCatalogOpen] = useState<{ id?: string } | null>(null);
   /** The right-click menu on the map. */
   const [mapMenu, setMapMenu] = useState<{ at: Anchor; items: MenuItem[]; label: string } | null>(null);
   const closeMapMenu = useCallback(() => setMapMenu(null), []);
@@ -555,9 +553,8 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
 
   // Stable: a new callback each render would re-subscribe the key listeners mid-event and drop Esc.
   const closePopup = useCallback(() => setPopup(null), []);
-  const { libraryEdited } = ed;
-  const openCatalog = useCallback((id?: string) => (setPopup(null), setCatalogOpen({ id })), []);
-  const closeCatalog = useCallback((changed: ReadonlySet<string>) => (setCatalogOpen(null), void libraryEdited(changed)), [libraryEdited]);
+  // In a tab of its own, like a component library: this flowmap is asked to review what gets published there.
+  const openCatalog = useCallback((id?: string) => (setPopup(null), openLibrary(id)), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
 
   const removeSelected = useCallback(() => {
@@ -593,7 +590,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
   const ready = !!design && !!ed.option;
   useEffect(() => {
     // While an older version is on screen, keys must not change the map underneath.
-    mapKeys.current = ready && !version && !naming && !catalogOpen ? onMapKey : null;
+    mapKeys.current = ready && !version && !naming ? onMapKey : null;
   });
   useEffect(() => {
     if (view !== "map") return;
@@ -1318,7 +1315,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               </div>
             )}
             <HelpMenu tour="flowmap" canEdit={!readOnly} onShortcuts={() => setHelpOpen(true)} guide={{ slug: "explore-the-flowmap-editor", label: "Flowmap guide" }} />
-            <LibraryUpdates changed={ed.libraryChanged} onReview={ed.reviewLibrary} />
+            <LibraryUpdates flowmap={{ id: optionId, name: ed.option.name }} changed={ed.libraryChanged} onReview={ed.reviewLibrary} />
             <MapToolbar
               design={design}
               readOnly={readOnly}
@@ -1461,7 +1458,6 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
             />
           ) : null;
         })()}
-      {catalogOpen && <CatalogDialog itemId={catalogOpen.id} currency={ed.pricing.currency} pricing={ed.pricing} onSave={ed.saveCatalogItem} onClose={closeCatalog} />}
       {popup?.kind === "newComment" && (
         <Popover anchor={popup.at} onClose={closePopup} width="md">
           <NewThread

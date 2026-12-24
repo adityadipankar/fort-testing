@@ -23,6 +23,7 @@ import { acceptLibraryChanges, libraryChanges, takeAttributes, type LibraryAttri
   updateProduct,
 } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onLibraryNews } from "../library/libraryNews";
 import { api, newId } from "../api";
 import { LiveRoom, type LiveStatus, type Peer, type ServerMessage } from "./live";
 
@@ -445,9 +446,9 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
         const saved = await api.saveLibraryItem({ ...product, id: own });
         if (own !== product.id && latest.current) apply(rekeyProduct(latest.current, product.id, own));
         setLibrary((l) => [...l.filter((x) => x.id !== saved.id), saved]);
-        flash(`Saved ${[saved.brand, saved.model].filter(Boolean).join(" ") || saved.name} to your team library`);
+        flash(`Saved ${[saved.brand, saved.model].filter(Boolean).join(" ") || saved.name} to your team catalog`);
       } catch {
-        flash("Couldn't save to the library");
+        flash("Couldn't save to the catalog");
       }
     },
     [flash, library, apply],
@@ -465,9 +466,11 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
   }, [canReview, optionId]);
   useEffect(() => {
     void loadLibraryUpdates();
-    const onFocus = () => void loadLibraryUpdates();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    // Edited in another tab, or by a teammate while this one was out of sight.
+    return onLibraryNews(() => {
+      void loadLibraryUpdates();
+      void api.library().then(setLibrary, () => undefined);
+    });
   }, [loadLibraryUpdates]);
   const rates = option?.pricing?.labourRates;
   const libraryChanged = useMemo(() => (design && canReview ? libraryChanges(design, libraryUpdates, rates) : []), [design, canReview, libraryUpdates, rates]);
@@ -493,30 +496,6 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     },
     [apply, flush, optionId, flash, loadLibraryUpdates],
   );
-  /** Save an item edited in the catalog's window. The flowmaps that use it, this one too, are asked to review what changed. */
-  const saveCatalogItem = useCallback(
-    async (item: Product, fresh: boolean) => {
-      try {
-        const [saved] = await api.saveLibraryItems([item]);
-        const title = [saved!.brand, saved!.model].filter(Boolean).join(" ") || saved!.name;
-        setLibrary((l) => [...l.filter((x) => x.id !== saved!.id), saved!]);
-        flash(fresh ? `Added ${title} to the catalog` : `Saved ${title} to the catalog`);
-        void loadLibraryUpdates();
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [flash, loadLibraryUpdates],
-  );
-  /** Read the library again after items were removed, merged or marked in the catalog. */
-  const libraryEdited = useCallback(
-    async (changed: ReadonlySet<string>) => {
-      if (changed.size) await api.library().then(setLibrary, () => flash("Couldn't read the catalog again. Refresh to see your changes."));
-      void loadLibraryUpdates();
-    },
-    [flash, loadLibraryUpdates],
-  );
   /** Put a Rigg catalog product in the team's library and hand back the item, or null when it failed. */
   const takeFromCatalog = useCallback(
     async (id: string) => {
@@ -539,10 +518,8 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     catalog,
     library,
     saveToLibrary,
-    saveCatalogItem,
     libraryChanged,
     reviewLibrary,
-    libraryEdited,
     takeFromCatalog,
     lookup,
     design,
