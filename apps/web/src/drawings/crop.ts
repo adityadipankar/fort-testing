@@ -46,3 +46,13 @@ export const viewOf = (crop: Crop, space: { width: number; height: number }): Cr
 
 /** A CAD drawing's lines as a part of what is shown: about 0.2 mm across an A3 sheet. */
 export const CAD_LINE = 0.0005;
+
+/** What is shown around a room that nobody has cropped to: enough to tell which rooms are next door. */
+const AROUND_MM = 1200;
+/** A crop close around a room, on the page. */
+export function cropAround(room: FloorPlan["room"], mmPerUnit: number, page: { width: number; height: number }): Crop {
+  const by = AROUND_MM / mmPerUnit;
+  const [xs, ys] = [room.map((p) => p.x), room.map((p) => p.y)];
+  const [x, y] = [Math.max(0, Math.min(...xs) - by), Math.max(0, Math.min(...ys) - by)];
+  return { x, y, width: Math.min(page.width, Math.max(...xs) + by) - x, height: Math.min(page.height, Math.max(...ys) + by) - y };
+}

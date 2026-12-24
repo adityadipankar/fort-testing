@@ -1,11 +1,12 @@
-import { formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
+import { DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
+import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
 import { isClean } from "@signal/report";
 import type { PlanStep } from "./FloorPlanDialog";
 import type { usePlanCrop } from "./usePlanCrop";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace, onClean }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void }) {
+export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace, onClean, onFade }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void }) {
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
@@ -33,15 +34,22 @@ export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace
       <button type="button" className={clean ? "" : "on"} aria-pressed={!clean} title="The architect's drawing, in light gray" onClick={() => clean && onClean(false)}>
         Original
       </button>
-      <button type="button" className={clean ? "on" : ""} aria-pressed={clean} title="The room drawn afresh from its corners" onClick={() => !clean && onClean(true)}>
-        Clean plan
+      <button type="button" className={clean ? "on" : ""} aria-pressed={clean} title="A close copy of the walls, windows and doors, drawn afresh" onClick={() => !clean && onClean(true)}>
+        Trace
       </button>
     </div>
+  );
+  const fade = plan.fade ?? DEFAULT_FADE;
+  const around = plan.room.length >= 3 && !clean && (
+    <Field label="Fade around">
+      <input type="range" className="plan-range" min={0} max={100} step={5} value={fade} title="How far the rooms next door fade" aria-valuetext={`${fade}%`} aria-label="Fade the rooms around this one" onChange={(e) => onFade(Number(e.target.value))} />
+    </Field>
   );
   if (!plan.unlocked)
     return (
       <>
         {drawnAs}
+        {around}
         <button className="btn" onClick={() => onLock(false)}>
           <Icon name="unlock" size="sm" /> Unlock floor plan
         </button>
@@ -51,6 +59,7 @@ export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace
   return (
     <>
       {drawnAs}
+      {around}
       <p className="faint">{clean ? "Drawn from the room's corners. Change its outline and it is drawn again." : "Press the drawing on the sheet to crop it."}</p>
       <div className="btn-row">
         {!clean && !plan.picture && (

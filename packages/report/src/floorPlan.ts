@@ -1,4 +1,4 @@
-import { designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanSpot } from "@signal/core";
+import { DEFAULT_FADE, designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanSpot } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { sheetDrawingArea, type SheetLegend } from "./export";
 import { esc } from "./svg";
@@ -193,6 +193,15 @@ export function planSheet(plan: FloorPlan, optionId: string, content: PackageCon
 export const planRoom = (plan: Shown, f: PlanFrame) =>
   plan.room.length < 3 ? "" : `<path class="fp-walls" d="M${plan.room.map((p) => planToPaper(plan, f, p)).map((p) => `${n2(p.x)} ${n2(p.y)}`).join("L")}Z" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
 
+/** A veil over everything but the room and its walls, so the rooms next door stay in sight without competing with it. */
+export function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
+  const fade = plan.fade ?? DEFAULT_FADE;
+  if (plan.room.length < 3 || !fade) return "";
+  const kept = ring(outerCorners(plan.room, WALL_MM / plan.mmPerUnit).map((p) => planToPaper(plan, f, p)));
+  // The room can reach past the crop, where there is nothing to veil: this is cut to the crop.
+  return `<svg class="fp-fade" x="${n2(f.x)}" y="${n2(f.y)}" width="${n2(f.width)}" height="${n2(f.height)}" viewBox="${n2(f.x)} ${n2(f.y)} ${n2(f.width)} ${n2(f.height)}" overflow="hidden" pointer-events="none"><path fill="${P.white}" fill-opacity="${n2(fade / 100)}" fill-rule="evenodd" d="M${n2(f.x)} ${n2(f.y)}h${n2(f.width)}v${n2(f.height)}h${n2(-f.width)}z${kept}"/></svg>`;
+}
+
 /** The room's corners moved out by a wall's thickness, in the plan's units. Sharp corners are cut short so none runs off. */
 function outerCorners(room: Pt[], by: number): Pt[] {
   const area = room.reduce((sum, a, i) => sum + a.x * room[(i + 1) % room.length]!.y - room[(i + 1) % room.length]!.x * a.y, 0);
@@ -348,7 +357,7 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit): string {
 }
 
 /** The plan as it prints. `href` is a link to the stored drawing. */
-export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], outline = false): string {
+export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades }: Pick<PackageContent, "outlines" | "fades"> = {}): string {
   const f = planFrame(plan, space, unit);
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="Floor plan">`;
   if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${wallLengths(plan, f, unit)}</g>${devicesSvg(plan, f, space, placed)}</svg>`;
@@ -359,7 +368,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   return (
     open +
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
-    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${outline && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, f)}</svg>` : ""}${devicesSvg(plan, f, space, placed)}</svg>`
+    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planFade(plan, f) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, f)}</svg>` : ""}${devicesSvg(plan, f, space, placed)}</svg>`
   );
 }
 
