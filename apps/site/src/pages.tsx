@@ -712,6 +712,10 @@ function Home(c: SiteConfig) {
                 <Tick /> Try Pro free for 14 days, no card needed.
               </p>
             </div>
+            {/* One quiet line, not a section (Aditya, 2026-12-24). Words only: no Claude logo. */}
+            <a className="hero-news" href={href(c, "/claude")}>
+              Now in Claude: describe a room, get a first flowmap <Arrow />
+            </a>
           </div>
           <div className="hero-scene hero-living">
             <canvas data-living="hero" aria-hidden="true" />
