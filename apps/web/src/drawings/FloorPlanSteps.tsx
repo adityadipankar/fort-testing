@@ -84,6 +84,10 @@ export function FloorPlanSteps({
   const [step, setStep] = useState<Step>(stored ? start : "page");
   const [error, setError] = useState("");
   const [crop, setCrop] = useState<Crop | null>(stored?.crop ?? null);
+  /** The corners of a crop of another shape, whether that is what they are after, and whether they are still clicking them. */
+  const [shape, setShape] = useState<Point[]>(stored?.cropShape ?? []);
+  const [shaping, setShaping] = useState(!!stored?.cropShape);
+  const [shapeOpen, setShapeOpen] = useState(!stored?.cropShape);
   /** Someone chose the crop, so it stays as it is. */
   const [cropped, setCropped] = useState(false);
   // Both ends of something whose length is known, and that length.
@@ -93,6 +97,7 @@ export function FloorPlanSteps({
   const [length, setLength] = useState(() => (storedMm ? lengthFieldValue(storedMm, pickedUnit) : ""));
   /** Until the ends or the length are touched, the scale stays exactly as it was, whatever the length was rounded to. */
   const [measured, setMeasured] = useState(false);
+  const [base, setBase] = useState<number | null>(null);
   const [room, setRoom] = useState<Point[]>(stored?.room ?? []);
   /** The corner picked to be removed. */
   const [corner, setCorner] = useState<number | null>(null);
@@ -193,6 +198,9 @@ export function FloorPlanSteps({
       setCropped(false);
       setEnds([]);
       setLength("");
+      setMeasured(false);
+      setBase(null);
+      setShape([]);
       setRoom([]);
     } catch (e) {
       if (live.current) setError(e instanceof Error ? e.message : "Couldn't read that page.");
@@ -244,11 +252,25 @@ export function FloorPlanSteps({
     } catch {
       // Not remembered, then.
     }
-    if (storedMm && !measured) return setLength(lengthFieldValue(storedMm, u));
+    if (span && known && !measured) return setLength(lengthFieldValue(span * known, u));
     // A bare number is now in this unit; one typed with its unit is converted to it.
     if (typed && lengthMm > 0) setLength(u === "ft-in" ? lengthFieldValue(lengthMm, u) : String(+(lengthMm / parseLength("1", u)!).toFixed(3)));
   };
-  const mmPerUnit = (!stored || measured) && span > 0 && lengthMm > 0 ? lengthMm / span : (stored?.mmPerUnit ?? says.mmPerUnit ?? null);
+  /** The scale before the line at hand: what the file says, or what an earlier line set. */
+  const known = base ?? stored?.mmPerUnit ?? says.mmPerUnit ?? null;
+  const mmPerUnit = measured && span > 0 && lengthMm > 0 ? lengthMm / span : known;
+  /** A line to measure. With a scale, it says how long it is, to be checked; a length typed over that is the new scale. */
+  const measure = (p: Point[]) => {
+    const dragged = ends.length === 2 && p.length === 2;
+    setEnds(p);
+    // A length they typed belongs to this line, wherever its ends are pulled.
+    if (dragged && measured) return;
+    if (ends.length === 2 && !dragged && mmPerUnit) setBase(mmPerUnit);
+    const now = ends.length === 2 && !dragged ? mmPerUnit : known;
+    setMeasured(!now && p.length === 2);
+    setLength(now && p.length === 2 ? lengthFieldValue(distance(p) * now, lengthUnit) : "");
+  };
+  const keepScale = () => known && (setMeasured(false), setLength(lengthFieldValue(span * known, lengthUnit)));
   const pickRoom = async (at: Point) => {
     if (!page || !crop || !mmPerUnit || looking) return;
     setLooking(true);
@@ -258,6 +280,23 @@ export function FloorPlanSteps({
     setLooking(false);
     if (found) setRoom(found);
     else (setNotFound(true), setByHand(true));
+  };
+  const cut = shaping && !shapeOpen && shape.length >= 3 ? shape : undefined;
+  /** The frame goes around the shape. */
+  const cropTo = (points: Point[], open: boolean) => {
+    setShape(points);
+    if (open || !page || points.length < 3) return;
+    const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
+    const [x, y] = [Math.max(0, Math.min(...xs)), Math.max(0, Math.min(...ys))];
+    const [width, height] = [Math.min(page.width, Math.max(...xs)) - x, Math.min(page.height, Math.max(...ys)) - y];
+    // Three corners in a line keep nothing.
+    if (width > 0 && height > 0) (setCrop({ x, y, width, height }), setCropped(true));
+  };
+  const anyShape = (on: boolean) => {
+    setShaping(on);
+    setCorner(null);
+    if (on && shape.length >= 3 && !shapeOpen) cropTo(shape, false);
+    else if (on) (setShape([]), setShapeOpen(true));
   };
   const drawByHand = () => {
     setRoom([]);
@@ -269,6 +308,11 @@ export function FloorPlanSteps({
   const [clean, setClean] = useState(!!stored?.clean);
   const openings = useOpenings({ active: step === "openings", page, crop, mmPerUnit, room, stored: stored?.openings ?? NO_OPENINGS });
   const removeCorner = (i: number) => {
+    if (step === "crop") {
+      if (cut && shape.length <= 3) return;
+      cropTo(shape.filter((_, k) => k !== i), shapeOpen);
+      return setCorner(null);
+    }
     // An outline with two corners is no outline.
     if (closed && room.length <= 3) return;
     setRoom(room.filter((_, k) => k !== i));
@@ -281,7 +325,7 @@ export function FloorPlanSteps({
     setBusy(true);
     setError("");
     const shown = !stored && !cropped && closed ? cropAround(room, mmPerUnit, page) : crop;
-    const rest = { width: page.width, height: page.height, crop: shown, mmPerUnit, room: room.length >= 3 ? room : [], openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
+    const rest = { width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, room: room.length >= 3 ? room : [], openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
@@ -327,10 +371,11 @@ export function FloorPlanSteps({
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.key === "Delete" || e.key === "Backspace") && (step === "room" || step === "openings") && !(e.target as Element).closest?.("input, select")) {
+      if ((e.key === "Delete" || e.key === "Backspace") && (step === "room" || step === "openings" || (step === "crop" && shaping)) && !(e.target as Element).closest?.("input, select")) {
         e.preventDefault();
         if (step === "openings") openings.remove();
         else if (corner !== null) removeCorner(corner);
+        else if (step === "crop") shapeOpen && setShape(shape.slice(0, -1));
         else if (byHand && room.length) setRoom(room.slice(0, -1));
         return;
       }
@@ -340,6 +385,7 @@ export function FloorPlanSteps({
       if (step === "openings" && openings.letGo()) return;
       if (corner !== null) setCorner(null);
       else if (step === "room" && byHand && room.length) setRoom([]);
+      else if (step === "crop" && shaping && shapeOpen && shape.length) setShape([]);
       else if (!busy) onClose();
     };
     window.addEventListener("keydown", onKey);
@@ -447,9 +493,28 @@ export function FloorPlanSteps({
           )}
           {step === "crop" && page && crop && (
             <>
-              <p>Drag the frame to what the sheet should show, or keep the whole page. You can change it later.</p>
+              <div className="seg" role="group" aria-label="Crop to">
+                <button type="button" className={shaping ? "" : "on"} aria-pressed={!shaping} onClick={() => shaping && anyShape(false)}>
+                  Rectangle
+                </button>
+                <button type="button" className={shaping ? "on" : ""} aria-pressed={shaping} onClick={() => !shaping && anyShape(true)}>
+                  Any shape
+                </button>
+              </div>
+              <p>
+                {!shaping
+                  ? "Drag the frame to what the sheet should show, or keep the whole page. You can change it later."
+                  : shapeOpen
+                    ? "Click around the part to keep, corner by corner, then the first corner again."
+                    : "Drag a corner to move it. Press a side to add one, or pick one and press Delete to remove it."}
+              </p>
+              {shaping && !shapeOpen && (
+                <button type="button" className="btn" onClick={() => (setShape([]), setShapeOpen(true), setCorner(null))}>
+                  Start again
+                </button>
+              )}
               {(crop.width < page.width || crop.height < page.height) && (
-                <button type="button" className="btn" onClick={() => (setCrop({ x: 0, y: 0, width: page.width, height: page.height }), setCropped(true))}>
+                <button type="button" className="btn" onClick={() => (setCrop({ x: 0, y: 0, width: page.width, height: page.height }), setCropped(true), setShaping(false))}>
                   Whole page
                 </button>
               )}
@@ -457,10 +522,22 @@ export function FloorPlanSteps({
           )}
           {step === "scale" && crop && (
             <>
-              <p>{ends.length < 2 ? (ends.length ? "Now click its other end." : !stored && says.mmPerUnit ? "This size comes from the drawing. If it's wrong, click one end of something whose length you know." : stored ? "To change the scale, click one end of something whose length you know." : "Click one end of something whose length you know, such as a dimension line or a wall.") : stored && !measured ? "This is the length the scale was set from. Type another, or click two other points." : "How long is it?"}</p>
-              {!stored && says.mmPerUnit && measured && (
-                <button type="button" className="btn" onClick={() => (setEnds([]), setLength(""), setMeasured(false))}>
-                  Use the drawing's size
+              <p>
+                {ends.length < 2
+                  ? ends.length
+                    ? "Now click its other end."
+                    : known
+                      ? `${!stored && says.mmPerUnit ? "This size comes from the drawing. " : ""}To check it, click both ends of something whose length you know, such as a door.`
+                      : "Click one end of something whose length you know, such as a dimension line or a wall."
+                  : measured
+                    ? lengthMm > 0 && known
+                      ? "The scale follows this length."
+                      : "How long is it?"
+                    : "That's how long it is at this scale. If it's wrong, type the right length and the scale follows."}
+              </p>
+              {known && measured && (
+                <button type="button" className="btn" onClick={keepScale}>
+                  Keep the scale as it was
                 </button>
               )}
               {mmPerUnit && (
@@ -548,16 +625,18 @@ export function FloorPlanSteps({
             unit={unit}
             mmPerUnit={mmPerUnit}
             ends={ends}
-            room={room}
-            byHand={byHand}
+            shaping={step === "crop" && shaping}
+            cut={cut}
+            room={step === "crop" ? shape : room}
+            byHand={step === "crop" ? shapeOpen : byHand}
             looking={looking}
             corner={corner}
             onCorner={setCorner}
             onCrop={(c) => (setCrop(c), setCropped(true))}
-            onEnds={(p) => (setEnds(p), setMeasured(true))}
-            onRoom={setRoom}
-            onClosed={() => (setByHand(false), setNotFound(false))}
-            onInside={(p) => void pickRoom(p)}
+            onEnds={measure}
+            onRoom={step === "crop" ? (p) => cropTo(p, shapeOpen) : setRoom}
+            onClosed={step === "crop" ? () => (setShapeOpen(false), cropTo(shape, false)) : () => (setByHand(false), setNotFound(false))}
+            onInside={step === "crop" ? () => setCorner(null) : (p) => void pickRoom(p)}
           >
             <input
               className="input mono fp-length"
@@ -660,6 +739,8 @@ function Stage({
   unit,
   mmPerUnit,
   ends,
+  shaping,
+  cut,
   room,
   byHand,
   looking,
@@ -680,6 +761,10 @@ function Stage({
   unit: LengthUnit;
   mmPerUnit: number | null;
   ends: Point[];
+  /** Outlining what to keep of the page, in place of the room. */
+  shaping: boolean;
+  /** The shape of a crop that isn't a rectangle. */
+  cut?: Point[];
   room: Point[];
   byHand: boolean;
   looking: boolean;
@@ -693,6 +778,7 @@ function Stage({
   /** Asks how long the line between the two ends is, right beside it. */
   children: ReactNode;
 }) {
+  const outlining = step === "room" || shaping;
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<View | null>(null);
@@ -787,7 +873,7 @@ function Stage({
 
   // ── Snapping the room's corners ─────────────────────────────────────────
   /** The grid runs through the first corner, so walls along it get round lengths. */
-  const grid: PlanGrid | null = step === "room" && view && mmPerUnit ? { step: gridStepMm(view.k / mmPerUnit) / mmPerUnit, origin: room[0] ?? crop } : null;
+  const grid: PlanGrid | null = outlining && view && mmPerUnit ? { step: gridStepMm(view.k / mmPerUnit) / mmPerUnit, origin: room[0] ?? crop } : null;
   type Keys = { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean };
   /** Show what a corner snapped to, and give the trackpad a tap when that is new. ⌘/Ctrl puts it anywhere. */
   const snapped = (e: Keys, raw: Point, by: (g: PlanGrid | null) => CornerSnap, prev?: Point): CornerSnap => {
@@ -814,7 +900,7 @@ function Stage({
   // Typed lengths, in millimeters like the sketch's.
   const mm = mmPerUnit ?? 1;
   const toMm = (p: Point): Point => ({ x: p.x * mm, y: p.y * mm });
-  const wall: Draft | null = step === "room" && byHand && !looking && room.length > 0 && hover ? { kind: "polygon", points: room.map(toMm), cursor: toMm(hover) } : null;
+  const wall: Draft | null = outlining && byHand && !looking && !!mmPerUnit && room.length > 0 && hover ? { kind: "polygon", points: room.map(toMm), cursor: toMm(hover) } : null;
   const typedWall = wall && typed ? applyTyped(wall, typed, unit) : null;
   const to: Point | null = typedWall ? { x: typedWall.cursor!.x / mm, y: typedWall.cursor!.y / mm } : hover;
   const place = (p: Point) => {
@@ -822,9 +908,9 @@ function Stage({
     setTyped(null);
     letGo();
   };
-  if (typed && !(step === "room" && byHand && room.length)) setTyped(null);
+  if (typed && !(outlining && byHand && room.length)) setTyped(null);
   useEffect(() => {
-    if (step !== "room" || !byHand || !room.length) return;
+    if (!outlining || !byHand || !room.length) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as Element).closest?.("input, select")) return;
       const now = wall ? typeLength(typed, e, TYPED_LABELS.polygon.length) : undefined;
@@ -877,7 +963,7 @@ function Stage({
       (p) => {
         if (step === "scale") onEnds(ends.length === 1 ? [ends[0]!, straight(p, ends[0], shift)] : [p]);
         else if (step === "openings") openings.press(p, reach(), keys.metaKey || keys.ctrlKey);
-        else if (step === "room" && !looking) {
+        else if (outlining && !looking) {
           // A press beside a picked corner lets go of it, rather than starting on another room.
           if (corner !== null) return onCorner(null);
           if (!byHand) onInside(p);
@@ -927,20 +1013,20 @@ function Stage({
     follow(e, moveCorner(next, i + 1), undefined, letGo);
   };
 
-  const drawing = (step === "scale" && ends.length === 1) || (step === "room" && byHand && room.length > 0);
+  const drawing = (step === "scale" && ends.length === 1) || (outlining && byHand && room.length > 0);
   const path = (pts: Point[]) => pts.map((p) => `${S(p).x},${S(p).y}`).join(" ");
-  const outlined = step === "room" && room.length >= 3 && !byHand;
+  const outlined = outlining && room.length >= 3 && !byHand;
   return (
     <div
       ref={box}
-      className={`fp-stage${step === "crop" ? "" : step === "lines" ? " pick" : " aim"}${looking ? " busy" : ""}`}
+      className={`fp-stage${step === "crop" && !shaping ? "" : step === "lines" ? " pick" : " aim"}${looking ? " busy" : ""}`}
       onPointerDown={press}
       onDoubleClick={(e) => step === "lines" && !lines.alike && view && lines.pickAt(toPage(e), LINE_PX / view.k, false, true)}
       onPointerMove={(e) => {
         if (step === "openings" && view && !e.buttons) return openings.move((e.target as Element).closest(".fp-mark, .fp-corner") && !openings.first ? null : toPage(e), reach(), e.metaKey || e.ctrlKey);
         if (step === "lines" && view && !e.buttons) return aim(toPage(e));
         if (!drawing || !view || e.buttons) return;
-        setHover(step === "room" ? next(toPage(e), e).point : straight(toPage(e), ends[0], e.shiftKey));
+        setHover(outlining ? next(toPage(e), e).point : straight(toPage(e), ends[0], e.shiftKey));
       }}
       onPointerLeave={(e) => {
         if (step === "lines" && view) aim(null);
@@ -959,7 +1045,7 @@ function Stage({
             {step !== "lines" && <path
               className="fp-outside"
               fillRule="evenodd"
-              d={`M0 0H${size.w}V${size.h}H0zM${S(crop).x} ${S(crop).y}h${crop.width * view.k}v${crop.height * view.k}h${-crop.width * view.k}z`}
+              d={`M0 0H${size.w}V${size.h}H0z${cut ? `M${path(cut).replace(/ /g, "L")}z` : shaping ? `M0 0H${size.w}V${size.h}H0z` : `M${S(crop).x} ${S(crop).y}h${crop.width * view.k}v${crop.height * view.k}h${-crop.width * view.k}z`}`}
             />}
             {step === "lines" && lines.lines && (
               <>
@@ -982,7 +1068,7 @@ function Stage({
                 {boxed && <rect className="fp-box" x={Math.min(S(boxed[0]).x, S(boxed[1]).x)} y={Math.min(S(boxed[0]).y, S(boxed[1]).y)} width={Math.abs(boxed[1].x - boxed[0].x) * view.k} height={Math.abs(boxed[1].y - boxed[0].y) * view.k} />}
               </>
             )}
-            {step === "crop" && (
+            {step === "crop" && !shaping && (
               <>
                 <rect className="fp-frame" x={S(crop).x} y={S(crop).y} width={crop.width * view.k} height={crop.height * view.k} />
                 {CROP_SIDES.map((side) => {
@@ -1013,7 +1099,7 @@ function Stage({
                 {openings.picked && !openings.first && (["from", "to"] as const).map((end) => <Knob key={end} at={S(openings.picked![end])} onPointerDown={pullEdge(end)} />)}
               </>
             )}
-            {step === "room" && room.length > 0 && (
+            {outlining && room.length > 0 && (
               <>
                 {outlined ? <polygon className="fp-room" points={path(room)} /> : <polyline className="fp-line" points={path(to ? [...room, to] : room)} />}
                 {guides.map((l, i) => {
@@ -1050,7 +1136,7 @@ function Stage({
         </>
       )}
       <div className="fp-zoom" onPointerDown={(e) => e.stopPropagation()}>
-        {step === "room" && (
+        {grid && (
           <>
             <button type="button" className={`icon-btn${prefs.showGrid ? " on" : ""}`} aria-pressed={prefs.showGrid} title={prefs.showGrid ? "Hide dot grid" : "Show dot grid"} aria-label="Dot grid" onClick={() => setPrefs({ showGrid: !prefs.showGrid })}>
               <Icon name="gridDots" size="sm" />

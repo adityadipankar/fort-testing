@@ -104,6 +104,8 @@ export const FloorPlan = z.object({
   height: size,
   /** What the sheet shows of it. */
   crop: z.object({ x: at, y: at, width: size, height: size }),
+  /** The corners of an odd-shaped crop, in order. `crop` is the frame around them. */
+  cropShape: z.array(z.object({ x: at, y: at })).min(3).max(200).optional(),
   /**
    * Where someone put it on its sheet: the scale, as in 1:50, and how far the
    * middle of the whole page is from the middle of the drawing's space, in

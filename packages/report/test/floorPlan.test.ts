@@ -62,6 +62,21 @@ describe("the rooms around the one the sheet is for", () => {
   });
 });
 
+describe("a crop that isn't a rectangle", () => {
+  it("covers what is in its frame but not in it, and nothing on a rectangle or a trace", () => {
+    const cut = (change: Partial<FloorPlan>) => {
+      const c = content();
+      c.doc.parts[0]!.plan = { ...c.doc.parts[0]!.plan!, ...change };
+      return /class="fp-cut"[^>]* d="([^"]+)"/.exec(sheet(c))?.[1];
+    };
+    const cropShape = [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 0, y: 800 }];
+    // The frame, then the shape inside it.
+    expect(cut({ cropShape })?.match(/M/g)).toHaveLength(2);
+    expect(cut({})).toBeUndefined();
+    expect(cut({ cropShape, clean: true })).toBeUndefined();
+  });
+});
+
 describe("doors and windows on a clean plan", () => {
   const at = (x: number, y: number) => ({ x, y });
   const drawn = (openings: FloorPlan["openings"], room = plan.room) => {

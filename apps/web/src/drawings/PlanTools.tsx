@@ -88,8 +88,8 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
             <Icon name="crop" size="sm" /> Crop
           </button>
         )}
-        <button className="btn" title="Change the length between two points, which sets the scale" onClick={() => onEdit("scale")}>
-          <Icon name="ruler" size="sm" /> Set length
+        <button className="btn" title="Measure something to check the scale, or type its length to change it" onClick={() => onEdit("scale")}>
+          <Icon name="ruler" size="sm" /> Measure
         </button>
         {clean && (
           <button className="btn" title="Mark the doors and windows in the walls" onClick={() => onEdit("openings")}>
