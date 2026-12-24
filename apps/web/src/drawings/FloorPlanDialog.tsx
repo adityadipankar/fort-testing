@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { formatLength, parseLength, type FloorPlan, type LengthUnit, type Point } from "@signal/core";
+import { formatLength, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, typedUnit, type FloorPlan, type LengthUnit, type Point } from "@signal/core";
 import { Icon } from "../ui/Icon";
+import { Select } from "../ui/Select";
 import { useExitAnimation } from "../ui/useExitAnimation";
 import { findRoom, openPlanFile, openStoredPlan, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
 
@@ -11,6 +12,16 @@ const STEPS: { id: Exclude<Step, "page">; label: string }[] = [
   { id: "scale", label: "Scale" },
   { id: "room", label: "Room" },
 ];
+
+/** The unit lengths were last typed in here: the next room's plan is mostly dimensioned the same way. */
+const UNIT_KEY = "rigg.plan-length-unit";
+function lastUnit(): LengthUnit | undefined {
+  try {
+    return Unit.safeParse(localStorage.getItem(UNIT_KEY)).data;
+  } catch {
+    return undefined;
+  }
+}
 
 /** What the window starts from: a file just picked, or the plan already in the package. */
 export type PlanSource = { file: File } | { plan: FloorPlan; link: string };
@@ -51,6 +62,7 @@ export function FloorPlanDialog({
   // Both ends of something whose length is known, and that length.
   const [ends, setEnds] = useState<Point[]>([]);
   const [length, setLength] = useState("");
+  const [pickedUnit, setPickedUnit] = useState<LengthUnit>(() => lastUnit() ?? unit);
   const [room, setRoom] = useState<Point[]>(stored?.room ?? []);
   /** Clicking the corners by hand, rather than once inside the room. */
   const [byHand, setByHand] = useState(false);
@@ -101,7 +113,20 @@ export function FloorPlanDialog({
 
   // ── Scale and room ──────────────────────────────────────────────────────
   const span = ends.length === 2 ? Math.hypot(ends[1]!.x - ends[0]!.x, ends[1]!.y - ends[0]!.y) : 0;
-  const lengthMm = parseLength(length, unit) ?? 0;
+  // A unit typed with the number wins over the menu, and the menu follows it.
+  const typed = typedUnit(length);
+  const lengthUnit = typed ?? pickedUnit;
+  const lengthMm = parseLength(length, lengthUnit) ?? 0;
+  const pickUnit = (u: LengthUnit) => {
+    setPickedUnit(u);
+    try {
+      localStorage.setItem(UNIT_KEY, u);
+    } catch {
+      // Not remembered, then.
+    }
+    // A bare number is now in this unit; one typed with its unit is converted to it.
+    if (typed && lengthMm > 0) setLength(u === "ft-in" ? lengthFieldValue(lengthMm, u) : String(+(lengthMm / parseLength("1", u)!).toFixed(3)));
+  };
   const mmPerUnit = span > 0 && lengthMm > 0 ? lengthMm / span : (stored?.mmPerUnit ?? null);
   const pickRoom = async (at: Point) => {
     if (!page || !crop || !mmPerUnit || looking) return;
@@ -229,20 +254,29 @@ export function FloorPlanDialog({
                 <>
                   <p>{ends.length < 2 ? (ends.length ? "Now click its other end." : stored ? "To change the scale, click one end of something whose length you know." : "Click one end of something whose length you know, such as a dimension line or a wall.") : "How long is it?"}</p>
                   {ends.length === 2 && (
-                    <input
-                      className="input mono fp-length"
-                      autoFocus
-                      value={length}
-                      placeholder={formatLength(3200, unit)}
-                      aria-label="Length of the line"
-                      title="In any unit: 3.2 m, 320 cm, 10'-6&quot;"
-                      onChange={(e) => setLength(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && mayNext && next?.()}
-                    />
+                    <div className="fp-measure">
+                      <input
+                        className="input mono fp-length"
+                        autoFocus
+                        value={length}
+                        placeholder={lengthFieldValue(3200, lengthUnit)}
+                        aria-label="Length of the line"
+                        title="You can type the unit too: 3.2 m, 320 cm, 10'-6&quot;"
+                        onChange={(e) => setLength(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && mayNext && next?.()}
+                      />
+                      <Select value={lengthUnit} aria-label="Unit of the length" onChange={(e) => pickUnit(e.target.value as LengthUnit)}>
+                        {LENGTH_UNITS.filter((u) => u.id !== "pt").map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
                   )}
                   {mmPerUnit && (
                     <span className="muted">
-                      This crop is {formatLength(crop.width * mmPerUnit, unit)} wide and {formatLength(crop.height * mmPerUnit, unit)} high.
+                      This crop is {formatLength(crop.width * mmPerUnit, lengthMm > 0 ? lengthUnit : unit)} wide and {formatLength(crop.height * mmPerUnit, lengthMm > 0 ? lengthUnit : unit)} high.
                     </span>
                   )}
                 </>

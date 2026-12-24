@@ -2679,4 +2679,5 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-foot { display: flex; align-items: center; gap: var(--gap-lg); min-height: var(--size-control-lg); }
 .fp-ask { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap-md); }
 .fp-ask p { margin: 0; }
+.fp-measure { display: flex; align-items: center; gap: var(--gap-sm); }
 .fp-length { width: var(--size-num-field-w); min-width: calc(var(--size-control-lg) * 3); }
