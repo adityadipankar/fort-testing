@@ -20,6 +20,22 @@ function content(placed: [string, number, number][] = [], paper: "A3" | "A4" = "
 }
 const sheet = (c: PackageContent) => renderPackage({ content: c, name: "D", issues: [], draft: true, plans: { [plan.key]: "https://x/a" } }).pages.find((p) => p.kind === "floor")!.html;
 
+describe("the rooms around the one the sheet is for", () => {
+  const faded = (change: Partial<FloorPlan> = {}, more: Partial<PackageContent> = {}) => {
+    const c = { ...content(), ...more };
+    c.doc.parts[0]!.plan = { ...c.doc.parts[0]!.plan!, ...change };
+    return /class="fp-fade".*?fill-opacity="([\d.]+)"/.exec(sheet(c))?.[1];
+  };
+  it("fade as far as someone sets, and not at all without an outline, on a trace, or in a package issued before", () => {
+    expect(faded()).toBe("0.65");
+    expect(faded({ fade: 90 })).toBe("0.9");
+    expect(faded({ fade: 0 })).toBeUndefined();
+    expect(faded({ room: [] })).toBeUndefined();
+    expect(faded({ clean: true })).toBeUndefined();
+    expect(faded({}, { fades: undefined })).toBeUndefined();
+  });
+});
+
 describe("doors and windows on a clean plan", () => {
   const at = (x: number, y: number) => ({ x, y });
   const drawn = (openings: FloorPlan["openings"], room = plan.room) => {

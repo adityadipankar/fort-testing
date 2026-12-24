@@ -6,7 +6,8 @@ import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { useExitAnimation } from "../ui/useExitAnimation";
-import { CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
+import { besideLine } from "./besideLine";
+import { cropAround, CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
 import { findRoom, linesPage, openPlanFile, openStoredPlan, MAX_SVG_BYTES, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
 import { OpeningMarks, OpeningTools } from "./OpeningTools";
@@ -78,6 +79,8 @@ export function FloorPlanDialog({
   const [step, setStep] = useState<Step>(stored ? start : "page");
   const [error, setError] = useState("");
   const [crop, setCrop] = useState<Crop | null>(stored?.crop ?? null);
+  /** Someone chose the crop, so it stays as it is. */
+  const [cropped, setCropped] = useState(false);
   // Both ends of something whose length is known, and that length.
   const [pickedUnit, setPickedUnit] = useState<LengthUnit>(() => lastUnit() ?? unit);
   const [ends, setEnds] = useState<Point[]>(stored?.measure ?? []);
@@ -174,6 +177,7 @@ export function FloorPlanDialog({
       } else setPage(p);
       fitted.current = { x: 0, y: 0, width: p.width, height: p.height };
       setCrop({ x: 0, y: 0, width: p.width, height: p.height });
+      setCropped(false);
       setEnds([]);
       setLength("");
       setRoom([]);
@@ -253,7 +257,8 @@ export function FloorPlanDialog({
     if (!page || !crop || !mmPerUnit || busy) return;
     setBusy(true);
     setError("");
-    const rest = { width: page.width, height: page.height, crop, mmPerUnit, room: room.length >= 3 ? room : [], openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
+    const shown = !stored && !cropped && closed ? cropAround(room, mmPerUnit, page) : crop;
+    const rest = { width: page.width, height: page.height, crop: shown, mmPerUnit, room: room.length >= 3 ? room : [], openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
@@ -279,10 +284,12 @@ export function FloorPlanDialog({
     }
   };
 
-  const steps = STEPS.filter((s) => s.id !== "lines" || lines.lines);
+  // An architect's own lines are kept as they are, so there is nothing to trace.
+  const cad = "file" in source && /\.(dwg|dxf)$/i.test(source.file.name);
+  const steps = STEPS.filter((s) => (s.id !== "lines" || lines.lines) && (stored || !cad || (s.id !== "openings" && s.id !== "look")));
   const at = steps.findIndex((s) => s.id === step);
   const back = at === 0 ? (file && file.pages.length > 1 ? () => setStep("page") : null) : at > 0 ? () => go(steps[at - 1]!.id) : null;
-  const next = step === "look" || (step === "room" && !closed) ? null : () => go(steps[at + 1]!.id);
+  const next = at === steps.length - 1 || (step === "room" && !closed) ? null : () => go(steps[at + 1]!.id);
   // Two ends picked again but no length yet: there is nothing to save until it is typed.
   const mayNext = !!page && (step === "lines" ? lines.gone.size < (lines.lines?.shapes.length ?? 0) : step === "crop" || (!!mmPerUnit && !(measured && ends.length > 0 && !(lengthMm > 0))));
   const go = (to: Step) => {
@@ -368,12 +375,31 @@ export function FloorPlanDialog({
                 looking={looking}
                 corner={corner}
                 onCorner={setCorner}
-                onCrop={setCrop}
+                onCrop={(c) => (setCrop(c), setCropped(true))}
                 onEnds={(p) => (setEnds(p), setMeasured(true))}
                 onRoom={setRoom}
                 onClosed={() => (setByHand(false), setNotFound(false))}
                 onInside={(p) => void pickRoom(p)}
-              />
+              >
+                <input
+                  className="input mono fp-length"
+                  autoFocus
+                  onFocus={(e) => e.target.select()}
+                  value={length}
+                  placeholder={lengthFieldValue(3200, lengthUnit)}
+                  aria-label="Length of the line"
+                  title="You can type the unit too: 3.2 m, 320 cm, 10'-6&quot;"
+                  onChange={(e) => (setLength(e.target.value), setMeasured(true))}
+                  onKeyDown={(e) => e.key === "Enter" && mayNext && (stored ? void done() : next?.())}
+                />
+                <Select value={lengthUnit} aria-label="Unit of the length" onChange={(e) => pickUnit(e.target.value as LengthUnit)}>
+                  {LENGTH_UNITS.filter((u) => u.id !== "pt").map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.label}
+                    </option>
+                  ))}
+                </Select>
+              </Stage>
               {step === "lines" && <PlanLayers lines={lines} />}
             </div>
           ) : (
@@ -429,7 +455,7 @@ export function FloorPlanDialog({
                 <>
                   <p>Drag the frame to what the sheet should show, or keep the whole page. You can change it later.</p>
                   {(crop.width < page.width || crop.height < page.height) && (
-                    <button type="button" className="btn" onClick={() => setCrop({ x: 0, y: 0, width: page.width, height: page.height })}>
+                    <button type="button" className="btn" onClick={() => (setCrop({ x: 0, y: 0, width: page.width, height: page.height }), setCropped(true))}>
                       Whole page
                     </button>
                   )}
@@ -438,28 +464,6 @@ export function FloorPlanDialog({
               {step === "scale" && crop && (
                 <>
                   <p>{ends.length < 2 ? (ends.length ? "Now click its other end." : !stored && says.mmPerUnit ? "This size comes from the drawing. If it's wrong, click one end of something whose length you know." : stored ? "To change the scale, click one end of something whose length you know." : "Click one end of something whose length you know, such as a dimension line or a wall.") : stored && !measured ? "This is the length the scale was set from. Type another, or click two other points." : "How long is it?"}</p>
-                  {ends.length === 2 && (
-                    <div className="fp-measure">
-                      <input
-                        className="input mono fp-length"
-                        autoFocus
-                        onFocus={(e) => e.target.select()}
-                        value={length}
-                        placeholder={lengthFieldValue(3200, lengthUnit)}
-                        aria-label="Length of the line"
-                        title="You can type the unit too: 3.2 m, 320 cm, 10'-6&quot;"
-                        onChange={(e) => (setLength(e.target.value), setMeasured(true))}
-                        onKeyDown={(e) => e.key === "Enter" && mayNext && (stored ? void done() : next?.())}
-                      />
-                      <Select value={lengthUnit} aria-label="Unit of the length" onChange={(e) => pickUnit(e.target.value as LengthUnit)}>
-                        {LENGTH_UNITS.filter((u) => u.id !== "pt").map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                  )}
                   {!stored && says.mmPerUnit && measured && (
                     <button type="button" className="btn" onClick={() => (setEnds([]), setLength(""), setMeasured(false))}>
                       Use the drawing's size
@@ -473,7 +477,7 @@ export function FloorPlanDialog({
                 </>
               )}
               {step === "openings" && <OpeningTools openings={openings} unit={unit} />}
-              {step === "look" && <p>Pick how the sheet shows the room. You can switch later, and the original is always kept.</p>}
+              {step === "look" && <p>Pick how the sheet shows the room. You can switch later, and the original is always kept. A trace is a close copy of the walls, windows and doors.</p>}
               {step === "room" && (
                 <>
                   <p>
@@ -612,6 +616,7 @@ function Stage({
   onRoom,
   onClosed,
   onInside,
+  children,
 }: {
   lines: PlanLines;
   openings: Openings;
@@ -631,6 +636,8 @@ function Stage({
   onRoom: (p: Point[]) => void;
   onClosed: () => void;
   onInside: (p: Point) => void;
+  /** Asks how long the line between the two ends is, right beside it. */
+  children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -970,6 +977,11 @@ function Stage({
               </>
             )}
           </svg>
+          {step === "scale" && ends.length === 2 && (
+            <LengthBox a={S(ends[0]!)} b={S(ends[1]!)} size={size}>
+              {children}
+            </LengthBox>
+          )}
         </>
       )}
       <div className="fp-zoom" onPointerDown={(e) => e.stopPropagation()}>
@@ -1003,6 +1015,19 @@ const Knob = ({ at, first, on, onPointerDown }: { at: Point; first?: boolean; /*
     <circle className="fp-knob" cx={at.x} cy={at.y} r={first || on ? 7 : 5} />
   </g>
 );
+
+/** Beside the line it asks about: above it, or to its right or left, wherever there is room. */
+function LengthBox({ a, b, size, children }: { a: Point; b: Point; size: { w: number; h: number }; children: ReactNode }) {
+  const el = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => setBox({ w: el.current!.offsetWidth, h: el.current!.offsetHeight }), []);
+  const at = besideLine(a, b, box, size);
+  return (
+    <div ref={el} className="fp-measure" style={{ left: at.x, top: at.y }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {children}
+    </div>
+  );
+}
 
 /** Each wall's length, just outside it, where it is long enough to carry one. */
 function Lengths({ room, open, S, text }: { room: Point[]; /** Still being drawn: nothing joins its last corner to its first. */ open: boolean; S: (p: Point) => Point; text: (units: number) => string }) {

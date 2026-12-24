@@ -114,6 +114,8 @@ export const FloorPlan = z.object({
   room: z.array(z.object({ x: at, y: at })).max(500).default([]),
   /** Doors, windows and gaps in the room's walls. */
   openings: z.array(PlanOpening).max(200).optional(),
+  /** How far what is outside the room fades, from 0, not at all, to 100, gone. */
+  fade: z.number().min(0).max(100).optional(),
   /** Draw the room afresh from its corners, in place of the architect's drawing, which is kept. */
   clean: z.boolean().optional(),
   /** Which way of the drawing the front wall is: 0 up, 1 right, 2 down, 3 left. Absent until a device tells, or someone does (planPlaces.ts). */
@@ -126,6 +128,8 @@ export const FloorPlan = z.object({
   placed: z.array(z.object({ key: z.string().min(1).max(110), x: at, y: at, angle: z.number().finite().min(-360).max(360) })).max(2000).optional(),
 });
 export type FloorPlan = z.infer<typeof FloorPlan>;
+/** The rooms next door stay in sight, but clearly aren't the room the sheet is about. */
+export const DEFAULT_FADE = 65;
 
 /** One part: a flowmap's sheets of one kind. It can take several sheets, one a wall for elevations. */
 export const PackagePart = z.object({
@@ -194,6 +198,8 @@ export interface PackageContent {
   sizes?: boolean;
   /** The room's outline is on its floor plan. Packages issued before it was stay as they were sent out. */
   outlines?: boolean;
+  /** What is outside the room fades on its floor plan. The same goes for packages issued before. */
+  fades?: boolean;
 }
 
 /**
@@ -246,6 +252,7 @@ export function packageContent(src: PackageSource): PackageContent {
     connectors: true,
     sizes: true,
     outlines: true,
+    fades: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),
   };

@@ -30,7 +30,7 @@ export function PlanLooks({ plan, url, unit, clean, onClean }: { plan: Drawn; ur
   return (
     <div className="fp-looks" role="radiogroup" aria-label="How the sheet shows the room">
       {card(false, "Original drawing", over ? both : original)}
-      {card(true, "Clean plan", traced)}
+      {card(true, "Trace", traced)}
     </div>
   );
 }
