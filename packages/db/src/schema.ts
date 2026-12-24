@@ -22,7 +22,11 @@ import type {
   RoomDesign,
   TeamPricing,
   RoomTemplateContent,
+  IssuePurpose,
+  PackageContent,
+  PackageDoc,
   ProposalDoc,
+  SheetSize,
   BomSheetDoc,
   SurveyStatus,
   BillingSchedule,
@@ -158,6 +162,8 @@ export interface TeamSettings extends TeamPricing {
   /** The header and footer new proposals start with; unset, the app's own. */
   proposalHeader?: PageHeader;
   proposalFooter?: PageFooter;
+  /** The sheet size new drawing packages start with; unset, A3. */
+  drawingPaper?: SheetSize;
 }
 
 /** A team's consent to share product facts: when, by whom, and the wording they agreed to. */
@@ -727,6 +733,47 @@ export const proposals = pgTable(
     ...timestamps,
   },
   (t) => [index("proposals_project_idx").on(t.projectId)],
+);
+
+/**
+ * Drawing packages: a project-level document of numbered sheets for the people
+ * who build the rooms (core PackageDoc). Its sheets stay live; an issue keeps a
+ * copy of them.
+ */
+export const drawingPackages = pgTable(
+  "drawing_packages",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    doc: jsonb("doc").$type<PackageDoc>().notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("drawing_packages_project_idx").on(t.projectId)],
+);
+
+/** One time a drawing package was sent out, with everything its sheets showed then. */
+export const drawingPackageIssues = pgTable(
+  "drawing_package_issues",
+  {
+    id: text("id").primaryKey(),
+    packageId: text("package_id")
+      .notNull()
+      .references(() => drawingPackages.id, { onDelete: "cascade" }),
+    rev: text("rev").notNull(),
+    /** YYYY-MM-DD, as typed. */
+    date: text("date").notNull(),
+    purpose: text("purpose").$type<IssuePurpose>().notNull(),
+    description: text("description").notNull().default(""),
+    by: text("by").notNull().default(""),
+    content: jsonb("content").$type<PackageContent>().notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("drawing_package_issues_rev_idx").on(t.packageId, t.rev)],
 );
 
 /**

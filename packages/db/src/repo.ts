@@ -22,7 +22,7 @@ import {
   bomView,
 } from "@signal/core";
 import type { Db } from "./client";
-import { bomSheets, products, projects, proposals, roomOptions, rooms, sketchRevisions, teams } from "./schema";
+import { bomSheets, drawingPackages, products, projects, proposals, roomOptions, rooms, sketchRevisions, teams } from "./schema";
 
 export type ProjectRow = typeof projects.$inferSelect;
 export type RoomRow = typeof rooms.$inferSelect;
@@ -216,7 +216,7 @@ export async function getProjectTree(db: Db, id: string, lookup?: ProductLookup)
 
 /**
  * A short fingerprint of everything a project shows (its rooms, sketches,
- * flowmaps, BOMs and proposals): it changes whenever any of them is saved,
+ * flowmaps, BOMs, proposals and drawing packages): it changes whenever any of them is saved,
  * added or deleted. Open RiggStudio tabs poll it to offer "New updates · Sync"
  * when someone else (the phone on site, a teammate) has changed the project.
  */
@@ -228,11 +228,12 @@ export async function projectStamp(db: Db, id: string): Promise<string> {
       (select coalesce(max(o.updated_at)::text, '') || '/' || count(*) from ${roomOptions} o join ${rooms} r on r.id = o.room_id
         where r.project_id = ${id} and r.deleted_at is null and o.deleted_at is null) as o,
       (select coalesce(max(updated_at)::text, '') || '/' || count(*) from ${bomSheets} where project_id = ${id}) as b,
-      (select coalesce(max(updated_at)::text, '') || '/' || count(*) from ${proposals} where project_id = ${id}) as q`);
-  const rows = ((res as { rows?: unknown[] }).rows ?? (res as unknown as unknown[])) as { p: string | null; r: string; o: string; b: string; q: string }[];
+      (select coalesce(max(updated_at)::text, '') || '/' || count(*) from ${proposals} where project_id = ${id}) as q,
+      (select coalesce(max(updated_at)::text, '') || '/' || count(*) from ${drawingPackages} where project_id = ${id}) as d`);
+  const rows = ((res as { rows?: unknown[] }).rows ?? (res as unknown as unknown[])) as { p: string | null; r: string; o: string; b: string; q: string; d: string }[];
   const row = rows[0];
   if (!row?.p) throw new NotFoundError(`Project ${id} not found`);
-  return [row.p, row.r, row.o, row.b, row.q].join("|");
+  return [row.p, row.r, row.o, row.b, row.q, row.d].join("|");
 }
 
 // ------------------------------------------------------------------ rooms

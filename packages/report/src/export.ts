@@ -1,4 +1,4 @@
-import { isClosedShape, latestRevision, revisionRows, shapeBounds, shapeVertices, type Point, type ProductLookup, type Revision, type RoomDesign } from "@signal/core";
+import { SHEET_SIZES, isClosedShape, latestRevision, revisionRows, shapeBounds, shapeVertices, type Point, type ProductLookup, type Revision, type RoomDesign, type SheetSize } from "@signal/core";
 import { fontWeight, palette, print } from "@signal/tokens";
 import { Dxf, type DrawingPen } from "./dxf";
 import { flowSvg, type FlowBundling } from "./flow";
@@ -83,8 +83,10 @@ export function flowDrawingSvg(design: RoomDesign, lookup: ProductLookup, opts: 
 // ---------------------------------------------------------------------------
 
 export interface DrawingSheetInput {
-  /** The drawing, as from flowSvg or sketchSvg (not the stand-alone file). */
+  /** The drawing, as from flowSvg or sketchSvg (not the stand-alone file), or a table for a schedule. */
   svg: string;
+  /** What fills the sheet is text from the top down (a schedule), not a drawing in the middle. */
+  text?: boolean;
   /** "Flowmap" or "Site sketch". */
   kind: string;
   project?: string;
@@ -97,8 +99,10 @@ export interface DrawingSheetInput {
   revision?: string;
   date?: string;
   locale?: string;
+  /** What it was sent out for, e.g. "For construction": a title block cell of its own. */
+  status?: string;
   /** Paper; A3 landscape by default (a drawing sheet). */
-  paper?: "A3" | "A4";
+  paper?: SheetSize;
   /** The drawing's revision table (design.revisions), oldest first: the newest rows print above the title block, and the last one is the Revision. */
   revisions?: Revision[];
   /** The scale it is drawn to, for a drawing that has one: "1:25". */
@@ -110,12 +114,14 @@ export interface DrawingSheetInput {
 export interface SheetLegend {
   head: string[];
   rows: string[][];
+  /** Column widths in percent, when the usual ones don't suit. */
+  widths?: number[];
   /** How to read the drawing, in a line under the list. */
   note?: string;
 }
 
 /** Rows of a legend before it takes a second column. */
-const LEGEND_ROWS = 8;
+export const LEGEND_ROWS = 8;
 /** Height a legend takes above the title block, in mm: its rows with a header, and its note. */
 function legendHeight(l: SheetLegend | undefined): number {
   if (!l) return 0;
@@ -125,7 +131,7 @@ function legendHeight(l: SheetLegend | undefined): number {
 
 /** The space a sheet has for its drawing, in mm. */
 export function sheetDrawingArea(input: Pick<DrawingSheetInput, "paper" | "revisions" | "legend">): { width: number; height: number } {
-  const { w, h } = SHEETS[input.paper ?? "A3"];
+  const { widthMm: w, heightMm: h } = SHEET_SIZES[input.paper ?? "A3"];
   return { width: w - 24, height: h - 14 - 5 - 24 - stripHeight(input) };
 }
 
@@ -140,20 +146,19 @@ export const SHEET_REVISION_ROWS = 5;
 /** Height of one revision table row, and of its header, in mm. */
 const REV_ROW_MM = 5;
 
-const SHEETS = { A3: { w: 420, h: 297 }, A4: { w: 297, h: 210 } } as const;
-
 /** A single landscape drawing sheet with a title block along the bottom, as printable HTML. */
 export function drawingSheetHtml(input: DrawingSheetInput): string {
   return drawingSheetsHtml([input], [input.room, input.name].filter(Boolean).join(" "));
 }
 
-/** One sheet: its page, with the title block, the revision table and the legend. */
-function sheetPage(input: DrawingSheetInput): string {
+/** One sheet: its page, with the title block, the revision table and the legend. `part` marks which part of a package it belongs to. */
+export function sheetPage(input: DrawingSheetInput, part?: string): string {
   const when = formatDate(input.date ?? new Date().toISOString(), input.locale ?? "en-US");
   const cells: [string, string][] = [
     ["Project", input.project || "—"],
     ["Room", input.room || "—"],
-    ["Drawing", `${input.kind} · ${input.name}`],
+    ["Drawing", [input.kind, input.name].filter(Boolean).join(" · ")],
+    ...(input.status ? [["Status", input.status] as [string, string]] : []),
     ["Revision", latestRevision(input.revisions)?.rev || input.revision || "—"],
     ["Date", when.date],
     ...(input.scale ? [["Scale", input.scale] as [string, string]] : []),
@@ -161,9 +166,9 @@ function sheetPage(input: DrawingSheetInput): string {
   ];
   const revs = revisionRows(input.revisions, SHEET_REVISION_ROWS);
   // The drawing gives up the height of what stands above the title block.
-  return `<div class="page"><div class="frame"><div class="fig" style="bottom:${24 + stripHeight(input)}mm">${input.svg}</div>${input.legend ? legendHtml(input.legend, revs.length > 0) : ""}${
+  return `<div class="page"${part ? ` data-block="${esc(part)}"` : ""}><div class="frame"><div class="fig${input.text ? " text" : ""}" style="bottom:${24 + stripHeight(input)}mm">${input.svg}</div>${input.legend ? legendHtml(input.legend, revs.length > 0) : ""}${
     revs.length ? revisionTableHtml(revs, input.locale ?? "en-US") : ""
-  }<div class="tb${input.scale ? " scaled" : ""}">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div></div>`;
+  }<div class="tb${input.scale ? " scaled" : ""}${input.status ? " issued" : ""}">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div></div>`;
 }
 
 function legendHtml(l: SheetLegend, narrow: boolean): string {
@@ -171,14 +176,22 @@ function legendHtml(l: SheetLegend, narrow: boolean): string {
   const per = Math.ceil(l.rows.length / cols);
   const tables = Array.from({ length: cols }, (_, c) => {
     const rows = l.rows.slice(c * per, (c + 1) * per);
-    return `<table><tr>${l.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>`;
+    return `<table>${l.widths ? `<colgroup>${l.widths.map((w) => `<col style="width:${w}%">`).join("")}</colgroup>` : ""}<tr>${l.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>`;
   }).join("");
-  return `<div class="legend${narrow ? " narrow" : ""}"><div class="cols">${tables}</div>${l.note ? `<p>${esc(l.note)}</p>` : ""}</div>`;
+  return `<div class="legend${narrow ? " narrow" : ""}${l.widths ? " set" : ""}"><div class="cols">${tables}</div>${l.note ? `<p>${esc(l.note)}</p>` : ""}</div>`;
 }
 
 /** Drawing sheets as one printable document, a page each. They share a paper size: the first one's. */
 export function drawingSheetsHtml(sheets: DrawingSheetInput[], title: string): string {
-  const { w: W, h: H } = SHEETS[sheets[0]?.paper ?? "A3"];
+  return sheetsDocument(sheetsHead(sheets[0]?.paper), sheets.map((s) => sheetPage(s)), title);
+}
+
+export const sheetsDocument = (head: string, pages: string[], title: string) =>
+  `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>${head}</head><body>${pages.join("")}</body></html>`;
+
+/** The fonts and styles sheets of one size share. */
+export function sheetsHead(paper: SheetSize = "A3"): string {
+  const { widthMm: W, heightMm: H } = SHEET_SIZES[paper];
   const css = `
 @page { size: ${W}mm ${H}mm; margin: 0; }
 * { box-sizing: border-box; }
@@ -202,18 +215,21 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
 .legend table + table { border-left: ${print.rule}pt solid ${P.ink}; }
 .legend th, .legend td { height: ${REV_ROW_MM}mm; padding: 0 ${print.space[5]}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .legend th { color: ${P.grey}; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; }
-.legend th:first-child { width: 18%; }
-.legend th:nth-child(2) { width: 38%; }
+.legend:not(.set) th:first-child { width: 18%; }
+.legend:not(.set) th:nth-child(2) { width: 38%; }
 .legend p { height: ${REV_ROW_MM}mm; line-height: ${REV_ROW_MM}mm; margin: 0; padding: 0 ${print.space[5]}mm; color: ${P.grey}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fig svg { width: 100%; height: 100%; }
+.fig.text { display: block; overflow: hidden; }
 .tb { position: absolute; left: 0; right: 0; bottom: 0; height: 19mm; border-top: ${print.rule}pt solid ${P.ink}; display: grid; grid-template-columns: 1.3fr 1fr 1.6fr .8fr .8fr .6fr; }
 .tb.scaled { grid-template-columns: 1.3fr 1fr 1.6fr .7fr .8fr .9fr .5fr; }
+.tb.issued { grid-template-columns: 1.3fr 1fr 1.6fr .9fr .7fr .8fr .5fr; }
+.tb.scaled.issued { grid-template-columns: 1.3fr 1fr 1.6fr .9fr .7fr .8fr .9fr .5fr; }
 .tb div { padding: ${print.space[4]}mm ${print.space[5]}mm; border-left: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; overflow: hidden; }
 .tb div:first-child { border-left: none; }
 .tb span { display: block; margin-top: ${print.space[3]}mm; font-size: ${print.type.emphasis}pt; text-transform: none; letter-spacing: 0; color: ${P.ink}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb div { color: ${P.grey}; }
 `;
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${FONT_FACE}${css}</style></head><body>${sheets.map(sheetPage).join("")}</body></html>`;
+  return `<style>${FONT_FACE}${css}</style>`;
 }
 
 /** The revision rows as a table (newest first): Rev, Date, Description, By. */
@@ -224,16 +240,16 @@ function revisionTableHtml(rows: Revision[], locale: string): string {
 }
 
 /** The sketch drawing for a sheet: in proportion to the sheet's drawing area. */
-export function sketchSheetSvg(design: RoomDesign, paper: "A3" | "A4" = "A3"): string {
-  const { w, h } = SHEETS[paper];
+export function sketchSheetSvg(design: RoomDesign, paper: SheetSize = "A3"): string {
+  const { widthMm: w, heightMm: h } = SHEET_SIZES[paper];
   const width = 1400;
   return sketchSvg(design, { width, height: Math.round((width * (h - 14 - 29)) / (w - 24)), tone: "print", labels: true });
 }
 
 /** The flowmap drawing for a sheet: wrapped to the sheet's drawing area. */
-export function flowSheetSvg(design: RoomDesign, lookup: ProductLookup, paper: "A3" | "A4" = "A3", bundling: FlowBundling = {}): string {
-  const { w, h } = SHEETS[paper];
-  return flowSvg(design, lookup, { aspect: (w - 24) / (h - 14 - 29), bundle: bundling.bundle });
+export function flowSheetSvg(design: RoomDesign, lookup: ProductLookup, paper: SheetSize = "A3", bundling: FlowBundling = {}, legend?: SheetLegend): string {
+  const { width, height } = sheetDrawingArea({ paper, legend });
+  return flowSvg(design, lookup, { aspect: width / height, bundle: bundling.bundle, numbers: bundling.numbers });
 }
 
 // ---------------------------------------------------------------------------

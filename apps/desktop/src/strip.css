@@ -85,7 +85,7 @@ button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -
 .k-flowmap { background: var(--bg-stage-flowmap); }
 .k-bom, .k-invoice { background: var(--bg-stage-billing); }
 .k-survey { background: var(--bg-sketch-paper); color: var(--icon-on-paper); }
-.k-proposal { background: var(--bg-stage-proposal); }
+.k-proposal, .k-drawings { background: var(--bg-stage-proposal); }
 .k-project { background: var(--bg-stage-project); }
 .k-page { background: none; color: inherit; }
 .close {

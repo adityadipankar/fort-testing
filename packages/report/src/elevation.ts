@@ -277,7 +277,7 @@ function legendOf(wall: WallElevation, unit: LengthUnit): SheetLegend {
   };
 }
 
-export interface ElevationSheetsInput extends Pick<DrawingSheetInput, "project" | "room" | "revision" | "date" | "locale" | "paper" | "revisions"> {
+export interface ElevationSheetsInput extends Pick<DrawingSheetInput, "project" | "room" | "revision" | "date" | "locale" | "paper" | "revisions" | "status"> {
   walls: WallElevation[];
   unit: LengthUnit;
   /** The flowmap's name. */
@@ -285,8 +285,13 @@ export interface ElevationSheetsInput extends Pick<DrawingSheetInput, "project" 
 }
 
 /** The walls as printable sheets, one each: to scale, with a legend and numbered EL-01 on. */
-export function elevationSheetsHtml({ walls, unit, name, ...ctx }: ElevationSheetsInput): string {
-  const sheets = walls.map((wall, i): DrawingSheetInput => {
+export function elevationSheetsHtml(input: ElevationSheetsInput): string {
+  return drawingSheetsHtml(elevationSheets(input), [input.room, input.name, "Elevations"].filter(Boolean).join(" "));
+}
+
+/** The same sheets before they are put in a document. */
+export function elevationSheets({ walls, unit, name: _name, ...ctx }: ElevationSheetsInput): DrawingSheetInput[] {
+  return walls.map((wall, i): DrawingSheetInput => {
     const legend = legendOf(wall, unit);
     const opts = { ...sheetDrawingArea({ ...ctx, legend }), unit, toScale: true };
     return {
@@ -299,7 +304,6 @@ export function elevationSheetsHtml({ walls, unit, name, ...ctx }: ElevationShee
       legend,
     };
   });
-  return drawingSheetsHtml(sheets, [ctx.room, name, "Elevations"].filter(Boolean).join(" "));
 }
 
 // ---------------------------------------------------------------------------

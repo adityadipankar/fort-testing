@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import type { Db } from "./client";
-import { type ProjectPricing, ProposalDoc, remapProposalDoc } from "@signal/core";
+import { PackageDoc, type ProjectPricing, ProposalDoc, remapPackageDoc, remapProposalDoc } from "@signal/core";
 import { copyLibraryUpdates } from "./libraryUpdates";
 import { NotFoundError, nextSketchName, type ProjectRow, type RoomOptionRow, type RoomRow } from "./repo";
-import { bomSheets, projects, proposals, roomOptions, rooms, sketchRevisions, userItems } from "./schema";
+import { bomSheets, drawingPackages, projects, proposals, roomOptions, rooms, sketchRevisions, userItems } from "./schema";
 
 /**
  * The Trash: projects, sketches (with their room) and flowmaps someone moved
@@ -216,7 +216,7 @@ export async function moveRoom(db: Db, roomId: string, projectId: string): Promi
 }
 
 /**
- * A copy of a whole project: its rooms, sketches, flowmaps, BOM sheets and proposals (not
+ * A copy of a whole project: its rooms, sketches, flowmaps, BOM sheets, proposals and drawing packages (not
  * what is in its Trash). The copied proposals show the copied rooms and
  * flowmaps, and keep their pictures. Who made them is the copier, when known.
  */
@@ -281,6 +281,12 @@ export async function duplicateProject(db: Db, id: string, newId: (prefix: strin
   for (const pr of ps) {
     const doc = remapProposalDoc(ProposalDoc.parse(pr.doc), roomIds, optionIds, sheetIds);
     await db.insert(proposals).values({ id: newId("pr"), projectId: copyId, name: pr.name, doc, createdBy: ownerId ?? pr.createdBy });
+  }
+  // The issues stay behind: nothing of the copy has been sent out.
+  const dps = await db.select().from(drawingPackages).where(eq(drawingPackages.projectId, id)).orderBy(asc(drawingPackages.createdAt));
+  for (const dp of dps) {
+    const doc = remapPackageDoc(PackageDoc.parse(dp.doc), optionIds);
+    await db.insert(drawingPackages).values({ id: newId("dp"), projectId: copyId, name: dp.name, doc, createdBy: ownerId ?? dp.createdBy });
   }
   return row!;
 }

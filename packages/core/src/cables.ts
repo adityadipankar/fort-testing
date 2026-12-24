@@ -180,6 +180,31 @@ export function cableSchedule(design: RoomDesign, lookup: ProductLookup, pattern
   return rows.sort((a, b) => compareCableIds(a.id, b.id));
 }
 
+/** The systems a large room's flow drawing is split into, in the order they are drawn. */
+export const SIGNAL_SYSTEMS = ["Video", "Audio", "Network", "Control", "Power", "Other"] as const;
+export type SignalSystem = (typeof SIGNAL_SYSTEMS)[number];
+
+const SYSTEM_OF: Record<SignalType, SignalSystem> = {
+  hdmi: "Video",
+  hdbaset: "Video",
+  displayport: "Video",
+  sdi: "Video",
+  usb: "Video",
+  ndi: "Video",
+  dante: "Audio",
+  analog_audio: "Audio",
+  speaker: "Audio",
+  ethernet: "Network",
+  poe: "Network",
+  cec: "Control",
+  rs232: "Control",
+  ir: "Control",
+  control: "Control",
+  power: "Power",
+  other: "Other",
+};
+export const signalSystem = (s: SignalType): SignalSystem => SYSTEM_OF[s];
+
 /** End text for a label or a table cell: "FP-01 Flat Panel Display · HDMI 1". */
 export function cableEndText(e: CableEnd): string {
   return `${e.ref} ${e.device}${e.port ? ` · ${e.port}` : ""}`;

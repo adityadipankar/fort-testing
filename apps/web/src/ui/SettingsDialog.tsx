@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { api, ApiError } from "../api";
 import { InvoicingBlock } from "../invoice/InvoicingBlock";
 import { TeamLogoBlock } from "../pages/TeamLogoBlock";
+import { DrawingSheetBlock } from "../drawings/DrawingSheetBlock";
 import { ProposalHeaderFooterBlock } from "../proposal/PageLineFields";
 import { linkProps, navigate } from "../router";
 import { endSession, setSession, useSession } from "../session";
@@ -140,6 +141,7 @@ function CompanyTab() {
           <InvoicingBlock canEdit run={run} />
           <TeamLogoBlock logoUrl={info.logoUrl} canEdit run={run} />
           <ProposalHeaderFooterBlock settings={info.settings} canEdit run={run} />
+          <DrawingSheetBlock settings={info.settings} canEdit run={run} />
         </>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { BomSheet, BomSheetSummary, Option, Proposal, ProposalChoice, ProposalClientLinkStatus, ProjectTree, Room } from "@signal/client";
 import { linkedBomsOf } from "@signal/client";
 import { BillingDialog } from "../invoice/BillingDialog";
@@ -35,18 +35,16 @@ import {
   bomView,
   linkedBoms,
 } from "@signal/core";
-import { DESK_CSS, proposalPricedSnapshot, proposalSums, proposalTiers, renderProposal, type ProposalSums, type ProposalTier, type ProposalDocRoom, type ProposalPage as DrawnPage } from "@signal/report";
-import { palette, print, size } from "@signal/tokens";
+import { proposalPricedSnapshot, proposalSums, proposalTiers, renderProposal, type ProposalSums, type ProposalTier, type ProposalDocRoom } from "@signal/report";
 import { api, isPlanLimit } from "../api";
 import { Field } from "../editor/PropertiesPanel";
-import type { SaveState } from "../editor/useEditor";
 import { STATUS_LABEL } from "../pages/OptionPage";
 import { useTabTitle } from "../desktopTabs";
 import { linkProps, navigate } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { confirmDialog } from "../ui/Dialog";
-import { EditorHeader, HEAD_ROOM } from "../ui/EditorHeader";
+import { EditorHeader } from "../ui/EditorHeader";
 import { EditorLoading } from "../ui/EditorLoading";
 import { FileName } from "../ui/FileMenu";
 import { HelpMenu } from "../ui/HelpMenu";
@@ -54,6 +52,7 @@ import { Icon } from "../ui/Icon";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { printHtml } from "../ui/printFrame";
 import { SaveStatus } from "../ui/SaveStatus";
+import { useDocSave } from "../ui/useDocSave";
 import { Select } from "../ui/Select";
 import { shareProject } from "../ui/ShareDialog";
 import { toast } from "../ui/Toast";
@@ -65,11 +64,8 @@ import { ChoiceDialog, waitingChoice } from "./ChoiceDialog";
 import { DiscountSettings } from "./DiscountSettings";
 import { RichTextEditor } from "./RichTextEditor";
 import { revisionsDialog } from "../ui/RevisionsDialog";
+import { PageList, Preview, PX_PER_MM, groupPages, thumbWidth, type PreviewHandle, type Selection } from "../ui/PageView";
 
-const PX_PER_MM = 96 / 25.4;
-const THUMB_W = 132;
-/** Page thumbnails grow and shrink with the Pages pane. */
-const thumbWidth = (paneW: number) => THUMB_W + paneW - size["sidebar-w"];
 let seq = 0;
 const newBlockId = () => `pb_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 /** Where a built-in cover picture is served (apps/web/public/proposal-covers). Absolute, so printing frames load it too. */
@@ -78,9 +74,6 @@ const PRESET_IMAGES: Record<string, string> = Object.fromEntries(COVER_PICTURES.
 /** Where the brand logo library is served (apps/web/public/brand-logos), absolute for the same reason. */
 const BRAND_LOGOS = new URL("/brand-logos/", window.location.origin).href;
 const EMPTY_TEXT: RichNode = { type: "doc", content: [{ type: "paragraph" }] };
-
-/** What's picked in the page list: the cover, a block, or nothing (document settings). */
-type Selection = { kind: "cover" } | { kind: "block"; id: string } | null;
 
 /**
  * The proposal editor: page thumbnails on the left (drag a part to move it,
@@ -119,7 +112,6 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   const [error, setError] = useState("");
   const [sel, setSel] = useState<Selection>(null);
   const panelW = usePanelWidths();
-  const [saveState, setSaveState] = useState<SaveState>("saved");
   const canEdit = proposal?.access?.role !== "view";
 
   // ── Load ────────────────────────────────────────────────────────────────
@@ -172,47 +164,12 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
   );
 
   // ── Save (shortly after each change) ───────────────────────────────────
-  const pending = useRef<{ doc?: ProposalDoc; name?: string }>({});
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const saving = useRef(0);
-  const flush = useCallback(async () => {
-    const patch = pending.current;
-    pending.current = {};
-    if (!patch.doc && !patch.name) return;
-    setSaveState("saving");
-    saving.current += 1;
-    try {
+  const { saveState, queue } = useDocSave<ProposalDoc>(
+    useCallback(async (patch) => {
       const saved = await api.saveProposal(proposalId, patch);
       setImages((m) => ({ ...saved.images, ...m }));
-      setSaveState(Object.keys(pending.current).length ? "unsaved" : "saved");
-    } catch (e) {
-      pending.current = { ...patch, ...pending.current };
-      setSaveState(navigator.onLine ? "error" : "offline");
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => void flush(), 5000);
-      void e;
-    } finally {
-      saving.current -= 1;
-    }
-  }, [proposalId]);
-  const queue = useCallback(
-    (patch: { doc?: ProposalDoc; name?: string }) => {
-      pending.current = { ...pending.current, ...patch };
-      setSaveState("unsaved");
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => void flush(), 700);
-    },
-    [flush],
+    }, [proposalId]),
   );
-  // Save before the tab closes, and hold it until that is done.
-  useEffect(() => {
-    const away = (e: BeforeUnloadEvent) => {
-      void flush();
-      if (saving.current || pending.current.doc || pending.current.name) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", away);
-    return () => (window.removeEventListener("beforeunload", away), void flush());
-  }, [flush]);
   const update = useCallback(
     (f: (d: ProposalDoc) => ProposalDoc) =>
       setDoc((d) => {
@@ -570,6 +527,7 @@ export function ProposalPage({ proposalId }: { proposalId: string }) {
             canEdit={canEdit}
             onPick={pick}
             warn={noBom}
+            warning="This flowmap has no BOM. Create its BOM on the flowmap, or take this page out."
             onMove={move}
             onMenu={(id, at) => canEdit && setMenu({ id, at })}
           />
@@ -697,231 +655,6 @@ function blockTitle(b: ProposalBlock, tree: ProjectTree, options: Record<string,
   }
   return PROPOSAL_BLOCK_LABEL[b.kind];
 }
-
-// ── Page list ────────────────────────────────────────────────────────────
-
-interface PageGroup {
-  blockId: string | null;
-  kind: DrawnPage["kind"];
-  /** 0-based index of its first page. */
-  start: number;
-  pages: DrawnPage[];
-}
-
-/** Consecutive pages of one part go together: dragging any of them moves the part. */
-function groupPages(pages: DrawnPage[]): PageGroup[] {
-  const out: PageGroup[] = [];
-  pages.forEach((p, i) => {
-    const last = out[out.length - 1];
-    if (last && p.blockId && last.blockId === p.blockId) last.pages.push(p);
-    else out.push({ blockId: p.blockId, kind: p.kind, start: i, pages: [p] });
-  });
-  return out;
-}
-
-function PageList({
-  groups,
-  head,
-  pxW,
-  pxH,
-  thumbW,
-  sel,
-  canEdit,
-  onPick,
-  warn,
-  onMove,
-  onMenu,
-}: {
-  groups: PageGroup[];
-  head: string;
-  pxW: number;
-  pxH: number;
-  thumbW: number;
-  sel: Selection;
-  canEdit: boolean;
-  onPick: (s: Selection, page?: number) => void;
-  /** Parts to flag in the list (a BOM page whose flowmap has no BOM). */
-  warn: Set<string>;
-  onMove: (id: string, beforeId: string | null) => void;
-  onMenu: (id: string, at: { x: number; y: number }) => void;
-}) {
-  const [drag, setDrag] = useState<string | null>(null);
-  const [drop, setDrop] = useState<{ id: string | null; after: boolean } | null>(null);
-  const blockGroups = groups.filter((g) => g.blockId);
-  const over = (e: DragEvent, g: PageGroup) => {
-    if (!drag || !g.blockId) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    const r = e.currentTarget.getBoundingClientRect();
-    setDrop({ id: g.blockId, after: e.clientY > r.top + r.height / 2 });
-  };
-  const dropped = (e: DragEvent) => {
-    e.preventDefault();
-    if (drag && drop?.id) {
-      // "After" a part means before the next part.
-      const i = blockGroups.findIndex((g) => g.blockId === drop.id);
-      const before = drop.after ? (blockGroups.slice(i + 1).find((g) => g.blockId !== drop.id)?.blockId ?? null) : drop.id;
-      if (before !== drag) onMove(drag, before);
-    }
-    setDrag(null);
-    setDrop(null);
-  };
-  return (
-    <div className="pp-list" onDragOver={(e) => drag && e.preventDefault()} onDrop={dropped}>
-      {groups.map((g, gi) => {
-        const on = g.kind === "cover" ? sel?.kind === "cover" : !!g.blockId && sel?.kind === "block" && sel.id === g.blockId;
-        const target = drop && drop.id === g.blockId && drag !== g.blockId ? (drop.after ? " drop-after" : " drop-before") : "";
-        return (
-          <div
-            key={`${g.blockId ?? g.kind}-${gi}`}
-            className={`pp-group${on ? " on" : ""}${drag && drag === g.blockId ? " dragging" : ""}${target}${g.kind === "blank" ? " blank" : ""}`}
-            draggable={canEdit && !!g.blockId}
-            onDragStart={(e) => {
-              if (!g.blockId) return;
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", g.blockId);
-              setDrag(g.blockId);
-            }}
-            onDragEnd={() => (setDrag(null), setDrop(null))}
-            onDragOver={(e) => over(e, g)}
-            onContextMenu={(e) => {
-              if (!g.blockId) return;
-              e.preventDefault();
-              onPick({ kind: "block", id: g.blockId });
-              onMenu(g.blockId, { x: e.clientX, y: e.clientY });
-            }}
-          >
-            {g.pages.map((p, pi) => (
-              <button
-                key={pi}
-                type="button"
-                className="pp-thumb-btn"
-                title={g.blockId && canEdit ? `${p.label}. Drag to move, right-click for more.` : p.label}
-                onClick={() => onPick(g.kind === "cover" ? { kind: "cover" } : g.blockId ? { kind: "block", id: g.blockId } : null, g.start + pi)}
-              >
-                <Thumb head={head} html={p.html} pxW={pxW} pxH={pxH} width={thumbW} />
-                <span className="pp-thumb-label">
-                  <span className="mono">{g.start + pi + 1}</span>
-                  <span className="ellipsis">{g.kind === "blank" ? "Blank" : p.label}</span>
-                  {g.blockId && warn.has(g.blockId) && (
-                    <span className="pp-thumb-warn" title="This flowmap has no BOM. Create its BOM on the flowmap, or take this page out.">
-                      <Icon name="alert" size="sm" />
-                    </span>
-                  )}
-                </span>
-              </button>
-            ))}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** One page, drawn small. Unchanged pages keep their frame, so only edited pages redraw. */
-function Thumb({ head, html, pxW, pxH, width }: { head: string; html: string; pxW: number; pxH: number; width: number }) {
-  const scale = width / pxW;
-  const src = useMemo(() => `<!DOCTYPE html><html><head>${head}</head><body>${html}</body></html>`, [head, html]);
-  return (
-    <span className="pp-thumb" style={{ width, height: Math.round(pxH * scale) }}>
-      <iframe srcDoc={src} title="" tabIndex={-1} aria-hidden="true" loading="lazy" style={{ width: pxW, height: pxH, transform: `scale(${scale})` }} />
-    </span>
-  );
-}
-
-// ── Preview ──────────────────────────────────────────────────────────────
-
-interface PreviewHandle {
-  scrollTo(page: number): void;
-}
-
-/** The pages as they print, on a desk, fitted to the width. Edits redraw in place, keeping the scroll. */
-const Preview = function Preview({
-  ref,
-  head,
-  pages,
-  pxW,
-  sel,
-  onPick,
-  headRoom,
-}: {
-  ref: React.Ref<PreviewHandle>;
-  head: string;
-  pages: DrawnPage[];
-  pxW: number;
-  sel: Selection;
-  onPick: (blockId: string | null, kind: DrawnPage["kind"]) => void;
-  /** Start the pages below the header's controls, which float over them when there is no settings pane. */
-  headRoom: boolean;
-}) {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const [ready, setReady] = useState(false);
-  const [width, setWidth] = useState(0);
-  const picked = useRef(onPick);
-  picked.current = onPick;
-  const desk = `${DESK_CSS}.page{cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}`;
-
-  useEffect(() => {
-    const el = frame.current?.parentElement;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  useEffect(() => {
-    const d = frame.current?.contentDocument;
-    if (!ready || !d) return;
-    d.head.innerHTML = `${head}<style>${desk}</style>`;
-  }, [head, ready, desk]);
-  useEffect(() => {
-    const d = frame.current?.contentDocument;
-    if (!ready || !d) return;
-    d.body.innerHTML = pages.map((p) => p.html).join("");
-  }, [pages, ready]);
-  useEffect(() => {
-    const d = frame.current?.contentDocument;
-    if (!ready || !d) return;
-    const id = sel?.kind === "block" ? sel.id : null;
-    d.querySelectorAll(".page").forEach((el, i) => el.classList.toggle("sel", sel?.kind === "cover" ? i === 0 : !!id && (el as HTMLElement).dataset.block === id));
-  }, [sel, pages, ready]);
-  useEffect(() => {
-    const d = frame.current?.contentDocument;
-    if (!ready || !d || !width) return;
-    // Fit the page to the width, leaving a margin either side; never bigger than life size.
-    const zoom = Math.min(1, (width - 64) / pxW);
-    d.documentElement.style.zoom = String(zoom);
-    d.body.style.paddingTop = headRoom ? `${HEAD_ROOM / zoom}px` : "";
-  }, [width, pxW, ready, headRoom]);
-  useEffect(() => {
-    const h: PreviewHandle = {
-      scrollTo(page) {
-        const d = frame.current?.contentDocument;
-        d?.querySelectorAll(".page")[page]?.scrollIntoView({ block: "start", behavior: "smooth" });
-      },
-    };
-    if (typeof ref === "function") ref(h);
-    else if (ref) (ref as React.RefObject<PreviewHandle | null>).current = h;
-  }, [ref]);
-
-  return (
-    <iframe
-      ref={frame}
-      className="pp-preview"
-      title="Proposal preview"
-      srcDoc="<!DOCTYPE html><html><head></head><body></body></html>"
-      onLoad={() => {
-        const d = frame.current?.contentDocument;
-        d?.addEventListener("click", (e) => {
-          const page = (e.target as HTMLElement).closest(".page") as HTMLElement | null;
-          if (!page) return;
-          const i = [...d.querySelectorAll(".page")].indexOf(page);
-          picked.current(page.dataset.block ?? null, i === 0 ? "cover" : page.dataset.block ? "text" : "blank");
-        });
-        setReady(true);
-      }}
-    />
-  );
-};
 
 // ── Settings ─────────────────────────────────────────────────────────────
 

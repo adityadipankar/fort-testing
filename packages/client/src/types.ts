@@ -328,6 +328,34 @@ export interface ProposalSummary {
   updatedAt: string;
 }
 
+/** One time a drawing package was sent out. */
+export type PackageIssueSummary = import("@signal/core").IssueInput & { id: string; createdAt: string };
+
+/** A drawing package as the gallery lists it. */
+export interface DrawingPackageSummary {
+  id: string;
+  projectId: string;
+  name: string;
+  paper: string;
+  /** The newest issue; null while nothing has been sent out. */
+  latestIssue: PackageIssueSummary | null;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A drawing package to edit: its document, what its sheets are drawn from now, and every issue, oldest first. */
+export interface DrawingPackage extends DrawingPackageSummary {
+  doc: import("@signal/core").PackageDoc;
+  content: import("@signal/core").PackageContent;
+  issues: PackageIssueSummary[];
+  logoUrl: string | null;
+  access?: { role: ProjectRole; canShare: boolean };
+}
+
+/** An issue with everything its sheets showed. */
+export type PackageIssue = PackageIssueSummary & { content: import("@signal/core").PackageContent };
+
 /** A proposal to edit: its document, signed links for its images, and the viewer's access. */
 export interface Proposal extends ProposalSummary {
   doc: import("@signal/core").ProposalDoc;
@@ -457,6 +485,8 @@ export interface TeamSettings extends TeamPricing {
   /** The header and footer new proposals start with; unset, the app's own. */
   proposalHeader?: import("@signal/core").PageHeader;
   proposalFooter?: import("@signal/core").PageFooter;
+  /** The sheet size new drawing packages start with; unset, A3. */
+  drawingPaper?: import("@signal/core").SheetSize;
   /** Only people with an email at one of these domains can join the team. Missing = anyone with an invite. */
   allowedDomains?: string[];
   /** false: "Anyone with the link" is turned off for the team's projects. Missing = allowed. */

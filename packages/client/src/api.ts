@@ -1,7 +1,7 @@
 import type { NotificationPrefs, OnboardingAnswers, TourId } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SeatRights, SurveyStatus } from "@signal/core";
 import type { LibraryAttribute, LibraryUpdate, PaidFeature } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, CatalogResults, CatalogSharingInfo, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync, ProposalChoice, ClientChoice, QuickProposal } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, CatalogResults, CatalogSharingInfo, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, DrawingPackage, DrawingPackageSummary, PackageIssue, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync, ProposalChoice, ClientChoice, QuickProposal } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -323,6 +323,17 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<{ name: string; html: string; widthMm: number; heightMm: number; pageCount: number }>("GET", `/proposals/${encodeURIComponent(id)}/print?units=${units}`),
     duplicateProposal: (id: string) => call<Proposal>("POST", `/proposals/${encodeURIComponent(id)}/duplicate`),
     deleteProposal: (id: string) => call<{ ok: true }>("DELETE", `/proposals/${encodeURIComponent(id)}`),
+    /** A project's drawing packages; a new one starts from each room's default flowmap. */
+    drawingPackages: (projectId: string) => call<DrawingPackageSummary[]>("GET", `/projects/${encodeURIComponent(projectId)}/drawing-packages`),
+    createDrawingPackage: (projectId: string, input: { name?: string; unit?: import("@signal/core").LengthUnit } = {}) =>
+      call<DrawingPackage>("POST", `/projects/${encodeURIComponent(projectId)}/drawing-packages`, input),
+    drawingPackage: (id: string) => call<DrawingPackage>("GET", `/drawing-packages/${encodeURIComponent(id)}`),
+    saveDrawingPackage: (id: string, input: { name?: string; doc?: import("@signal/core").PackageDoc }) => call<DrawingPackage>("PATCH", `/drawing-packages/${encodeURIComponent(id)}`, input),
+    duplicateDrawingPackage: (id: string) => call<DrawingPackage>("POST", `/drawing-packages/${encodeURIComponent(id)}/duplicate`),
+    deleteDrawingPackage: (id: string) => call<{ ok: true }>("DELETE", `/drawing-packages/${encodeURIComponent(id)}`),
+    issueDrawingPackage: (id: string, input: import("@signal/core").IssueInput) => call<DrawingPackage>("POST", `/drawing-packages/${encodeURIComponent(id)}/issues`, input),
+    packageIssue: (id: string, issueId: string) => call<PackageIssue>("GET", `/drawing-packages/${encodeURIComponent(id)}/issues/${encodeURIComponent(issueId)}`),
+    removePackageIssue: (id: string, issueId: string) => call<DrawingPackage>("DELETE", `/drawing-packages/${encodeURIComponent(id)}/issues/${encodeURIComponent(issueId)}`),
     /** A project's independent BOMs (a flowmap's own BOM is its BOM tab). */
     bomSheets: (projectId: string) => call<BomSheetSummary[]>("GET", `/projects/${encodeURIComponent(projectId)}/bom-sheets`),
     createBomSheet: (projectId: string, input: { name?: string; doc?: import("@signal/core").BomSheetDoc; sourceOptionId?: string } = {}) =>

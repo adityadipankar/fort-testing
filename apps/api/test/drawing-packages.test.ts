@@ -1,0 +1,110 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SAMPLE_PRODUCTS, embedProducts, productLookup, sampleDesign } from "@signal/core";
+import { openDb, seed, type DbHandle } from "@signal/db";
+import { createApp } from "../src/app";
+
+let h: DbHandle;
+let app: ReturnType<typeof createApp>;
+beforeAll(async () => {
+  h = await openDb();
+  await seed(h.db);
+  app = createApp(h.db, { media: false, mailer: false });
+});
+afterAll(() => h.close());
+
+const req = (method: string, path: string, token: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const json = async (method: string, path: string, token: string, body?: unknown) => (await req(method, path, token, body)).json();
+async function signUp(email: string) {
+  const res = await app.request("/auth/signup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-forwarded-for": email },
+    body: JSON.stringify({ email, password: "plum kettle orbit 42", name: email.split("@")[0], client: "app", teamName: email }),
+  });
+  return ((await res.json()) as { token: string }).token;
+}
+/** A project with one room and a flowmap with the sample design in it. */
+async function project(me: string) {
+  const p = await json("POST", "/projects", me, { name: "HQ", client: "Acme" });
+  const hall = await json("POST", `/projects/${p.id}/rooms`, me, { name: "Hall" });
+  const o = await json("POST", `/rooms/${hall.id}/options`, me, { name: "Option A" });
+  const design = embedProducts(sampleDesign(), productLookup(SAMPLE_PRODUCTS));
+  const saved = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: o.version, design });
+  return { p, o: { ...o, version: saved.version }, design };
+}
+const issue = (rev: string, purpose = "review") => ({ rev, purpose, date: "2026-12-24", description: "", by: "" });
+
+describe("drawing packages", () => {
+  it("start with every kind of drawing for the room's flowmap, on the team's sheet size, with no prices", async () => {
+    const me = await signUp("draw-new@studio.test");
+    const { p, o } = await project(me);
+    const first = await json("POST", `/projects/${p.id}/drawing-packages`, me, { unit: "ft-in" });
+    expect([first.name, first.doc.paper, first.doc.unit]).toEqual(["Drawing package", "A3", "ft-in"]);
+    expect(first.doc.parts.map((x: { kind: string }) => x.kind)).toEqual(["elevations", "flowmap", "racks", "devices", "cables"]);
+    expect(first.content.flowmaps[o.id].roomName).toBe("Hall");
+    const prices = (Object.values(first.content.flowmaps[o.id].design.products) as { unitPrice: { amount: number }; unitCost?: unknown }[]).map((x) => [x.unitPrice.amount, x.unitCost]);
+    expect(prices.length).toBeGreaterThan(0);
+    expect(prices.every(([a, b]) => a === 0 && b === undefined)).toBe(true);
+
+    await req("PATCH", "/team/settings", me, { drawingPaper: "ArchC" });
+    const second = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
+    expect([second.name, second.doc.paper]).toEqual(["Drawing package 2", "ArchC"]);
+    expect(await json("GET", `/projects/${p.id}/drawing-packages`, me)).toHaveLength(2);
+  });
+
+  it("keep an issue as it was sent out while the flowmap moves on", async () => {
+    const me = await signUp("draw-issue@studio.test");
+    const { p, o, design } = await project(me);
+    const pkg = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
+    const sent = await json("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("A", "construction"));
+    expect(sent.latestIssue).toMatchObject({ rev: "A", purpose: "construction" });
+
+    const [first, ...rest] = design.objects;
+    await req("PUT", `/options/${o.id}/design`, me, { baseVersion: o.version, design: { ...design, objects: [{ ...first!, name: "Moved on" }, ...rest] } });
+    const names = (x: { content: { flowmaps: Record<string, { design: { objects: { name: string }[] } }> } }) => x.content.flowmaps[o.id]!.design.objects.map((d) => d.name);
+    expect(names(await json("GET", `/drawing-packages/${pkg.id}`, me))).toContain("Moved on");
+    expect(names(await json("GET", `/drawing-packages/${pkg.id}/issues/${sent.latestIssue.id}`, me))).not.toContain("Moved on");
+  });
+
+  it("don't take the same revision twice, and only take back the newest", async () => {
+    const me = await signUp("draw-rev@studio.test");
+    const { p } = await project(me);
+    const pkg = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
+    const a = await json("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("A"));
+    expect((await req("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("A"))).status).toBe(409);
+    const b = await json("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("B"));
+    expect(b.issues.map((i: { rev: string }) => i.rev)).toEqual(["A", "B"]);
+    expect((await req("DELETE", `/drawing-packages/${pkg.id}/issues/${a.latestIssue.id}`, me)).status).toBe(409);
+    expect((await json("DELETE", `/drawing-packages/${pkg.id}/issues/${b.latestIssue.id}`, me)).latestIssue.rev).toBe("A");
+  });
+
+  it("show nothing of another project's flowmaps, and nothing to other teams", async () => {
+    const me = await signUp("draw-mine@studio.test");
+    const other = await signUp("draw-other@studio.test");
+    const mine = await project(me);
+    const theirs = await project(other);
+    const pkg = await json("POST", `/projects/${mine.p.id}/drawing-packages`, me, {});
+    const sneaky = await json("PATCH", `/drawing-packages/${pkg.id}`, me, { doc: { ...pkg.doc, parts: [{ id: "x", kind: "flowmap", optionId: theirs.o.id }] } });
+    expect(sneaky.content.flowmaps).toEqual({});
+    expect((await req("GET", `/drawing-packages/${pkg.id}`, other)).status).toBe(404);
+    expect((await req("POST", `/drawing-packages/${pkg.id}/issues`, other, issue("A"))).status).toBe(404);
+  });
+
+  it("come along when the project is duplicated, without what was sent out", async () => {
+    const me = await signUp("draw-copy@studio.test");
+    const { p, o } = await project(me);
+    const pkg = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
+    await req("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("A"));
+    const copy = await json("POST", `/projects/${p.id}/duplicate`, me);
+    const [summary] = await json("GET", `/projects/${copy.id}/drawing-packages`, me);
+    expect(summary.latestIssue).toBeNull();
+    const full = await json("GET", `/drawing-packages/${summary.id}`, me);
+    expect(full.doc.parts).toHaveLength(5);
+    expect(Object.keys(full.content.flowmaps)).toHaveLength(1);
+    expect(full.content.flowmaps[o.id]).toBeUndefined();
+  });
+});

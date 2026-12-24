@@ -23,7 +23,7 @@ export const desktopTabs = (): TabsBridge | undefined => (globalThis as { riggDe
 export function fileOf(path: string): string | null {
   const version = /^\/options\/[^/]+\/versions\/([^/?#]+)/.exec(path);
   if (version) return `versions/${version[1]}`;
-  const m = /^\/(options|boms|proposals|invoices)\/([^/?#]+)|^\/(rooms)\/([^/?#]+)\/survey/.exec(path);
+  const m = /^\/(options|boms|proposals|drawings|invoices)\/([^/?#]+)|^\/(rooms)\/([^/?#]+)\/survey/.exec(path);
   return m ? `${m[1] ?? m[3]}/${m[2] ?? m[4]}` : null;
 }
 

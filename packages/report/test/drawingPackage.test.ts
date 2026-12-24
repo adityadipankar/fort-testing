@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, type PackageContent } from "@signal/core";
+import { changedSheets, renderPackage, type PackageIssueRow } from "../src/index";
+
+const lookup = productLookup(SAMPLE_PRODUCTS);
+let n = 0;
+const newId = (p: string) => `${p}_${++n}`;
+
+function content(change: (d: ReturnType<typeof sampleDesign>) => void = () => {}, rooms = 1): PackageContent {
+  const design = sampleDesign();
+  change(design);
+  const ids = Array.from({ length: rooms }, (_, i) => `o${i}`);
+  n = 0;
+  return packageContent({
+    doc: PackageDoc.parse({ parts: packageParts(ids, newId) }),
+    project: { name: "HQ <fit-out>", client: "Acme", site: "1 Main St" },
+    companyName: "Northline AV",
+    rooms: ids.map((id, i) => ({ id: `r${i}`, name: `Room ${i}`, code: `RM-${i}` })),
+    options: ids.map((id, i) => ({ id, roomId: `r${i}`, name: "Option A", status: "approved", design })),
+    lookup,
+  });
+}
+const issue = (rev: string, purpose: PackageIssueRow["purpose"]): PackageIssueRow => ({ id: rev, rev, date: "2026-12-24", description: `Issue ${rev}`, by: "AD", purpose });
+
+describe("drawing package", () => {
+  it("numbers sheets by kind, across rooms, and lists them all on the cover", () => {
+    const r = renderPackage({ content: content(undefined, 2), name: "Drawings", issues: [], draft: true });
+    const numbers = r.pages.map((p) => p.number);
+    expect(numbers[0]).toBe("AV-001");
+    expect(new Set(numbers).size).toBe(numbers.length);
+    expect(numbers.filter((x) => x.startsWith("AV-4"))).toEqual(["AV-401", "AV-402"]);
+    const covers = r.pages.filter((p) => p.kind === "cover").map((p) => p.html).join("");
+    for (const x of numbers) expect(covers).toContain(`<td>${x}</td>`);
+    expect(r.html).toContain("HQ &lt;fit-out&gt;");
+    expect(r.html).not.toContain("HQ <fit-out>");
+  });
+
+  it("is a draft until it is issued, then carries the revision and what it is for", () => {
+    const draft = renderPackage({ content: content(), name: "Drawings", issues: [], draft: true });
+    expect(draft.pages[1]!.html).toContain("Draft");
+    const issues = [issue("A", "review"), issue("B", "construction")];
+    const sent = renderPackage({ content: content(), name: "Drawings", issues, draft: false });
+    expect(sent.pages[1]!.html).toContain("For construction");
+    expect(sent.pages[0]!.html).toContain("Issue A");
+    expect(renderPackage({ content: content(), name: "Drawings", issues, draft: true }).pages[1]!.html).toContain("After B");
+  });
+
+  it("runs a long schedule and a long index over more sheets, losing no row", () => {
+    const r = renderPackage({
+      content: content((d) => {
+        const o = d.objects.find((x) => x.placement.kind !== "rack") ?? d.objects[0]!;
+        for (let i = 0; i < 90; i++) d.objects.push({ ...o, id: `x${i}`, ref: `ZZ-${String(i).padStart(3, "0")}` });
+      }, 14),
+      name: "Drawings",
+      issues: [],
+      draft: true,
+    });
+    expect(r.pages.filter((p) => p.kind === "cover").length).toBeGreaterThan(1);
+    const one = r.pages.filter((p) => p.kind === "devices" && p.room.startsWith("Room 0 "));
+    expect(one.length).toBeGreaterThan(1);
+    const all = one.map((p) => p.html).join("");
+    for (let i = 0; i < 90; i++) expect(all.split(`<td>ZZ-${String(i).padStart(3, "0")}</td>`)).toHaveLength(2);
+    expect(one[0]!.title).toContain(`(1 of ${one.length})`);
+    const covers = r.pages.filter((p) => p.kind === "cover").map((p) => p.html).join("");
+    for (const p of r.pages) expect(covers).toContain(`<td>${p.number}</td>`);
+  });
+
+  it("says which parts have nothing to draw instead of printing empty sheets", () => {
+    const r = renderPackage({ content: content((d) => ((d.racks = []), (d.objects = d.objects.filter((o) => o.placement.kind !== "rack")), (d.connections = []))), name: "Drawings", issues: [], draft: true });
+    expect(r.empty.map((p) => p.kind)).toEqual(expect.arrayContaining(["racks", "cables"]));
+    expect(r.pages.some((p) => p.kind === "racks")).toBe(false);
+  });
+
+  it("finds the sheets that changed since an issue", () => {
+    const render = (c: PackageContent) => renderPackage({ content: c, name: "Drawings", issues: [], draft: true });
+    expect(changedSheets(render(content()), render(content()))).toEqual({ changed: [], removed: [] });
+    const { changed } = changedSheets(render(content()), render(content((d) => (d.objects[0]!.name = "Renamed device"))));
+    expect(changed).toContain("AV-601");
+    expect(changed).not.toContain("AV-001");
+  });
+
+  it("draws every cable on its own with its number, and lists them all in the legend", () => {
+    // Several cables between the same two places, which a proposal would draw as one bundle.
+    const c = content((d) => {
+      const first = d.connections[0]!;
+      const [from, to] = [first.from, first.to].map((r) => d.objects.find((o) => o.id === r.objectId)!);
+      for (let i = 0; i < 12; i++) {
+        from!.ports.push({ ...from!.ports.find((p) => p.id === first.from.portId)!, id: `out${i}` });
+        to!.ports.push({ ...to!.ports.find((p) => p.id === first.to.portId)!, id: `in${i}` });
+        d.connections.push({ ...first, id: `x${i}`, from: { ...first.from, portId: `out${i}` }, to: { ...first.to, portId: `in${i}` }, cable: { ...first.cable, tag: `X-${100 + i * 2}` } });
+      }
+    });
+    const flow = renderPackage({ content: c, name: "Drawings", issues: [], draft: true }).pages.find((p) => p.kind === "flowmap")!;
+    const [drawing, legend] = flow.html.split('<div class="legend');
+    const ids = packageCables(c.flowmaps.o0!.design, c).map((r) => r.id);
+    expect(ids.length).toBeGreaterThan(12);
+    for (const id of ids) {
+      expect(drawing).toContain(`>${id}</text>`);
+      expect(legend).toContain(id);
+    }
+    expect(drawing).not.toMatch(/\d+ (×|cables)/);
+  });
+
+  it("splits a large room's flow by system, losing no cable and no device", () => {
+    const c = content((d) => {
+      const [objects, connections] = [[...d.objects], [...d.connections]];
+      const inArea = new Set(objects.filter((o) => o.placement.kind === "area").map((o) => o.id));
+      for (let k = 1; k <= 5; k++) {
+        for (const o of objects) if (inArea.has(o.id)) d.objects.push({ ...o, id: `${o.id}_${k}`, ref: `${o.ref}${k}` });
+        for (const x of connections) {
+          const end = (r: typeof x.from) => (inArea.has(r.objectId) ? { ...r, objectId: `${r.objectId}_${k}` } : r);
+          d.connections.push({ ...x, id: `${x.id}_${k}`, from: end(x.from), to: end(x.to), cable: { ...x.cable, tag: undefined } });
+        }
+      }
+    });
+    const flow = renderPackage({ content: c, name: "Drawings", issues: [], draft: true }).pages.filter((p) => p.kind === "flowmap");
+    expect(flow.map((p) => p.title.split(" · ").pop())).toEqual(["Video", "Audio", "Network", "Control", "No cables yet"]);
+    expect(flow[1]!.label).toBe("Signal flow, audio · Room 0");
+    const design = c.flowmaps.o0!.design;
+    // Each cable is on one sheet, under its number; every device is on at least one.
+    for (const { id } of packageCables(design, c)) expect(flow.filter((p) => p.html.includes(`>${id}</text>`))).toHaveLength(1);
+    for (const o of design.objects) expect(flow.some((p) => p.html.includes(`>${o.ref}</text>`) || p.html.includes(`>${o.ref} `))).toBe(true);
+    // A room that fits stays on one sheet.
+    expect(renderPackage({ content: content(), name: "Drawings", issues: [], draft: true }).pages.filter((p) => p.kind === "flowmap")).toHaveLength(1);
+  });
+});

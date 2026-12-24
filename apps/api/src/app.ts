@@ -11,6 +11,14 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import {
   LIBRARY_ATTRIBUTES,
+  IssueInput,
+  PackageDoc,
+  SHEET_SIZE_IDS,
+  defaultPackageFlowmaps,
+  packageContent,
+  packageParts,
+  LengthUnit,
+  DEFAULT_SHEET_SIZE,
   OptionStatus,
   SurveyStatus,
   OBJECT_TYPES,
@@ -264,6 +272,15 @@ import {
   teamLogoKey,
   projectOfInvoice,
   setTeamLogo,
+  createDrawingPackage,
+  deleteDrawingPackage,
+  getDrawingPackage,
+  getPackageIssue,
+  issueDrawingPackage,
+  listDrawingPackages,
+  projectOfDrawingPackage,
+  removeLatestIssue,
+  updateDrawingPackage,
   getProjectTree,
   projectStamp,
   roomVersion,
@@ -517,6 +534,7 @@ const TeamSettingsInput = z.object({
   documentFont: z.string().trim().max(80).nullable().optional(),
   proposalHeader: PageHeader.nullable().optional(),
   proposalFooter: PageFooter.nullable().optional(),
+  drawingPaper: z.enum(SHEET_SIZE_IDS).nullable().optional(),
   cableIdPattern: z
     .string()
     .trim()
@@ -573,6 +591,7 @@ type Env = { Variables: { session: SessionInfo; token: string; access: ProjectAc
 function fileKindOf(method: string, path: string): FileKind | "flowmap_or_bom" | null {
   if (/^\/bom-sheets\//.test(path) || /^\/projects\/[^/]+\/bom-sheets$/.test(path) || /^\/options\/[^/]+\/bom$/.test(path)) return "bom";
   if (/^\/proposals\//.test(path) || /^\/projects\/[^/]+\/proposals$/.test(path) || /^\/rooms\/[^/]+\/quick-proposal(\/preview)?$/.test(path)) return "proposal";
+  if (/^\/drawing-packages\//.test(path) || /^\/projects\/[^/]+\/drawing-packages$/.test(path)) return "flowmap";
   if (/^\/options\/[^/]+\/(design|live|people)$/.test(path) || (method === "GET" && /^\/options\/[^/]+$/.test(path))) return "flowmap_or_bom";
   if (/^\/options\//.test(path) || /^\/rooms\/[^/]+\/options$/.test(path)) return "flowmap";
   if (/^\/rooms\//.test(path) || /^\/projects\/[^/]+\/rooms(\/from-template)?$/.test(path)) return "sketch";
@@ -1551,8 +1570,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (kind && access.rights) {
       const r = kind === "flowmap_or_bom" ? betterRight(capRight(access.role, access.rights.flowmap), capRight(access.role, access.rights.bom)) : capRight(access.role, access.rights[kind]);
       if (r === "none") {
-        // A project's list of proposals or BOMs is just empty for a seat that can't see them.
-        if (c.req.method === "GET" && /^\/projects\/[^/]+\/(proposals|bom-sheets)$/.test(c.req.path)) return c.json([]);
+        // A project's list of proposals, BOMs or drawings is just empty for a seat that can't see them.
+        if (c.req.method === "GET" && /^\/projects\/[^/]+\/(proposals|bom-sheets|drawing-packages)$/.test(c.req.path)) return c.json([]);
         throw new NotFoundError(`${what} not found`);
       }
       c.set("baseRole", access.role);
@@ -1575,6 +1594,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.use("/options/:id", ownOption);
   app.use("/proposals/:id/*", ownProposal);
   app.use("/proposals/:id", ownProposal);
+  const ownDrawings = guard("Drawing package", (id) => projectOfDrawingPackage(db, id));
+  app.use("/drawing-packages/:id/*", ownDrawings);
+  app.use("/drawing-packages/:id", ownDrawings);
   const ownInvoice = guard("Invoice", (id) => projectOfInvoice(db, id));
   app.use("/invoices/:id/*", ownInvoice);
   app.use("/invoices/:id", ownInvoice);
@@ -3288,6 +3310,64 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       reportError(e, { job: "notifications" });
     }
   };
+
+  // Drawing packages (core drawingPackage.ts). What the sheets show is worked out here for the
+  // page and for an issue alike, so what was on screen is what gets kept.
+  const packageContentOf = async (projectId: string, doc: PackageDoc) => {
+    const products = productLookup(await listProducts(db));
+    const [tree, team, brand] = await Promise.all([getProjectTree(db, projectId, products), teamOfProject(db, projectId), teamBrandOfProject(db, projectId)]);
+    const settings = team ? await getTeamSettings(db, team) : undefined;
+    const ids = new Set(doc.parts.map((p) => p.optionId));
+    const options = await Promise.all(tree.rooms.flatMap((r) => r.options.filter((o) => ids.has(o.id)).map((o) => getOption(db, o.id))));
+    return packageContent({ doc, project: tree, companyName: brand.name, rooms: tree.rooms, options, lookup: products, pricing: tree.resolvedPricing, cableIdPattern: settings?.cableIdPattern });
+  };
+  const drawingsOut = async (c: Context<Env>, p: Awaited<ReturnType<typeof getDrawingPackage>>) => ({
+    ...p,
+    content: await packageContentOf(p.projectId, p.doc),
+    logoUrl: await readLogo((await teamBrandOfProject(db, p.projectId)).logoKey),
+    access: accessOf(c),
+  });
+  const DrawingsInput = z.object({ name: z.string().trim().min(1).max(200).optional(), doc: PackageDoc.optional() });
+  app.get("/projects/:id/drawing-packages", async (c) => c.json(await listDrawingPackages(db, c.req.param("id"))));
+  app.post("/projects/:id/drawing-packages", async (c) => {
+    const projectId = c.req.param("id");
+    const input = await body(c, z.object({ name: DrawingsInput.shape.name, unit: LengthUnit.optional() }));
+    const [tree, team, existing] = await Promise.all([getProjectTree(db, projectId, productLookup(await listProducts(db))), teamOfProject(db, projectId), listDrawingPackages(db, projectId)]);
+    const flowmaps = defaultPackageFlowmaps(tree.rooms.map((r) => ({ flowmaps: r.options.map((o) => ({ id: o.id, approved: o.status === "approved", updatedAt: new Date(o.updatedAt).toISOString() })) })));
+    const doc = PackageDoc.parse({ paper: (team && (await getTeamSettings(db, team)).drawingPaper) || DEFAULT_SHEET_SIZE, unit: input.unit, parts: packageParts(flowmaps, newId) });
+    const taken = existing.map((p) => p.name);
+    const base = "Drawing package";
+    const name = input.name ?? (taken.includes(base) ? nextName(base, [...taken, `${base} 1`]) : base);
+    return c.json(await drawingsOut(c, await createDrawingPackage(db, { id: newId("dp"), projectId, name, doc, userId: c.var.session.user.id })), 201);
+  });
+  app.get("/drawing-packages/:id", async (c) => c.json(await drawingsOut(c, await getDrawingPackage(db, c.req.param("id")))));
+  app.patch("/drawing-packages/:id", async (c) => c.json(await drawingsOut(c, await updateDrawingPackage(db, c.req.param("id"), await body(c, DrawingsInput)))));
+  app.post("/drawing-packages/:id/duplicate", async (c) => {
+    const src = await getDrawingPackage(db, c.req.param("id"));
+    return c.json(await drawingsOut(c, await createDrawingPackage(db, { id: newId("dp"), projectId: src.projectId, name: `${src.name} copy`, doc: src.doc, userId: c.var.session.user.id })), 201);
+  });
+  app.delete("/drawing-packages/:id", async (c) => {
+    await deleteDrawingPackage(db, c.var.access.projectId, c.req.param("id"));
+    return c.json({ ok: true });
+  });
+  app.post("/drawing-packages/:id/issues", async (c) => {
+    const input = await body(c, IssueInput);
+    const p = await getDrawingPackage(db, c.req.param("id"));
+    if (!p.doc.parts.length) throw new HTTPException(422, { message: "Add drawings to the package before you issue it." });
+    const { user } = c.var.session;
+    const kept = await issueDrawingPackage(db, p.id, { ...input, id: newId("di"), content: await packageContentOf(p.projectId, p.doc), userId: user.id });
+    if (!kept) throw new HTTPException(409, { message: `Revision ${input.rev} has already been issued. Give this one another revision.` });
+    await audit.item(user, "project", p.projectId, "project.drawings_issued", { packageId: p.id, package: p.name, rev: input.rev, purpose: input.purpose });
+    return c.json(await drawingsOut(c, await getDrawingPackage(db, p.id)), 201);
+  });
+  app.get("/drawing-packages/:id/issues/:issue", async (c) => c.json(await getPackageIssue(db, c.req.param("id"), c.req.param("issue"))));
+  app.delete("/drawing-packages/:id/issues/:issue", async (c) => {
+    const p = await getDrawingPackage(db, c.req.param("id"));
+    const gone = await removeLatestIssue(db, p.id, c.req.param("issue"));
+    if (!gone) throw new HTTPException(409, { message: "Only the latest issue can be removed." });
+    await audit.item(c.var.session.user, "project", p.projectId, "project.drawings_issue_removed", { packageId: p.id, package: p.name, rev: gone.rev });
+    return c.json(await drawingsOut(c, await getDrawingPackage(db, p.id)));
+  });
 
   // Option design documents
   app.get("/options/:id", async (c) => {

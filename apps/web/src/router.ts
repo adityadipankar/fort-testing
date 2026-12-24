@@ -24,7 +24,7 @@ let pages: boolean[] = [];
 const stateIndex = () => (history.state && typeof history.state.idx === "number" ? (history.state.idx as number) : null);
 
 /** Editors and canvases: everything the dashboard's arrows step over. */
-const EDITOR = /^\/(rooms\/[^/]+\/survey|proposals\/|invoices\/|boms\/|options\/)/;
+const EDITOR = /^\/(rooms\/[^/]+\/survey|proposals\/|drawings\/|invoices\/|boms\/|options\/)/;
 export const isDashboardPage = (path: string) => !EDITOR.test(path);
 
 const save = () => {
