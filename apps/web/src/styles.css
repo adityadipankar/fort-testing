@@ -2680,6 +2680,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-handle.nw, .fp-handle.se { cursor: nwse-resize; }
 .fp-handle.ne, .fp-handle.sw { cursor: nesw-resize; }
 .fp-walls { fill: none; stroke: var(--border-canvas); pointer-events: none; }
+.fp-wall-gone { stroke: var(--icon-warning); stroke-width: 5; }
 .fp-band { fill: var(--border-canvas); fill-opacity: 0.12; stroke: transparent; stroke-width: 10; cursor: var(--cursor-arrow); }
 .fp-band:hover { fill-opacity: 0.3; }
 .fp-band.on { fill-opacity: 0.45; }

@@ -147,6 +147,7 @@ export function useOpenings({ active, page, crop, mmPerUnit, room, stored }: { a
     move: (p: Point | null, reach: Reach, free: boolean) => setHover(p && spotAt(p, reach, free)),
     press,
     turn,
+    put: (all: PlanOpening[]) => (setList(all), setPicked(null), setFirst(null), setHover(null)),
     pull,
     widthMm,
     setWidth,

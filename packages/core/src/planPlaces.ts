@@ -430,8 +430,9 @@ export function setPlanFront(now: Placing, front: PlanWay, lookup: ProductLookup
 
 /**
  * A plan whose file, crop, scale or outline was changed takes the devices
- * over. On the same drawing they stay where they are on it. On another one
- * they keep their distances from the room's corner.
+ * over. On the same drawing they stay where they are on it, and one that was
+ * turned or lined up with the old one says where they are. On another one they
+ * keep their distances from the room's corner.
  */
 export function carryPlan(before: FloorPlan, after: FloorPlan, design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceTypes): Placing {
   const plan: FloorPlan = { ...after, ...(before.front === undefined ? {} : { front: before.front }) };
@@ -440,7 +441,7 @@ export function carryPlan(before: FloorPlan, after: FloorPlan, design: RoomDesig
   const [from, to] = [corner(before), corner(after)];
   const k = before.mmPerUnit / after.mmPerUnit;
   const move = <T extends PlanSpot>(p: T): T => (same ? p : { ...p, x: to.x + (p.x - from.x) * k, y: to.y + (p.y - from.y) * k });
-  const placed = (before.placed ?? []).map(move);
+  const placed = !same && after.placed ? after.placed : (before.placed ?? []).map(move);
   const next = { ...plan, ...(placed.length ? { placed } : {}) };
   const sized = takeLengths(design, next, before);
   if (!same || next.front === undefined || !planRoom(next)) return { plan: next, design: sized };
