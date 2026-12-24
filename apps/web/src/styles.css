@@ -251,7 +251,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .panel-head { display: flex; align-items: center; gap: var(--gap-sm); height: var(--size-panel-head); padding: 0 var(--inset-sm) 0 var(--inset-lg); font-weight: var(--weight-semibold); flex: none; }
 .panel-search { padding: var(--inset-sm) var(--inset-lg); border-bottom: 1px solid var(--border-default); }
 .section { padding: var(--inset-lg); border-bottom: 1px solid var(--border-default); }
-.section h3, .section-head { display: flex; align-items: center; gap: var(--gap-sm); margin-bottom: var(--gap-md); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-semibold); }
+.section h3, .section-head, .item-values h3 { display: flex; align-items: center; gap: var(--gap-sm); margin-bottom: var(--gap-md); font-size: var(--text-caption-size); line-height: var(--text-caption-line); font-weight: var(--weight-semibold); }
 .section-head { margin-top: calc(-1 * var(--inset-xs)); }
 .section-head h3 { margin: 0; }
 .field { display: grid; grid-template-columns: var(--space-12) 1fr; align-items: center; gap: var(--gap-sm); margin-bottom: var(--gap-sm); }
@@ -945,7 +945,6 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .item-pick > .select-wrap { flex: 1; min-width: 0; }
 .field > .item-pick { margin-bottom: 0; }
 .item-values { overflow: auto; padding: var(--inset-md); outline: none; }
-.item-values-title { margin: 0 0 var(--gap-md); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--weight-semibold); color: var(--text-primary); }
 /* Every box the same width: units and currencies sit in a column of their own, empty where a field has none. */
 :is(.item-values, .library-item) { --unit-col: calc(2 * var(--size-control-md)); }
 :is(.item-values, .library-item) .field > div:not(:has(> .row)) { padding-right: calc(var(--unit-col) + var(--gap-sm)); }
