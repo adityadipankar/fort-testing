@@ -29,8 +29,8 @@ async function saveItem(db: Db, teamId: string, item: Product, userId?: string):
   let data = Product.parse(item);
   const [existing] = await db.select({ teamId: libraryItems.teamId, data: libraryItems.data }).from(libraryItems).where(eq(libraryItems.id, data.id));
   if (existing && existing.teamId !== teamId) throw new NotFoundError(`Library item ${data.id} not found`);
-  // Tier picks are set in the library's own grid (saveLibraryItems): a flowmap's copy, or an older app, doesn't know the current ones.
-  data = { ...stampHandPrice(existing?.data, data), budgetTier: existing?.data.budgetTier, tierRank: existing?.data.tierRank };
+  // Tier picks are set in the library's own grid (saveLibraryItems): a flowmap's copy, or an older app, doesn't know the current ones. An older app leaves out the standard quantity too.
+  data = { ...stampHandPrice(existing?.data, data), budgetTier: existing?.data.budgetTier, tierRank: existing?.data.tierRank, defaultQuantity: data.defaultQuantity ?? existing?.data.defaultQuantity };
   if (existing) {
     await db
       .update(libraryItems)

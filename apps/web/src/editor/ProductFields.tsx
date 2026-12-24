@@ -7,7 +7,7 @@ import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { BrandField } from "./BrandField";
 import { EditInLibraryDialog } from "./EditInLibraryDialog";
-import { libraryItemOf, type EditInLibrary } from "./libraryItem";
+import { hasStandardValues, libraryItemOf, standardValues, type EditInLibrary } from "./libraryItem";
 import { Field, TextField } from "./PropertiesPanel";
 
 export type ProductLoads = "device" | "poe-draw" | "poe-supply" | "rack";
@@ -27,6 +27,8 @@ export function ProductFields({
   onSaveToLibrary,
   onEditInLibrary,
   onChangeProduct,
+  quantity,
+  onUseStandard,
   onDetach,
   rackUnits,
   priceUnit,
@@ -47,6 +49,10 @@ export function ProductFields({
   onChangeProduct?: (e: MouseEvent) => void;
   /** Give the selected item its own copy (shown when others share the product). */
   onDetach?: () => void;
+  /** The device's BOM quantity, to compare with the library's standard one. */
+  quantity?: number;
+  /** Take the library's standard values, for a device with its quantity. Without it they go through onChange. */
+  onUseStandard?: (item: Product) => void;
   /** Show the rack-units field (rack-mounted devices). */
   rackUnits?: boolean;
   /** Show "each / per metre" (cables). */
@@ -233,6 +239,11 @@ export function ProductFields({
             ))}
           </div>
         </Field>
+      )}
+      {libraryItem && !readOnly && !hasStandardValues(product, libraryItem, quantity) && (
+        <button className="btn ghost" onClick={() => (onUseStandard ? onUseStandard(libraryItem) : onChange(standardValues(libraryItem)))} title="Put back the standard price, cost, install time and quantity from your team's library">
+          <Icon name="library" size="xs" /> Use library values
+        </button>
       )}
       {!libraryItem && <ProductSpecs product={product} readOnly={readOnly} rackUnits={rackUnits} loads={loads} onChange={onChange} />}
       {uses > 1 && (

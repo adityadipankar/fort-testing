@@ -67,6 +67,18 @@ describe("library cells", () => {
     expect(set("hours", "1.5 h").items[0]!.labourHours).toBe(1.5);
   });
 
+  it("keeps standard values: a margin sets the price from the cost, and a quantity starts at 1", () => {
+    const p = item("a", { unitCost: { amount: 7500, currency: "USD" } });
+    const priced = set("margin", "25%", p).items[0]!;
+    expect(priced.unitPrice).toEqual({ amount: 10000, currency: "USD" });
+    expect(libraryCellText(priced, "margin", T)).toBe("25");
+    expect(set("margin", "25").error).toBeTruthy();
+    expect(libraryCellText(p, "quantity", T)).toBe("1");
+    expect(set("quantity", "4", p).items[0]!.defaultQuantity).toBe(4);
+    expect(set("quantity", "", { ...p, defaultQuantity: 4 }).items[0]!.defaultQuantity).toBe(1);
+    expect(set("quantity", "2.5", p).error).toBeTruthy();
+  });
+
   it("leaves a cell alone and says why when the text can't be used", () => {
     for (const [f, text] of [["price", "call us"], ["type", "flux capacitor"], ["tier", "Gold"], ["size", "big"]] as const) {
       const r = set(f, text);

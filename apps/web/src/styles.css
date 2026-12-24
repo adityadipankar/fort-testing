@@ -2372,7 +2372,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .lib-grid .col-name { width: var(--size-popover-sm); }
 .lib-grid .col-type { width: var(--size-field-min-w); }
 .lib-grid .col-brand, .lib-grid .col-model, .lib-grid .col-sku, .lib-grid .col-source { width: calc(var(--size-popover-sm) / 2); }
-.lib-grid .col-tier, .lib-grid .col-cost, .lib-grid .col-price, .lib-grid .col-hours, .lib-grid .col-updated { width: calc(var(--size-popover-sm) / 2.25); }
+.lib-grid .col-tier, .lib-grid .col-cost, .lib-grid .col-price, .lib-grid .col-margin, .lib-grid .col-hours, .lib-grid .col-quantity, .lib-grid .col-updated { width: calc(var(--size-popover-sm) / 2.25); }
 .lib-grid .col-size, .lib-grid .col-unit { width: var(--space-12); }
 .lib-sort { display: inline-flex; align-items: center; gap: var(--gap-xs); width: 100%; height: 100%; padding: 0 var(--inset-sm); border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; }
 .num > .lib-sort { justify-content: flex-end; }

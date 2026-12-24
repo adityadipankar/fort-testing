@@ -48,6 +48,16 @@ describe("products kept in the design (no catalog)", () => {
     expect(validateDesign(d, none).filter((i) => i.code === "unknown_product")).toEqual([]);
   });
 
+  it("starts a device with the product's standard quantity, and keeps one somebody set", () => {
+    const four = { ...speaker(), defaultQuantity: 4 };
+    let d = assignProduct(room(), "o1", four, () => "pt_1").design;
+    expect(d.objects[0]!.bomQuantity).toBe(4);
+    d = assignProduct(d, "o1", speaker("pd_other"), () => "pt_2").design;
+    expect(d.objects[0]!.bomQuantity).toBe(1);
+    d = { ...d, objects: d.objects.map((o) => ({ ...o, bomQuantity: 6 })) };
+    expect(assignProduct(d, "o1", four, () => "pt_3").design.objects[0]!.bomQuantity).toBe(6);
+  });
+
   it("edits apply to every item sharing a product; one can be made separate", () => {
     let d = room();
     for (const id of ["o1", "o2"]) d = assignProduct(d, id, speaker(), () => `pt_${id}`).design;

@@ -45,6 +45,7 @@ const sortValue = (p: Product, f: LibraryField, text: (p: Product) => string): s
   f === "price" ? p.unitPrice.amount || null
   : f === "cost" ? p.unitCost?.amount || null
   : f === "hours" ? p.labourHours || null
+  : f === "margin" || f === "quantity" ? Number(text(p)) || null
   : f === "size" ? (guessScreenInches(p) ?? null)
   : text(p) || null;
 
@@ -155,7 +156,7 @@ export function LibraryView() {
   // Grouped by type, each tier's items sit together in that order, unless a column is sorted.
   // Then the tier sits beside the name, so the order can be read without scrolling sideways.
   const fields = useMemo(() => {
-    const shown = costs ? LIBRARY_FIELDS : LIBRARY_FIELDS.filter((f) => f !== "cost" && f !== "hours");
+    const shown = costs ? LIBRARY_FIELDS : LIBRARY_FIELDS.filter((f) => f !== "cost" && f !== "margin" && f !== "hours");
     return byKind ? (["name", "tier", ...shown.filter((f) => f !== "name" && f !== "tier")] as const) : shown;
   }, [costs, byKind]);
   const inOrder = byKind && !sort && filter !== "duplicates";

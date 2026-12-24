@@ -47,7 +47,7 @@ import { SeverityIcon } from "./ChecksPanel";
 import { TypeSymbol } from "../ui/TypeSymbol";
 import { size as tokenSize } from "@signal/tokens";
 import { ProductFields, productTitle } from "./ProductFields";
-import type { EditInLibrary } from "./libraryItem";
+import { standardValues, type EditInLibrary } from "./libraryItem";
 import { LoadRows } from "./Loads";
 import { DeviceTiers } from "./TierAlternatives";
 import type { Anchor } from "../ui/Popover";
@@ -519,6 +519,8 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
               onChange={(patch) => apply(updateProduct(design, product.id, patch, lookup))}
               library={p.library}
               onEditInLibrary={p.editInLibrary}
+              quantity={o.bomQuantity}
+              onUseStandard={(item) => apply(updateObject(updateProduct(design, product.id, standardValues(item), lookup), o.id, { bomQuantity: item.defaultQuantity ?? 1 }))}
               onChangeProduct={(e) => p.openProductPicker(o.id, { x: e.clientX - 380, y: e.clientY - 40 })}
               onSaveToLibrary={() => p.saveToLibrary({ ...product, ports: o.ports.map(({ id: _id, ...spec }) => spec) })}
               onDetach={() => apply(detachProduct(design, o.id, p.newId("pd"), lookup))}
