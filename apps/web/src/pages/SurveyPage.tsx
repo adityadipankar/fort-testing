@@ -49,11 +49,13 @@ import {
   dropBox,
   setCanvasImages,
   getObjectType,
+  setCeilingHeight,
 } from "@signal/core";
 import { EditorLoading } from "../ui/EditorLoading";
 import { DROP_MAX_PX, DROP_STEP_PX, DropChoice, ImageLayer, uploadCanvasImage, useImageUrls } from "../ui/canvasImages";
 import { sketchUnit, UnitProvider, useLengthUnit } from "../survey/unit";
 import { Field } from "../editor/PropertiesPanel";
+import { LengthField } from "../ui/LengthField";
 import { Select } from "../ui/Select";
 import { size as sizes, space } from "@signal/tokens";
 import { surveyReportHtml } from "@signal/report";
@@ -944,6 +946,9 @@ function Overview({ editor: ed, design, apply }: { editor: SurveyEditor; design:
             </option>
           ))}
         </Select>
+      </Field>
+      <Field label="Ceiling">
+        <LengthField value={design.sketch.ceilingHeightMm} placeholder="Not set" title="Finished floor to ceiling" disabled={ed.viewOnly} onCommit={(mm) => apply(setCeilingHeight(design, mm))} />
       </Field>
       <div className="kv" title="A version is kept each time a flowmap is started from this sketch.">
         <span>Latest version</span>

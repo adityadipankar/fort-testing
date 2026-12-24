@@ -38,6 +38,8 @@ export const DeviceTypeSettings = z.object({
     .max(MAX_ADDED_SPECS)
     .refine((s) => new Set(s.map((x) => x.id)).size === s.length, "Each spec can be listed once.")
     .optional(),
+  /** The usual height of its center above the floor on a wall, where it differs from Rigg's (roomPlaces.ts). */
+  heightMm: z.number().positive().max(50_000).optional(),
 });
 export type DeviceTypeSettings = z.infer<typeof DeviceTypeSettings>;
 

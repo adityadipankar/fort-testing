@@ -31,7 +31,8 @@ import {
   designLoads,
   tidyCables,
 } from "@signal/core";
-import { formatLength, mapLockOf, rackMinSize, resizeRack, setMapLocked } from "@signal/core";
+import { WALL_SIDES, areaWalls, formatLength, mapLockOf, objectSurface, rackMinSize, resizeRack, setMapLocked, setObjectSurface, usualHeight, type Surface, type WallSide } from "@signal/core";
+import { LengthField } from "../ui/LengthField";
 import { useLengthUnit } from "../survey/unit";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../ui/Icon";
@@ -307,10 +308,65 @@ export function PropertiesPanel(p: Props) {
   );
 }
 
-function ObjectProps(p: Props & { object: DeviceObject }) {
+const SURFACES: { id: Surface["kind"]; label: string }[] = [
+  { id: "ceiling", label: "Ceiling" },
+  { id: "floor", label: "Floor" },
+  { id: "table", label: "Table" },
+  { id: "other", label: "Somewhere else" },
+];
+
+/** Where a device is in the room: what it is mounted on, how high, and how far along its wall. */
+function PlaceFields({ object: o, surface, design, product, lookup, pricing, readOnly, apply }: { object: DeviceObject; surface: Surface; design: RoomDesign; product?: Product; lookup: Props["lookup"]; pricing?: Pricing; readOnly: boolean; apply: Props["apply"] }) {
   const unit = useLengthUnit();
+  const set = (patch: Partial<DeviceObject>) => apply(updateObject(design, o.id, patch));
+  const onWall = surface.kind === "wall";
+  const usual = usualHeight(design, o, product, surface, pricing?.deviceTypes);
+  return (
+    <>
+      <Field label="Mounted on">
+        <Select
+          disabled={readOnly}
+          value={onWall ? (surface.side ?? "wall") : surface.kind}
+          title={onWall ? "Left and right are as you face the front wall." : undefined}
+          onChange={(e) => apply(setObjectSurface(design, o.id, e.target.value as WallSide | Surface["kind"], lookup))}
+        >
+          {onWall && !surface.side && <option value="wall">Wall, not said which</option>}
+          {WALL_SIDES.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.label}
+            </option>
+          ))}
+          {SURFACES.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {(onWall || surface.kind === "ceiling" || o.heightAffMm !== undefined) && (
+        <Field label="Height AFF">
+          <LengthField
+            value={o.heightAffMm}
+            placeholder={usual === undefined ? "Not set" : `${formatLength(usual, unit)} ${onWall ? "usual" : "ceiling"}`}
+            title="From the finished floor to the device's center"
+            disabled={readOnly}
+            onCommit={(heightAffMm) => set({ heightAffMm })}
+          />
+        </Field>
+      )}
+      {onWall && (
+        <Field label="From left">
+          <LengthField value={o.alongWallMm} placeholder="Not set" title="From the wall's left corner to the device's center, as you face the wall" disabled={readOnly} zero onCommit={(alongWallMm) => set({ alongWallMm })} />
+        </Field>
+      )}
+    </>
+  );
+}
+
+function ObjectProps(p: Props & { object: DeviceObject }) {
   const { object: o, design, apply, readOnly, lookup } = p;
   const product = o.productId ? lookup(o.productId) : undefined;
+  const surface = objectSurface(design, o, lookup);
   const set = (patch: Partial<DeviceObject>) => apply(updateObject(design, o.id, patch));
   const type = getObjectType(o.objectType);
   const groups: Record<string, typeof OBJECT_TYPES[number][]> = {};
@@ -465,11 +521,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
             </div>
           </Field>
         )}
-        {o.heightAffMm !== undefined && (
-          <Field label="Height AFF">
-            <span className="mono">{formatLength(o.heightAffMm, unit)}</span>
-          </Field>
-        )}
+        {surface && <PlaceFields object={o} surface={surface} design={design} product={product} lookup={lookup} pricing={p.pricing} readOnly={readOnly} apply={apply} />}
         {o.notes && (
           <Field label="Site notes">
             <span className="muted text-caption">
@@ -832,6 +884,8 @@ function AreaProps(p: Props & { area: Area }) {
   const set = (patch: Partial<Area>) => apply(updateArea(design, area.id, patch));
   const objects = design.objects.filter((o) => o.placement.kind === "area" && o.placement.areaId === area.id);
   const box = design.layout?.[area.id];
+  /** The side it would have if nobody picked one. */
+  const worked = areaWalls({ ...design, areas: design.areas.map((a) => (a.id === area.id ? { ...a, wall: undefined } : a)) }, p.lookup).get(area.id);
   return (
     <aside className="panel right">
       <div className="section">
@@ -848,6 +902,18 @@ function AreaProps(p: Props & { area: Area }) {
             ))}
           </Select>
         </Field>
+        {area.kind === "wall" && (
+          <Field label="Side">
+            <Select disabled={readOnly} value={area.wall ?? ""} title="Left and right are as you face the front wall, the one with the display." onChange={(e) => set({ wall: (e.target.value || undefined) as WallSide | undefined })}>
+              <option value="">{worked ? `Automatic (${WALL_SIDES.find((w) => w.id === worked)!.label.toLowerCase()})` : "Not set"}</option>
+              {WALL_SIDES.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <Field label="Notes">
           <TextField value={area.notes} disabled={readOnly} placeholder="e.g. plasterboard, 2.7 m high" onCommit={(v) => set({ notes: v })} />
         </Field>

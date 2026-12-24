@@ -390,6 +390,8 @@ export const Sketch = z.object({
   unit: LengthUnit.optional(),
   /** Ruler guides: lines across the sketch at a plan position. Absent: none (or an older build that doesn't know them). */
   guides: z.array(SketchGuide).optional(),
+  /** Finished floor to ceiling. Null: cleared. Absent: never set, or a build that doesn't know it. */
+  ceilingHeightMm: z.number().positive().nullable().optional(),
   /** Pictures placed on the sketch. Absent: none (or an older build that doesn't know them; the server keeps the saved ones). */
   images: z.array(CanvasImage).optional(),
 });
@@ -402,10 +404,16 @@ export type Sketch = z.infer<typeof Sketch>;
 export const AreaKind = z.enum(["wall", "floor", "ceiling", "table", "other"]);
 export type AreaKind = z.infer<typeof AreaKind>;
 
+/** A wall by where it is in the room: the display wall is the front, left and right are as you face it (roomPlaces.ts). */
+export const WallSide = z.enum(["front", "back", "left", "right"]);
+export type WallSide = z.infer<typeof WallSide>;
+
 export const Area = z.object({
   id: Id,
   name: z.string().min(1), // "North Wall"
   kind: AreaKind,
+  /** Which wall of the room a wall area is, when someone picked it. Absent: worked out where it can be (areaWalls). */
+  wall: WallSide.optional(),
   /** The sketch shape that outlines this area, if any. */
   shapeId: Id.optional(),
   notes: z.string().default(""),
@@ -457,7 +465,12 @@ export const DeviceObject = z.object({
   objectType: z.string().min(1),
   placement: Placement,
   mount: Mount.optional(),
+  /** From the finished floor to its center. Absent: not set, so its type's usual height stands in (usualHeight). */
   heightAffMm: z.number().nonnegative().optional(),
+  /** The wall it is on, when it isn't simply its area's. */
+  wall: WallSide.optional(),
+  /** From the wall's left corner, as you face that wall, to its center. */
+  alongWallMm: z.number().nonnegative().optional(),
   notes: z.string().default(""),
   media: z.array(MediaRef).default([]),
   /** The product in `design.products` engineering chose. Empty while still a survey object. */

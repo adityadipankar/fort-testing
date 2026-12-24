@@ -1,4 +1,5 @@
 import type { Area, DeviceObject, RoomDesign } from "./model";
+import { formatLength } from "./units";
 
 /** One difference between two sketch versions, in words an engineer can act on. */
 export interface SketchChange {
@@ -13,7 +14,6 @@ export interface SketchChange {
 const where = (d: RoomDesign, o: DeviceObject) =>
   o.placement.kind === "area" ? d.areas.find((a) => a.id === (o.placement as { areaId: string }).areaId)?.name ?? "an area" : "the room";
 const label = (o: DeviceObject) => `${o.ref} ${o.name}`;
-const mm = (v: number | undefined) => (v === undefined ? "not set" : `${v} mm`);
 
 /**
  * What changed in a room's sketch between two submitted versions: areas and
@@ -22,6 +22,7 @@ const mm = (v: number | undefined) => (v === undefined ? "not set" : `${v} mm`);
  */
 export function diffSketch(from: RoomDesign, to: RoomDesign): SketchChange[] {
   const out: SketchChange[] = [];
+  const length = (v: number | undefined) => (v === undefined ? "not set" : formatLength(v, to.sketch.unit ?? "mm"));
   const oldAreas = new Map(from.areas.map((a) => [a.id, a] as [string, Area]));
   const newAreas = new Map(to.areas.map((a) => [a.id, a] as [string, Area]));
   for (const a of to.areas) {
@@ -49,7 +50,7 @@ export function diffSketch(from: RoomDesign, to: RoomDesign): SketchChange[] {
     const spot = (x: DeviceObject) => (x.placement.kind === "area" ? x.placement.areaId : "room");
     if (spot(was) !== spot(o)) edits.push(`moved from ${where(from, was)} to ${where(to, o)}`);
     if (was.mount !== o.mount) edits.push(`mount ${was.mount ?? "not set"} → ${o.mount ?? "not set"}`);
-    if (was.heightAffMm !== o.heightAffMm) edits.push(`height ${mm(was.heightAffMm)} → ${mm(o.heightAffMm)}`);
+    if (was.heightAffMm !== o.heightAffMm) edits.push(`height ${length(was.heightAffMm)} → ${length(o.heightAffMm)}`);
     if (was.notes !== o.notes) edits.push("notes changed");
     const added = o.media.length - was.media.length;
     if (added > 0) edits.push(`${added} photo${added === 1 ? "" : "s"} or recording${added === 1 ? "" : "s"} added`);
@@ -59,6 +60,8 @@ export function diffSketch(from: RoomDesign, to: RoomDesign): SketchChange[] {
   for (const o of surveyed(from))
     if (!newIds.has(o.id)) out.push({ kind: "removed", subject: "object", id: o.id, text: `${label(o)} removed from ${where(from, o)}` });
 
+  const ceiling = (d: RoomDesign) => d.sketch.ceilingHeightMm ?? undefined;
+  if (ceiling(from) !== ceiling(to)) out.push({ kind: "changed", subject: "drawing", text: `Ceiling height ${length(ceiling(from))} → ${length(ceiling(to))}` });
   const drawing = (d: RoomDesign) => JSON.stringify([d.sketch.shapes, d.sketch.fixtures]);
   if (drawing(from) !== drawing(to)) out.push({ kind: "changed", subject: "drawing", text: "The drawing changed (walls, doors, windows or furniture)" });
   return out;
