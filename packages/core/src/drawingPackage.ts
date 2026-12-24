@@ -7,6 +7,7 @@ import { designLookup, type ProductLookup } from "./ops";
 import { partyLabel } from "./parties";
 import type { Pricing } from "./pricing";
 import { defaultFlowmapOf } from "./proposal";
+import { isBlankPanel } from "./objectTypes";
 import { areaWalls, objectSurface, usualHeight } from "./roomPlaces";
 import { needsAnything, siteNeedsOf, usualRackNeeds, usualSiteNeeds } from "./siteWork";
 import { LengthUnit } from "./units";
@@ -220,6 +221,7 @@ export function deviceSchedule(design: RoomDesign, fallback: ProductLookup, team
   const lookup = designLookup(design, fallback);
   const walls = areaWalls(design, lookup);
   return design.objects
+    .filter((o) => !isBlankPanel(o))
     .map((o): DeviceRow => {
       const product = o.productId ? lookup(o.productId) : undefined;
       const surface = objectSurface(design, o, lookup, walls);
@@ -263,7 +265,7 @@ export function partySchedule(design: RoomDesign, fallback: ProductLookup): Part
     suppliedBy: partyLabel(x.suppliedBy),
     installedBy: partyLabel(x.installedBy),
   });
-  return [...design.objects.map((o) => row(o, o.bomQuantity, placementText(design, o))), ...design.racks.map((r) => row(r, 1, r.location))].sort(byTag);
+  return [...design.objects.filter((o) => !isBlankPanel(o)).map((o) => row(o, o.bomQuantity, placementText(design, o))), ...design.racks.map((r) => row(r, 1, r.location))].sort(byTag);
 }
 
 /** One row of the site requirements: what has to be ready at one device or rack, for all of its units. */
@@ -317,7 +319,7 @@ export const packageCables = (design: RoomDesign, content: Pick<PackageContent, 
 export function packageWarnings(content: PackageContent): { optionId: string; name: string; roomName: string; approved: boolean; toChoose: number }[] {
   return Object.entries(content.flowmaps).flatMap(([optionId, f]) => {
     const approved = f.status === "approved";
-    const toChoose = f.design.objects.filter((o) => !o.productId).length;
+    const toChoose = f.design.objects.filter((o) => !o.productId && !isBlankPanel(o)).length;
     return approved && !toChoose ? [] : [{ optionId, name: f.name, roomName: f.roomName, approved, toChoose }];
   });
 }

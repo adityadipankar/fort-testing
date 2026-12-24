@@ -1,8 +1,9 @@
 import type { Area, AreaKind, Connection, DeviceObject, Placement, Port, PortRef, Product, Rack, RackBay, RoomDesign } from "./model";
-import { getObjectType } from "./objectTypes";
+import { BLANK_PANEL, getObjectType, isBlankPanel } from "./objectTypes";
 import { designLookup, nextName, nextRef, rackUsage, type ProductLookup, type RackSlot } from "./ops";
 import { signalsCompatible } from "./validate";
 import { detachComments, unpinFromArea } from "./comments";
+import { isBlankProduct } from "./rackArrange";
 
 /**
  * Editing operations for the signal flow map (desktop web app). All are pure:
@@ -198,11 +199,45 @@ export function updateRack(design: RoomDesign, id: string, patch: Partial<Omit<R
   return { ...design, racks: design.racks.map((r) => (r.id === id ? { ...r, ...patch } : r)) };
 }
 
-/** What's in a rack from the top down: runs of units held by the same device (or devices that share units), as their lowest and highest unit. */
+/** The height of a rack device in units. */
+const heightU = (design: RoomDesign, o: DeviceObject, fallback: ProductLookup): number => (o.productId && designLookup(design, fallback)(o.productId)?.rackUnits) || 1;
+
+/** The blank panels that make way for a device: the ones that aren't locked in place. */
+const yielding = (design: RoomDesign): Set<string> => new Set(design.objects.flatMap((o) => (isBlankPanel(o) && !o.mapLocked ? [o.id] : [])));
+
+/**
+ * Take the blank panels away from units a device is about to cover. The units
+ * it leaves behind (`left`) get them back, as far as they go.
+ */
+function clearUnits(design: RoomDesign, rackId: string, units: readonly number[], lookup: ProductLookup, exceptId?: string, left: readonly number[] = []): RoomDesign {
+  const free = yielding(design);
+  const empty = left.filter((u) => !units.includes(u));
+  const covers = new Set(units);
+  const objects = design.objects.flatMap((o): DeviceObject[] => {
+    if (o.id === exceptId || !free.has(o.id) || o.placement.kind !== "rack" || o.placement.rackId !== rackId) return [o];
+    const height = heightU(design, o, lookup);
+    const at = o.placement.startU;
+    if (!Array.from({ length: height }, (_, i) => at + i).some((u) => covers.has(u))) return [o];
+    const to = height === 1 ? empty.shift() : undefined;
+    return to === undefined ? [] : [{ ...o, placement: { kind: "rack", rackId, startU: to } }];
+  });
+  return objects.length === design.objects.length && objects.every((o, i) => o === design.objects[i]) ? design : { ...design, objects };
+}
+
+/** Take away the blank panels a device now sits on: it was pasted there, or its product got taller. */
+export function makeWay(design: RoomDesign, objectId: string, lookup: ProductLookup): RoomDesign {
+  const o = design.objects.find((x) => x.id === objectId);
+  if (o?.placement.kind !== "rack" || o.placement.bay) return design;
+  const { rackId, startU } = o.placement;
+  return clearUnits(design, rackId, Array.from({ length: heightU(design, o, lookup) }, (_, i) => startU + i), lookup, objectId);
+}
+
+/** What's in a rack from the top down: runs of units held by the same device (or devices that share units), as their lowest and highest unit. Blank panels that make way aren't counted. */
 function rackBlocks(design: RoomDesign, rackId: string, fallback: ProductLookup): { lo: number; hi: number; ids: string[] }[] {
   const lookup = designLookup(design, fallback);
+  const free = yielding(design);
   const spans = design.objects.flatMap((o) =>
-    o.placement.kind === "rack" && o.placement.rackId === rackId ? [{ lo: o.placement.startU, hi: o.placement.startU + ((o.productId && lookup(o.productId)?.rackUnits) || 1) - 1, ids: [o.id] }] : [],
+    !free.has(o.id) && o.placement.kind === "rack" && o.placement.rackId === rackId ? [{ lo: o.placement.startU, hi: o.placement.startU + ((o.productId && lookup(o.productId)?.rackUnits) || 1) - 1, ids: [o.id] }] : [],
   );
   const out: typeof spans = [];
   for (const s of spans.sort((a, b) => b.hi - a.hi)) {
@@ -245,6 +280,13 @@ export function resizeRack(design: RoomDesign, rackId: string, sizeU: number, lo
     if (by) for (let u = b.lo - by; u <= b.hi - by; u++) splits.delete(u);
   }
   const splitUs = [...splits, ...kept].filter((u) => u <= size).sort((a, b) => a - b);
+  // Blank panels above the new top go, and so do the ones a device came down on.
+  const covered = Array.from({ length: Math.max(0, rack.sizeU - size) }, (_, i) => size + 1 + i);
+  for (const o of design.objects) {
+    if (o.placement.kind !== "rack" || !down.has(o.id)) continue;
+    for (let i = 0; i < heightU(design, o, lookup); i++) covered.push(o.placement.startU - down.get(o.id)! + i);
+  }
+  design = clearUnits(design, rackId, covered, lookup);
   return {
     ...design,
     racks: design.racks.map((r) => (r.id === rackId ? { ...r, sizeU: size, ...(r.splitUs ? { splitUs } : {}) } : r)),
@@ -259,7 +301,7 @@ export function removeRack(design: RoomDesign, id: string): RoomDesign {
   return next;
 }
 
-/** A run of free rack units, top to bottom. */
+/** A run of free rack units, top to bottom. A blank panel makes way for a device, so its unit is free. */
 export interface FreeRun {
   topU: number;
   bottomU: number;
@@ -268,10 +310,11 @@ export interface FreeRun {
 
 export function freeRuns(design: RoomDesign, rackId: string, lookup: ProductLookup): FreeRun[] {
   const { slots } = rackUsage(design, rackId, lookup);
+  const blanks = yielding(design);
   const runs: FreeRun[] = [];
   let cur: FreeRun | null = null;
   for (const s of slots) {
-    if (s.objectId || s.split) {
+    if ((s.objectId && !blanks.has(s.objectId)) || s.split) {
       cur = null;
       continue;
     }
@@ -286,9 +329,9 @@ export function freeRuns(design: RoomDesign, rackId: string, lookup: ProductLook
   return runs;
 }
 
-/** Whether unit `s` can take `objectId` (or a new device) full width, or in `bay` of a split unit. */
-function unitTakes(s: RackSlot, objectId: string | null, bay?: RackBay): boolean {
-  const mine = (id?: string) => !id || id === objectId;
+/** Whether unit `s` can take `objectId` (or a new device) full width, or in `bay` of a split unit. A blank panel (`blanks`) makes way. */
+function unitTakes(s: RackSlot, objectId: string | null, blanks: ReadonlySet<string>, bay?: RackBay): boolean {
+  const mine = (id?: string) => !id || id === objectId || blanks.has(id);
   if (bay) return s.split && mine(s[bay]);
   return !s.split && mine(s.objectId);
 }
@@ -311,16 +354,18 @@ export function rackSpanFree(
   const rack = design.racks.find((r) => r.id === rackId);
   if (!rack || topU > rack.sizeU || topU - height + 1 < 1) return false;
   const { slots } = rackUsage(design, rackId, lookup);
-  return slots.every((s) => s.u > topU || s.u < topU - height + 1 || unitTakes(s, objectId, bay));
+  const blanks = yielding(design);
+  return slots.every((s) => s.u > topU || s.u < topU - height + 1 || unitTakes(s, objectId, blanks, bay));
 }
 
 /** How many units, from `topU` down, could take a new device (full width, or in `bay`). */
 export function rackFreeBelow(design: RoomDesign, rackId: string, topU: number, lookup: ProductLookup, bay?: RackBay): number {
   const { slots } = rackUsage(design, rackId, lookup);
+  const blanks = yielding(design);
   let n = 0;
   for (const s of slots) {
     if (s.u > topU) continue;
-    if (!unitTakes(s, null, bay)) break;
+    if (!unitTakes(s, null, blanks, bay)) break;
     n++;
   }
   return n;
@@ -339,7 +384,10 @@ export function moveRackDevice(design: RoomDesign, objectId: string, rackId: str
   const startU = topU - height + 1;
   if (o.placement.rackId === rackId && o.placement.startU === startU && o.placement.bay === bay) return design;
   const placement: Placement = bay ? { kind: "rack", rackId, startU, bay } : { kind: "rack", rackId, startU };
-  return { ...design, objects: design.objects.map((x) => (x.id === objectId ? { ...x, placement } : x)) };
+  const units = (from: number) => Array.from({ length: height }, (_, i) => from + i);
+  const left = o.placement.rackId === rackId && !o.placement.bay ? units(o.placement.startU) : [];
+  const cleared = bay ? design : clearUnits(design, rackId, units(startU), lookup, objectId, left);
+  return { ...cleared, objects: cleared.objects.map((x) => (x.id === objectId ? { ...x, placement } : x)) };
 }
 
 /** Split a free, whole unit into two half-width bays. Unchanged when the unit holds a device. */
@@ -391,7 +439,8 @@ export function addRackDevice(
     bomQuantity: 1,
     ports: product && newId ? product.ports.map((p) => ({ ...p, id: newId() })) : [],
   };
-  return { design: { ...withProduct(design, product), objects: [...design.objects, object] }, object };
+  const next = { ...withProduct(design, product), objects: [...design.objects, object] };
+  return { design: makeWay(next, id, (x) => next.products[x]), object };
 }
 
 /** The base of a new area's default name, by kind ("Wall 2", "Ceiling 1"). */
@@ -441,6 +490,7 @@ export function addAreaObject(
 export function productsFor(products: readonly Product[], objectType: string): { matches: Product[]; others: Product[] } {
   const cats = getObjectType(objectType)?.categories ?? [];
   const pool = products.filter((p) => p.category !== "cable" && p.category !== "rack");
+  if (objectType === BLANK_PANEL) return { matches: pool.filter(isBlankProduct), others: pool.filter((p) => !isBlankProduct(p)) };
   if (cats.length === 0) return { matches: pool, others: [] };
   return {
     matches: pool.filter((p) => cats.includes(p.category)),

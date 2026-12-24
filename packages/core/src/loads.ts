@@ -1,4 +1,5 @@
 import type { DeviceObject, Product, RoomDesign } from "./model";
+import { isBlankPanel } from "./objectTypes";
 import { designLookup, rackUsage, type ProductLookup } from "./ops";
 
 /** 1 W of electrical load becomes 3.412 BTU/h of heat. */
@@ -66,6 +67,10 @@ function needsMains(o: DeviceObject, p: Product | undefined): boolean {
 
 function addDevice(t: LoadTotals, o: DeviceObject, p: Product | undefined) {
   const qty = o.bomQuantity || 1;
+  if (isBlankPanel(o)) {
+    t.weightKg += (p?.weightKg ?? 0) * qty;
+    return;
+  }
   t.devices += qty;
   if (needsMains(o, p)) {
     if (p?.powerW) t.powerW += p.powerW * qty;

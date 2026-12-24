@@ -3,9 +3,10 @@ import { finishBom, itemHasContent, itemLine, lineMargin, unitShort, type Bom, t
 import { BomItem, Id, Product as ProductSchema, type BomFlag, type DeviceObject, type Money, type PriceUnit, type Product, type RoomDesign } from "./model";
 import { removeObject } from "./mapping";
 import { partiesText, suppliedShort } from "./parties";
-import { OBJECT_TYPES } from "./objectTypes";
+import { BLANK_PANEL, OBJECT_TYPES } from "./objectTypes";
 import { nextName, nextRef, putProduct, withCost } from "./ops";
 import { marginPercent, percentText, priceForMargin, type Pricing } from "./pricing";
+import { isBlankProduct } from "./rackArrange";
 
 /**
  * Bills of materials edited like a spreadsheet.
@@ -363,7 +364,7 @@ export function applyRowToMap(design: RoomDesign, mapBom: Bom, r: RelinkRow, new
 
 /** A device for a product, in the room but in no area, with the product's ports and no cables. */
 function addLooseDevice(d: RoomDesign, product: Product, newId: (prefix: string) => string): RoomDesign {
-  const t = OBJECT_TYPES.find((x) => x.categories.includes(product.category)) ?? OBJECT_TYPES.find((x) => x.key === "wall_object")!;
+  const t = OBJECT_TYPES.find((x) => x.categories.includes(product.category) && (x.key !== BLANK_PANEL || isBlankProduct(product))) ?? OBJECT_TYPES.find((x) => x.key === "wall_object")!;
   const o: DeviceObject = {
     id: newId("o"),
     ref: nextRef(d, t.refPrefix),

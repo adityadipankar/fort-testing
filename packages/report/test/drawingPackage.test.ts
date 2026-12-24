@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, type PackageContent } from "@signal/core";
-import { changedSheets, renderPackage, type PackageIssueRow } from "../src/index";
+import { fillRack, packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, type PackageContent } from "@signal/core";
+import { changedSheets, rackSvg, renderPackage, type PackageIssueRow } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -149,5 +149,15 @@ describe("drawing package", () => {
     expect(all).toContain("Set for device");
     expect(all).toContain("<td>Total</td>");
     expect(all).toContain(`<td>${rows.reduce((t, x) => t + x.outlets, 0)}</td>`);
+  });
+
+  it("draws blank panels plain, without their tag", () => {
+    let blank = 0;
+    const design = sampleDesign();
+    const filled = fillRack(design, design.racks[0]!.id, productLookup(SAMPLE_PRODUCTS), { newId: () => `ob_bp${++blank}` });
+    const svg = rackSvg(filled, productLookup(SAMPLE_PRODUCTS));
+    expect(blank).toBeGreaterThan(0);
+    expect(svg.match(/>Blank</g)?.length).toBe(blank);
+    expect(svg).not.toContain("BP-01");
   });
 });

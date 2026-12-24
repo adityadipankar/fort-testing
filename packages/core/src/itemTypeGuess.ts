@@ -78,6 +78,7 @@ const RULES: [ProductCategory, RegExp, string][] = [
   ["mount", /\bcart\b|floor stand/i, "mount_display_floor"],
   ["mount", /fixed/i, "mount_display_fixed"],
   ["accessory", /\bups\b/i, "ups_1500"],
+  ["accessory", /\b(blank(ing)?|filler) (panel|plate)\b/i, "rack_blank_1u"],
 ];
 
 /** What a product's own name calls it, tried in order: "display mount" is a mount and "HDMI cable" a cable, whatever else they mention. */

@@ -1,5 +1,5 @@
 import type { Area, Connection, DeviceObject, LayoutBox, Point, Product, ProductTiers, Rack, RackBay, RoomDesign } from "./model";
-import { freeRuns } from "./mapping";
+import { freeRuns, makeWay } from "./mapping";
 import { designLookup, nextName, nextRef, type ProductLookup } from "./ops";
 
 /**
@@ -173,7 +173,7 @@ export function pasteClip(design: RoomDesign, clip: Clip, opts: PasteOptions): {
 
   if (o.placement.kind === "rack" && opts.slot) {
     const copy = clone(o, { kind: "rack", ...opts.slot });
-    return { design: next, select: { kind: "object", id: copy.id }, ids };
+    return { design: makeWay(next, copy.id, opts.lookup), select: { kind: "object", id: copy.id }, ids };
   }
 
   if (o.placement.kind === "rack") {
@@ -186,7 +186,7 @@ export function pasteClip(design: RoomDesign, clip: Clip, opts: PasteOptions): {
     const run = runs.find((r) => r.topU < startU) ?? runs[0];
     if (!run) return { error: `No room left in ${rack.name}` };
     const copy = clone(o, { kind: "rack", rackId, startU: run.topU - h + 1 });
-    return { design: next, select: { kind: "object", id: copy.id }, ids };
+    return { design: makeWay(next, copy.id, opts.lookup), select: { kind: "object", id: copy.id }, ids };
   }
 
   const from = o.placement.kind === "area" && next.areas.some((a) => a.id === (o.placement as { areaId: string }).areaId) ? o.placement.areaId : null;

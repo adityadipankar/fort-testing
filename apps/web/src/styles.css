@@ -497,6 +497,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .rack-slot.vacant { display: flex; align-items: center; justify-content: center; background: none; padding: 0; }
 .rack-slot .u-line { position: absolute; left: 0; right: 0; height: 1px; background: var(--map-rack-rail); }
 .rack-dev { position: relative; display: flex; flex-direction: column; gap: var(--gap-xs); background: var(--map-rack-card); border: var(--size-map-stroke) solid var(--map-rack-card-border); border-radius: var(--radius-md); padding: var(--inset-sm); }
+/* A blank panel: a plain plate that covers an empty unit. */
+.rack-dev.blank { flex: 1; min-height: 100%; align-items: center; justify-content: center; padding: 0 var(--inset-sm); background: var(--map-rack-rail); font-family: var(--font-mono); font-size: var(--text-mono-label-size); line-height: var(--text-mono-label-line); letter-spacing: var(--tracking-mono); color: var(--text-tertiary); }
 .canvas.tool-select .rack-dev[data-drag] { cursor: var(--cursor-arrow); }
 .rack-dev.lifted { z-index: var(--layer-above); cursor: grabbing; box-shadow: var(--elevation-1); }
 /* Alignment guides while dragging on the flowmap: a faint hairline where edges or centres line up. */
