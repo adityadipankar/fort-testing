@@ -2497,8 +2497,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .pl-modal .pl-logos { align-self: stretch; max-width: none; margin: 0; text-align: left; }
 .pl-more { padding: var(--inset-sm) 0; }
 .pl-modal .check-label { align-self: flex-start; }
-.price-date { display: flex; align-items: center; gap: var(--gap-xs); min-width: 0; margin-top: var(--gap-xs); }
-.price-date.stale { color: var(--text-warning); }
+.price-date { display: flex; align-items: center; gap: var(--gap-xs); min-width: 0; margin-top: var(--gap-xs); color: var(--text-warning); }
 .product-row .sub .stale { color: var(--text-warning); }
 /* A margin under the team's minimum, on any BOM row (after the row colours above). */
 .bom-grid tr td.cell.low-margin, .bom-grid tr.counted td.cell.mono.low-margin, .bom tfoot tr.low-margin td { color: var(--text-error); }

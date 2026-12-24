@@ -152,7 +152,7 @@ export function ProductPricing({ product, readOnly, currency, pricing, priceUnit
             onChange={(code) => onChange({ unitPrice: { ...product.unitPrice, currency: code }, ...(product.unitCost ? { unitCost: { ...product.unitCost, currency: code } } : {}) })}
           />
         </div>
-        <PriceDate product={product} staleDays={pricing?.priceStaleDays} />
+        <OldPrice product={product} staleDays={pricing?.priceStaleDays} />
       </Field>
       <Field label={perM ? "Cost per m" : "Unit cost"}>
         <div className="row">
@@ -364,18 +364,14 @@ export function productPrice(p: Product): string {
   return p.unitPrice.amount ? formatMoney(p.unitPrice).replace(/\.00$/, "") + (p.priceUnit === "meter" ? "/m" : "") : "No price";
 }
 
-/** Under a price: where it came from and how old it is, in the warning colour once it's older than the team allows. */
-export function PriceDate({ product, staleDays }: { product: Product; staleDays?: number }) {
+/** Under a price, only once it's older than the team allows: a fresh one needs no note (Aditya, 2026-12-24). */
+function OldPrice({ product, staleDays }: { product: Product; staleDays?: number }) {
   const age = product.unitPrice.amount ? priceAge(product, undefined, staleDays) : null;
-  if (!age) return null;
-  const when = age.days < 1 ? "dated today" : priceAgeText(age.days);
+  if (!age?.stale) return null;
   return (
-    <div className={`price-date text-caption ${age.stale ? "stale" : "faint"}`} title={new Date(product.priceUpdatedAt!).toLocaleString()}>
-      {age.stale && <Icon name="alert" size="xs" />}
-      <span className="ellipsis">
-        {product.priceSource ? `${product.priceSource} · ` : ""}
-        {when}
-      </span>
+    <div className="price-date text-caption" title={`${product.priceSource ? `${product.priceSource}, ` : ""}${new Date(product.priceUpdatedAt!).toLocaleDateString()}`}>
+      <Icon name="alert" size="xs" />
+      <span className="ellipsis">Price is {priceAgeText(age.days)}</span>
     </div>
   );
 }
