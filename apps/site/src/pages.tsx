@@ -174,8 +174,9 @@ function GdprMark({ c }: { c: SiteConfig }) {
 }
 
 /**
- * Who takes the payment: Paddle, our merchant of record. By name, not with its logo:
- * Paddle's terms (5.1) allow the logo only under its brand guidelines, which it doesn't publish.
+ * Who takes the payment: Paddle, our merchant of record. Its terms (5.1) let sellers show its current logo
+ * on their site for the checkout. The file is paddle.com/svg/paddle-logo.svg unchanged: it is drawn for dark
+ * backgrounds, and site.css inverts it for ours, as paddle.com does on its own light pages.
  */
 function PaddleMark() {
   return (
@@ -183,7 +184,9 @@ function PaddleMark() {
       <span className="trust-seal">
         <Lock />
       </span>
-      <span>Payments secured by Paddle</span>
+      <span>
+        Payments secured by <img className="paddle-logo" src={`${ASSETS}/badges/paddle.svg`} alt="Paddle" width={175} height={51} />
+      </span>
     </a>
   );
 }

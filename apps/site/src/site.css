@@ -443,6 +443,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .trust-ring { width: 100%; fill: currentColor; }
 .trust-seal strong { font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--weight-semibold); }
 .trust-mark > span:last-child { font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+/* The logo's letters stand on the words' baseline; its p hangs below. */
+.paddle-logo { display: inline; width: auto; height: var(--size-icon-sm); margin-left: var(--space-1); vertical-align: calc(-1 * var(--space-2)); filter: invert(1); }
 .site-foot-grid a:not(.site-brand, .store) { font-size: var(--text-body-sm-size); color: var(--text-secondary); text-decoration: none; width: fit-content; }
 .site-foot-grid a:not(.site-brand, .store):hover { color: var(--text-primary); }
 /* Products as steps on the canvas, and the pitch. */

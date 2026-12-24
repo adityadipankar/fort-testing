@@ -173,7 +173,7 @@ describe("website", () => {
     for (const p of PAGES) {
       expect(html(p.file), p.path).toContain('<a class="trust-mark" href="/privacy#gdpr">');
       expect(html(p.file), p.path).not.toMatch(/(?:GDPR|SOC ?2|ISO ?27001)[- ](?:compliant|certified)/i);
-      expect(html(p.file), p.path).toContain("Payments secured by Paddle");
+      expect(html(p.file), p.path).toMatch(/Payments secured by <img class="paddle-logo" [^>]*alt="Paddle"/);
     }
   });
 
