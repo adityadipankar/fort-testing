@@ -55,6 +55,7 @@ export * from "./teamPolicy";
 export * from "./seatRights";
 export * from "./tiers";
 export * from "./placeKind";
+export * from "./roomPlaces";
 export * from "./changeOrder";
 export * from "./choice";
 export * from "./invoice";

@@ -345,6 +345,7 @@ export function addScannedRoom(d: RoomDesign, scanInput: unknown, newId: NewId):
       shapes: [...d.sketch.shapes, ...shapes],
       fixtures: [...d.sketch.fixtures, ...fixtures],
       annotations: [...d.sketch.annotations, ...annotations],
+      ...(ceilingHeightMm ? { ceilingHeightMm } : {}),
     },
     areas: [...d.areas, ...areas],
   };

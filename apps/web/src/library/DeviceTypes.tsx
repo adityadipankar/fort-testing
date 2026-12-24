@@ -5,8 +5,11 @@ import {
   addSpec,
   changeSpec,
   deviceTypeOf,
+  setTypeHeight,
   specValue,
   typeSpecs,
+  usualTypeHeight,
+  formatLength,
   type DeviceSpec,
   type DeviceType,
   type Product,
@@ -15,13 +18,19 @@ import {
 } from "@signal/core";
 import { useMemo, useState } from "react";
 import { newId } from "../api";
+import { Field } from "../editor/PropertiesPanel";
+import { useLengthUnit } from "../survey/unit";
 import { Icon } from "../ui/Icon";
+import { LengthField } from "../ui/LengthField";
 import { Select } from "../ui/Select";
 
 const PLACES: { id: SpecPlace; label: string; title: string }[] = [
   { id: "flowmap", label: "Set on the flowmap", title: "The room decides it. Every tier has to match it, like the size of a display." },
   { id: "tier", label: "Left to the tier", title: "It can differ between tiers, like the brand." },
 ];
+
+/** What never hangs on a wall by itself, so has no usual height. */
+const NOT_ON_WALLS = new Set<Product["category"]>(["rack", "dsp", "switcher", "network", "extender", "floor_box", "mount"]);
 
 /** What a spec takes, in words. */
 const takes = (s: DeviceSpec) => (s.kind === "choice" ? (s.options ?? []).join(", ") : s.kind === "number" ? (s.unit ? `Number, ${s.unit === '"' ? "inches" : s.unit}` : "Number") : "Text");
@@ -86,6 +95,8 @@ export function DeviceTypes({ items, team, onChange }: { items: readonly Product
 
 function TypeSpecs({ type, items, team, onChange }: { type: DeviceType; items: readonly Product[]; team?: TeamDeviceTypes; onChange: (next: TeamDeviceTypes) => void }) {
   const [adding, setAdding] = useState(false);
+  const unit = useLengthUnit();
+  const rigg = usualTypeHeight(type.id);
   const specs = typeSpecs(type, team, true);
   const isHidden = (s: DeviceSpec) => !!team?.[type.id]?.specs?.[s.id]?.hidden;
   const builtIn = (s: DeviceSpec) => type.specs.some((x) => x.id === s.id);
@@ -137,6 +148,16 @@ function TypeSpecs({ type, items, team, onChange }: { type: DeviceType; items: r
           );
         })}
       </ul>
+      {!NOT_ON_WALLS.has(type.category) && (
+        <Field label="Usual height">
+          <LengthField
+            value={team?.[type.id]?.heightMm}
+            placeholder={rigg === undefined ? "Not set" : formatLength(rigg, unit)}
+            title="From the finished floor to its center, when it is on a wall. A flowmap uses it until someone sets the device's own height."
+            onCommit={(mm) => onChange(setTypeHeight(team, type.id, mm))}
+          />
+        </Field>
+      )}
       {adding ? (
         <NewSpec
           taken={specs.map((s) => s.name.toLowerCase())}

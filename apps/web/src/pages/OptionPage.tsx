@@ -102,6 +102,9 @@ import {
   LABOUR_LOCATION,
   itemHasContent,
   type ImportedSection,
+  areaWalls,
+  objectSurface,
+  setCeilingHeight,
 } from "@signal/core";
 import { TierFillSection } from "../editor/TierAlternatives";
 import { TemplatesDialog, type TemplatePick } from "../ui/Templates";
@@ -127,8 +130,9 @@ import { openLibrary } from "../library/libraryNews";
 import { ProductPicker } from "../editor/ProductPicker";
 import { productTitle } from "../editor/ProductFields";
 import { LoadRows, missingText, poeText } from "../editor/Loads";
-import { PropertiesPanel } from "../editor/PropertiesPanel";
+import { Field, PropertiesPanel } from "../editor/PropertiesPanel";
 import { SitePanel } from "../editor/SitePanel";
+import { LengthField } from "../ui/LengthField";
 import { VersionBar, VersionCanvas, VersionDialog, VersionHistory, useVersionActions } from "../editor/VersionHistory";
 import { FileName, fileActions, useStar } from "../ui/FileMenu";
 import { ChecksPanel, canvasChecks, issueKey } from "../editor/ChecksPanel";
@@ -1393,7 +1397,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
                 </button>
               </div>
               {rightTab === "sketch" ? (
-                <SitePanel key={siteKey} optionId={optionId} onSite={setSiteInfo} canEdit={!ed.viewOnly} embedded />
+                <SitePanel key={siteKey} optionId={optionId} design={design} apply={readOnly ? undefined : apply} onSite={setSiteInfo} canEdit={!ed.viewOnly} embedded />
               ) : checksOpen ? (
                 <ChecksPanel
                   issues={ed.issues}
@@ -1850,6 +1854,14 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
   const bom = useMemo(() => generateBom(design, ed.lookup, ed.pricing), [design, ed.lookup, ed.pricing]);
   const ports = design.objects.reduce((n, o) => n + o.ports.length, 0);
   const loads = useMemo(() => designLoads(design, ed.lookup), [design, ed.lookup]);
+  /** Devices on a wall nobody can name. */
+  const lost = useMemo(() => {
+    const walls = areaWalls(design, ed.lookup);
+    return design.objects.filter((o) => {
+      const s = objectSurface(design, o, ed.lookup, walls);
+      return s?.kind === "wall" && !s.side;
+    }).length;
+  }, [design, ed.lookup]);
   return (
     <>
     <div className="section">
@@ -1884,6 +1896,13 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
         Drag from a port dot to another port to connect them. Select a card, cable or rack to edit it. Press <kbd>?</kbd> for keyboard shortcuts.
       </p>
     </div>
+      <div className="section">
+        <h3>Room</h3>
+        <Field label="Ceiling">
+          <LengthField value={design.sketch.ceilingHeightMm} placeholder="Not set" title="Finished floor to ceiling" disabled={ed.readOnly} onCommit={(mm) => ed.apply(setCeilingHeight(design, mm))} />
+        </Field>
+        {!ed.readOnly && lost > 0 && <p className="hint">{lost === 1 ? "1 device is" : `${lost} devices are`} on a wall, but not said which. Pick the wall on the device, or the side on its area.</p>}
+      </div>
       <TierFillSection design={design} library={ed.library} lookup={ed.lookup} pricing={ed.pricing} readOnly={ed.readOnly} apply={ed.apply} />
       <LoadRows totals={loads.room} title="Room totals" />
     </>

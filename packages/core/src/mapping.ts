@@ -462,7 +462,10 @@ export function moveObjectToArea(design: RoomDesign, objectId: string, areaId: s
       if (o.id !== objectId || o.placement.kind === "rack") return o;
       const position = o.placement.position;
       if (!area) return { ...o, placement: { kind: "room", position } };
-      return { ...o, placement: { kind: "area", areaId: area.id, position }, mount: area.kind };
+      if (o.placement.kind === "area" && o.placement.areaId === area.id) return { ...o, mount: area.kind };
+      // On another wall now: the one it was on, and how far along it, no longer hold.
+      const { wall: _wall, alongWallMm: _along, ...rest } = o;
+      return { ...rest, placement: { kind: "area", areaId: area.id, position }, mount: area.kind };
     }),
   };
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { diffSketch, getObjectType, type DeviceObject, type RoomDesign } from "@signal/core";
+import { applySketchHeights, diffSketch, getObjectType, sketchHeights, type DeviceObject, type RoomDesign } from "@signal/core";
 import type { OptionSite } from "@signal/client";
 import { sketchSvg } from "@signal/report";
 import { api } from "../api";
@@ -18,7 +18,7 @@ import { toast } from "../ui/Toast";
  */
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-export function SitePanel({ optionId, onClose, onSite, canEdit = true, embedded = false }: { optionId: string; onClose?: () => void; onSite?: (s: OptionSite) => void; canEdit?: boolean; /** Shown as a tab of the right panel: no heading of its own. */ embedded?: boolean }) {
+export function SitePanel({ optionId, design, apply, onClose, onSite, canEdit = true, embedded = false }: { optionId: string; /** The flowmap, and how to change it when it can be: a height measured since is brought in from here. */ design?: RoomDesign; apply?: (d: RoomDesign) => void; onClose?: () => void; onSite?: (s: OptionSite) => void; canEdit?: boolean; /** Shown as a tab of the right panel: no heading of its own. */ embedded?: boolean }) {
   const [site, setSite] = useState<OptionSite | null>(null);
   const [failed, setFailed] = useState(false);
   const [showing, setShowing] = useState<"base" | "now">("base");
@@ -41,6 +41,8 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true, embedded 
   const outdated = !!site && (site.base ? site.changed : true);
   const shown: RoomDesign | null = site ? (showing === "now" || !site.base ? now : site.base.survey) : null;
   const changes = useMemo(() => (site?.base && now && outdated ? diffSketch(site.base.survey, now) : []), [site, now, outdated]);
+
+  const measured = useMemo(() => (design && site?.base && now && outdated ? sketchHeights(design, site.base.survey, now) : undefined), [design, site, now, outdated]);
 
   const markReviewed = () =>
     site &&
@@ -93,6 +95,18 @@ export function SitePanel({ optionId, onClose, onSite, canEdit = true, embedded 
                 {site.base && (
                   <button className="btn small" onClick={() => setChangesOpen((o) => !o)} aria-expanded={changesOpen}>
                     {changesOpen ? "Hide changes" : "See what changed"}
+                  </button>
+                )}
+                {apply && design && !!measured?.count && (
+                  <button
+                    className="btn small"
+                    title="Heights measured on the sketch since replace the ones on this flowmap"
+                    onClick={() => {
+                      apply(applySketchHeights(design, measured));
+                      toast(measured.count === 1 ? "1 height updated from the sketch" : `${measured.count} heights updated from the sketch`);
+                    }}
+                  >
+                    Update {measured.count === 1 ? "1 height" : `${measured.count} heights`}
                   </button>
                 )}
                 {canEdit && (
