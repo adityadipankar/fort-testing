@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { designLookup, formatRotation, landing, normaliseDeg, placeOnPlan, prunePlan, SHEET_SIZES, snapRotation, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanSpot } from "@signal/core";
+import { designLookup, formatRotation, landing, normaliseDeg, placeOnPlan, prunePlan, SHEET_SIZES, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanSpot } from "@signal/core";
 import { paperToPlan, planOutline, planSheet, planToPaper } from "@signal/report";
 import { palette, print } from "@signal/tokens";
 import { PX_PER_MM } from "../ui/PageView";
-import { anglePill, bearing, HANDLE_DEG, polar, ROTATE_HANDLE_GAP, ROTATE_HANDLE_R } from "../ui/selectionStyle";
+import { rotateCursor } from "../ui/rotateCursor";
+import { bearing } from "../ui/selectionStyle";
 
 /*
  * Putting a room's devices on its floor plan: dragged from the "To place" list
@@ -15,6 +16,12 @@ import { anglePill, bearing, HANDLE_DEG, polar, ROTATE_HANDLE_GAP, ROTATE_HANDLE
 const REACH_MM = 7;
 /** A press that moves less than this is a click. */
 const HOLD_PX = 4;
+/** The frame around a picked device: how far from it, how small it gets, and how far from its corners the pointer still turns it. */
+const RING_GAP_PX = 4;
+const RING_MIN_PX = 10;
+const TURN_PX = 18;
+/** With Shift, a device turns in these steps. */
+const STEP_DEG = 15;
 
 /** On screen only: what can be picked up, what is picked, and what is being dragged. */
 export const PLACING_CSS =
@@ -23,10 +30,9 @@ export const PLACING_CSS =
   `.placing .fp-device:hover .fp-shape,.fp-device.on .fp-shape{stroke:${palette.azure[600]};stroke-width:${print.rule};stroke-dasharray:none;}` +
   `.fp-device.on .fp-tag,.fp-ghost .fp-tag{fill:${palette.azure[600]};}` +
   `.fp-device.lifted{visibility:hidden;}` +
-  `.fp-turn{font-family:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,monospace;font-size:12px;}.fp-turn-line{stroke:${palette.azure[600]};stroke-width:1;}` +
-  `.fp-turn-hold{cursor:grab;}.fp-turn.on .fp-turn-hold{cursor:grabbing;}.fp-turn-hold circle{fill:${palette.azure[600]};}` +
-  `.fp-turn-hold path{fill:none;stroke:${palette.print.paper};stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}` +
-  `.fp-turn rect{fill:${palette.print.paper};stroke:${palette.azure[600]};}.fp-turn text{fill:${palette.print.ink};text-anchor:middle;dominant-baseline:central;}` +
+  `.fp-turn{font-family:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,monospace;font-size:12px;}.fp-ring{fill:none;stroke:${palette.azure[600]};pointer-events:none;}` +
+  `.fp-turn-hold{fill:none;pointer-events:all;}` +
+  `.fp-pill{fill:${palette.print.paper};stroke:${palette.azure[600]};}.fp-turn text{fill:${palette.print.ink};text-anchor:middle;dominant-baseline:central;}` +
   `.fp-ghost{pointer-events:none;}.fp-ghost .fp-shape{stroke:${palette.azure[600]};stroke-width:${print.rule};}`;
 
 /** One unit of a device on one floor plan. */
@@ -46,9 +52,9 @@ interface Lift extends PickedDevice {
   to?: PlanSpot;
 }
 
-/** A device being turned by its handle. */
+/** A device being turned by a corner. */
 interface Spin extends PickedDevice {
-  /** Its middle, and the pointer's bearing from it when the handle was taken. */
+  /** Its middle, and the pointer's bearing from it when the corner was taken. */
   centre: { x: number; y: number };
   grab: number;
   from: number;
@@ -122,47 +128,50 @@ export function usePlanPlacing({
     g.innerHTML = planOutline(s.plan, s.frame, l.size, landing(s.plan, l.size, l.to, reach(s)));
     svg.append(g);
   };
-  /** The handle that turns the picked device, the same as on the sketch: under it, or above where the drawing ends. */
-  const showHandle = (s: Sheet, d: PlanDevice, turning?: Spin) => {
+  /** A frame around the picked device. Just outside its corners the pointer turns it (Aditya, 2026-12-24); one on a wall faces away from it, so that doesn't turn. */
+  const showRing = (s: Sheet, d: PlanDevice, turning?: Spin) => {
     const svg = svgOf(s.part.id);
     svg?.querySelectorAll(".fp-turn").forEach((g) => g.remove());
     const b = drawingBox(s);
     if (!svg || !b) return;
     const c = planToPaper(s.plan, s.frame, d);
-    const centre = { x: c.x * b.px, y: c.y * b.px };
-    const edge = (Math.hypot(d.size.widthMm, d.size.depthMm) / 2 / s.plan.mmPerUnit) * s.frame.perUnit * b.px;
-    const reach = edge + 2 * ROTATE_HANDLE_GAP;
-    const below = centre.y + reach + ROTATE_HANDLE_R < s.space.height * b.px;
-    const deg = (below ? HANDLE_DEG : 0) + (turning ? turning.to - turning.from : 0);
-    const [from, at] = [polar(centre, edge + ROTATE_HANDLE_GAP / 2, deg), polar(centre, reach, deg)];
-    const label = formatRotation(turning ? turning.to : normaliseDeg(d.angle));
-    const pill = anglePill(at, label);
+    const angle = turning?.to ?? d.angle;
+    const half = (mm: number) => Math.max(RING_MIN_PX, ((mm / s.plan.mmPerUnit) * s.frame.perUnit * b.px) / 2 + RING_GAP_PX);
+    const [w, h] = [half(d.size.widthMm), half(d.size.depthMm)];
+    const corners = [[1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y], i) => {
+      // All around the corner, except inside the frame, where a press moves the device.
+      const [cx, cy, r] = [x! * w, y! * h, TURN_PX];
+      const around = `M${cx} ${cy}L${cx - x! * r} ${cy}A${r} ${r} 0 1 ${x === y ? 0 : 1} ${cx} ${cy - y! * r}z`;
+      return `<path class="fp-turn-hold" d="${around}" style="${`cursor:${rotateCursor(45 + 90 * i + angle)}`.replace(/"/g, "&quot;")}"><title>Drag to turn. Shift turns in ${STEP_DEG}° steps</title></path>`;
+    });
+    const label = turning && formatRotation(turning.to);
+    const pill = label ? { w: label.length * 7 + 12, h: 22 } : null;
     const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
-    g.setAttribute("class", `fp-turn${turning ? " on" : ""}`);
-    g.setAttribute("transform", `scale(${1 / b.px})`);
+    g.setAttribute("class", "fp-turn");
+    g.setAttribute("transform", `scale(${1 / b.px}) translate(${c.x * b.px} ${c.y * b.px})`);
     g.innerHTML =
-      `<line class="fp-turn-line" x1="${from.x}" y1="${from.y}" x2="${at.x}" y2="${at.y}"/>` +
-      `<g class="fp-turn-hold"><title>Drag to turn, or press for a quarter turn (R)</title><circle cx="${at.x}" cy="${at.y}" r="${ROTATE_HANDLE_R}"/>` +
-      `<path d="M${at.x + 6},${at.y} a6,6 0 1 1 -1.8,-4.3 M${at.x + 4.6},${at.y - 7} v3.4 h-3.4"/></g>` +
-      `<rect x="${pill.x}" y="${pill.y}" width="${pill.w}" height="${pill.h}" rx="${pill.h / 2}"/><text x="${pill.x + pill.w / 2}" y="${pill.y + pill.h / 2}">${label}</text>`;
+      `<g transform="rotate(${angle})"><rect class="fp-ring" x="${-w}" y="${-h}" width="${2 * w}" height="${2 * h}"/>${d.side ? "" : corners.join("")}</g>` +
+      (pill ? `<g transform="translate(0 ${Math.hypot(w, h) + pill.h})"><rect class="fp-pill" x="${-pill.w / 2}" y="${-pill.h / 2}" width="${pill.w}" height="${pill.h}" rx="${pill.h / 2}"/><text>${label}</text></g>` : "");
     svg.append(g);
   };
   const deviceOf = (s: Sheet | null, key: string) => s?.devices?.placed.find((x) => x.key === key);
-  /** The pointer went round the device. It turns in the sketch's steps; with ⌘ or Ctrl, a degree at a time. */
-  const spinTo = (t: Spin, x: number, y: number, free: boolean) => {
+  /** The pointer went round the device. It turns a degree at a time; with Shift, in 15° steps. */
+  const spinTo = (t: Spin, x: number, y: number, steps: boolean) => {
     const s = sheetOf(t.part);
     const d = deviceOf(s, t.key);
     const svg = svgOf(t.part);
     if (!s || !d || !svg) return;
     const raw = t.from + bearing(t.centre, { x, y }) - t.grab;
-    t.to = free ? normaliseDeg(Math.round(raw)) : snapRotation(raw);
+    t.to = normaliseDeg(steps ? Math.round(raw / STEP_DEG) * STEP_DEG : Math.round(raw));
+    // The drawing holds the pointer, so it says what that looks like.
+    svg.style.cursor = rotateCursor(bearing(t.centre, { x, y }));
     lifted(t.part, t.key, true);
     clearGhost();
     const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
     g.setAttribute("class", "fp-ghost");
     g.innerHTML = planOutline(s.plan, s.frame, d.size, { ...d, angle: t.to });
     svg.append(g);
-    showHandle(s, d, t);
+    showRing(s, d, t);
   };
   const endSpin = (drop: boolean) => {
     const t = spin.current;
@@ -170,8 +179,9 @@ export function usePlanPlacing({
     if (!t) return;
     clearGhost();
     lifted(t.part, t.key, false);
+    svgOf(t.part)?.style.removeProperty("cursor");
     const s = sheetOf(t.part);
-    if (s && drop) commit(s, turnOnPlan(s, t.key, t.moved ? t.to : undefined));
+    if (s && drop && t.moved && t.to !== t.from) commit(s, turnOnPlan(s, t.key, t.to));
     mark();
   };
   const reach = (s: Sheet) => REACH_MM / s.frame.perUnit;
@@ -286,7 +296,7 @@ export function usePlanPlacing({
   const act = useRef({ down: (_: PointerEvent) => {}, move: (_: PointerEvent) => {}, end, onKey });
   act.current = {
     down: (e) => {
-      if ((e.target as Element).closest(".fp-turn")) {
+      if ((e.target as Element).closest(".fp-turn-hold")) {
         const s = device && sheetOf(device.part);
         const d = device && deviceOf(s, device.key);
         const b = s && drawingBox(s);
@@ -318,7 +328,7 @@ export function usePlanPlacing({
       if (t) {
         if (!t.moved && Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) < HOLD_PX) return;
         t.moved = true;
-        return spinTo(t, e.clientX, e.clientY, e.metaKey || e.ctrlKey);
+        return spinTo(t, e.clientX, e.clientY, e.shiftKey);
       }
       const l = lift.current;
       if (!l || (!l.moved && Math.hypot(e.clientX - l.from.x, e.clientY - l.from.y) < HOLD_PX)) return;
@@ -331,12 +341,11 @@ export function usePlanPlacing({
     onKey,
   };
   const down = useRef({ x: 0, y: 0 });
-  /** Devices on a wall face away from it, so only the others have a handle. */
-  const handle = useRef(() => {});
-  handle.current = () => {
+  const ring = useRef(() => {});
+  ring.current = () => {
     const s = device && sheetOf(device.part);
     const d = device && deviceOf(s, device.key);
-    if (canEdit && s && d && !d.side) showHandle(s, d);
+    if (canEdit && s && d) showRing(s, d);
     else frame.current?.contentDocument?.querySelectorAll(".fp-turn").forEach((g) => g.remove());
   };
   const picked = useRef(device);
@@ -349,7 +358,7 @@ export function usePlanPlacing({
       const page = g.closest<HTMLElement>(".page");
       g.classList.toggle("on", !!picked.current && picked.current.key === g.dataset.key && picked.current.part === page?.dataset.block);
     }
-    if (!lift.current && !spin.current) handle.current();
+    if (!lift.current && !spin.current) ring.current();
   }, [canEdit]);
   useEffect(mark, [mark, device]);
   const onDraw = useCallback(
@@ -361,15 +370,15 @@ export function usePlanPlacing({
         // While the drawing holds the pointer, the clicks are the drawing's too, so what was pressed is remembered.
         let onDevice = false;
         d.addEventListener("pointerdown", (e) => {
-          onDevice = !!(e.target as Element).closest(".fp-device, .fp-turn");
+          onDevice = !!(e.target as Element).closest(".fp-device, .fp-turn-hold");
           act.current.down(e);
         });
         d.addEventListener("pointermove", (e) => act.current.move(e));
         d.addEventListener("pointerup", () => act.current.end(true));
         d.addEventListener("pointercancel", () => act.current.end(false));
         d.addEventListener("keydown", (e) => void act.current.onKey(e));
-        // The handle keeps its size on screen when the sheets are drawn bigger or smaller.
-        d.defaultView?.addEventListener("resize", () => setTimeout(() => !spin.current && handle.current(), 60));
+        // The frame keeps its size on screen when the sheets are drawn bigger or smaller.
+        d.defaultView?.addEventListener("resize", () => setTimeout(() => !spin.current && ring.current(), 60));
         // Two quick presses on a device are not a wish to change the plan under it.
         d.addEventListener("dblclick", (e) => onDevice && e.stopPropagation(), true);
       }
