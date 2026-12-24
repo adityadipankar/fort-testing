@@ -111,6 +111,8 @@ export interface PackageContent {
   /** The team's own device types, for the usual heights. */
   deviceTypes?: TeamDeviceTypes;
   cableIdPattern?: string;
+  /** Sheets say each port's connector. Packages issued before they did stay as they were sent out. */
+  connectors?: boolean;
 }
 
 /**
@@ -158,6 +160,7 @@ export function packageContent(src: PackageSource): PackageContent {
     project: { name: src.project.name, client: src.project.client ?? "", site: src.project.site ?? "" },
     companyName: src.companyName,
     flowmaps,
+    connectors: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),
   };
@@ -307,8 +310,8 @@ export function siteSchedule(design: RoomDesign, fallback: ProductLookup, team?:
   ].sort(byTag);
 }
 
-export const packageCables = (design: RoomDesign, content: Pick<PackageContent, "cableIdPattern">): CableRow[] =>
-  cableSchedule(design, designLookup(design), content.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN);
+export const packageCables = (design: RoomDesign, content: Pick<PackageContent, "cableIdPattern" | "deviceTypes">): CableRow[] =>
+  cableSchedule(design, designLookup(design), content.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN, content.deviceTypes);
 
 /** What is worth a look before a package goes out: a flowmap nobody has approved, and devices with no product yet. It warns; it doesn't stop anyone. */
 export function packageWarnings(content: PackageContent): { optionId: string; name: string; roomName: string; approved: boolean; toChoose: number }[] {

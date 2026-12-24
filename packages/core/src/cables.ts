@@ -1,4 +1,6 @@
 import type { Connection, DeviceObject, RoomDesign, SignalType } from "./model";
+import { connectorOf } from "./connectors";
+import type { TeamDeviceTypes } from "./deviceSpecs";
 import { findPort } from "./mapping";
 import type { ProductLookup } from "./ops";
 
@@ -96,6 +98,8 @@ export interface CableEnd {
   /** Device name, e.g. "Flat Panel Display". */
   device: string;
   port: string;
+  /** What to terminate the cable for, e.g. "RJ45". "" when nothing says. */
+  connector: string;
   /** Where the device is: area name, "RK-01 Main Rack U12", or "Room". */
   location: string;
 }
@@ -147,17 +151,17 @@ export function placementText(design: RoomDesign, o: DeviceObject): string {
   return "Room";
 }
 
-function end(design: RoomDesign, ref: Connection["from"]): CableEnd {
+function end(design: RoomDesign, ref: Connection["from"], lookup: ProductLookup, team?: TeamDeviceTypes): CableEnd {
   const info = findPort(design, ref);
-  if (!info) return { objectId: ref.objectId, ref: "?", device: "Missing device", port: "", location: "" };
-  return { objectId: info.object.id, ref: info.object.ref, device: info.object.name, port: info.port.name, location: placementText(design, info.object) };
+  if (!info) return { objectId: ref.objectId, ref: "?", device: "Missing device", port: "", connector: "", location: "" };
+  return { objectId: info.object.id, ref: info.object.ref, device: info.object.name, port: info.port.name, connector: connectorOf(info.port, info.object.productId ? lookup(info.object.productId) : undefined, team) ?? "", location: placementText(design, info.object) };
 }
 
 /**
  * The cable schedule: one row per connection, sorted by cable ID. Connections
  * that have no ID yet are shown with the one `assignCableIds` would give them.
  */
-export function cableSchedule(design: RoomDesign, lookup: ProductLookup, pattern: string = DEFAULT_CABLE_ID_PATTERN): CableRow[] {
+export function cableSchedule(design: RoomDesign, lookup: ProductLookup, pattern: string = DEFAULT_CABLE_ID_PATTERN, team?: TeamDeviceTypes): CableRow[] {
   const d = assignCableIds(design, pattern);
   const rows = d.connections.map((c): CableRow => {
     const from = findPort(d, c.from);
@@ -167,8 +171,8 @@ export function cableSchedule(design: RoomDesign, lookup: ProductLookup, pattern
     return {
       connectionId: c.id,
       id: c.cable.tag ?? "",
-      from: end(d, c.from),
-      to: end(d, c.to),
+      from: end(d, c.from, lookup, team),
+      to: end(d, c.to, lookup, team),
       signal,
       cableType: product ? [product.brand, product.model].filter(Boolean).join(" ") || product.name : "",
       productId: c.cable.productId,
@@ -217,9 +221,11 @@ export function cableScheduleTable(rows: readonly CableRow[]): { header: string[
       "Cable ID",
       "From device",
       "From port",
+      "From connector",
       "From location",
       "To device",
       "To port",
+      "To connector",
       "To location",
       "Signal",
       "Cable type",
@@ -231,9 +237,11 @@ export function cableScheduleTable(rows: readonly CableRow[]): { header: string[
       r.id,
       `${r.from.ref} ${r.from.device}`,
       r.from.port,
+      r.from.connector,
       r.from.location,
       `${r.to.ref} ${r.to.device}`,
       r.to.port,
+      r.to.connector,
       r.to.location,
       signalName(r.signal),
       r.cableType,

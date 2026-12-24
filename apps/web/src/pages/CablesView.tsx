@@ -1,4 +1,4 @@
-import { cableSchedule, cableScheduleTable, duplicateCableIds, lockIds, signalName, unlockIds, updateConnection, type CableRow, type RoomDesign } from "@signal/core";
+import { besideName, cableSchedule, cableScheduleTable, duplicateCableIds, lockIds, signalName, unlockIds, updateConnection, type CableRow, type RoomDesign } from "@signal/core";
 import { LABEL_STOCKS, labelSheetCount, labelSheetHtml } from "@signal/report";
 import { useMemo, useState } from "react";
 import { TextField } from "../editor/PropertiesPanel";
@@ -20,7 +20,7 @@ const STOCK_KEY = "rigg.labels.stock";
  * sheets (one label per cable end) for the installers.
  */
 export function CablesView({ editor: ed, design, onShow }: { editor: Editor; design: RoomDesign; onShow: (connectionId: string) => void }) {
-  const rows = useMemo(() => cableSchedule(design, ed.lookup, ed.cableIdPattern), [design, ed.lookup, ed.cableIdPattern]);
+  const rows = useMemo(() => cableSchedule(design, ed.lookup, ed.cableIdPattern, ed.pricing.deviceTypes), [design, ed.lookup, ed.cableIdPattern, ed.pricing.deviceTypes]);
   const dups = useMemo(() => duplicateCableIds(design), [design]);
   const [labels, setLabels] = useState<Anchor | null>(null);
   const option = ed.option!;
@@ -155,7 +155,7 @@ function Row({ row: r, dup, readOnly, idLocked, set, onShow }: { row: CableRow; 
         <span className="mono">{e.ref}</span> {e.device}
       </div>
       <div className="muted text-caption">
-        {e.port}
+        {[e.port, besideName(e.port, e.connector)].filter(Boolean).join(" · ")}
         {e.location ? ` · ${e.location}` : ""}
       </div>
     </div>

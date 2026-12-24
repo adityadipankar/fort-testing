@@ -331,7 +331,7 @@ function tools(db: Db, deps: McpDeps): Tool[] {
       run: async (who, args) => {
         const [f, catalog, settings] = await Promise.all([flowmap(who, args, "flowmap"), listProducts(db), getTeamSettings(db, who.teamId)]);
         const lookup = designLookup(f.design, productLookup(catalog));
-        return { flowmapId: f.id, version: f.version, idsLocked: !!f.design.idLock, cables: cableSchedule(f.design, lookup, settings.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN) };
+        return { flowmapId: f.id, version: f.version, idsLocked: !!f.design.idLock, cables: cableSchedule(f.design, lookup, settings.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN, settings.deviceTypes) };
       },
     },
     {

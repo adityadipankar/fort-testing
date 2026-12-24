@@ -119,7 +119,7 @@ export async function exportFlowmap(
         ? []
         : [
             { title: "Bill of materials", ...bomTable(generateBom(design, lookup, ctx.pricing), "area") },
-            { title: "Cables", ...cableScheduleTable(cableSchedule(design, lookup)) },
+            { title: "Cables", ...cableScheduleTable(cableSchedule(design, lookup, undefined, ctx.pricing?.deviceTypes)) },
           ];
     downloadHtml(name, drawingHtml({ svg: svg(), kind: "Flowmap", project: ctx.project, room: ctx.room?.name, name: ctx.name, revision: ctx.revision, tables }));
   } else {

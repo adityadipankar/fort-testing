@@ -373,6 +373,6 @@ export function addSpec(team: TeamDeviceTypes | undefined, typeId: string, spec:
 
 function withSettings(team: TeamDeviceTypes | undefined, typeId: string, s: DeviceTypeSettings): TeamDeviceTypes {
   const { [typeId]: _was, ...others } = team ?? {};
-  const kept: DeviceTypeSettings = { ...(s.specs && Object.keys(s.specs).length ? { specs: s.specs } : {}), ...(s.added?.length ? { added: s.added } : {}), ...(s.heightMm ? { heightMm: s.heightMm } : {}), ...(s.needs ? { needs: s.needs } : {}) };
+  const kept: DeviceTypeSettings = { ...(s.specs && Object.keys(s.specs).length ? { specs: s.specs } : {}), ...(s.added?.length ? { added: s.added } : {}), ...(s.heightMm ? { heightMm: s.heightMm } : {}), ...(s.needs ? { needs: s.needs } : {}), ...(s.connectors ? { connectors: s.connectors } : {}) };
   return Object.keys(kept).length ? { ...others, [typeId]: kept } : others;
 }

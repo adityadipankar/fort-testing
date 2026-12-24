@@ -120,4 +120,17 @@ describe("drawing packages", () => {
     const cleared = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: older.version, design, places: true, siteWork: true });
     expect(cleared.design.objects[0].suppliedBy).toBeUndefined();
   });
+
+  it("keep the connector set on a port when an older app saves the flowmap", async () => {
+    const me = await signUp("draw-connectors@studio.test");
+    const { o, design } = await project(me);
+    const i = design.objects.findIndex((x: { ports: unknown[] }) => x.ports.length);
+    const mine = { ...design, objects: design.objects.map((x, k) => (k === i ? { ...x, ports: x.ports.map((p, n) => (n ? p : { ...p, connector: "etherCON" })) } : x)) };
+    const all = { places: true, siteWork: true } as const;
+    const saved = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: o.version, design: mine, ...all, connectors: true });
+    const older = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: saved.version, design, ...all });
+    expect(older.design.objects[i].ports[0].connector).toBe("etherCON");
+    const cleared = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: older.version, design, ...all, connectors: true });
+    expect(cleared.design.objects[i].ports[0].connector).toBeUndefined();
+  });
 });

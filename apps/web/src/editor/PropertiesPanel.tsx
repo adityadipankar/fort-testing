@@ -48,6 +48,7 @@ import { ItemValues } from "./ItemValues";
 import { LoadRows } from "./Loads";
 import { DeviceSpecs } from "./DeviceSpecs";
 import { DeviceTiers } from "./TierAlternatives";
+import { ConnectorSection } from "./Connectors";
 import { SiteWorkSection } from "./SiteWork";
 import type { Anchor } from "../ui/Popover";
 import { bundleCables, type MapItem, type Selection } from "./Canvas";
@@ -610,6 +611,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           </div>
         )}
       </div>
+      <ConnectorSection key={`c${o.id}`} ports={o.ports} product={product} team={p.pricing?.deviceTypes} readOnly={readOnly} onChange={(ports) => set({ ports })} />
       {objIssues.length > 0 && <IssuesList issues={objIssues} design={design} select={p.select} title="Issues" />}
       {!readOnly && mapLockOf(design, o.id) && <LockedNote design={design} id={o.id} apply={apply} />}
       {!readOnly && !mapLockOf(design, o.id) && (

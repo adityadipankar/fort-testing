@@ -173,7 +173,7 @@ export function matchPorts(existing: readonly Port[], specs: readonly PortSpec[]
     while (ids.has(`tp${n}`));
     return `tp${n}`;
   };
-  return { ports: [...specs.map((s, i) => ({ name: s.name, signal: s.signal, direction: s.direction, id: taken[i]?.id ?? fresh() })), ...lost], lost };
+  return { ports: [...specs.map((s, i) => ({ name: s.name, signal: s.signal, direction: s.direction, ...(s.connector ? { connector: s.connector } : {}), id: taken[i]?.id ?? fresh() })), ...lost], lost };
 }
 
 /**

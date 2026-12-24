@@ -1,3 +1,4 @@
+import { CONNECTORS } from "./connectors";
 import { z } from "zod";
 import { CATEGORY_LABEL } from "./bom";
 import { findBrand } from "./brands";
@@ -132,16 +133,20 @@ const PORT_WORDS = new Set(
     .filter(Boolean),
 );
 
+/** A connector someone typed could say anything, so only the ones on the list are shared. */
+const KNOWN_CONNECTORS = new Set<string>(CONNECTORS.flatMap((g) => [...g.options]));
+
 /** Port names as printed on a device are shared; one someone renamed ("To lobby TV") goes out as its signal and direction instead. */
 function cleanPorts(ports: readonly PortSpec[]): PortSpec[] {
   const plain = (n: string) => n.length <= 40 && n.split(/[^\p{L}]+/u).every((w) => !w || PORT_WORDS.has(w.toLowerCase()));
   const numbered = new Map<string, number>();
   return ports.slice(0, 200).map((p) => {
-    if (plain(p.name)) return { name: p.name.trim(), signal: p.signal, direction: p.direction };
+    const fact = { signal: p.signal, direction: p.direction, ...(p.connector && KNOWN_CONNECTORS.has(p.connector) ? { connector: p.connector } : {}) };
+    if (plain(p.name)) return { name: p.name.trim(), ...fact };
     const label = SIGNAL_LABEL[p.signal] + DIRECTION_LABEL[p.direction];
     const n = (numbered.get(label) ?? 0) + 1;
     numbered.set(label, n);
-    return { name: `${label} ${n}`, signal: p.signal, direction: p.direction };
+    return { name: `${label} ${n}`, ...fact };
   });
 }
 

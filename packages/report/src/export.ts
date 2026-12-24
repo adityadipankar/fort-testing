@@ -249,7 +249,7 @@ export function sketchSheetSvg(design: RoomDesign, paper: SheetSize = "A3"): str
 /** The flowmap drawing for a sheet: wrapped to the sheet's drawing area. */
 export function flowSheetSvg(design: RoomDesign, lookup: ProductLookup, paper: SheetSize = "A3", bundling: FlowBundling = {}, legend?: SheetLegend): string {
   const { width, height } = sheetDrawingArea({ paper, legend });
-  return flowSvg(design, lookup, { aspect: width / height, bundle: bundling.bundle, numbers: bundling.numbers });
+  return flowSvg(design, lookup, { aspect: width / height, bundle: bundling.bundle, numbers: bundling.numbers, connector: bundling.connector });
 }
 
 // ---------------------------------------------------------------------------

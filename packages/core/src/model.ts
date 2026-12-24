@@ -60,6 +60,8 @@ export const PortSpec = z.object({
   name: z.string().min(1), // "HDMI 1"
   signal: SignalType,
   direction: PortDirection,
+  /** What is on the panel, "RJ45", where it differs from what is usual for its device type (connectors.ts). */
+  connector: z.string().trim().min(1).max(40).optional(),
 });
 export type PortSpec = z.infer<typeof PortSpec>;
 

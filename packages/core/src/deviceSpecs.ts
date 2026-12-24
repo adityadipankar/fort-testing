@@ -58,6 +58,8 @@ export const DeviceTypeSettings = z.object({
   heightMm: z.number().positive().max(50_000).optional(),
   /** What it usually needs on site, where that differs from Rigg's (siteWork.ts). */
   needs: SiteNeeds.optional(),
+  /** The connector its ports usually have, by signal and direction ("usb:in"), where that differs from Rigg's (connectors.ts). */
+  connectors: z.record(z.string().max(40), z.string().trim().min(1).max(40)).optional(),
 });
 export type DeviceTypeSettings = z.infer<typeof DeviceTypeSettings>;
 

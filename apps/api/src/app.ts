@@ -27,6 +27,7 @@ import {
   RoomDesign,
   ITEM_TYPES,
   CABLE_TYPES,
+  keepConnectors,
   keepCosting,
   freezeCosts,
   freezeSheetCosts,
@@ -446,7 +447,9 @@ const RenameRoomInput = z
 const KnowsPlaces = z.literal(true).optional();
 /** The same for who supplies and installs a device and what it needs on site (core keepSiteWork). */
 const KnowsSiteWork = z.literal(true).optional();
-const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign, places: KnowsPlaces, siteWork: KnowsSiteWork });
+/** The same for the connectors set on ports (core keepConnectors). */
+const KnowsConnectors = z.literal(true).optional();
+const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign, places: KnowsPlaces, siteWork: KnowsSiteWork, connectors: KnowsConnectors });
 const SurveyStatusInput = z.object({ status: SurveyStatus });
 /** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the sketch. */
 const OptionInput = z.object({ id: ClientId, name: z.string().min(1), templateId: z.string().min(1).max(100).optional() });
@@ -455,7 +458,7 @@ const VersionLabelInput = z.object({ name: z.string().trim().max(120), descripti
 const SaveVersionInput = VersionLabelInput.extend({ name: z.string().trim().min(1).max(120) });
 const RestoreVersionInput = z.object({ liveId: z.string().max(40).optional() });
 const CopyVersionInput = z.object({ name: z.string().trim().max(200).optional() });
-const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional(), places: KnowsPlaces, siteWork: KnowsSiteWork });
+const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional(), places: KnowsPlaces, siteWork: KnowsSiteWork, connectors: KnowsConnectors });
 const OptionStatusInput = z.object({ status: OptionStatus });
 const ReviewedInput = z.object({ rev: z.number().int().positive().optional() });
 const ApprovalLinkInput = z.object({
@@ -3186,17 +3189,18 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await renameRoom(db, c.req.param("id"), { name, sketchName, type }));
   });
   app.put("/rooms/:id/survey", async (c) => {
-    const { baseVersion, survey: incoming, places, siteWork } = await body(c, SaveSurveyInput);
+    const { baseVersion, survey: incoming, places, siteWork, connectors } = await body(c, SaveSurveyInput);
     let survey = incoming;
     // The mobile app from before revision tables drops them on save: keep the stored ones.
     if (survey.revisions === undefined) {
       const stored = (await getRoom(db, c.req.param("id"))).survey.revisions;
       if (stored) survey = { ...survey, revisions: stored };
     }
-    if (!places || !siteWork) {
+    if (!places || !siteWork || !connectors) {
       const { survey: stored } = await getRoom(db, c.req.param("id"));
       if (!places) survey = keepPlaces(stored, survey);
       if (!siteWork) survey = keepSiteWork(stored, survey);
+      if (!connectors) survey = keepConnectors(stored, survey);
     }
     const saved = await saveSurvey(db, c.req.param("id"), baseVersion, survey);
     await emit("sketch", saved.id, "sketch.changed", c.var.session.user);
@@ -3408,6 +3412,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (design.moreBoms === undefined && current.design.moreBoms) design = { ...design, moreBoms: current.design.moreBoms };
     if (!input.places) design = keepPlaces(current.design, design);
     if (!input.siteWork) design = keepSiteWork(current.design, design);
+    if (!input.connectors) design = keepConnectors(current.design, design);
     design = keepTiers(current.design, design);
     if (design.budgetLock === undefined && current.design.budgetLock) design = { ...design, budgetLock: current.design.budgetLock };
     if (design.revisions === undefined && current.design.revisions) design = { ...design, revisions: current.design.revisions };

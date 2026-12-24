@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { nameFileTab } from "../analytics";
 import { api } from "../api";
 import { ProductIdentity, ProductPricing, ProductSpecs, productTitle } from "../editor/ProductFields";
+import { PortList } from "../editor/Connectors";
 import { Field, TextField } from "../editor/PropertiesPanel";
 import { announceLibraryChange } from "../library/libraryNews";
 import { SpecInput } from "../library/SpecInput";
@@ -158,6 +159,12 @@ function ItemForm({ items, tiers, deviceTypes, draft, busy, currency, pricing, o
           onChange={patch}
         />
       </section>
+      {!cable && !rack && (
+        <section className="library-item-wide">
+          <h3>Ports</h3>
+          <PortList product={draft} team={deviceTypes} readOnly={busy} onChange={(ports) => patch({ ports })} />
+        </section>
+      )}
     </div>
   );
 }

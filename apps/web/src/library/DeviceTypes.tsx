@@ -5,10 +5,14 @@ import {
   addSpec,
   changeSpec,
   deviceTypeOf,
+  setTypeConnector,
   setTypeHeight,
   setTypeNeeds,
+  signalName,
   specValue,
+  typePorts,
   typeSpecs,
+  usualTypeConnector,
   usualTypeHeight,
   usualTypeNeeds,
   formatLength,
@@ -20,6 +24,7 @@ import {
 } from "@signal/core";
 import { useMemo, useState } from "react";
 import { newId } from "../api";
+import { ConnectorSelect, directionName } from "../editor/Connectors";
 import { Field } from "../editor/PropertiesPanel";
 import { NeedsFields } from "../editor/SiteWork";
 import { useLengthUnit } from "../survey/unit";
@@ -101,6 +106,7 @@ function TypeSpecs({ type, items, team, onChange }: { type: DeviceType; items: r
   const unit = useLengthUnit();
   const rigg = usualTypeHeight(type.id);
   const specs = typeSpecs(type, team, true);
+  const ports = typePorts(type);
   const isHidden = (s: DeviceSpec) => !!team?.[type.id]?.specs?.[s.id]?.hidden;
   const builtIn = (s: DeviceSpec) => type.specs.some((x) => x.id === s.id);
   const shown = specs.filter((s) => !isHidden(s));
@@ -189,6 +195,22 @@ function TypeSpecs({ type, items, team, onChange }: { type: DeviceType; items: r
           <h3 className="text-body">Needs on site</h3>
           <p className="muted">What the building has to have ready. The box and backing only apply on a wall, and a device in a rack gets its power and data there.</p>
           <NeedsFields own={team?.[type.id]?.needs} usual={usualTypeNeeds(type.id)} onChange={(patch) => onChange(setTypeNeeds(team, type.id, patch))} />
+        </div>
+      )}
+      {ports.length > 0 && (
+        <div className="device-type-site">
+          <h3 className="text-body">Connectors</h3>
+          <p className="muted">What its ports usually have. A product or a device can differ, and a port named after its connector, like USB-C, goes by its name.</p>
+          {ports.map((x) => (
+            <Field key={x.way} label={`${signalName(x.signal)} ${directionName(x.direction)}`.trim()}>
+              <ConnectorSelect
+                label={`Connector for ${x.names.join(", ")}`}
+                value={team?.[type.id]?.connectors?.[x.way]}
+                usual={usualTypeConnector(type.id, x.way)}
+                onChange={(v) => onChange(setTypeConnector(team, type.id, x.way, v))}
+              />
+            </Field>
+          ))}
         </div>
       )}
     </div>
