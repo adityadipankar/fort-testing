@@ -19,6 +19,7 @@ import { TeamLogoBlock } from "./TeamLogoBlock";
 import { PricingBlock } from "./TeamPricing";
 import { CatalogSharingBlock } from "./TeamCatalog";
 import { InvoicingBlock } from "../invoice/InvoicingBlock";
+import { DrawingSheetBlock } from "../drawings/DrawingSheetBlock";
 import { ProposalHeaderFooterBlock } from "../proposal/PageLineFields";
 import { confirmDialog } from "../ui/Dialog";
 
@@ -216,6 +217,7 @@ export function TeamPage({ section = "overview" }: { section?: TeamSection }) {
               <CatalogSharingBlock teamName={info.team.name} members={info.members} />
               <InvoicingBlock canEdit run={run} />
               <ProposalHeaderFooterBlock settings={info.settings} canEdit run={run} />
+              <DrawingSheetBlock settings={info.settings} canEdit run={run} />
             </>
           )}
           {info && current.section === "security" && <SecurityPanel info={info} run={run} />}

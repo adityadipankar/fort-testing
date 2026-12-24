@@ -22,6 +22,7 @@ export * from "./oauth";
 export * from "./templates";
 export * from "./insights";
 export * from "./proposals";
+export * from "./drawingPackages";
 export * from "./bomSheets";
 export * from "./demo";
 export * from "./demoLogo";

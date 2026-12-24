@@ -1,5 +1,5 @@
 import type { AuditCategory, AuditEvent, AuditFilter, TeamInfo, TeamProject } from "@signal/client";
-import { SEAT_TYPE_LABEL, type SeatKind } from "@signal/core";
+import { SEAT_TYPE_LABEL, issuePurposeLabel, type IssuePurpose, type SeatKind } from "@signal/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
 import { PlanLock } from "../billing/PlanLock";
@@ -201,6 +201,7 @@ const KIND_WORD: Record<string, string> = { project: "project", sketch: "sketch"
 const WHAT_WORD: Record<string, string> = {
   bom: "BOM",
   proposal: "proposal",
+  drawings: "drawing package",
   "survey-report": "survey report",
   flowmap: "drawing",
   sketch: "drawing",
@@ -248,6 +249,10 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: "approved", target: t, rest: "" };
     case "flowmap.unapproved":
       return { verb: "withdrew approval of", target: t, rest: ` (back to ${STATUS_WORD[str(d.to)] ?? str(d.to)})` };
+    case "project.drawings_issued":
+      return { verb: `issued revision ${str(d.rev)} of`, target: str(d.package) || t, rest: ` in ${t}${d.purpose ? `, ${issuePurposeLabel(d.purpose as IssuePurpose).toLowerCase()}` : ""}` };
+    case "project.drawings_issue_removed":
+      return { verb: `removed revision ${str(d.rev)} from`, target: str(d.package) || t, rest: ` in ${t}` };
     case "project.choice_link_created":
       return { verb: "sent the client a choice of budget tiers for", target: str(d.proposal) || t, rest: ` in ${t}` };
     case "project.choice_link_updated":

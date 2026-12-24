@@ -10,6 +10,7 @@ export * from "./labels";
 export * from "./dxf";
 export * from "./export";
 export * from "./elevation";
+export * from "./drawingPackage";
 export * from "./vsdx";
 export * from "./formats";
 export * from "./richText";

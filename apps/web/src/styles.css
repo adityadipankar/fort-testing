@@ -2159,7 +2159,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .proposal-thumb.portrait { aspect-ratio: 1 / 1.414; }
 .proposal-thumb-eyebrow { font-size: var(--text-mono-micro-size); line-height: var(--text-mono-micro-line); text-transform: uppercase; letter-spacing: var(--tracking-chip); opacity: var(--opacity-disabled); }
 .proposal-thumb-title { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: var(--weight-regular); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.tile.kind-proposal, .tile.kind-invoice { background: var(--bg-stage-proposal); }
+.tile.kind-proposal, .tile.kind-drawings, .tile.kind-invoice { background: var(--bg-stage-proposal); }
 
 /* Starter templates: the dashboard's top strip (Figma's community strip) and the templates dialog. */
 .template-strip { display: flex; flex-direction: column; gap: var(--gap-md); padding: var(--inset-lg); margin-bottom: var(--gap-xl); border-radius: var(--radius-lg); background: var(--bg-surface); border: 1px solid var(--border-default); }
@@ -2604,3 +2604,13 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .rev-table .date-col { width: calc(var(--size-amount-w) + var(--space-10)); }
 .rev-table .by-col { width: var(--size-amount-w); }
 .rev-table .input { height: var(--size-control-sm); }
+
+/* Drawing packages: the list of issues in the right pane, and the Issue dialog. */
+.dp-issues { display: flex; flex-direction: column; gap: var(--gap-xs); margin: 0 calc(-1 * var(--inset-sm)); }
+.dp-issue { display: flex; align-items: center; gap: var(--gap-sm); min-height: var(--size-control-md); padding: 0 var(--inset-sm); border: 0; border-radius: var(--radius-md); background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.dp-issue:hover { background: var(--bg-hover); }
+.dp-issue.on { background: var(--bg-selected); color: var(--text-selected); }
+.dp-issue-modal { display: flex; flex-direction: column; gap: var(--gap-md); }
+.dp-issue-modal .modal-head, .dp-issue-modal .field { margin-bottom: 0; }
+.dp-issue-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-md); }
+.dp-warn-list { display: flex; flex-direction: column; gap: var(--gap-xs); min-width: 0; }

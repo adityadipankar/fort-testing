@@ -192,6 +192,12 @@ update library_items set data = staging_mask.scrub(data);
 update library_updates set before = staging_mask.scrub(before);
 update bom_sheets set doc = staging_mask.scrub(doc);
 update proposals set doc = staging_mask.scrub(doc), name = 'Proposal ' || staging_mask.tag(id);
+update drawing_packages set doc = staging_mask.scrub(doc), name = 'Drawing package ' || staging_mask.tag(id);
+update drawing_package_issues set
+  content = staging_mask.scrub(content) || jsonb_build_object('companyName', 'Team',
+    'project', jsonb_build_object('name', 'Project', 'client', '', 'site', '')),
+  description = staging_mask.lorem(description),
+  "by" = staging_mask.person("by");
 update billing_schedules set schedule = staging_mask.scrub(schedule);
 
 -- ---------------------------------------------------------------- clients: approvals, acceptances, invoices

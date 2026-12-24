@@ -1,10 +1,10 @@
 /**
  * The rules for tabs, free of Electron so they can be tested. A tab shows one
- * file (a flowmap, BOM, sketch, proposal or invoice). The first tab is Home:
+ * file (a flowmap, BOM, sketch, proposal, drawing package or invoice). The first tab is Home:
  * the dashboard and everything that isn't a file; it is always there.
  */
 
-export type TabKind = "flowmap" | "bom" | "survey" | "proposal" | "invoice" | "project" | "page";
+export type TabKind = "flowmap" | "bom" | "survey" | "proposal" | "drawings" | "invoice" | "project" | "page";
 
 /** One tab as it is drawn in the strip. */
 export interface StripTab { id: number; title: string; kind: TabKind; home: boolean }
@@ -47,6 +47,7 @@ export function placeOf(path: string): Place {
     if (root === "boms") return { ...file("bom", "BOM"), key: `sheet:${id}` };
     if (root === "rooms" && view === "survey") return file("survey", "Sketch");
     if (root === "proposals") return file("proposal", "Proposal");
+    if (root === "drawings") return file("drawings", "Drawing package");
     if (root === "invoices") return file("invoice", "Invoice");
     if (root === "projects") return { kind: "project", key: `project:${id}`, file: false, label: "Project" };
   }

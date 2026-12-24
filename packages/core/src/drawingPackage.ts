@@ -1,0 +1,243 @@
+import { z } from "zod";
+import { cableSchedule, DEFAULT_CABLE_ID_PATTERN, placementText, type CableRow } from "./cables";
+import type { TeamDeviceTypes } from "./deviceSpecs";
+import { drawnDesign } from "./flowmapKinds";
+import type { Product, RoomDesign } from "./model";
+import { designLookup, type ProductLookup } from "./ops";
+import type { Pricing } from "./pricing";
+import { defaultFlowmapOf } from "./proposal";
+import { areaWalls, objectSurface, usualHeight } from "./roomPlaces";
+import { LengthUnit } from "./units";
+
+/**
+ * Drawing packages (Aditya, 2026-12-24): a numbered set of landscape sheets for
+ * the people who build the rooms. A project-level document, apart from the
+ * proposal and the BOM, with no prices in it.
+ *
+ * While it is a draft its sheets are drawn from the flowmaps as they are now.
+ * Issuing it (for review, for construction, as built) keeps a copy of
+ * everything the sheets show, so what was sent out can always be opened again
+ * exactly as it was.
+ */
+
+/** Sheet sizes, landscape width × height in millimetres. */
+export const SHEET_SIZES = {
+  A4: { label: "A4", widthMm: 297, heightMm: 210 },
+  A3: { label: "A3", widthMm: 420, heightMm: 297 },
+  A2: { label: "A2", widthMm: 594, heightMm: 420 },
+  A1: { label: "A1", widthMm: 841, heightMm: 594 },
+  Tabloid: { label: "Tabloid (17 × 11 in)", widthMm: 431.8, heightMm: 279.4 },
+  ArchC: { label: "Arch C (24 × 18 in)", widthMm: 609.6, heightMm: 457.2 },
+  ArchD: { label: "Arch D (36 × 24 in)", widthMm: 914.4, heightMm: 609.6 },
+} as const;
+export type SheetSize = keyof typeof SHEET_SIZES;
+export const SHEET_SIZE_IDS = Object.keys(SHEET_SIZES) as [SheetSize, ...SheetSize[]];
+export const DEFAULT_SHEET_SIZE: SheetSize = "A3";
+
+/**
+ * What a part of a package draws, in the order a new package has them. Each
+ * kind has its own hundred, "AV-301" being the first elevation, so a sheet
+ * number is never taken for a device tag. 0 is the cover; 1 and 2 are kept for
+ * floor and ceiling plans.
+ */
+export const PACKAGE_PARTS = [
+  { kind: "elevations", label: "Wall elevations", hundred: 3 },
+  { kind: "flowmap", label: "Signal flow", hundred: 4 },
+  { kind: "racks", label: "Rack layout", hundred: 5 },
+  { kind: "devices", label: "Device schedule", hundred: 6 },
+  { kind: "cables", label: "Cable schedule", hundred: 7 },
+] as const;
+export type PackagePartKind = (typeof PACKAGE_PARTS)[number]["kind"];
+const PART_KINDS = PACKAGE_PARTS.map((p) => p.kind) as [PackagePartKind, ...PackagePartKind[]];
+export const sheetNumber = (hundred: number, n: number): string => `AV-${hundred}${String(n).padStart(2, "0")}`;
+export const packagePart = (kind: PackagePartKind) => PACKAGE_PARTS.find((p) => p.kind === kind)!;
+
+const id = z.string().min(1).max(100);
+
+/** One part: a flowmap's sheets of one kind. It can take several sheets, one a wall for elevations. */
+export const PackagePart = z.object({ id, kind: z.enum(PART_KINDS), optionId: id });
+export type PackagePart = z.infer<typeof PackagePart>;
+
+export const PackageDoc = z.object({
+  paper: z.enum(SHEET_SIZE_IDS).default(DEFAULT_SHEET_SIZE),
+  /** The unit heights and distances are written in, for everyone who opens it. */
+  unit: LengthUnit.default("mm"),
+  /** On the cover; empty, the project's name. */
+  title: z.string().max(200).default(""),
+  parts: z.array(PackagePart).max(500).default([]),
+});
+export type PackageDoc = z.infer<typeof PackageDoc>;
+
+/** What an issue is for. */
+export const ISSUE_PURPOSES = [
+  { id: "review", label: "For review", hint: "To check and comment on. Not to build from." },
+  { id: "construction", label: "For construction", hint: "To build from." },
+  { id: "as_built", label: "As built", hint: "How the rooms were left." },
+] as const;
+export type IssuePurpose = (typeof ISSUE_PURPOSES)[number]["id"];
+export const ISSUE_PURPOSE_IDS = ISSUE_PURPOSES.map((p) => p.id) as [IssuePurpose, ...IssuePurpose[]];
+export const issuePurposeLabel = (p: IssuePurpose): string => ISSUE_PURPOSES.find((x) => x.id === p)?.label ?? p;
+
+/** What someone fills in to issue a package. */
+export const IssueInput = z.object({
+  rev: z.string().trim().min(1).max(12),
+  /** YYYY-MM-DD. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  purpose: z.enum(ISSUE_PURPOSE_IDS),
+  description: z.string().trim().max(300).default(""),
+  by: z.string().trim().max(120).default(""),
+});
+export type IssueInput = z.infer<typeof IssueInput>;
+
+/** A flowmap as the sheets show it. */
+export interface PackageFlowmap {
+  name: string;
+  roomName: string;
+  roomCode: string;
+  status: string;
+  design: RoomDesign;
+}
+
+/** Everything a package's sheets are drawn from. An issue keeps one of these. */
+export interface PackageContent {
+  doc: PackageDoc;
+  project: { name: string; client: string; site: string };
+  companyName: string;
+  flowmaps: Record<string, PackageFlowmap>;
+  /** The team's own device types, for the usual heights. */
+  deviceTypes?: TeamDeviceTypes;
+  cableIdPattern?: string;
+}
+
+/**
+ * A flowmap's design with only what a drawing needs: the devices as the
+ * flowmap shows them, and nothing about money, the BOM or the budget. An
+ * issued package goes to other trades and is kept, so prices never get in.
+ */
+export function packageDesign(design: RoomDesign, fallback: ProductLookup, pricing?: Pick<Pricing, "tiers" | "deviceTypes">): RoomDesign {
+  const drawn = drawnDesign(design, fallback, pricing);
+  const get = designLookup(drawn, fallback);
+  const used = new Set([...drawn.objects, ...drawn.racks, ...drawn.connections.map((c) => c.cable)].flatMap((x) => (x.productId ? [x.productId] : [])));
+  const products: Record<string, Product> = {};
+  for (const pid of [...used].sort()) {
+    const p = get(pid);
+    if (!p) continue;
+    const { unitCost: _c, labourHours: _h, labourRateId: _r, defaultQuantity: _q, priceBasis: _b, priceUpdatedAt: _u, priceSource: _s, tierIds: _t, tierRanks: _k, budgetTier: _bt, tierRank: _tr, source: _src, ...rest } = p;
+    products[pid] = { ...rest, unitPrice: { amount: 0, currency: "USD" } };
+  }
+  const { bom: _bom, bomExtras: _e, bomFlags: _f, bomNotes: _n, moreBoms: _m, tiers: _tiers, budgetLock: _lock, revisions: _rev, ...rest } = drawn;
+  return { ...rest, products, comments: [] };
+}
+
+export interface PackageSource {
+  doc: PackageDoc;
+  project: { name: string; client?: string | null; site?: string | null };
+  companyName: string;
+  rooms: readonly { id: string; name: string; code?: string | null }[];
+  options: readonly { id: string; roomId: string; name: string; status: string; design: RoomDesign }[];
+  lookup: ProductLookup;
+  pricing?: Pick<Pricing, "tiers" | "deviceTypes">;
+  cableIdPattern?: string;
+}
+
+/** What a package's sheets are drawn from now. The page and an issue both start here, so they always agree. */
+export function packageContent(src: PackageSource): PackageContent {
+  const flowmaps: Record<string, PackageFlowmap> = {};
+  for (const optionId of new Set(src.doc.parts.map((p) => p.optionId))) {
+    const o = src.options.find((x) => x.id === optionId);
+    const room = o && src.rooms.find((r) => r.id === o.roomId);
+    if (!o || !room) continue;
+    flowmaps[optionId] = { name: o.name, roomName: room.name, roomCode: room.code ?? "", status: o.status, design: packageDesign(o.design, src.lookup, src.pricing) };
+  }
+  return {
+    doc: src.doc,
+    project: { name: src.project.name, client: src.project.client ?? "", site: src.project.site ?? "" },
+    companyName: src.companyName,
+    flowmaps,
+    ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
+    ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),
+  };
+}
+
+export interface PackageFlowmapSource {
+  id: string;
+  approved: boolean;
+  updatedAt: string;
+}
+
+/** One of each part for these flowmaps, a kind at a time: every room's elevations, then every room's flow, and so on. */
+export function packageParts(optionIds: readonly string[], newId: (prefix: string) => string, kinds: readonly PackagePartKind[] = PART_KINDS): PackagePart[] {
+  return kinds.flatMap((kind) => optionIds.map((optionId) => ({ id: newId("dp"), kind, optionId })));
+}
+
+/** Add parts after a picked one; with none picked, each goes in with the others of its kind, where a new package would have it. */
+export function insertParts(parts: readonly PackagePart[], added: readonly PackagePart[], after?: string): PackagePart[] {
+  const at = after ? parts.findIndex((p) => p.id === after) : -1;
+  if (at >= 0) return [...parts.slice(0, at + 1), ...added, ...parts.slice(at + 1)];
+  const rank = (p: PackagePart) => PART_KINDS.indexOf(p.kind);
+  const out = [...parts];
+  for (const p of added) {
+    const last = out.map((x) => rank(x) <= rank(p)).lastIndexOf(true);
+    out.splice(last + 1, 0, p);
+  }
+  return out;
+}
+
+/** The flowmaps a new package starts with: each room's approved one, else the latest edited. */
+export function defaultPackageFlowmaps(rooms: readonly { flowmaps: PackageFlowmapSource[] }[]): string[] {
+  return rooms.flatMap((r) => defaultFlowmapOf(r.flowmaps)?.id ?? []);
+}
+
+/** A package for a copied project, pointing at the copied flowmaps. */
+export function remapPackageDoc(doc: PackageDoc, optionIds: ReadonlyMap<string, string>): PackageDoc {
+  return { ...doc, parts: doc.parts.flatMap((p) => (optionIds.has(p.optionId) ? [{ ...p, optionId: optionIds.get(p.optionId)! }] : [])) };
+}
+
+/** One row of the device schedule. */
+export interface DeviceRow {
+  ref: string;
+  name: string;
+  /** Brand and model; empty while only the kind of device is decided. */
+  product: string;
+  quantity: number;
+  /** Its area, or its rack and unit. */
+  location: string;
+  /** From the finished floor to its center. Undefined for anything not on a wall or ceiling, or when nothing says. */
+  heightMm?: number;
+  /** The height is the usual one for its type: nobody has set it. */
+  usual?: boolean;
+}
+
+/** Every device on a flowmap, by tag. */
+export function deviceSchedule(design: RoomDesign, fallback: ProductLookup, team?: TeamDeviceTypes): DeviceRow[] {
+  const lookup = designLookup(design, fallback);
+  const walls = areaWalls(design, lookup);
+  return design.objects
+    .map((o): DeviceRow => {
+      const product = o.productId ? lookup(o.productId) : undefined;
+      const surface = objectSurface(design, o, lookup, walls);
+      const mounted = surface?.kind === "wall" || surface?.kind === "ceiling";
+      const heightMm = mounted ? (o.heightAffMm ?? usualHeight(design, o, product, surface, team)) : undefined;
+      return {
+        ref: o.ref,
+        name: o.name,
+        product: product ? [product.brand, product.model].filter(Boolean).join(" ") : "",
+        quantity: o.bomQuantity,
+        location: placementText(design, o),
+        ...(heightMm === undefined ? {} : { heightMm, ...(o.heightAffMm === undefined ? { usual: true } : {}) }),
+      };
+    })
+    .sort((a, b) => a.ref.localeCompare(b.ref, undefined, { numeric: true, sensitivity: "base" }));
+}
+
+export const packageCables = (design: RoomDesign, content: Pick<PackageContent, "cableIdPattern">): CableRow[] =>
+  cableSchedule(design, designLookup(design), content.cableIdPattern ?? DEFAULT_CABLE_ID_PATTERN);
+
+/** What is worth a look before a package goes out: a flowmap nobody has approved, and devices with no product yet. It warns; it doesn't stop anyone. */
+export function packageWarnings(content: PackageContent): { optionId: string; name: string; roomName: string; approved: boolean; toChoose: number }[] {
+  return Object.entries(content.flowmaps).flatMap(([optionId, f]) => {
+    const approved = f.status === "approved";
+    const toChoose = f.design.objects.filter((o) => !o.productId).length;
+    return approved && !toChoose ? [] : [{ optionId, name: f.name, roomName: f.roomName, approved, toChoose }];
+  });
+}

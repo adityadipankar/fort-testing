@@ -48,6 +48,7 @@ import {
   Broadcast,
   FileImage,
   Ruler,
+  Blueprint,
   Circle,
   Clock,
   CloudSlash,
@@ -269,6 +270,8 @@ const ICONS = {
   grip: DotsSixVertical,
   /** A proposal: a document of pages. */
   proposal: FileText,
+  /** A drawing package: numbered sheets to build from. */
+  drawings: Blueprint,
   invoice: Receipt,
   /** Booklet printing. */
   booklet: BookOpen,

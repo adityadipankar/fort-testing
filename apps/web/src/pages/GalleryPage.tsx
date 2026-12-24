@@ -1,4 +1,4 @@
-import { ApiError, type BomSheetSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate, linkedBomPath, linkedBomsOf } from "@signal/client";
+import { ApiError, type BomSheetSummary, type DrawingPackageSummary, type ItemKind, type ProposalSummary, type MyFiles, type OptionSummary, type ProjectTree, type RoomSummary, type RoomTemplate, linkedBomPath, linkedBomsOf } from "@signal/client";
 import { ProjectInvoices } from "../invoice/ProjectInvoices";
 import { ROOM_TYPES, formatMoney, roomTypeLabel, toRoomType, type FileKind as SeatFileKind, type RoomType } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
@@ -19,7 +19,8 @@ import { EditableName } from "../ui/EditableName";
 import { shareProject } from "../ui/ShareDialog";
 import { newProposal } from "../proposal/newProposal";
 import { newBomSheet } from "../bom/newBomSheet";
-import { PAPER_SIZES, type PaperSize } from "@signal/core";
+import { deleteDrawings, newDrawings } from "../drawings/actions";
+import { PAPER_SIZES, SHEET_SIZES, issuePurposeLabel, type PaperSize, type SheetSize } from "@signal/core";
 import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { HelpMenu } from "../ui/HelpMenu";
 import { HistoryArrows } from "../ui/HistoryArrows";
@@ -39,10 +40,11 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "nu
 type Sel = { kind: "survey"; roomId: string } | { kind: "option"; roomId: string; optionId: string } | null;
 
 /** A project's rooms with their survey and flowmap options, like the gallery in the designs. */
-type ProjectTab = "rooms" | "proposals" | "invoices";
-const PROJECT_TABS: { id: ProjectTab; label: string; icon: "folder" | "proposal" | "invoice" }[] = [
+type ProjectTab = "rooms" | "proposals" | "drawings" | "invoices";
+const PROJECT_TABS: { id: ProjectTab; label: string; icon: "folder" | "proposal" | "drawings" | "invoice" }[] = [
   { id: "rooms", label: "Rooms", icon: "folder" },
   { id: "proposals", label: "Proposals", icon: "proposal" },
+  { id: "drawings", label: "Drawings", icon: "drawings" },
   { id: "invoices", label: "Invoices", icon: "invoice" },
 ];
 
@@ -57,14 +59,16 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   useTabTitle(tree?.name);
   const [error, setError] = useState<string | null>(null);
   const [roomFilter, setRoomFilter] = useState<string | null>(null);
-  // Rooms (sketches, flowmaps, BOMs) · Proposals · Invoices, in the address so a link or Back keeps the tab.
+  // Rooms (sketches, flowmaps, BOMs) · Proposals · Drawings · Invoices, in the address so a link or Back keeps the tab.
   const { query } = useLocation();
-  const tab: ProjectTab = (["proposals", "invoices"] as const).find((t) => t === query.get("tab")) ?? "rooms";
+  const tab: ProjectTab = (["proposals", "drawings", "invoices"] as const).find((t) => t === query.get("tab")) ?? "rooms";
   const setTab = (t: ProjectTab) => navigate(`/projects/${projectId}${t === "rooms" ? "" : `?tab=${t}`}`, { replace: true });
   const [sel, setSel] = useCardSelection<NonNullable<Sel>>();
   const [busy, setBusy] = useState(false);
   const [proposals, setProposals] = useState<ProposalSummary[]>([]);
   const [proposalMenu, setProposalMenu] = useState<{ at: { x: number; y: number }; p: ProposalSummary } | null>(null);
+  const [drawings, setDrawings] = useState<DrawingPackageSummary[]>([]);
+  const [drawingsMenu, setDrawingsMenu] = useState<{ at: { x: number; y: number }; d: DrawingPackageSummary } | null>(null);
   const [selProposal, setSelProposal] = useState<string | null>(null);
   const [sheets, setSheets] = useState<BomSheetSummary[]>([]);
   const [sheetMenu, setSheetMenu] = useState<{ at: { x: number; y: number }; b: BomSheetSummary } | null>(null);
@@ -75,14 +79,16 @@ export function GalleryPage({ projectId }: { projectId: string }) {
   const loadedId = useRef<string | null>(null);
   const load = useCallback(async () => {
     try {
-      const [t, props, bs] = await Promise.all([
+      const [t, props, bs, dps] = await Promise.all([
         api.project(projectId),
         api.proposals(projectId).catch(() => [] as ProposalSummary[]),
         api.bomSheets(projectId).catch(() => [] as BomSheetSummary[]),
+        api.drawingPackages(projectId).catch(() => [] as DrawingPackageSummary[]),
       ]);
       setTree(t);
       setProposals(props);
       setSheets(bs);
+      setDrawings(dps);
       setError(null);
       loadedId.current = projectId;
       remote.rebase();
@@ -297,15 +303,17 @@ export function GalleryPage({ projectId }: { projectId: string }) {
       flowmap: { id: "flowmap", icon: "flow", label: "Flowmap", title: rooms ? "A new flowmap" : "Add a room first", disabled: !rooms, run: (at) => headerFlowmap(at) },
       bom: { id: "bom", icon: "bom", label: "BOM", title: "A bill of materials on its own, not linked to a flowmap: type, paste from Excel or look up products like a spreadsheet", run: () => void newBomSheet(pid) },
       proposal: { id: "proposal", icon: "proposal", label: "Proposal", title: "A PDF document of the project's sketches, flowmaps and bills of materials, with your own pages", run: () => void newProposal(pid) },
+      drawings: { id: "drawings", icon: "drawings", label: "Drawing package", title: rooms ? "Numbered sheets to build from: wall elevations, signal flow, racks and schedules" : "Add a room first", disabled: !rooms, run: () => void newDrawings(pid) },
       invoice: { id: "invoice", icon: "invoice", label: "Invoice", title: "An invoice for this project", run: () => void newInvoice(pid) },
     };
     const order =
-      tab === "proposals" ? ["proposal", "invoice", "room", "sketch", "flowmap", "bom"]
-      : tab === "invoices" ? ["invoice", "proposal", "room", "sketch", "flowmap", "bom"]
-      : roomFilter ? ["flowmap", "bom", "sketch", "room", "proposal", "invoice"]
-      : ["room", "sketch", "flowmap", "bom", "proposal", "invoice"];
+      tab === "proposals" ? ["proposal", "drawings", "invoice", "room", "sketch", "flowmap", "bom"]
+      : tab === "drawings" ? ["drawings", "proposal", "invoice", "room", "sketch", "flowmap", "bom"]
+      : tab === "invoices" ? ["invoice", "proposal", "drawings", "room", "sketch", "flowmap", "bom"]
+      : roomFilter ? ["flowmap", "bom", "sketch", "room", "proposal", "drawings", "invoice"]
+      : ["room", "sketch", "flowmap", "bom", "proposal", "drawings", "invoice"];
     // A seat type that can't edit a kind of file doesn't get to add one (rooms and sketches go together).
-    const kindOf: Record<string, SeatFileKind | null> = { room: "sketch", sketch: "sketch", flowmap: "flowmap", bom: "bom", proposal: "proposal", invoice: null };
+    const kindOf: Record<string, SeatFileKind | null> = { room: "sketch", sketch: "sketch", flowmap: "flowmap", bom: "bom", proposal: "proposal", drawings: "flowmap", invoice: null };
     const allowed = order.filter((k) => { const kind = kindOf[k]; return !kind || edits(kind); });
     const list = (allowed.length ? allowed : order).map((k) => all[k]!);
     // The room's own files, then the project's: a line between the two groups.
@@ -458,7 +466,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   aria-haspopup="menu"
                   aria-expanded={!!newMenu}
                   aria-label="More to add"
-                  title="Add a room, sketch, flowmap, BOM, proposal or invoice"
+                  title="Add a room, sketch, flowmap, BOM, proposal, drawing package or invoice"
                   onMouseDown={() => (newMenuWasOpen.current = !!newMenu)}
                   onClick={(e) => {
                     if (newMenuWasOpen.current) return void (newMenuWasOpen.current = false);
@@ -484,9 +492,10 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           </button>
         </div>
         <div className="seg project-tabs" data-tour="project-tabs" role="tablist" aria-label="Show">
-          {PROJECT_TABS.filter((t) => t.id !== "proposals" || sees("proposal")).map((t) => (
+          {PROJECT_TABS.filter((t) => (t.id !== "proposals" || sees("proposal")) && (t.id !== "drawings" || sees("flowmap"))).map((t) => (
             <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
               <Icon name={t.icon} size="sm" /> {t.label}
+              {t.id === "drawings" && drawings.length > 0 && <span className="faint">{drawings.length}</span>}
               {t.id === "proposals" && proposals.length > 0 && <span className="faint">{proposals.length}</span>}
             </button>
           ))}
@@ -494,6 +503,37 @@ export function GalleryPage({ projectId }: { projectId: string }) {
         {tab === "invoices" && <ProjectInvoices projectId={tree.id} canEdit={canEdit} />}
         {tab === "proposals" && proposals.length === 0 && (
           <div className="empty">No proposals yet.{canEdit ? " Make one with Proposal above: the project's sketches, flowmaps and BOMs in a document your client can accept." : ""}</div>
+        )}
+        {tab === "drawings" && sees("flowmap") && drawings.length === 0 && (
+          <div className="empty">
+            No drawing packages yet.
+            {edits("flowmap") ? (tree.rooms.length ? " Make one with New above: numbered sheets with the wall elevations, signal flow, racks and schedules of the rooms." : " Add a room and its flowmap first.") : ""}
+          </div>
+        )}
+        {tab === "drawings" && sees("flowmap") && drawings.length > 0 && (
+          <section className="room" aria-label="Drawing packages">
+            <div className="sheets">
+              {drawings.map((d) => {
+                const issued = d.latestIssue ? `Rev ${d.latestIssue.rev}, ${issuePurposeLabel(d.latestIssue.purpose).toLowerCase()}` : "Not issued yet";
+                return (
+                  <div key={d.id} className="project-card">
+                    <SelectCard
+                      selected={selProposal === d.id}
+                      onSelect={() => setSelProposal(d.id)}
+                      onOpen={() => openFile(`/drawings/${d.id}`)}
+                      onMenu={(e) => setDrawingsMenu({ at: { x: e.clientX, y: e.clientY }, d })}
+                      title={`${SHEET_SIZES[d.paper as SheetSize]?.label ?? d.paper} · ${issued}${d.createdByName ? ` · by ${d.createdByName}` : ""}`}
+                    >
+                      <div className="sheet proposal-sheet">
+                        <ProposalThumb name={d.name} project={issued} portrait={false} />
+                      </div>
+                      <CardFoot kind="drawings" name={d.name} sub={`${tree.name} · Edited ${ago(d.updatedAt)}`} />
+                    </SelectCard>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         )}
         {/* Starter templates live inside a project (Aditya): picking one adds a room with its sketch and flowmap. */}
         {tab === "rooms" && edits("sketch") && !roomFilter && <TemplateStrip busy={busy} onPick={(t) => void fromTemplate({ kind: "starter", id: t.id, name: t.name })} onSeeAll={() => setRoomTemplates(true)} />}
@@ -672,6 +712,23 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           ]}
         />
       )}
+      {drawingsMenu && (
+        <ContextMenu
+          at={drawingsMenu.at}
+          label="Drawing package"
+          onClose={() => setDrawingsMenu(null)}
+          items={[
+            { label: "Open", onSelect: () => navigate(`/drawings/${drawingsMenu.d.id}`) },
+            ...(edits("flowmap")
+              ? ([
+                  { label: "Duplicate", onSelect: () => void api.duplicateDrawingPackage(drawingsMenu.d.id).then(() => load(), () => toast("Couldn't duplicate the drawing package.")) },
+                  "separator",
+                  { label: "Delete drawing package", danger: true, onSelect: () => void deleteDrawings(drawingsMenu.d).then((gone) => (gone ? load() : undefined)) },
+                ] satisfies MenuItem[])
+              : []),
+          ]}
+        />
+      )}
       {proposalMenu && (
         <ContextMenu
           at={proposalMenu.at}
@@ -758,6 +815,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                   { label: "From Template…", onSelect: () => setRoomTemplates(true) },
                   { label: "Flowmap", disabled: !tree.rooms.length, onSelect: () => headerFlowmap(projectMenu) },
                   { label: "Proposal…", onSelect: () => newProposal(tree.id) },
+                  ...(edits("flowmap") ? [{ label: "Drawing package", disabled: !tree.rooms.length, onSelect: () => void newDrawings(tree.id) }] : []),
                   "separator",
                 ] as const)
               : []),

@@ -65,7 +65,7 @@ export const TOURS: Record<TourId, TourStep[]> = {
     },
     {
       title: "Add what the job needs next",
-      body: "New Room starts a room. The arrow beside it adds a sketch, flowmap, BOM, proposal or invoice.",
+      body: "New Room starts a room. The arrow beside it adds a sketch, flowmap, BOM, proposal, drawing package or invoice.",
       art: "addMenu",
       target: ["project-new"],
       side: "bottom",

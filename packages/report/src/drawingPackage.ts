@@ -1,0 +1,304 @@
+import {
+  deviceSchedule,
+  formatLength,
+  issuePurposeLabel,
+  packageCables,
+  packagePart,
+  SHEET_SIZES,
+  sheetNumber,
+  signalName,
+  wallElevations,
+  type IssuePurpose,
+  type PackageContent,
+  type PackageFlowmap,
+  type PackagePart,
+  type PackagePartKind,
+  type ProductLookup,
+  type Revision,
+} from "@signal/core";
+import { fontWeight, palette, print } from "@signal/tokens";
+import { elevationSheets } from "./elevation";
+import { flowSheetSvg, sheetDrawingArea, sheetPage, sheetsDocument, sheetsHead, type DrawingSheetInput } from "./export";
+import { rackSvg } from "./rack";
+import { formatDate, paginate } from "./report";
+import { esc } from "./svg";
+
+/*
+ * A drawing package as printable sheets: a cover with the sheet index and the
+ * issues, then each part's sheets in order, all in the frame and title block
+ * of the single drawing sheets (export.ts).
+ */
+
+const P = palette.print;
+
+/** One time the package was sent out. */
+export interface PackageIssueRow extends Revision {
+  purpose: IssuePurpose;
+}
+
+export interface PackageRenderInput {
+  content: PackageContent;
+  name: string;
+  /** Every issue up to this one, oldest first. The last names the revision. */
+  issues: PackageIssueRow[];
+  /** Drawn from the flowmaps as they are now, which nobody has issued. */
+  draft: boolean;
+  logoUrl?: string | null;
+  locale?: string;
+  /** For a draft: its date in the title block. */
+  date?: string;
+}
+
+/** One sheet of the drawn package. */
+export interface PackageSheet {
+  /** The part it belongs to; null for the cover. */
+  blockId: string | null;
+  kind: "cover" | PackagePartKind;
+  /** "AV-301". */
+  number: string;
+  /** "Elevation · Front wall". */
+  title: string;
+  room: string;
+  /** For the page list. */
+  label: string;
+  html: string;
+  /** What is drawn, without the title block: two packages can be compared by it. */
+  drawing: string;
+}
+
+export interface PackageRender {
+  html: string;
+  head: string;
+  pages: PackageSheet[];
+  /** Parts with nothing to draw yet, such as the racks of a flowmap that has none. They take no sheet. */
+  empty: PackagePart[];
+  widthMm: number;
+  heightMm: number;
+}
+
+const none: ProductLookup = () => undefined;
+
+type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend" | "text">;
+
+/** The sheets of one part, without their numbers. `ctx` is what takes space on every sheet. */
+function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent, ctx: Pick<DrawingSheetInput, "paper" | "revisions">): Drawn[] {
+  const { design } = f;
+  const { unit, paper } = content.doc;
+  switch (part.kind) {
+    case "elevations":
+      return elevationSheets({ ...ctx, walls: wallElevations(design, none, content.deviceTypes).walls, unit, name: f.name });
+    case "flowmap":
+      return design.objects.length ? [{ svg: flowSheetSvg(design, none, paper), kind: "Signal flow", name: f.name }] : [];
+    case "racks":
+      return design.racks.length ? [{ svg: rackSvg(design, none), kind: "Rack layout", name: f.name }] : [];
+    case "devices":
+      return tables(
+        [
+          { label: "Tag", width: 9 },
+          { label: "Device", width: 27 },
+          { label: "Make and model", width: 27 },
+          { label: "Qty", width: 6 },
+          { label: "Location", width: 18 },
+          { label: "Height AFF", width: 13 },
+        ],
+        deviceSchedule(design, none, content.deviceTypes).map((d) => [d.ref, d.name, d.product || "Not chosen", String(d.quantity), d.location, d.heightMm === undefined ? "—" : `${formatLength(d.heightMm, unit)}${d.usual ? " (usual)" : ""}`]),
+        ctx,
+      ).map((svg) => ({ svg, text: true, kind: "Device schedule", name: f.name }));
+    case "cables":
+      return tables(
+        [
+          { label: "Cable", width: 8 },
+          { label: "From", width: 20 },
+          { label: "Port", width: 10 },
+          { label: "To", width: 20 },
+          { label: "Port", width: 10 },
+          { label: "Signal", width: 9 },
+          { label: "Cable type", width: 15 },
+          { label: "Length", width: 8 },
+        ],
+        packageCables(design, content).map((c) => [
+          c.id,
+          `${c.from.ref} ${c.from.device}`,
+          c.from.port,
+          `${c.to.ref} ${c.to.device}`,
+          c.to.port,
+          signalName(c.signal),
+          c.cableType || "Not chosen",
+          c.lengthM === undefined ? "—" : `${Number(c.lengthM.toFixed(1))} m`,
+        ]),
+        ctx,
+      ).map((svg) => ({ svg, text: true, kind: "Cable schedule", name: f.name }));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tables
+// ---------------------------------------------------------------------------
+
+const PT_MM = 25.4 / 72;
+const LINE_MM = print.type.body * PT_MM * print.line.normal;
+const PAD_MM = print.space[2];
+const HEAD_MM = 8;
+/** A letter's usual width, on the generous side so a row never needs more lines than it is given. */
+const CHAR_MM = print.type.body * PT_MM * 0.6;
+
+/** How many lines a cell takes, breaking only between words, as the browser does. */
+function linesOf(text: string, widthMm: number): number {
+  const max = Math.max(1, Math.floor((widthMm - 2 * PAD_MM) / CHAR_MM));
+  let lines = 1;
+  let used = 0;
+  for (const word of text.split(/\s+/)) {
+    if (used && used + 1 + word.length > max) (lines++, (used = 0));
+    // A word longer than the cell is broken across lines.
+    used += (used ? 1 : 0) + word.length;
+    while (used > max) (lines++, (used -= max));
+  }
+  return lines;
+}
+
+/** A schedule as tables, each filling a sheet. No rows, no sheets. */
+function tables(cols: { label: string; width: number }[], rows: string[][], ctx: Pick<DrawingSheetInput, "paper" | "revisions">): string[] {
+  if (!rows.length) return [];
+  const area = sheetDrawingArea(ctx);
+  const total = cols.reduce((s, c) => s + c.width, 0);
+  const height = (r: string[]) => Math.max(...r.map((v, i) => linesOf(v, (cols[i]!.width / total) * area.width))) * LINE_MM + 2 * PAD_MM;
+  const room = area.height - HEAD_MM;
+  const head = `<colgroup>${cols.map((c) => `<col style="width:${((c.width / total) * 100).toFixed(2)}%">`).join("")}</colgroup><tr>${cols.map((c) => `<th>${esc(c.label)}</th>`).join("")}</tr>`;
+  return paginate(rows, height, room, room).map((page) => `<table class="sched">${head}${page.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>`);
+}
+
+// ---------------------------------------------------------------------------
+// Cover and index
+// ---------------------------------------------------------------------------
+
+const INDEX_ROW_MM = 6;
+type IndexRow = Pick<PackageSheet, "number" | "title" | "room">;
+
+const indexTable = (rows: IndexRow[]) =>
+  `<table class="index"><tr><th>Sheet</th><th>Drawing</th><th>Room</th></tr>${rows.map((r) => `<tr><td>${esc(r.number)}</td><td>${esc(r.title)}</td><td>${esc(r.room)}</td></tr>`).join("")}</table>`;
+
+const issuesTable = (issues: PackageIssueRow[], locale: string) =>
+  `<table class="issues"><tr><th>Rev</th><th>Date</th><th>Issued</th><th>Description</th><th>By</th></tr>${[...issues]
+    .reverse()
+    .slice(0, COVER_ISSUES)
+    .map((r) => `<tr><td>${esc(r.rev)}</td><td>${esc(formatDate(`${r.date}T12:00:00Z`, locale).date)}</td><td>${esc(issuePurposeLabel(r.purpose))}</td><td>${esc(r.description)}</td><td>${esc(r.by)}</td></tr>`)
+    .join("")}</table>`;
+/** The newest issues the cover has room for. */
+const COVER_ISSUES = 8;
+
+const css = `
+.sched { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type.body}pt; line-height: ${print.line.normal}; }
+.sched th, .sched td { padding: ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.sched th, .index th, .issues th { color: ${P.grey}; font-size: ${print.type.caption}pt; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; }
+.sched th { height: ${HEAD_MM}mm; vertical-align: middle; border-bottom-color: ${P.ink}; }
+.cover-sheet { height: 100%; display: grid; grid-template-columns: 2fr 3fr; column-gap: ${print.space[13]}mm; text-align: left; }
+.cover-sheet .about { display: flex; flex-direction: column; min-width: 0; }
+.cover-sheet .logo { height: ${print.space[13]}mm; }
+.cover-sheet .logo img { display: block; max-width: 70%; height: 100%; object-fit: contain; object-position: left center; }
+.cover-sheet .logo span { font-size: ${print.type.title}pt; }
+.cover-sheet h1 { margin: auto 0 0; font-size: ${print.type.display}pt; line-height: ${print.line.title}; letter-spacing: ${print.tracking.display}; font-weight: ${fontWeight.regular}; overflow-wrap: anywhere; }
+.cover-sheet .what { margin: ${print.space[5]}mm 0 0; font-size: ${print.type.subtitle}pt; color: ${P.grey}; }
+.cover-sheet dl { display: grid; grid-template-columns: max-content 1fr; gap: ${print.space[2]}mm ${print.space[8]}mm; margin: ${print.space[13]}mm 0 0; font-size: ${print.type.emphasis}pt; }
+.cover-sheet dt { color: ${P.grey}; }
+.cover-sheet dd { margin: 0; overflow-wrap: anywhere; }
+.cover-sheet .lists { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.index, .issues { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type.body}pt; }
+.index th, .index td, .issues th, .issues td { height: ${INDEX_ROW_MM}mm; padding: 0 ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.index tr:first-child th, .issues tr:first-child th { border-bottom-color: ${P.ink}; }
+.index th:first-child { width: 14%; }
+.index th:nth-child(2) { width: 52%; }
+.issues th:first-child { width: 8%; }
+.issues th:nth-child(2) { width: 17%; }
+.issues th:nth-child(3) { width: 20%; }
+.issues th:last-child { width: 18%; }
+`;
+
+// ---------------------------------------------------------------------------
+
+export function renderPackage(input: PackageRenderInput): PackageRender {
+  const { content, issues, draft, locale = "en-US" } = input;
+  const { doc, project } = content;
+  const last = issues[issues.length - 1];
+  const size = SHEET_SIZES[doc.paper];
+  const revision = !last ? "—" : draft ? `After ${last.rev}` : last.rev;
+  const base = {
+    paper: doc.paper,
+    project: project.name,
+    status: draft || !last ? "Draft" : issuePurposeLabel(last.purpose),
+    revision,
+    date: draft || !last ? input.date : `${last.date}T12:00:00Z`,
+    locale,
+  };
+
+  const count = new Map<PackagePartKind, number>();
+  const sheets: PackageSheet[] = [];
+  const empty: PackagePart[] = [];
+  for (const part of doc.parts) {
+    const f = content.flowmaps[part.optionId];
+    if (!f) continue;
+    const drawn = drawPart(part, f, content, { paper: doc.paper });
+    if (!drawn.length) empty.push(part);
+    drawn.forEach((d, i) => {
+      const n = (count.get(part.kind) ?? 0) + 1;
+      count.set(part.kind, n);
+      const number = sheetNumber(packagePart(part.kind).hundred, n);
+      const room = f.roomCode ? `${f.roomName} (${f.roomCode})` : f.roomName;
+      // A schedule that runs over says which of its sheets this is.
+      const name = d.text && drawn.length > 1 ? `${d.name} (${i + 1} of ${drawn.length})` : d.name;
+      const title = [d.kind, name].filter(Boolean).join(" · ");
+      sheets.push({
+        blockId: part.id,
+        kind: part.kind,
+        number,
+        title,
+        room,
+        label: `${part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : packagePart(part.kind).label} · ${f.roomName}`,
+        html: sheetPage({ ...base, ...d, name, room, sheet: number }, part.id),
+        drawing: [f.roomName, d.kind, d.name, d.scale ?? "", d.legend ? JSON.stringify(d.legend) : "", d.svg].join("\n"),
+      });
+    });
+  }
+
+  // The cover keeps room for the issues; an index that doesn't fit runs on to sheets of its own.
+  const area = sheetDrawingArea({ paper: doc.paper });
+  const issueRows = Math.min(issues.length, COVER_ISSUES);
+  const issuesMm = issueRows ? (issueRows + 1) * INDEX_ROW_MM + print.space[10] : 0;
+  const first = Math.max(1, Math.floor((area.height - issuesMm) / INDEX_ROW_MM) - 1);
+  const rest = Math.max(1, Math.floor(area.height / INDEX_ROW_MM) - 1);
+  // The cover sheets are in the index too, and how many there are depends on its length.
+  let covers = 1;
+  while (sheets.length + covers > first + (covers - 1) * rest) covers++;
+  const all: IndexRow[] = [
+    ...Array.from({ length: covers }, (_, i) => ({ number: sheetNumber(0, i + 1), title: i ? "Sheet index, continued" : "Cover and sheet index", room: "" })),
+    ...sheets,
+  ];
+  const about = [
+    ["Client", project.client],
+    ["Site", project.site],
+    ["Prepared by", content.companyName],
+  ].filter(([, v]) => v);
+  const cover = `<div class="cover-sheet"><div class="about"><div class="logo">${
+    input.logoUrl ? `<img src="${esc(input.logoUrl)}" alt="">` : `<span>${esc(content.companyName)}</span>`
+  }</div><h1>${esc(doc.title || project.name)}</h1><p class="what">Drawing package · ${esc(base.status)}</p><dl>${about.map(([k, v]) => `<dt>${esc(k!)}</dt><dd>${esc(v!)}</dd>`).join("")}</dl></div><div class="lists">${indexTable(all.slice(0, first))}${
+    issueRows ? issuesTable(issues, locale) : ""
+  }</div></div>`;
+  const coverSheets = Array.from({ length: covers }, (_, i): PackageSheet => {
+    const { number, title } = all[i]!;
+    const from = first + (i - 1) * rest;
+    const body = i ? indexTable(all.slice(from, from + rest)) : cover;
+    return { blockId: null, kind: "cover", number, title, room: "", label: i ? "Index" : "Cover", html: sheetPage({ ...base, svg: body, text: true, kind: "", name: title, sheet: number }), drawing: body };
+  });
+
+  const pages = [...coverSheets, ...sheets];
+  const head = `${sheetsHead(doc.paper)}<style>${css}</style>`;
+  const title = [project.name, input.name, last && !draft ? `Rev ${last.rev}` : ""].filter(Boolean).join(" ");
+  return { html: sheetsDocument(head, pages.map((p) => p.html), title), head, pages, empty, widthMm: size.widthMm, heightMm: size.heightMm };
+}
+
+/** The numbers of the sheets in `now` that aren't in `then`, or are drawn differently. The cover follows from the rest, so it doesn't count. */
+export function changedSheets(then: PackageRender, now: PackageRender): { changed: string[]; removed: string[] } {
+  const was = new Map(then.pages.filter((p) => p.kind !== "cover").map((p) => [p.number, p.drawing]));
+  const is = now.pages.filter((p) => p.kind !== "cover");
+  const numbers = new Set(is.map((p) => p.number));
+  return { changed: is.filter((p) => was.get(p.number) !== p.drawing).map((p) => p.number), removed: [...was.keys()].filter((n) => !numbers.has(n)) };
+}
