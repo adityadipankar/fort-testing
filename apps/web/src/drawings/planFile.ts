@@ -2,6 +2,7 @@ import type { FloorPlan, PlanPicture, Point } from "@signal/core";
 import { api } from "../api";
 import type { CadAnswer } from "./cad.worker";
 import { pageSvg } from "./planSvg";
+import { turnedSize } from "./planTurn";
 
 /*
  * A floor plan file (Aditya, 2026-12-24): a PDF, whose pages keep their own
@@ -107,16 +108,34 @@ export async function openStoredPlan(plan: FloorPlan, link: string): Promise<Pla
   } catch {
     // It can still be shown.
   }
-  const page = imagePage(await loadImage(url), url);
-  // The size it was saved with: an SVG's own can be rounded.
-  return { ...page, svg, width: plan.width, height: plan.height, file: () => Promise.reject(new Error("It is stored already.")) };
+  // The size it was saved with: an SVG's own can be rounded, and a scan's is in pixels.
+  return { ...imagePage(await loadImage(url), url, plan.width, plan.height), svg, file: () => Promise.reject(new Error("It is stored already.")) };
 }
 
 /** A page as the lines that were kept of it. */
 export async function linesPage(svg: string, width: number, height: number): Promise<PlanPage> {
   const blob = new Blob([svg], { type: "image/svg+xml" });
   const url = URL.createObjectURL(blob);
-  return { ...imagePage(await loadImage(url), url), width, height, file: async () => ({ blob, picture: false }) };
+  return { ...imagePage(await loadImage(url), url, width, height), file: async () => ({ blob, picture: false }) };
+}
+
+/** A page that is a picture, turned clockwise about its middle. `blob` is the picture before it was. */
+export async function turnedPicture(blob: Blob, from: { width: number; height: number }, deg: number): Promise<PlanPage> {
+  const src = URL.createObjectURL(blob);
+  try {
+    const img = await loadImage(src);
+    const { width, height } = turnedSize(from, deg);
+    const k = Math.min(img.naturalWidth / from.width, PICTURE_PX / Math.max(width, height));
+    const { canvas, ctx } = canvasOf(width * k, height * k);
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate((deg * Math.PI) / 180);
+    ctx.drawImage(img, (-from.width * k) / 2, (-from.height * k) / 2, from.width * k, from.height * k);
+    const picture = await grayPicture(canvas, canvas.width, canvas.height);
+    const url = URL.createObjectURL(picture);
+    return { ...imagePage(await loadImage(url), url, width, height), file: async () => ({ blob: picture, picture: true }) };
+  } finally {
+    URL.revokeObjectURL(src);
+  }
 }
 
 const loadImage = (url: string) =>
@@ -159,8 +178,9 @@ async function grayPicture(img: CanvasImageSource, width: number, height: number
   return toBlob(canvas, "image/jpeg", 0.88);
 }
 
-function imagePage(img: HTMLImageElement, url: string): Omit<PlanPage, "file"> {
-  const [width, height] = [img.naturalWidth, img.naturalHeight];
+/** `width` and `height`: the page's own, when the picture of it has another number of pixels. */
+function imagePage(img: HTMLImageElement, url: string, width = img.naturalWidth, height = img.naturalHeight): Omit<PlanPage, "file"> {
+  const [kx, ky] = [img.naturalWidth / width, img.naturalHeight / height];
   return {
     width,
     height,
@@ -168,7 +188,7 @@ function imagePage(img: HTMLImageElement, url: string): Omit<PlanPage, "file"> {
     picture: async (crop, w, h) => {
       const { canvas, ctx } = canvasOf(w, h);
       try {
-        ctx.drawImage(img, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, crop.x * kx, crop.y * ky, crop.width * kx, crop.height * ky, 0, 0, canvas.width, canvas.height);
         return pictureOf(canvas);
       } catch {
         // From storage that doesn't let its pixels be read.

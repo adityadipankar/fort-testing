@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { formatLength, gridStepMm, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
+import { formatLength, gridStepMm, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, tiltOf, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
@@ -8,11 +8,12 @@ import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { createPortal } from "react-dom";
 import { besideLine } from "./besideLine";
 import { cropAround, CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
-import { findRoom, linesPage, openPlanFile, openStoredPlan, MAX_SVG_BYTES, uploadPackagePlan, type PageFile, type PlanFile, type PlanPage } from "./planFile";
+import { findRoom, linesPage, openPlanFile, openStoredPlan, MAX_SVG_BYTES, turnedPicture, uploadPackagePlan, type PageFile, type PlanFile, type PlanPage } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
 import { OpeningMarks, OpeningTools } from "./OpeningTools";
 import { PlanLooks } from "./PlanLooks";
-import { extrasOf, goneFrom, keptPart, layerOutline, outlineOf, readPlanShapes, thinFor, writePlanShapes } from "./planShapes";
+import { extrasOf, goneFrom, keptPart, layerOutline, outlineOf, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
+import { pointTurner, toLevel, turnPlanShapes } from "./planTurn";
 import { usePlanLines, type PlanLines } from "./usePlanLines";
 import { useOpenings, type Openings } from "./useOpenings";
 import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
@@ -40,6 +41,9 @@ function lastUnit(): LengthUnit | undefined {
 
 /** A drawing with the architect's own layers and lines, never traced. */
 export const isCad = (name: string) => /\.(dwg|dxf)$/i.test(name);
+
+/** Fine enough to see how a drawing is turned. */
+const TILT_PX = 700;
 
 const NO_OPENINGS: PlanOpening[] = [];
 
@@ -149,6 +153,69 @@ export function FloorPlanSteps({
     thinned.current = key;
     if (next !== svg) void showLines(next, l.width, page?.height ?? l.height);
   };
+  // ── Straighten ──────────────────────────────────────────────────────────
+  /** The page before it was first turned, and by how much it is by now: turned from there each time, it stays sharp. */
+  const before = useRef<{ lines: PlanShapes | null; blob: Blob | null; width: number; height: number; deg: number } | null>(null);
+  /** The ends of a wall that should be level or upright, while they are being clicked. */
+  const [level, setLevel] = useState<Point[] | null>(null);
+  /** How far the drawing seems to be off. */
+  const [tilt, setTilt] = useState<number | null>(null);
+  const placed = useRef(stored?.placed);
+  const cropNow = useRef(crop);
+  cropNow.current = crop;
+  const straighten = async (by: number) => {
+    setLevel(null);
+    setTilt(null);
+    if (!page || !crop || busy || Math.abs(by) < 0.01) return;
+    setBusy(true);
+    setError("");
+    try {
+      const was = (before.current ??= { lines: lines.lines, blob: lines.lines ? null : await (await fetch(page.url)).blob(), width: page.width, height: page.height, deg: 0 });
+      const deg = was.deg + by;
+      const turned = was.lines && turnPlanShapes(was.lines, deg);
+      const next = turned ? await linesPage(writePlanShapes(turned, lines.gone), turned.width, turned.height) : await turnedPicture(was.blob!, was, deg);
+      if (!live.current) return;
+      was.deg = deg;
+      latest.current = "";
+      thinned.current = "";
+      making.current = next.file();
+      if (turned) {
+        lines.swap(turned);
+        whole.current = Promise.resolve({ blob: new Blob([writePlanShapes(turned, new Set())], { type: "image/svg+xml" }), picture: false });
+      }
+      setPage(next);
+      setEdited(true);
+      const to = pointTurner(by, page, next);
+      if (crop.width >= page.width && crop.height >= page.height) setCrop((fitted.current = { x: 0, y: 0, width: next.width, height: next.height }));
+      else if (cut) cropTo(shape.map(to), false, next);
+      else {
+        // What is straight now takes less room than it did, so the same frame, a little wider, still has all of it.
+        const mid = to({ x: crop.x + crop.width / 2, y: crop.y + crop.height / 2 });
+        const [w, h] = [crop.width, crop.height].map((v) => v / Math.cos((by * Math.PI) / 180) / 2) as [number, number];
+        const [x, y] = [Math.max(0, mid.x - w), Math.max(0, mid.y - h)];
+        setCrop({ x, y, width: Math.min(next.width, mid.x + w) - x, height: Math.min(next.height, mid.y + h) - y });
+      }
+      if (!cut) setShape(shape.map(to));
+      setRoom(room.map(to));
+      setEnds(ends.map(to));
+      openings.turn(to);
+      placed.current = placed.current?.map((p) => ({ ...p, ...to(p), angle: ((((p.angle + by) % 360) + 540) % 360) - 180 }));
+    } catch {
+      if (live.current) setError("Couldn't straighten this drawing. Try again.");
+    } finally {
+      if (live.current) setBusy(false);
+    }
+  };
+  useEffect(() => {
+    if (step !== "crop" || !page || before.current) return;
+    let on = true;
+    // A sheet's own frame is straight whichever way the building stands, so with a crop only that counts.
+    const part = cropNow.current ?? { x: 0, y: 0, width: page.width, height: page.height };
+    const k = TILT_PX / Math.max(part.width, part.height);
+    void page.picture(part, part.width * k, part.height * k).then((p) => on && setTilt(p && tiltOf(p)), () => undefined);
+    return () => void (on = false);
+  }, [step, page]);
+
   // ── Open ────────────────────────────────────────────────────────────────
   const live = useRef(true);
   /** Start on a page from its own lines, or from the picture of it. */
@@ -159,6 +226,7 @@ export function FloorPlanSteps({
     if (!live.current) return;
     whole.current = kept && Promise.resolve(blob ? { blob, picture: false } : kept);
     making.current = whole.current;
+    before.current = null;
     thinned.current = "";
     const off = all && extrasOf(all);
     startLines(all, off ?? undefined);
@@ -171,6 +239,8 @@ export function FloorPlanSteps({
   const treatAsScan = (on: boolean) => {
     const was = opened.current;
     setScan(on);
+    // It is read from the file again, as it lies there.
+    if (was?.kept?.picture && page && before.current) (setCrop((fitted.current = { x: 0, y: 0, width: was.page.width, height: was.page.height })), setCropped(false), setShape([]), setShapeOpen(true), setRoom([]), setEnds([]), setLength(""), setMeasured(false));
     // Only a page that came as a picture changes; lines are traced as they are.
     if (was?.kept?.picture) void readPage(was.page, was.kept, !on);
   };
@@ -221,7 +291,7 @@ export function FloorPlanSteps({
         // With what was deleted at hand, its layers can be switched on again.
         const all = await fetch(source.full).then(async (r) => (r.ok ? readPlanShapes(await r.text()) : null)).catch(() => null);
         const gone = all && goneFrom(all, kept);
-        if (!live.current || !gone) return;
+        if (!live.current || !gone || before.current) return;
         startLines(all, gone);
         setHasWhole(true);
       }, fail);
@@ -283,12 +353,12 @@ export function FloorPlanSteps({
   };
   const cut = shaping && !shapeOpen && shape.length >= 3 ? shape : undefined;
   /** The frame goes around the shape. */
-  const cropTo = (points: Point[], open: boolean) => {
+  const cropTo = (points: Point[], open: boolean, on = page) => {
     setShape(points);
-    if (open || !page || points.length < 3) return;
+    if (open || !on || points.length < 3) return;
     const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
     const [x, y] = [Math.max(0, Math.min(...xs)), Math.max(0, Math.min(...ys))];
-    const [width, height] = [Math.min(page.width, Math.max(...xs)) - x, Math.min(page.height, Math.max(...ys)) - y];
+    const [width, height] = [Math.min(on.width, Math.max(...xs)) - x, Math.min(on.height, Math.max(...ys)) - y];
     // Three corners in a line keep nothing.
     if (width > 0 && height > 0) (setCrop({ x, y, width, height }), setCropped(true));
   };
@@ -325,12 +395,18 @@ export function FloorPlanSteps({
     setBusy(true);
     setError("");
     const shown = !stored && !cropped && closed ? cropAround(room, mmPerUnit, page) : crop;
-    const rest = { width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, room: room.length >= 3 ? room : [], openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
+    const rest = { ...(placed.current ? { placed: placed.current } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, room: room.length >= 3 ? room : [], openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
       if (!picture && blob.size > MAX_SVG_BYTES) throw new Error("This drawing is too large to draw on a sheet. Go back to Clean up and switch off layers, or delete what the sheet doesn't need.");
       const cut = edited && lines.gone.size > 0;
+      if (stored && before.current?.deg) {
+        // Both the page and what was kept of it are new files.
+        const [key, full] = await Promise.all([uploadPackagePlan(packageId, blob), cut ? whole.current!.then((w) => (w.blob.size > MAX_SVG_BYTES ? undefined : uploadPackagePlan(packageId, w.blob))) : undefined]);
+        if (live.current) onDone({ ...stored, ...rest, key, full }, blob);
+        return;
+      }
       if (stored) {
         const from = stored.full ?? stored.key;
         // Everything brought back is the page as it was first stored.
@@ -362,6 +438,7 @@ export function FloorPlanSteps({
   const mayNext = !!page && (step === "lines" ? lines.gone.size < (lines.lines?.shapes.length ?? 0) : step === "crop" || (!!mmPerUnit && !(measured && ends.length > 0 && !(lengthMm > 0))));
   const go = (to: Step) => {
     setCorner(null);
+    setLevel(null);
     if (step === "lines") fitCrop();
     if (step === "crop") thin();
     openings.letGo();
@@ -383,6 +460,7 @@ export function FloorPlanSteps({
       e.preventDefault();
       // Leave what they were in the middle of first.
       if (step === "openings" && openings.letGo()) return;
+      if (level) return setLevel(null);
       if (corner !== null) setCorner(null);
       else if (step === "room" && byHand && room.length) setRoom([]);
       else if (step === "crop" && shaping && shapeOpen && shape.length) setShape([]);
@@ -491,8 +569,24 @@ export function FloorPlanSteps({
               )}
             </>
           )}
-          {step === "crop" && page && crop && (
+          {step === "crop" && level && (
             <>
+              <p>{level.length ? "Now click further along the same wall. The drawing turns until it is straight." : "Click a point on a wall that should run straight across or straight up. A long wall works best."}</p>
+              <button type="button" className="btn" onClick={() => setLevel(null)}>
+                Leave it as it is
+              </button>
+            </>
+          )}
+          {step === "crop" && !level && page && crop && (
+            <>
+              {tilt && (
+                <div className="fp-tilt">
+                  <p>This drawing looks turned by {Math.abs(tilt)}°.</p>
+                  <button type="button" className="btn" disabled={busy} onClick={() => void straighten(tilt)}>
+                    Straighten it
+                  </button>
+                </div>
+              )}
               <div className="seg" role="group" aria-label="Crop to">
                 <button type="button" className={shaping ? "" : "on"} aria-pressed={!shaping} onClick={() => shaping && anyShape(false)}>
                   Rectangle
@@ -516,6 +610,11 @@ export function FloorPlanSteps({
               {(crop.width < page.width || crop.height < page.height) && (
                 <button type="button" className="btn" onClick={() => (setCrop({ x: 0, y: 0, width: page.width, height: page.height }), setCropped(true), setShaping(false))}>
                   Whole page
+                </button>
+              )}
+              {(lines.lines || traced) && (
+                <button type="button" className="btn" disabled={busy} title="Turn the drawing until a wall you point out is straight" onClick={() => setLevel([])}>
+                  Straighten by a wall
                 </button>
               )}
             </>
@@ -621,11 +720,11 @@ export function FloorPlanSteps({
             openings={openings}
             page={page}
             crop={crop}
-            step={step}
+            step={level ? "scale" : step}
             unit={unit}
             mmPerUnit={mmPerUnit}
-            ends={ends}
-            shaping={step === "crop" && shaping}
+            ends={level ?? ends}
+            shaping={step === "crop" && shaping && !level}
             cut={cut}
             room={step === "crop" ? shape : room}
             byHand={step === "crop" ? shapeOpen : byHand}
@@ -633,7 +732,7 @@ export function FloorPlanSteps({
             corner={corner}
             onCorner={setCorner}
             onCrop={(c) => (setCrop(c), setCropped(true))}
-            onEnds={measure}
+            onEnds={level ? (p) => (p.length === 2 ? void straighten(toLevel(p[0]!, p[1]!)) : setLevel(p)) : measure}
             onRoom={step === "crop" ? (p) => cropTo(p, shapeOpen) : setRoom}
             onClosed={step === "crop" ? () => (setShapeOpen(false), cropTo(shape, false)) : () => (setByHand(false), setNotFound(false))}
             onInside={step === "crop" ? () => setCorner(null) : (p) => void pickRoom(p)}

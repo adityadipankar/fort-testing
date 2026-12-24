@@ -2702,6 +2702,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-look-head .trace { margin-left: auto; color: var(--text-secondary); }
 .fp-look-paper { flex: 1; min-height: 0; overflow: hidden; border-radius: var(--radius-md); background: var(--bg-page); }
 .fp-look-paper svg { display: block; width: 100%; height: 100%; }
+.fp-tilt { flex-basis: 100%; }
+.fp-tilt .btn { margin-top: var(--gap-sm); }
 .fp-ask { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap-md); }
 .fp-ask p { flex-basis: 100%; margin: 0; }
 .fp-measure { position: absolute; display: flex; align-items: center; gap: var(--gap-sm); padding: var(--inset-sm); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); cursor: var(--cursor-arrow); }
