@@ -42,7 +42,7 @@ export interface PlanFrame {
   scaleLabel: string;
 }
 
-type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "width" | "height" | "sheet">>;
+type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "width" | "height" | "sheet">>;
 type Pt = { x: number; y: number };
 
 /** How thick a traced wall is drawn: the outline only says where its inside face is. */
@@ -219,6 +219,14 @@ export function planOnSheet(plan: FloorPlan, space: { width: number; height: num
 export const planRoom = (plan: Shown, f: PlanFrame) =>
   plan.room.length < 3 ? "" : `<path class="fp-walls" d="M${plan.room.map((p) => planToPaper(plan, f, p)).map((p) => `${n2(p.x)} ${n2(p.y)}`).join("L")}Z" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
 
+/** What of an odd-shaped crop's frame isn't in it, as blank paper. */
+export function planCut(plan: Shown, f: PlanFrame): string {
+  if (!plan.cropShape) return "";
+  // A hair past the frame, or the drawing would show along its edge.
+  const [x, y, w, h] = [f.x - 0.1, f.y - 0.1, f.width + 0.2, f.height + 0.2];
+  return `<path class="fp-cut" fill="${P.white}" fill-rule="evenodd" pointer-events="none" d="M${n2(x)} ${n2(y)}h${n2(w)}v${n2(h)}h${n2(-w)}z${ring(plan.cropShape.map((p) => planToPaper(plan, f, p)))}"/>`;
+}
+
 /** A veil over everything but the room and its walls, so the rooms next door stay in sight without competing with it. */
 export function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
   const fade = plan.fade ?? DEFAULT_FADE;
@@ -394,7 +402,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   return (
     open +
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
-    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planFade(plan, f) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, f)}</svg>` : ""}${devicesSvg(plan, f, space, placed)}</svg>`
+    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planFade(plan, f) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, f)}</svg>` : ""}${planCut(plan, f)}${devicesSvg(plan, f, space, placed)}</svg>`
   );
 }
 

@@ -53,6 +53,7 @@ export function usePlanCrop({
   canEdit,
   onPlace,
   onLock,
+  onShape,
 }: {
   placing: ReturnType<typeof usePlanPlacing>;
   /** The part whose sheet is picked. */
@@ -60,6 +61,8 @@ export function usePlanCrop({
   canEdit: boolean;
   onPlace: (part: PackagePart, next: Placing) => void;
   onLock: (part: string, locked: boolean) => void;
+  /** Crop a plan that isn't cropped to a rectangle. */
+  onShape: (part: PackagePart) => void;
 }) {
   const [cropping, show] = useState<Cropping | null>(null);
   /** The same, for what runs between two renders. */
@@ -111,6 +114,8 @@ export function usePlanCrop({
     // A traced plan has no page to crop: it is the room.
     if (!s?.plan.unlocked || isClean(s.plan)) return;
     setDevice(null);
+    // An odd shape is changed corner by corner.
+    if (s.plan.cropShape) return onShape(s.part);
     setCropping({ part, crop: s.plan.crop, view: viewOf(s.plan.crop, s.space) });
   };
   const finish = (keep: boolean) => {
