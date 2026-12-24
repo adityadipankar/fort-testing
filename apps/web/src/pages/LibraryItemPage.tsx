@@ -1,5 +1,6 @@
 import { editLibrary, libraryCellText, libraryTypeChoices, type LibraryField, type Pricing, type Product, type TeamTier } from "@signal/core";
 import { useEffect, useMemo, useState } from "react";
+import { nameFileTab } from "../analytics";
 import { api } from "../api";
 import { ProductIdentity, ProductPricing, ProductSpecs, productTitle } from "../editor/ProductFields";
 import { Field, TextField } from "../editor/PropertiesPanel";
@@ -33,6 +34,11 @@ export function LibraryItemPage({ itemId }: { itemId: string }) {
     window.addEventListener("beforeunload", away);
     return () => window.removeEventListener("beforeunload", away);
   }, [dirty]);
+
+  const title = item && productTitle(item);
+  useEffect(() => {
+    if (title) nameFileTab(title);
+  }, [title]);
 
   if (failed) return <div className="gaps">Couldn't load the catalog. Refresh to try again.</div>;
   if (!items) return <div className="empty">Loading…</div>;

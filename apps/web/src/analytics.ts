@@ -15,7 +15,7 @@ import { setErrorUser } from "./sentry";
 export { track } from "@signal/analytics";
 
 /** Pages titled with a customer's file name: the files, and the links clients open. */
-export const isNamedPage = (path: string) => /^\/((options|boms|proposals|invoices|review|p|i)\/[^/]|rooms\/[^/]+\/survey)/.test(path);
+export const isNamedPage = (path: string) => /^\/((options|boms|proposals|invoices|review|p|i)\/[^/]|library\/items\/|rooms\/[^/]+\/survey)/.test(path);
 
 /** Tell analytics the address is about to change (router.ts). */
 export const leavingFor = (to: string) => beforePage(to.replace(/[?#].*$/, ""));
@@ -56,6 +56,7 @@ export function screenName(path: string): string {
     "/rooms/:id/survey": "Sketch",
     "/boms/:id": "BOM",
     "/proposals/:id": "Proposal",
+    "/library/items/:id": "Catalog item",
     "/invoices": "Invoices",
     "/invoices/:id": "Invoice",
     "/p/:id": "Client proposal",
