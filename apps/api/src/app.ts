@@ -24,7 +24,9 @@ import {
   freezeSheetCosts,
   keepProducts,
   keepTiers,
+  lockBudget,
   withoutTiers,
+  TeamDeviceTypes,
   TeamTiers,
   keepLockedIds,
   bomToCsv,
@@ -113,6 +115,7 @@ import {
   bomView,
   linkedBoms,
   putBomView,
+  teamTiers,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -533,6 +536,7 @@ const TeamSettingsInput = z.object({
   minMarginPercent: z.number().min(0).max(99).nullable().optional(),
   priceStaleDays: PriceStaleDays.nullable().optional(),
   tiers: TeamTiers.nullable().optional(),
+  deviceTypes: TeamDeviceTypes.nullable().optional(),
   labourRates: z
     .array(LabourRate)
     .max(20)
@@ -2757,7 +2761,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
       Object.entries(outcome.flowmaps).map(async ([optionId, design]) => {
         const o = await getOption(db, optionId);
         if (o.version !== input.flowmaps[optionId]!.version) throw new ConflictError(`${o.name} was just edited. Try again.`, o.version);
-        return { optionId, version: o.version, design: { ...design, comments: o.design.comments } };
+        const tier = teamTiers(input.pricing).find((t) => t.id === outcome.tiers[optionId]);
+        // The budget is approved: from here on the flowmap shows these products, and its tiers are settled.
+        const settled = lockBudget(design, { ...(tier ? { tier: tier.id, name: tier.name } : {}), client: waiting.name, at: new Date().toISOString() });
+        return { optionId, version: o.version, design: { ...settled, comments: o.design.comments } };
       }),
     );
     const { saved } = await approveChoice(db, waiting.id, { designs, by, client: waiting.name }).catch(choiceMoved);
@@ -3309,6 +3316,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (design.bomNotes === undefined && current.design.bomNotes) design = { ...design, bomNotes: current.design.bomNotes };
     if (design.moreBoms === undefined && current.design.moreBoms) design = { ...design, moreBoms: current.design.moreBoms };
     design = keepTiers(current.design, design);
+    if (design.budgetLock === undefined && current.design.budgetLock) design = { ...design, budgetLock: current.design.budgetLock };
     if (design.revisions === undefined && current.design.revisions) design = { ...design, revisions: current.design.revisions };
     // Locked cable and device IDs stay as issued; IDs of deleted things are retired (core idLock.ts).
     design = keepLockedIds(current.design, design);

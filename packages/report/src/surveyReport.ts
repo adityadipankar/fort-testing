@@ -16,6 +16,7 @@ import {
   type Pricing,
   type ProductLookup,
   type RoomDesign,
+  drawnDesign,
 } from "@signal/core";
 import { palette, print } from "@signal/tokens";
 import { docFontCss, type DocFont } from "./docFont";
@@ -304,7 +305,7 @@ export function surveyReportHtml(input: SurveyReportInput): string {
         [plural(d.objects.length, "device", "devices"), plural(d.connections.length, "cable run", "cable runs")].join(" · "),
       )}</p><p class="dnote">Each area is a column of devices, inputs on the left and outputs on the right. Lines are cable runs, labeled with the cable and its length; dashed lines have no cable chosen yet.</p>`,
       cols: 1,
-      draw: (w, h) => flowSvg(d, lookup, { aspect: w / h }),
+      draw: (w, h) => flowSvg(drawnDesign(d, lookup, option.pricing), lookup, { aspect: w / h }),
     });
 
     // ── Cable schedule ───────────────────────────────────────────────────

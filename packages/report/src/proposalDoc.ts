@@ -52,6 +52,8 @@ import {
   type RichNode,
   type RoomDesign,
   bomView,
+  budgetOpen,
+  drawnDesign,
   pricedBomId,
 } from "@signal/core";
 import { colors, fontWeight, opacity, palette, print } from "@signal/tokens";
@@ -605,6 +607,8 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
   const budget = isBudgetProposal(source);
   const totalWord = budget ? "Budget estimate" : "Indicative total";
   const { doc, project, lookup } = input;
+  // Until the client approves a budget, drawings show what each device is, not the product.
+  const toDraw = (id: string) => drawnDesign(input.flowmaps[id]!.design, lookup, input.pricing, budgetOpen(source.flowmaps[id]!.design, source.pricing));
   const locale = input.locale ?? "en-US";
   const portrait = doc.orientation === "portrait";
   const { widthMm: W, heightMm: H } = paperMm(doc.paper, doc.orientation);
@@ -709,7 +713,7 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
     ...shownFlowmaps.map((id) => input.flowmaps[id]!.roomId),
   ]);
   const firstSketch = blocks.flatMap((b) => (b.kind === "sketch" ? [input.rooms[b.roomId]!.survey] : [])).find((s) => !isBlankSketch(s));
-  const firstFlow = shownFlowmaps[0] ? input.flowmaps[shownFlowmaps[0]]!.design : undefined;
+  const firstFlow = shownFlowmaps[0] ? toDraw(shownFlowmaps[0]) : undefined;
   const roomName = (roomId: string) => input.rooms[roomId]?.name ?? "Room";
   type Steps = Omit<PricedTotals, "total">;
   // The steps from the lines to the total: a discount, when there is one, then tax on what's left.
@@ -1143,7 +1147,7 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
           section: `${room} · Flowmap`,
           toc: { title: `${room} · ${f.name}` },
           html: `${drawingTitle(room, "flowmap", hide.has("kind") ? null : `Flowmap · ${f.name}${b.note?.trimStart().startsWith("*") ? "*" : ""}`)}${col.html}
-               <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${top}mm;height:${mm(col.drawH)}">${flowSvg(d, lookup, { aspect: col.drawW / col.drawH, keys: !!bundled })}</div>`,
+               <div class="fig" style="left:${mm(col.drawLeft)};right:7mm;top:${top}mm;height:${mm(col.drawH)}">${flowSvg(toDraw(b.optionId), lookup, { aspect: col.drawW / col.drawH, keys: !!bundled })}</div>`,
         });
         // More bundles than the page has room for: the whole list on the next one.
         if (bundled?.left)

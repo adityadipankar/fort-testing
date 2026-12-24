@@ -107,6 +107,8 @@ interface Props extends CanvasActions {
   /** Id of the area, rack or object hovered in the layers panel: outlined on the canvas too. */
   hoverId?: string | null;
   lookup: (id: string) => Product | undefined;
+  /** `lookup` gives kinds of device rather than products: the budget is still open. */
+  kinds?: boolean;
   selection: Selection;
   /** Several things selected at once (shift-click, a drag box or a group); empty otherwise. */
   multi?: MapItem[];
@@ -1524,7 +1526,7 @@ export function Canvas(p: Props) {
   };
   // As in Figma, things light up as the drag box reaches them, before it is let go.
   const boxed: ReadonlySet<string> = marquee ? new Set(marqueeHits(marquee).map((h) => h.id)) : NONE_BOXED;
-  const cardProps = { zoom: view.z, openDevices: p.openDevices, litPorts, loads, design, lookup, connected, portStates, selection, multiIds, hoverId: p.hoverId ?? null, boxed, readOnly, picking: p.picking, actions, checks: p.checks, rackDrag, rackDrop, wire: wireProps };
+  const cardProps = { zoom: view.z, openDevices: p.openDevices, litPorts, loads, design, lookup, kinds: p.kinds, connected, portStates, selection, multiIds, hoverId: p.hoverId ?? null, boxed, readOnly, picking: p.picking, actions, checks: p.checks, rackDrag, rackDrop, wire: wireProps };
 
   // Area names stay the same size on screen at every zoom, like frame names
   // in Figma: the label is scaled back by the inverse of the canvas zoom.
@@ -1896,6 +1898,7 @@ interface CardProps {
   /** What the drag box would pick right now: outlined as if hovered. */
   boxed: ReadonlySet<string>;
   lookup: (id: string) => Product | undefined;
+  kinds?: boolean;
   connected: Set<string>;
   /** Connected ports: the state of their cable (worst first, when several). */
   portStates: Map<string, CableState>;
@@ -2024,10 +2027,10 @@ function ProductBlock({ object, c }: { object: DeviceObject; c: CardProps }) {
     const desc = product.brand ? `${product.brand} · ${product.name}` : product.model || product.sku ? product.name : null;
     return (
       <div className="card-product">
-        <Logo brand={product.brand} name={product.name} size="card" />
+        {!c.kinds && <Logo brand={product.brand} name={product.name} size="card" />}
         <div className="grow">
           <div className="model ellipsis" title={model}>{model}</div>
-          {desc ? <div className="desc ellipsis" title={desc}>{desc}</div> : <div className="desc unset ellipsis">Brand and model not set</div>}
+          {desc ? <div className="desc ellipsis" title={desc}>{desc}</div> : !c.kinds && <div className="desc unset ellipsis">Brand and model not set</div>}
         </div>
       </div>
     );
@@ -2201,7 +2204,7 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
       }}
     >
       <div className="rack-dev-head">
-        {prod && <Logo brand={prod.brand} name={prod.name} size={half ? "sm" : "md"} />}
+        {prod && !c.kinds && <Logo brand={prod.brand} name={prod.name} size={half ? "sm" : "md"} />}
         <div className="grow">
           <div className="name">
             <span className="ellipsis" title={obj.name}>{obj.name}</span>

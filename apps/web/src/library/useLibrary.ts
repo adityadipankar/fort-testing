@@ -1,4 +1,4 @@
-import { DEFAULT_CURRENCY, DEFAULT_TIERS, PRICE_STALE_DAYS, type Product, type TeamTier } from "@signal/core";
+import { DEFAULT_CURRENCY, DEFAULT_TIERS, PRICE_STALE_DAYS, type Product, type TeamDeviceTypes, type TeamTier } from "@signal/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { announceLibraryChange } from "./libraryNews";
@@ -14,6 +14,7 @@ export interface LibrarySettings {
   staleDays: number;
   tiers: readonly TeamTier[];
   currency: string;
+  deviceTypes?: TeamDeviceTypes;
 }
 
 /**
@@ -97,7 +98,7 @@ export function useLibrary() {
       Promise.all([api.library(), api.team().then((t) => t.settings, () => undefined)]).then(
         ([list, s]) => {
           // The team's tiers and age for old prices come with the items, so nothing flashes first.
-          setSettings({ staleDays: s?.priceStaleDays ?? PRICE_STALE_DAYS, tiers: s?.tiers ?? DEFAULT_TIERS, currency: s?.currency ?? DEFAULT_CURRENCY });
+          setSettings({ staleDays: s?.priceStaleDays ?? PRICE_STALE_DAYS, tiers: s?.tiers ?? DEFAULT_TIERS, currency: s?.currency ?? DEFAULT_CURRENCY, deviceTypes: s?.deviceTypes });
           const mine = new Map(latest.current.map((p) => [p.id, p]));
           const kept = list.filter((p) => !dirty.current.has(p.id) || mine.has(p.id)).map((p) => (dirty.current.has(p.id) ? mine.get(p.id)! : p));
           const known = new Set(kept.map((p) => p.id));
@@ -157,5 +158,24 @@ export function useLibrary() {
   /** Changes the server already has (a merge). */
   const replace = useCallback((next: Product[]) => setItems(next), [setItems]);
 
-  return { items, latest, settings, failed, saveState, loads, load, flush, change, undo, redo, remove, replace };
+  /** Save the team's changes to device types. They show at once, and go back if they can't be saved. */
+  const setDeviceTypes = useCallback(
+    async (next: TeamDeviceTypes) => {
+      const was = settings.deviceTypes;
+      setSettings((s) => ({ ...s, deviceTypes: next }));
+      setSaveState("saving");
+      try {
+        await api.updateTeamSettings({ deviceTypes: Object.keys(next).length ? next : null });
+        setSaveState("saved");
+        return true;
+      } catch {
+        setSettings((s) => (s.deviceTypes === next ? { ...s, deviceTypes: was } : s));
+        setSaveState("saved");
+        return false;
+      }
+    },
+    [settings.deviceTypes],
+  );
+
+  return { items, latest, settings, setDeviceTypes, failed, saveState, loads, load, flush, change, undo, redo, remove, replace };
 }

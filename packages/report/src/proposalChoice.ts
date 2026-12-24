@@ -104,6 +104,8 @@ export function proposalChoiceOffer(input: PricedInput): ChoiceOffer | null {
 export interface ChoiceOutcome {
   /** The flowmaps it changes, with the chosen products on them. */
   flowmaps: Record<string, RoomDesign>;
+  /** The tier each of those flowmaps ends up in. Missing: a mix. */
+  tiers: Record<string, string>;
   sums: ProposalSums | null;
   /** Items that can't be made as chosen: the device or the alternative is gone since. */
   missing: string[];
@@ -111,8 +113,14 @@ export interface ChoiceOutcome {
   issues: { flowmap: string; severity: Issue["severity"]; message: string }[];
 }
 
+/** The one tier a flowmap is in after a choice. Devices that are the same as Standard in it count too. Undefined for a mix. */
+function wholeTier(groups: readonly { offered: readonly string[]; picked: string }[]): string | undefined {
+  const tier = groups.find((g) => g.picked !== BASE_TIER)?.picked ?? BASE_TIER;
+  return groups.every((g) => g.picked === tier || (g.picked === BASE_TIER && !g.offered.includes(tier))) ? tier : undefined;
+}
+
 export function applyChoice(input: PricedInput, picks: ChoicePicks): ChoiceOutcome {
-  const out: ChoiceOutcome = { flowmaps: {}, sums: null, missing: [], issues: [] };
+  const out: ChoiceOutcome = { flowmaps: {}, tiers: {}, sums: null, missing: [], issues: [] };
   const left = new Set(Object.keys(picks).filter((id) => picks[id] !== BASE_TIER));
   const touched = new Set(Object.keys(picks).map((id) => id.slice(0, id.indexOf(":"))));
   const flowmaps = { ...input.flowmaps };
@@ -128,6 +136,8 @@ export function applyChoice(input: PricedInput, picks: ChoicePicks): ChoiceOutco
     }
     const next = settled(f.design, chosen);
     out.flowmaps[f.id] = next.design;
+    const tier = wholeTier(tierGroups(f.design, input.pricing).map((g) => ({ offered: g.tiers, picked: picks[itemId(f.id, g)] ?? BASE_TIER })));
+    if (tier) out.tiers[f.id] = tier;
     flowmaps[f.id] = { ...f, design: next.design };
     out.issues.push(
       ...next.problems.map((p) => ({ flowmap: f.name, severity: "error" as const, message: p.message })),

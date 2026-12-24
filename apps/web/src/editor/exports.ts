@@ -1,4 +1,4 @@
-import { ADVANCED_EXPORT_FORMATS, bomTable, sheetBom, type BomSheetDoc, cableSchedule, cableScheduleTable, generateBom, latestRevision, productLookup, type Pricing, type ProductLookup, type RoomDesign } from "@signal/core";
+import { ADVANCED_EXPORT_FORMATS, bomTable, sheetBom, type BomSheetDoc, cableSchedule, cableScheduleTable, generateBom, latestRevision, productLookup, type Pricing, type ProductLookup, type RoomDesign, drawnDesign } from "@signal/core";
 import type { ItemKind } from "@signal/client";
 import {
   designXml,
@@ -103,11 +103,13 @@ export async function exportFlowmap(
   const name = fileName([...base(ctx), "Flowmap"], EXT[format]);
   // Trunks or separate cables, as the map shows them (View › Bundle cables).
   const { bundle } = getMapView();
-  const svg = () => flowDrawingSvg(design, lookup, { title: title(ctx), bundle, transparent: format === "png" && opts?.transparent, margin: opts?.margin });
+  // The drawing shows what the flowmap shows: kinds of device until a budget is approved. Tables keep the products.
+  const drawn = drawnDesign(design, lookup, ctx.pricing);
+  const svg = () => flowDrawingSvg(drawn, lookup, { title: title(ctx), bundle, transparent: format === "png" && opts?.transparent, margin: opts?.margin });
   if (format === "png" || format === "jpeg") await downloadImage(name, svg(), format, opts?.scale);
   else if (format === "svg") downloadSvg(name, svg());
-  else if (format === "dxf") downloadDxf(name, flowDxf(design, lookup, { title: title(ctx), bundle }));
-  else if (format === "vsdx") downloadVsdx(name, flowVsdx(design, lookup, { title: title(ctx), bundle }));
+  else if (format === "dxf") downloadDxf(name, flowDxf(drawn, lookup, { title: title(ctx), bundle }));
+  else if (format === "vsdx") downloadVsdx(name, flowVsdx(drawn, lookup, { title: title(ctx), bundle }));
   else if (format === "xml") downloadXml(name, designXml(design, lookup, { kind: "flowmap", project: ctx.project, room: ctx.room, name: ctx.name, revision: ctx.revision }));
   else if (format === "html") {
     const tables =
@@ -121,7 +123,7 @@ export async function exportFlowmap(
   } else {
     const paper = opts?.paper ?? "A3";
     printHtml(
-      drawingSheetHtml({ svg: flowSheetSvg(design, lookup, paper, { bundle }), paper, kind: "Flowmap", project: ctx.project, room: ctx.room?.name, name: ctx.name, revision: ctx.revision, sheet: ctx.sheet, revisions: design.revisions }),
+      drawingSheetHtml({ svg: flowSheetSvg(drawn, lookup, paper, { bundle }), paper, kind: "Flowmap", project: ctx.project, room: ctx.room?.name, name: ctx.name, revision: ctx.revision, sheet: ctx.sheet, revisions: design.revisions }),
       name.replace(/\.pdf$/, ""),
     );
   }

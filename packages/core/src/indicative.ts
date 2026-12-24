@@ -515,7 +515,7 @@ class Indicative {
     let d = this.d;
     const groups = new Map<string, Product[]>();
     for (const p of library) {
-      const g = libraryGroup(p);
+      const g = libraryGroup(p, this.input.pricing?.deviceTypes);
       if (g.known) groups.set(g.key, [...(groups.get(g.key) ?? []), p]);
     }
     for (const id of new Set(d.objects.flatMap((o) => (o.productId ? [o.productId] : [])))) d = this.fromLibrary(d, id, groups);
@@ -550,7 +550,7 @@ class Indicative {
   /** The library's product on the drawing for Standard, and its picks for the other tiers. */
   private fromLibrary(design: RoomDesign, productId: string, groups: ReadonlyMap<string, Product[]>): RoomDesign {
     const product = design.products[productId];
-    const g = product && libraryGroup(product);
+    const g = product && libraryGroup(product, this.input.pricing?.deviceTypes);
     const items = g?.known ? groups.get(g.key) : undefined;
     if (!product || !items) return design;
     const using = design.objects.filter((o) => o.productId === productId);
@@ -582,7 +582,7 @@ class Indicative {
     let products = d.products;
     const racks = d.racks.map((r) => {
       const p = r.productId?.startsWith("type_") ? products[r.productId] : undefined;
-      const pick = p && this.standard(groups.get(libraryGroup(p).key));
+      const pick = p && this.standard(groups.get(libraryGroup(p, this.input.pricing?.deviceTypes).key));
       if (!pick) return r;
       products = { ...products, [pick.id]: inDesign(pick) };
       return { ...r, productId: pick.id };
@@ -596,7 +596,7 @@ class Indicative {
     const connections = d.connections.map((c) => {
       const p = c.cable.productId ? products[c.cable.productId] : undefined;
       if (p?.priceUnit !== "meter") return c;
-      const pick = this.standard(groups.get(libraryGroup(p).key)?.filter((x) => x.priceUnit === "meter"));
+      const pick = this.standard(groups.get(libraryGroup(p, this.input.pricing?.deviceTypes).key)?.filter((x) => x.priceUnit === "meter"));
       if (!pick) return c;
       products = { ...products, [pick.id]: inDesign(pick) };
       return { ...c, cable: { ...c.cable, productId: pick.id } };

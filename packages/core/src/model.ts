@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SpecValue } from "./deviceSpecs";
 import { LengthUnit } from "./units";
 
 /**
@@ -139,6 +140,8 @@ export const Product = z.object({
   /** Screen diagonal in inches, for displays, video walls and projection screens. */
   screenInches: z.number().positive().max(2000).optional(),
   description: z.string().optional(),
+  /** What it says for its device type's specs, by spec id (deviceTypes.ts). Brand and screen size have fields of their own. */
+  specs: z.record(z.string().max(40), SpecValue).optional(),
   /** Sell price: what the client pays per unit (per metre for per-metre cables). Zero while nobody has entered a price yet. */
   unitPrice: Money.default({ amount: 0, currency: "USD" }),
   priceUnit: PriceUnit.default("each"),
@@ -623,6 +626,18 @@ export const IdLock = z.object({
 });
 export type IdLock = z.infer<typeof IdLock>;
 
+/** The budget a client approved for a flowmap. */
+export const BudgetLock = z.object({
+  /** The team's tier, when every device has the same one. Missing: a mix. */
+  tier: z.string().max(40).optional(),
+  /** What that tier was called when it was approved. */
+  name: z.string().max(40).optional(),
+  /** Who approved it, for the client. */
+  client: z.string().max(200),
+  at: z.string().max(40),
+});
+export type BudgetLock = z.infer<typeof BudgetLock>;
+
 export const RoomDesign = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION).default(SCHEMA_VERSION),
   sketch: Sketch.default({ shapes: [], fixtures: [], annotations: [] }),
@@ -667,6 +682,8 @@ export const RoomDesign = z.object({
     .optional(),
   /** Budget tiers, by the id of the product on the drawing (tiers.ts). Absent: none, or a build that doesn't know them. */
   tiers: z.record(z.string(), ProductTiers).optional(),
+  /** The budget the client approved: tiers are settled and the flowmap shows its products (flowmapKinds.ts). Absent or null: still open (null kept apart so an older app doesn't undo a reopening). */
+  budgetLock: BudgetLock.nullable().optional(),
   /** Cable and device IDs locked once issued (idLock.ts). Absent or null: not locked (null kept apart so an unlock isn't undone by an older app). */
   idLock: IdLock.nullable().optional(),
   /** The revision table printed on drawing sheets, oldest first. Absent: none. */

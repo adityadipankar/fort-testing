@@ -1,5 +1,7 @@
 import { CATEGORY_LABEL } from "./bom";
-import { guessItemType, guessScreenInches, itemTypeOf } from "./itemTypeGuess";
+import type { TeamDeviceTypes } from "./deviceSpecs";
+import { deviceKind, kindMatches, type DeviceKind } from "./deviceTypes";
+import { guessItemType, itemTypeOf } from "./itemTypeGuess";
 import type { DeviceObject, Product, RoomDesign } from "./model";
 import type { ProductLookup } from "./ops";
 import { priceAge, libraryKey } from "./priceList";
@@ -9,9 +11,9 @@ import { alternativeTiers, matchPorts, setAlternative, teamTiers } from "./tiers
 /**
  * Budget tiers in the team library.
  *
- * Items of the same kind form a group: the same built-in item type (which
- * already carries a display's size), or, without one, the same category and
- * about the same screen size. Groups are worked out from the items each time,
+ * Items of the same kind form a group: the same device type with the same
+ * specs set on the flowmap, such as a display's size (deviceTypes.ts). Groups
+ * are worked out from the items each time,
  * never stored. An item is filed under one or more tiers (`Product.tierIds`;
  * Standard when nobody has said), any number of items can share a tier, in the
  * team's own order there (`Product.tierRanks`), and a flowmap takes its
@@ -60,30 +62,17 @@ export interface LibraryGroupName {
   label: string;
   /** False when only the category is known, so the items may not be alike at all. */
   known: boolean;
+  /** Its device type and the specs that have to match, for devices. */
+  kind?: DeviceKind;
 }
 
-/** Screens without a built-in type count as alike when their sizes round to the same step, in inches. */
-const SIZE_STEP: Partial<Record<Product["category"], number>> = { display: 5, screen: 10 };
-
-// Reading a kind from a name takes a few dozen patterns, and a library can hold thousands of items that rarely change.
-const known = new WeakMap<Product, LibraryGroupName>();
-
-/** The group an item belongs to. */
-export function libraryGroup(p: Product): LibraryGroupName {
-  let g = known.get(p);
-  if (!g) known.set(p, (g = findGroup(p)));
-  return g;
-}
-
-function findGroup(p: Product): LibraryGroupName {
+/** The group an item belongs to, under the team's device types. */
+export function libraryGroup(p: Product, team?: TeamDeviceTypes): LibraryGroupName {
+  const kind = deviceKind(p, team);
+  if (kind) return { key: kind.key, label: kind.label, known: true, kind };
+  // Cables have no specs to set: each built-in type is a kind.
   const type = itemTypeOf(guessItemType(p));
   if (type) return { key: type.id, label: type.name, known: true };
-  const size = guessScreenInches(p);
-  const step = SIZE_STEP[p.category];
-  if (size && step) {
-    const about = Math.max(step, Math.round(size / step) * step);
-    return { key: `${p.category}|${about}`, label: `${CATEGORY_LABEL[p.category]}, about ${about}"`, known: true };
-  }
   return { key: p.category, label: `${CATEGORY_LABEL[p.category]}, type not set`, known: false };
 }
 
@@ -98,10 +87,10 @@ export interface LibraryGroup extends LibraryGroupName {
 }
 
 /** The library grouped by kind: known kinds first, in the order of their label. */
-export function libraryGroups(items: readonly Product[], tiers: readonly TeamTier[], pricing?: Pricing): LibraryGroup[] {
+export function libraryGroups(items: readonly Product[], tiers: readonly TeamTier[], pricing?: Pricing, deviceTypes = pricing?.deviceTypes): LibraryGroup[] {
   const groups = new Map<string, LibraryGroup>();
   for (const p of items) {
-    const name = libraryGroup(p);
+    const name = libraryGroup(p, deviceTypes);
     let g = groups.get(name.key);
     if (!g) groups.set(name.key, (g = { ...name, items: [], order: {}, picks: {}, missing: [] }));
     g.items.push(p);
@@ -167,8 +156,8 @@ export interface LibraryReadiness {
   picked: number;
 }
 
-export function libraryReadiness(items: readonly Product[], tiers: readonly TeamTier[], now = new Date(), staleDays = PRICE_STALE_DAYS): LibraryReadiness {
-  const groups = libraryGroups(items, tiers);
+export function libraryReadiness(items: readonly Product[], tiers: readonly TeamTier[], now = new Date(), staleDays = PRICE_STALE_DAYS, deviceTypes?: TeamDeviceTypes): LibraryReadiness {
+  const groups = libraryGroups(items, tiers, undefined, deviceTypes);
   const current = items.filter((p) => !p.discontinued);
   return {
     groups,
@@ -217,11 +206,30 @@ export function portsMissing(design: RoomDesign, objects: readonly DeviceObject[
   return [...new Set(lost)];
 }
 
-/** The items of the library a product can be compared with: its group, when its kind is known or someone filed it under a tier. */
-export function comparable(product: Product, groups: ReadonlyMap<string, LibraryGroup>): LibraryGroup | undefined {
-  const g = groups.get(libraryGroup(product).key);
-  if (!g || g.known) return g;
-  return g.items.some((p) => (p.tierIds || p.budgetTier) && sameItem(p, product)) ? g : undefined;
+/**
+ * The items of the library a product can be compared with: those of its device
+ * type that match every spec set on the flowmap. One whose type can't be told
+ * is compared within its category, when someone filed it under a tier.
+ */
+export function comparable(product: Product, groups: ReadonlyMap<string, LibraryGroup>, pricing?: Pick<Pricing, "deviceTypes">): LibraryGroup | undefined {
+  const mine = libraryGroup(product, pricing?.deviceTypes);
+  const { kind } = mine;
+  if (!kind) {
+    const g = groups.get(mine.key);
+    return !g || g.known || g.items.some((p) => (p.tierIds || p.budgetTier) && sameItem(p, product)) ? g : undefined;
+  }
+  const exact = groups.get(mine.key);
+  // A spec nobody has set on the device matches any value, so several groups can do.
+  const more = [...groups.values()].filter((g) => g !== exact && g.kind && kindMatches(kind, g.kind));
+  const [first, ...rest] = exact ? [exact, ...more] : more;
+  if (!first || !rest.length) return first;
+  const all: LibraryGroup = { ...first, ...mine, items: [...first.items], order: { ...first.order }, picks: { ...first.picks }, missing: [] };
+  for (const g of rest) {
+    all.items.push(...g.items);
+    for (const [tier, list] of Object.entries(g.order)) all.order[tier] = [...(all.order[tier] ?? []), ...list];
+    all.picks = { ...g.picks, ...all.picks };
+  }
+  return all;
 }
 
 /** The first in the team's order that is still made and has a port for every cable; one with a price before any without. */
@@ -239,12 +247,13 @@ export function firstThatFits(design: RoomDesign, using: readonly DeviceObject[]
  */
 export function tierFill(design: RoomDesign, library: readonly Product[], lookup: ProductLookup, pricing?: Pricing): TierFill[] {
   const others = alternativeTiers(pricing);
-  if (!others.length || !library.length) return [];
+  // Once the client has approved a budget there are no other tiers to fill.
+  if (!others.length || !library.length || design.budgetLock) return [];
   const groups = new Map(libraryGroups(library, teamTiers(pricing), pricing).map((g) => [g.key, g]));
   const out: TierFill[] = [];
   for (const productId of new Set(design.objects.flatMap((o) => (o.productId ? [o.productId] : [])))) {
     const product = design.products[productId] ?? lookup(productId);
-    const g = product && comparable(product, groups);
+    const g = product && comparable(product, groups, pricing);
     if (!product || !g) continue;
     const using = design.objects.filter((o) => o.productId === productId);
     for (const tier of others) {

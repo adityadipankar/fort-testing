@@ -2381,6 +2381,22 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .lib-search { margin-top: 0; width: var(--size-field-min-w); }
 .lib-tools .filter-chip { gap: var(--gap-xs); padding: 0 var(--inset-md); max-width: none; background: none; }
 .lib-tools .filter-chip:not(.on) { color: var(--text-warning); border-color: var(--border-warning); }
+/* The catalog's Device types section: the types on the left, the one picked on the right. */
+.device-types { display: grid; grid-template-columns: var(--size-popover-sm) minmax(0, 1fr); gap: var(--gap-xl); align-items: start; }
+.device-types-list { display: flex; flex-direction: column; gap: var(--gap-md); }
+.device-types-list .search { margin-top: 0; }
+.device-types-scroll { height: calc(100vh - 5 * var(--size-topbar)); overflow-y: auto; }
+.device-types-group { padding: var(--inset-md) var(--inset-sm) var(--inset-xs); }
+.device-type { display: flex; flex-direction: column; gap: var(--gap-md); }
+.device-type p { margin: 0; }
+.device-specs { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border-default); }
+.device-specs li { display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-md) 0; border-bottom: 1px solid var(--border-default); }
+.device-specs .grow { min-width: 0; }
+.device-specs .seg { flex: none; }
+.device-spec-unset { color: var(--text-warning); }
+.device-spec-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-sm); }
+.device-spec-new > * { flex: none; width: auto; }
+.lib-sections { flex: none; }
 .lib-empty-note { margin-bottom: var(--gap-sm); }
 /* The library's spreadsheet (library/LibraryGrid.tsx). Rows have one fixed height: the grid only draws the ones in view and counts on it. */
 .lib-count { white-space: nowrap; }

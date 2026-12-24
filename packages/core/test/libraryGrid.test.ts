@@ -39,7 +39,7 @@ describe("library groups", () => {
     expect(libraryGroup(item("a")).key).toBe(libraryGroup(item("b", { name: "Slim screen", screenInches: 64.5 })).key);
     expect(libraryGroup(item("a")).key).not.toBe(libraryGroup(item("c", { name: '75" display' })).key);
     // 50" has no built-in type: it goes by its size.
-    expect(libraryGroup(item("d", { name: '50" display' }))).toMatchObject({ key: "display|50", known: true });
+    expect(libraryGroup(item("d", { name: '50" display' }))).toMatchObject({ label: 'Display, 50"', known: true });
     expect(libraryGroup(item("e", { name: "Thing", category: "accessory" }))).toMatchObject({ key: "accessory", known: false });
   });
 
