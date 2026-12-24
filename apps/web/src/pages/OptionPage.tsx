@@ -1422,7 +1422,6 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               tier={teamTiers(ed.pricing).find((t) => t.id === popup.tier)}
               anchor={popup.at}
               onPick={pick.product}
-              onRemoveFromLibrary={(id) => void ed.removeFromLibrary(id)}
               onTake={async (id) => {
                 const item = await ed.takeFromCatalog(id);
                 if (item) pick.product(item);

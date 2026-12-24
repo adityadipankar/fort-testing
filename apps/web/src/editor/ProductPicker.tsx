@@ -27,7 +27,6 @@ export function ProductPicker({
   tier,
   anchor,
   onPick,
-  onRemoveFromLibrary,
   onTake,
   onClose,
 }: {
@@ -40,7 +39,6 @@ export function ProductPicker({
   tier?: TeamTier;
   anchor: Anchor;
   onPick: (p: Product) => void;
-  onRemoveFromLibrary: (id: string) => void;
   /** Add a Rigg catalog product to the library and use it. */
   onTake: (catalogId: string) => Promise<void>;
   onClose: () => void;
@@ -111,15 +109,6 @@ export function ProductPicker({
         </div>
       </span>
       {kind !== "type" && <span className="price">{productPrice(p)}</span>}
-      {kind === "lib" && (
-        <button
-          className="icon-btn"
-          title="Remove from team library (flowmaps that use it keep their copy)"
-          onClick={(e) => (e.stopPropagation(), onRemoveFromLibrary(p.id))}
-        >
-          <Icon name="trash" size="xs" />
-        </button>
-      )}
     </div>
   );
   return (

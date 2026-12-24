@@ -485,17 +485,6 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     },
     [flash],
   );
-  const removeFromLibrary = useCallback(
-    async (id: string) => {
-      try {
-        await api.deleteLibraryItem(id);
-        setLibrary((l) => l.filter((x) => x.id !== id));
-      } catch {
-        flash("Couldn't remove it from the library");
-      }
-    },
-    [flash],
-  );
 
   return {
     option,
@@ -506,7 +495,6 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     saveToLibrary,
     editInLibrary,
     takeFromCatalog,
-    removeFromLibrary,
     lookup,
     design,
     cableIdPattern,
