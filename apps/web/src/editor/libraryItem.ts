@@ -26,17 +26,3 @@ export function hasStandardValues(product: Product, item: Product, quantity?: nu
     (quantity === undefined || quantity === (item.defaultQuantity ?? 1))
   );
 }
-
-const flowmaps = (n: number) => `${n} flowmap${n === 1 ? "" : "s"}`;
-
-/** What saving a catalog item does, said before it's done. */
-export function usesText(u: { flowmaps: number; projects: number; approved: number; noAccess: number }): string {
-  const stays = [u.approved && `${flowmaps(u.approved)} already approved`, u.noAccess && `${flowmaps(u.noAccess)} you can't edit`].filter(Boolean).join(" and ");
-  return [
-    `This item is used in ${flowmaps(u.flowmaps)}${u.projects > 1 ? ` across ${u.projects} projects` : ""}. Saving changes it in the catalog and in ${u.flowmaps === 1 ? "that flowmap" : "all of them"}.`,
-    "A price, cost, install time or quantity someone set for a job stays.",
-    stays && `Not changed: ${stays}.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
-}

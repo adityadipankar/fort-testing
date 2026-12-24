@@ -17,6 +17,7 @@ import {
 } from "@signal/core";
 import type { Db } from "./client";
 import { NotFoundError } from "./repo";
+import { noteLibraryEdits } from "./libraryUpdates";
 import { catalogContributions, catalogProducts, catalogTakes, libraryItems, teams, type CatalogSharing } from "./schema";
 
 /**
@@ -240,8 +241,10 @@ export async function takeFromCatalog(db: Db, teamId: string, id: string, userId
       .values({ teamId, key, facts: taken })
       .onConflictDoUpdate({ target: [catalogTakes.teamId, catalogTakes.key], set: { facts: sql`${catalogTakes.facts} || excluded.facts`, updatedAt: new Date() } });
     const item = held ? fillFromCatalog(held.data, facts) : productFromCatalog(facts, `lib_${randomUUID().replace(/-/g, "").slice(0, 16)}`);
-    if (held) await tx.update(libraryItems).set({ data: item, updatedAt: new Date() }).where(eq(libraryItems.id, held.id));
-    else await tx.insert(libraryItems).values({ id: item.id, teamId, category: item.category, data: item, createdBy: userId });
+    if (held) {
+      await tx.update(libraryItems).set({ data: item, updatedAt: new Date() }).where(eq(libraryItems.id, held.id));
+      await noteLibraryEdits(tx, teamId, [{ before: held.data, after: item }]);
+    } else await tx.insert(libraryItems).values({ id: item.id, teamId, category: item.category, data: item, createdBy: userId });
     await syncContributions(tx, teamId, [item.id]);
     return { item, added: !held };
   });

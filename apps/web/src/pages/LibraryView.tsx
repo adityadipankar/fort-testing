@@ -310,7 +310,7 @@ export function LibraryView({
         {label}
       </button>
     );
-  // A price list changes the library alone, not the flowmaps, so it stays on the library's own page.
+  // A supplier's price list is about the whole library, so it stays on the library's own page.
   const importButton = !viewerSeat && !onOpen && (
     <button
       type="button"

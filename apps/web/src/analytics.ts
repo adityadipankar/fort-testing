@@ -202,8 +202,8 @@ export const API_EVENTS: Record<string, Mapper> = {
   setOptionStatus: (args) => ["flowmap_status", { status: a<string>(args, 1) }],
   markReviewed: () => ["sketch_changes_reviewed"],
   saveLibraryItem: () => ["library_item_save"],
-  saveLibraryItemEverywhere: () => ["library_item_save"],
   deleteLibraryItem: () => ["library_item_delete"],
+  reviewLibraryUpdate: (args) => ["library_update_review", { changes: a<{ attributes?: unknown[] }>(args, 1)?.attributes?.length ?? 0 }],
   takeFromCatalog: () => ["catalog_product_add"],
   setCatalogSharing: (args) => ["catalog_sharing", { on: Boolean(a<{ on?: boolean }>(args, 0)?.on) }],
   // Sharing and approval

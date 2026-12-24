@@ -138,42 +138,56 @@ describe("team library", () => {
     expect(bom.lines[0]).toMatchObject({ brand: "Acme", model: "CS-6", quantity: 1 });
   });
 
-  it("carries an edit to every open flowmap that uses the item, and no further", async () => {
-    const a = await signUp("every-a@one.test");
-    const b = await signUp("every-b@two.test");
-    const item = { ...speaker, id: "ev_spk", unitCost: { amount: 9000, currency: "USD" } };
-    const saved = await (await a("/library/ev_spk", "PUT", item)).json();
-    const flowmap = async (who: typeof a, product: object) => {
+  it("asks the flowmaps that use an edited item to review it, and changes none by itself", async () => {
+    const a = await signUp("review-a@one.test");
+    const b = await signUp("review-b@two.test");
+    const saved = await (await a("/library/rv_spk", "PUT", { ...speaker, id: "rv_spk" })).json();
+    const flowmap = async (who: typeof a, key = "rv_spk", product: object = saved) => {
       const project = await (await who("/projects", "POST", { name: "P" })).json();
       const room = await (await who(`/projects/${project.id}/rooms`, "POST", { name: "R" })).json();
       const o = await (await who(`/rooms/${room.id}/options`, "POST", { name: "A" })).json();
       const design = {
         areas: [{ id: "a1", name: "Ceiling", kind: "ceiling" }],
-        objects: [{ id: "o1", ref: "SP-01", name: "Speaker", objectType: "ceiling_speaker", placement: { kind: "area", areaId: "a1" }, productId: "ev_spk" }],
-        products: { ev_spk: product },
+        objects: [{ id: "o1", ref: "SP-01", name: "Speaker", objectType: "ceiling_speaker", placement: { kind: "area", areaId: "a1" }, productId: key }],
+        products: { [key]: { ...product, id: key } },
       };
       expect((await who(`/options/${o.id}/design`, "PUT", { baseVersion: o.version, design })).status).toBe(200);
       return o.id as string;
     };
-    const copy = async (who: typeof a, id: string) => (await (await who(`/options/${id}`)).json()).design.products.ev_spk;
-    const plain = await flowmap(a, saved);
-    const priced = await flowmap(a, { ...saved, unitPrice: { amount: 15000, currency: "USD" } });
-    const approved = await flowmap(a, saved);
-    for (const status of ["bom_review", "approved"]) expect((await a(`/options/${approved}/status`, "POST", { status })).status).toBe(200);
-    const theirs = await flowmap(b, saved);
+    const updates = async (who: typeof a, id: string) => (await who(`/options/${id}/library-updates`)).json();
+    const plain = await flowmap(a);
+    const separate = await flowmap(a, "pd_own");
+    const other = await flowmap(a, "pd_other", { ...saved, model: "ZZ-1" });
+    const theirs = await flowmap(b);
+    expect(await updates(a, plain)).toEqual([]);
 
-    expect(await (await a("/library/ev_spk/uses")).json()).toEqual({ flowmaps: 2, projects: 2, approved: 1, noAccess: 0 });
-    const res = await (await a("/library/ev_spk/everywhere", "PUT", { ...saved, model: "CS-9", unitPrice: { amount: 21000, currency: "USD" }, budgetTier: "premium" })).json();
-    expect(res).toMatchObject({ flowmaps: 2, item: { model: "CS-9", budgetTier: "premium" } });
-    expect(await copy(a, plain)).toMatchObject({ model: "CS-9", unitPrice: { amount: 21000 } });
-    // The job's own price stays.
-    expect(await copy(a, priced)).toMatchObject({ model: "CS-9", unitPrice: { amount: 15000 } });
-    expect((await copy(a, approved)).model).toBe("CS-6");
-    expect((await copy(b, theirs)).model).toBe("CS-6");
-    // How it was before can be brought back.
-    expect((await (await a(`/options/${plain}/versions`)).json()).versions.length).toBeGreaterThan(0);
+    // Filing it under a tier is nothing to review; a new model and price are.
+    await a("/library/rv_spk", "PUT", { ...saved, budgetTier: "premium" });
+    expect(await updates(a, plain)).toEqual([]);
+    const usd = (amount: number) => ({ amount, currency: "USD" });
+    expect((await a("/library/save", "POST", { items: [{ ...saved, model: "CS-9", unitPrice: usd(21000) }] })).status).toBe(200);
+    const [u] = await updates(a, plain);
+    expect(u).toMatchObject({ productId: "rv_spk", before: { model: "CS-6", unitPrice: usd(18000) }, item: { model: "CS-9", unitPrice: usd(21000) } });
+    expect(await updates(a, separate)).toMatchObject([{ productId: "pd_own", item: { id: "rv_spk", model: "CS-9" } }]);
+    expect(await updates(a, other)).toEqual([]);
+    expect(await updates(b, theirs)).toEqual([]);
+    expect((await (await a(`/options/${plain}`)).json()).design.products.rv_spk.model).toBe("CS-6");
 
-    expect((await b("/library/ev_spk/uses")).status).toBe(404);
-    expect((await b("/library/ev_spk/everywhere", "PUT", saved)).status).toBe(404);
+    // Answered one by one; a copy of the flowmap has the same left to answer.
+    const review = (attributes: string[], seen: object) => a(`/options/${plain}/library-updates`, "POST", { productId: "rv_spk", attributes, seen });
+    expect((await review(["model"], u.item)).status).toBe(200);
+    expect(await updates(a, plain)).toMatchObject([{ before: { model: "CS-9", unitPrice: usd(18000) } }]);
+    const twin = await (await a(`/options/${plain}/duplicate`, "POST", {})).json();
+    expect(await updates(a, twin.id)).toMatchObject([{ before: { model: "CS-9", unitPrice: usd(18000) } }]);
+
+    // A price list import made while the old price was on screen is still to review.
+    expect((await a("/library/import", "POST", { source: "List", items: [{ ...saved, model: "CS-9", unitPrice: usd(22000) }] })).status).toBe(200);
+    await review(["price"], u.item);
+    expect(await updates(a, plain)).toMatchObject([{ before: { unitPrice: usd(21000) }, item: { unitPrice: usd(22000) } }]);
+    await review(["price"], { ...u.item, unitPrice: usd(22000) });
+    expect(await updates(a, plain)).toEqual([]);
+
+    expect((await b(`/options/${plain}/library-updates`)).status).toBe(404);
+    expect((await review(["nonsense"], u.item)).status).toBe(400);
   });
 });

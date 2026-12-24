@@ -1,5 +1,5 @@
 import { ApiError, mergeDesigns, type Option, type ProjectTree, type Room } from "@signal/client";
-import {
+import { acceptLibraryChanges, libraryChanges, takeAttributes, type LibraryAttribute, type LibraryUpdate,
   DEFAULT_CABLE_ID_PATTERN,
   resolvePricing,
   type Pricing,
@@ -453,38 +453,69 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     [flash, library, apply],
   );
   /**
-   * Save an item edited in the catalog, there and in every flowmap that uses
-   * it. The server changes this one too, so what's unsaved here goes first and
-   * its copy is read back.
+   * Library items used here that were edited since this flowmap last took or
+   * turned down their values. Only for someone who can change the flowmap.
    */
+  const [libraryUpdates, setLibraryUpdates] = useState<LibraryUpdate[]>([]);
+  const canReview = loaded && kind === "flowmap" && !readOnly;
+  const loadLibraryUpdates = useCallback(async () => {
+    if (!canReview) return setLibraryUpdates([]);
+    // Not worth a message: they're asked for again when the window is next looked at.
+    await api.libraryUpdates(optionId).then(setLibraryUpdates, () => undefined);
+  }, [canReview, optionId]);
+  useEffect(() => {
+    void loadLibraryUpdates();
+    const onFocus = () => void loadLibraryUpdates();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [loadLibraryUpdates]);
+  const rates = option?.pricing?.labourRates;
+  const libraryChanged = useMemo(() => (design && canReview ? libraryChanges(design, libraryUpdates, rates) : []), [design, canReview, libraryUpdates, rates]);
+  /** Accept changes made in the catalog (one step undo takes back), or ignore them: this flowmap isn't asked about them again. */
+  const reviewLibrary = useCallback(
+    async (picks: { update: LibraryUpdate; attributes: LibraryAttribute[] }[], accept: boolean) => {
+      if (!latest.current) return;
+      if (accept) apply(picks.reduce((d, p) => acceptLibraryChanges(d, p.update, p.attributes), latest.current));
+      setLibraryUpdates((all) =>
+        all.map((u) => {
+          const pick = picks.find((p) => p.update.productId === u.productId);
+          return pick ? { ...u, before: takeAttributes(u.before, pick.update.item, pick.attributes) } : u;
+        }),
+      );
+      try {
+        // Accepted values are saved first, so they can't be marked as reviewed and then lost.
+        if (accept && !(await flush())) throw new Error("not saved");
+        await Promise.all(picks.map((p) => api.reviewLibraryUpdate(optionId, { productId: p.update.productId, attributes: p.attributes, seen: p.update.item })));
+      } catch {
+        flash("Couldn't save your answer. Check the connection and try again.");
+        await loadLibraryUpdates();
+      }
+    },
+    [apply, flush, optionId, flash, loadLibraryUpdates],
+  );
+  /** Save an item edited in the catalog's window. The flowmaps that use it, this one too, are asked to review what changed. */
   const saveCatalogItem = useCallback(
     async (item: Product, fresh: boolean) => {
       try {
-        if (fresh) {
-          const [saved] = await api.saveLibraryItems([item]);
-          setLibrary((l) => [...l, saved!]);
-          flash(`Added ${[saved!.brand, saved!.model].filter(Boolean).join(" ") || saved!.name} to the catalog`);
-          return true;
-        }
-        if (!(await flush())) return false;
-        const { item: saved, flowmaps } = await api.saveLibraryItemEverywhere(item);
-        setLibrary((l) => [...l.filter((x) => x.id !== saved.id), saved]);
-        flash(`Updated ${[saved.brand, saved.model].filter(Boolean).join(" ") || saved.name}${flowmaps ? ` in ${flowmaps} flowmap${flowmaps === 1 ? "" : "s"}` : ""}`);
-        // Already saved: if this can't be read now, the live room brings it.
-        await api.option(optionId).then((o) => receive.current({ type: "saved", version: o.version, design: o.design, status: o.status, by: null }), () => undefined);
+        const [saved] = await api.saveLibraryItems([item]);
+        const title = [saved!.brand, saved!.model].filter(Boolean).join(" ") || saved!.name;
+        setLibrary((l) => [...l.filter((x) => x.id !== saved!.id), saved!]);
+        flash(fresh ? `Added ${title} to the catalog` : `Saved ${title} to the catalog`);
+        void loadLibraryUpdates();
         return true;
       } catch {
         return false;
       }
     },
-    [flash, flush, optionId],
+    [flash, loadLibraryUpdates],
   );
   /** Read the library again after items were removed, merged or marked in the catalog. */
   const libraryEdited = useCallback(
     async (changed: ReadonlySet<string>) => {
       if (changed.size) await api.library().then(setLibrary, () => flash("Couldn't read the catalog again. Refresh to see your changes."));
+      void loadLibraryUpdates();
     },
-    [flash],
+    [flash, loadLibraryUpdates],
   );
   /** Put a Rigg catalog product in the team's library and hand back the item, or null when it failed. */
   const takeFromCatalog = useCallback(
@@ -509,6 +540,8 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     library,
     saveToLibrary,
     saveCatalogItem,
+    libraryChanged,
+    reviewLibrary,
     libraryEdited,
     takeFromCatalog,
     lookup,

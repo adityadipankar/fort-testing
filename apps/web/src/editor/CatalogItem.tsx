@@ -1,11 +1,9 @@
 import { editLibrary, libraryCellText, libraryTypeChoices, type LibraryField, type Pricing, type Product, type TeamTier } from "@signal/core";
 import { useMemo, useState } from "react";
-import { api } from "../api";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { toast } from "../ui/Toast";
-import { usesText } from "./libraryItem";
 import { ProductIdentity, ProductPricing, ProductSpecs, productTitle } from "./ProductFields";
 import { Field, TextField } from "./PropertiesPanel";
 
@@ -20,7 +18,8 @@ export interface OpenItem {
 
 /**
  * The catalog's second step: everything the catalog holds about one item.
- * Nothing changes until Save, which first says how many flowmaps it reaches.
+ * Nothing changes until Save, which changes the catalog alone: the flowmaps
+ * that use the item are asked to review what changed (LibraryUpdates.tsx).
  */
 export function useCatalogItem({ open, onSave, onSaved }: { open: OpenItem; onSave: (item: Product, fresh: boolean) => Promise<boolean>; onSaved: (item: Product) => void }) {
   const [draft, setDraft] = useState(open.item);
@@ -34,8 +33,6 @@ export function useCatalogItem({ open, onSave, onSaved }: { open: OpenItem; onSa
     setError("");
     setBusy(true);
     try {
-      const uses = open.fresh ? null : await api.libraryUses(draft.id);
-      if (uses?.flowmaps && !(await confirmDialog({ title: `Change ${productTitle(draft)} everywhere?`, body: usesText(uses), action: "Change everywhere" }))) return setBusy(false);
       if (await onSave(draft, !!open.fresh)) return onSaved(draft);
     } catch {
       // Said below.

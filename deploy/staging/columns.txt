@@ -158,6 +158,10 @@ library_items.created_by                      keep
 library_items.data                            mask
 library_items.id                              keep
 library_items.team_id                         keep
+library_updates.before                        mask
+library_updates.item_id                       keep
+library_updates.option_id                     keep
+library_updates.product_id                    keep
 login_codes.challenge                         deleted
 login_codes.id                                deleted
 login_codes.team_id                           deleted

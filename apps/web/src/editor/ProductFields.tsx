@@ -75,7 +75,7 @@ export function ProductFields({
     <>
       {libraryItem && !readOnly && onOpenCatalog && (
         <div className="product-actions">
-          <button className="btn" onClick={() => onOpenCatalog(libraryItem.id)} title="Change its details wherever it's used">
+          <button className="btn" onClick={() => onOpenCatalog(libraryItem.id)} title="Change its details in the catalog">
             Edit in catalog
           </button>
         </div>
@@ -83,8 +83,8 @@ export function ProductFields({
       {!libraryItem && <ProductIdentity product={product} readOnly={readOnly} brands={brands} onChange={onChange} />}
       <ProductPricing product={product} readOnly={readOnly} currency={currency} pricing={pricing} priceUnit={priceUnit} onChange={onChange} />
       {libraryItem && !readOnly && !hasStandardValues(product, libraryItem, quantity) && (
-        <button className="btn ghost" onClick={() => (onUseStandard ? onUseStandard(libraryItem) : onChange(standardValues(libraryItem)))} title="Put back the standard price, cost, install time and quantity from your team's library">
-          <Icon name="library" size="xs" /> Use library values
+        <button className="btn ghost" onClick={() => (onUseStandard ? onUseStandard(libraryItem) : onChange(standardValues(libraryItem)))} title="Put back the standard price, cost, install time and quantity from your team's catalog">
+          <Icon name="library" size="xs" /> Reset to catalog values
         </button>
       )}
       {!libraryItem && <ProductSpecs product={product} readOnly={readOnly} rackUnits={rackUnits} loads={loads} onChange={onChange} />}

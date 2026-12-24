@@ -116,6 +116,7 @@ import { useOpenDevices } from "../editor/openDevices";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { CatalogDialog } from "../editor/CatalogDialog";
+import { LibraryUpdates } from "../editor/LibraryUpdates";
 import { ProductPicker } from "../editor/ProductPicker";
 import { productTitle } from "../editor/ProductFields";
 import { LoadRows, missingText, poeText } from "../editor/Loads";
@@ -1317,6 +1318,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               </div>
             )}
             <HelpMenu tour="flowmap" canEdit={!readOnly} onShortcuts={() => setHelpOpen(true)} guide={{ slug: "explore-the-flowmap-editor", label: "Flowmap guide" }} />
+            <LibraryUpdates changed={ed.libraryChanged} onReview={ed.reviewLibrary} />
             <MapToolbar
               design={design}
               readOnly={readOnly}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Product, RoomDesign, applyLibraryEdit, libraryItemOf } from "../src";
+import { type LibraryUpdate, Product, RoomDesign, acceptLibraryChanges, libraryChanges, libraryDiff, libraryItemOf, takeAttributes } from "../src";
 
 const usd = (amount: number) => ({ amount, currency: "USD" });
 const item = Product.parse({ id: "lib_1", name: "Speaker", brand: "Acme", model: "CS-6", category: "speaker", unitPrice: usd(100), unitCost: usd(70), labourHours: 1 });
@@ -11,25 +11,39 @@ const design = (copy: Partial<Product> = {}, bomQuantity = 1) =>
   });
 const edited: Product = { ...item, model: "CS-8", unitPrice: usd(120), unitCost: usd(80), labourHours: 2, defaultQuantity: 4 };
 
-describe("a library edit carried to a flowmap", () => {
-  it("changes facts and standard values on the item's copies", () => {
-    const d = applyLibraryEdit(design(), item, edited);
-    expect(d.products.lib_1).toMatchObject({ model: "CS-8", unitPrice: usd(120), unitCost: usd(80), labourHours: 2 });
+const update = (productId = "lib_1", before = item): LibraryUpdate => ({ productId, item: edited, before });
+const listed = (d: RoomDesign, u = update()) => libraryChanges(d, [u])[0]?.changes.map((c) => [c.attribute, c.from, c.to]) ?? [];
+
+describe("a library edit to review in a flowmap", () => {
+  it("lists each attribute that changed, with this flowmap's value and the new one", () => {
+    expect(listed(design())).toEqual([
+      ["model", "CS-6", "CS-8"],
+      ["price", "$1.00", "$1.20"],
+      ["cost", "$0.70", "$0.80"],
+      ["hours", "1 h", "2 h"],
+      ["quantity", "1", "4"],
+    ]);
+  });
+  it("shows a value set for the job, and leaves out what is already the same or set by hand on the device", () => {
+    expect(listed(design({ unitPrice: usd(95), labourHours: 2 }, 6))).toEqual([
+      ["model", "CS-6", "CS-8"],
+      ["price", "$0.95", "$1.20"],
+      ["cost", "$0.70", "$0.80"],
+    ]);
+  });
+  it("says nothing about a tier, a differing value that didn't change, or a product no longer here", () => {
+    expect(libraryDiff(item, { ...item, budgetTier: "t1", tierRank: 2, labourHours: 1 })).toEqual([]);
+    expect(listed(design({ weightKg: 3 })).map((c) => c[0])).not.toContain("weight");
+    expect(libraryChanges(design(), [update("pd_9")])).toEqual([]);
+  });
+  it("accepts only what was picked, on a copy under its own id too", () => {
+    const d = acceptLibraryChanges(design({ id: "pd_9" }), update("pd_9"), ["price", "quantity"]);
+    expect(d.products.pd_9).toMatchObject({ id: "pd_9", model: "CS-6", unitPrice: usd(120), unitCost: usd(70) });
     expect(d.objects[0]!.bomQuantity).toBe(4);
   });
-  it("keeps what was set for the job, and fills in what was blank", () => {
-    const d = applyLibraryEdit(design({ unitPrice: usd(95), unitCost: undefined, labourHours: 3 }, 6), item, edited);
-    expect(d.products.lib_1).toMatchObject({ model: "CS-8", unitPrice: usd(95), unitCost: usd(80), labourHours: 3 });
-    expect(d.objects[0]!.bomQuantity).toBe(6);
-  });
-  it("finds a copy under its own id by brand and model, and keeps that id", () => {
-    expect(applyLibraryEdit(design({ id: "pd_9" }), item, edited).products.pd_9).toMatchObject({ id: "pd_9", model: "CS-8" });
-  });
-  it("leaves other products, and a design with nothing to change, as they are", () => {
-    const other = design({ id: "pd_9", model: "X1" });
-    expect(applyLibraryEdit(other, item, edited)).toBe(other);
-    const d = design();
-    expect(applyLibraryEdit(d, item, { ...item })).toBe(d);
+  it("doesn't ask again about what was answered", () => {
+    const before = takeAttributes(item, edited, ["model", "price", "cost"]);
+    expect(listed(design(), update("lib_1", before)).map((c) => c[0])).toEqual(["hours", "quantity"]);
   });
 });
 

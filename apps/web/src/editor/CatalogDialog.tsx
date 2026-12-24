@@ -12,7 +12,7 @@ interface Props {
   itemId?: string;
   currency?: string;
   pricing?: Pricing;
-  /** Save an item to the catalog and to every flowmap that uses it. False when it failed. */
+  /** Save an item to the catalog. False when it failed. */
   onSave: (item: Product, fresh: boolean) => Promise<boolean>;
   onClose: (changed: ReadonlySet<string>) => void;
 }
@@ -113,7 +113,7 @@ function ItemStep({
           <h2 id="catalog-title" className="text-h4">
             {open.fresh ? "New item" : productTitle(open.item)}
           </h2>
-          <span className="muted text-caption">{open.fresh ? "Added to your team's catalog." : "Changes apply wherever this item is used."}</span>
+          <span className="muted text-caption">{open.fresh ? "Added to your team's catalog." : "Flowmaps that use this item will be asked to review your changes."}</span>
         </div>
         {error && <span className="pattern-error text-caption">{error}</span>}
         <button type="button" className="btn" onClick={back} disabled={busy}>

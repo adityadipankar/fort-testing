@@ -1926,6 +1926,15 @@ body:has(.catalog-scrim:not(.exit-ghost)) .help-corner { display: none; }
 .help-corner.fixed { position: fixed; }
 .bom .help-corner.fixed { bottom: calc(var(--size-control-md) + 2 * var(--inset-md) + var(--inset-lg)); }
 .help-corner { position: absolute; right: var(--inset-lg); bottom: var(--inset-lg); z-index: var(--layer-float); }
+/* Above the "?" button: catalog items used in this flowmap have changed. */
+.updates-notice { position: absolute; right: var(--inset-lg); bottom: calc(var(--inset-lg) + var(--size-control-md) + var(--gap-md)); z-index: var(--layer-float); box-shadow: var(--elevation-2); }
+.updates-modal { display: flex; flex-direction: column; gap: var(--gap-lg); }
+.updates-modal .modal-head { margin-bottom: 0; }
+.updates-list { display: flex; flex-direction: column; gap: var(--gap-lg); min-height: 0; overflow: auto; }
+.updates-item { display: flex; align-items: center; gap: var(--gap-sm); margin: 0 0 var(--gap-xs); }
+.updates-row { display: grid; grid-template-columns: calc(2 * var(--size-control-lg)) minmax(0, 1fr) auto auto; align-items: center; gap: var(--gap-sm); padding: var(--inset-xs) 0; border-top: 1px solid var(--line-subtle); }
+.updates-row .btn:not(.ghost) { background: var(--bg-action-secondary); }
+.updates-values { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-xs); min-width: 0; overflow-wrap: anywhere; }
 .help-btn { width: var(--size-control-md); height: var(--size-control-md); display: grid; place-items: center; padding: 0; border: 1px solid var(--border-default); border-radius: var(--radius-full); background: var(--bg-surface-raised); color: var(--icon-default); box-shadow: var(--elevation-1); }
 .help-btn:hover, .help-btn[aria-expanded="true"] { color: var(--text-primary); background: var(--bg-hover); }
 .help-menu { top: auto; bottom: calc(var(--size-control-md) + var(--gap-sm)); animation: none; }
