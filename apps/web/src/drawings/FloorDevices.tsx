@@ -1,6 +1,7 @@
 import { designLookup, formatLength, formatSize, PLAN_WAYS, setPlanFront, takePlanLengths, unitOf, WALL_SIDES, wallClashes, withUnitPlace, type DeviceSize, type LengthUnit, type PlanWay, type WallSide } from "@signal/core";
 import { Field } from "../editor/PropertiesPanel";
 import { UnitProvider } from "../survey/unit";
+import { DeviceIcon } from "../ui/DeviceIcon";
 import { Icon } from "../ui/Icon";
 import { LengthField } from "../ui/LengthField";
 import { Select } from "../ui/Select";
@@ -25,6 +26,7 @@ export function FloorDevices({ part, unit, placing }: { part: string; unit: Leng
       {now && place && (
         <div className="section">
           <h3>
+            <DeviceIcon kind={now.icon} size="md" />
             <span className="grow ellipsis" title={now.name}>
               <span className="mono">{now.ref}</span> {now.name}
             </span>
@@ -68,7 +70,8 @@ export function FloorDevices({ part, unit, placing }: { part: string; unit: Leng
           {left.length > 0 && (
             <div className="dp-place-list">
               {left.map((i) => (
-                <button key={i.id} type="button" className="dp-place" {...placing.fromList(part, { key: i.left[0]!, ref: i.ref, size: i.size })}>
+                <button key={i.id} type="button" className="dp-place" {...placing.fromList(part, { key: i.left[0]!, ref: i.ref, icon: i.icon, size: i.size })}>
+                  <DeviceIcon kind={i.icon} size="md" />
                   <span className="mono">{i.ref}</span>
                   <span className="grow ellipsis">{i.name}</span>
                   {i.quantity > 1 && <span className="faint">{i.left.length} left</span>}

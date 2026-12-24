@@ -57,6 +57,7 @@ export * from "./tiers";
 export * from "./placeKind";
 export * from "./roomPlaces";
 export * from "./sizes";
+export * from "./deviceIcon";
 export * from "./parties";
 export * from "./siteWork";
 export * from "./connectors";

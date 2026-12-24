@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { designLookup, landing, placeOnPlan, prunePlan, SHEET_SIZES, takeOffPlan, turnOnPlan, type DeviceSize, type PackageContent, type PackagePart, type Placing, type PlanSpot } from "@signal/core";
-import { paperToPlan, planOutline, planSheet } from "@signal/report";
+import { designLookup, formatRotation, landing, normaliseDeg, placeOnPlan, prunePlan, SHEET_SIZES, snapRotation, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanSpot } from "@signal/core";
+import { paperToPlan, planOutline, planSheet, planToPaper } from "@signal/report";
 import { palette, print } from "@signal/tokens";
 import { PX_PER_MM } from "../ui/PageView";
+import { anglePill, bearing, HANDLE_DEG, polar, ROTATE_HANDLE_GAP, ROTATE_HANDLE_R } from "../ui/selectionStyle";
 
 /*
  * Putting a room's devices on its floor plan: dragged from the "To place" list
@@ -17,10 +18,15 @@ const HOLD_PX = 4;
 
 /** On screen only: what can be picked up, what is picked, and what is being dragged. */
 export const PLACING_CSS =
-  `.placing .fp-device{cursor:move;}` +
+  `.placing :is(.fp-device,.el-device){cursor:move;}` +
+  `.placing .el-device:hover .el-shape,.el-device.on .el-shape{stroke:${palette.azure[600]};}.el-device.on :is(.el-tag,.el-sym){fill:${palette.azure[600]};}` +
   `.placing .fp-device:hover .fp-shape,.fp-device.on .fp-shape{stroke:${palette.azure[600]};stroke-width:${print.rule};stroke-dasharray:none;}` +
   `.fp-device.on .fp-tag,.fp-ghost .fp-tag{fill:${palette.azure[600]};}` +
   `.fp-device.lifted{visibility:hidden;}` +
+  `.fp-turn{font-family:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,monospace;font-size:12px;}.fp-turn-line{stroke:${palette.azure[600]};stroke-width:1;}` +
+  `.fp-turn-hold{cursor:grab;}.fp-turn.on .fp-turn-hold{cursor:grabbing;}.fp-turn-hold circle{fill:${palette.azure[600]};}` +
+  `.fp-turn-hold path{fill:none;stroke:${palette.print.paper};stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}` +
+  `.fp-turn rect{fill:${palette.print.paper};stroke:${palette.azure[600]};}.fp-turn text{fill:${palette.print.ink};text-anchor:middle;dominant-baseline:central;}` +
   `.fp-ghost{pointer-events:none;}.fp-ghost .fp-shape{stroke:${palette.azure[600]};stroke-width:${print.rule};}`;
 
 /** One unit of a device on one floor plan. */
@@ -40,6 +46,16 @@ interface Lift extends PickedDevice {
   to?: PlanSpot;
 }
 
+/** A device being turned by its handle. */
+interface Spin extends PickedDevice {
+  /** Its middle, and the pointer's bearing from it when the handle was taken. */
+  centre: { x: number; y: number };
+  grab: number;
+  from: number;
+  moved: boolean;
+  to: number;
+}
+
 export function usePlanPlacing({
   content,
   canEdit,
@@ -54,9 +70,12 @@ export function usePlanPlacing({
 }) {
   const [device, setDevice] = useState<PickedDevice | null>(null);
   /** The tag that follows the pointer from the list until it is over the plan. */
-  const [carried, setCarried] = useState<{ ref: string; x: number; y: number } | null>(null);
+  const [carried, setCarried] = useState<{ ref: string; icon: DeviceIconKind; x: number; y: number } | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
+  /** The frame's document once it has its listeners, so that a redraw doesn't add them again. */
+  const heard = useRef<Document | null>(null);
   const lift = useRef<Lift | null>(null);
+  const spin = useRef<Spin | null>(null);
 
   /** One floor plan, as its sheet lays it out. */
   const sheetOf = useCallback(
@@ -74,8 +93,8 @@ export function usePlanPlacing({
     const pages = [...(frame.current?.contentDocument?.querySelectorAll<HTMLElement>(".page") ?? [])];
     return pages.find((p) => p.dataset.block === part)?.querySelector<SVGSVGElement>(".fig > svg") ?? null;
   };
-  /** A point in the frame's window as a place on the plan. Null when it is off the drawing. */
-  const spotAt = (s: Sheet, x: number, y: number) => {
+  /** Where the drawing is in the frame's window, and the window's pixels to a millimeter of it. */
+  const drawingBox = (s: Sheet) => {
     const svg = svgOf(s.part.id);
     const page = svg?.closest<HTMLElement>(".page");
     if (!svg || !page) return null;
@@ -83,7 +102,13 @@ export function usePlanPlacing({
     const zoom = Number(page.ownerDocument.documentElement.style.zoom) || 1;
     const k = (SHEET_SIZES[content!.doc.paper].widthMm * PX_PER_MM * zoom) / page.getBoundingClientRect().width;
     const r = svg.getBoundingClientRect();
-    const at = { x: ((x - r.left * k) / (r.width * k)) * s.space.width, y: ((y - r.top * k) / (r.height * k)) * s.space.height };
+    return { left: r.left * k, top: r.top * k, px: (r.width * k) / s.space.width };
+  };
+  /** A point in the frame's window as a place on the plan. Null when it is off the drawing. */
+  const spotAt = (s: Sheet, x: number, y: number) => {
+    const b = drawingBox(s);
+    if (!b) return null;
+    const at = { x: (x - b.left) / b.px, y: (y - b.top) / b.px };
     if (at.x < 0 || at.y < 0 || at.x > s.space.width || at.y > s.space.height) return null;
     return paperToPlan(s.plan, s.frame, at);
   };
@@ -96,6 +121,58 @@ export function usePlanPlacing({
     g.setAttribute("class", "fp-ghost");
     g.innerHTML = planOutline(s.plan, s.frame, l.size, landing(s.plan, l.size, l.to, reach(s)));
     svg.append(g);
+  };
+  /** The handle that turns the picked device, the same as on the sketch: under it, or above where the drawing ends. */
+  const showHandle = (s: Sheet, d: PlanDevice, turning?: Spin) => {
+    const svg = svgOf(s.part.id);
+    svg?.querySelectorAll(".fp-turn").forEach((g) => g.remove());
+    const b = drawingBox(s);
+    if (!svg || !b) return;
+    const c = planToPaper(s.plan, s.frame, d);
+    const centre = { x: c.x * b.px, y: c.y * b.px };
+    const edge = (Math.hypot(d.size.widthMm, d.size.depthMm) / 2 / s.plan.mmPerUnit) * s.frame.perUnit * b.px;
+    const reach = edge + 2 * ROTATE_HANDLE_GAP;
+    const below = centre.y + reach + ROTATE_HANDLE_R < s.space.height * b.px;
+    const deg = (below ? HANDLE_DEG : 0) + (turning ? turning.to - turning.from : 0);
+    const [from, at] = [polar(centre, edge + ROTATE_HANDLE_GAP / 2, deg), polar(centre, reach, deg)];
+    const label = formatRotation(turning ? turning.to : normaliseDeg(d.angle));
+    const pill = anglePill(at, label);
+    const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.setAttribute("class", `fp-turn${turning ? " on" : ""}`);
+    g.setAttribute("transform", `scale(${1 / b.px})`);
+    g.innerHTML =
+      `<line class="fp-turn-line" x1="${from.x}" y1="${from.y}" x2="${at.x}" y2="${at.y}"/>` +
+      `<g class="fp-turn-hold"><title>Drag to turn, or press for a quarter turn (R)</title><circle cx="${at.x}" cy="${at.y}" r="${ROTATE_HANDLE_R}"/>` +
+      `<path d="M${at.x + 6},${at.y} a6,6 0 1 1 -1.8,-4.3 M${at.x + 4.6},${at.y - 7} v3.4 h-3.4"/></g>` +
+      `<rect x="${pill.x}" y="${pill.y}" width="${pill.w}" height="${pill.h}" rx="${pill.h / 2}"/><text x="${pill.x + pill.w / 2}" y="${pill.y + pill.h / 2}">${label}</text>`;
+    svg.append(g);
+  };
+  const deviceOf = (s: Sheet | null, key: string) => s?.devices?.placed.find((x) => x.key === key);
+  /** The pointer went round the device. It turns in the sketch's steps; with ⌘ or Ctrl, a degree at a time. */
+  const spinTo = (t: Spin, x: number, y: number, free: boolean) => {
+    const s = sheetOf(t.part);
+    const d = deviceOf(s, t.key);
+    const svg = svgOf(t.part);
+    if (!s || !d || !svg) return;
+    const raw = t.from + bearing(t.centre, { x, y }) - t.grab;
+    t.to = free ? normaliseDeg(Math.round(raw)) : snapRotation(raw);
+    lifted(t.part, t.key, true);
+    clearGhost();
+    const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.setAttribute("class", "fp-ghost");
+    g.innerHTML = planOutline(s.plan, s.frame, d.size, { ...d, angle: t.to });
+    svg.append(g);
+    showHandle(s, d, t);
+  };
+  const endSpin = (drop: boolean) => {
+    const t = spin.current;
+    spin.current = null;
+    if (!t) return;
+    clearGhost();
+    lifted(t.part, t.key, false);
+    const s = sheetOf(t.part);
+    if (s && drop) commit(s, turnOnPlan(s, t.key, t.moved ? t.to : undefined));
+    mark();
   };
   const reach = (s: Sheet) => REACH_MM / s.frame.perUnit;
 
@@ -123,6 +200,7 @@ export function usePlanPlacing({
     for (const g of svgOf(part)?.querySelectorAll<SVGGElement>(".fp-device") ?? []) if (g.dataset.key === key) g.classList.toggle("lifted", on);
   };
   const end = (drop: boolean) => {
+    if (spin.current) return endSpin(drop);
     const l = lift.current;
     lift.current = null;
     setCarried(null);
@@ -131,20 +209,24 @@ export function usePlanPlacing({
     lifted(l.part, l.key, false);
     const s = sheetOf(l.part);
     if (drop && l.moved && l.to && s) put(s, l.key, l.to);
+    mark();
   };
 
   // ── From the list ───────────────────────────────────────────────────────
   /** For an item in the list: drag it onto the sheet, or press it to put it in the middle of the room. */
-  const fromList = (part: string, item: { key: string; ref: string; size: DeviceSize }) => ({
+  const fromList = (part: string, item: { key: string; ref: string; icon: DeviceIconKind; size: DeviceSize }) => ({
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
       if (e.button !== 0) return;
       e.currentTarget.setPointerCapture(e.pointerId);
+      skipClick.current = false;
       lift.current = { part, ...item, angle: 0, from: { x: e.clientX, y: e.clientY }, off: { x: 0, y: 0 }, moved: false };
     },
     onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
       const l = lift.current;
       if (!l || (!l.moved && Math.hypot(e.clientX - l.from.x, e.clientY - l.from.y) < HOLD_PX)) return;
       l.moved = true;
+      // The click that follows a drag is not a press, also when Esc called it off.
+      skipClick.current = true;
       const box = frame.current?.getBoundingClientRect();
       const over = !!box && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
       if (over) drag(e.clientX - box.left, e.clientY - box.top);
@@ -152,13 +234,10 @@ export function usePlanPlacing({
         l.to = undefined;
         clearGhost();
       }
-      setCarried(l.to ? null : { ref: l.ref, x: e.clientX, y: e.clientY });
+      setCarried(l.to ? null : { ref: l.ref, icon: item.icon, x: e.clientX, y: e.clientY });
     },
     onPointerUp: () => {
-      const dragged = !!lift.current?.moved;
-      if (dragged) end(true);
-      // The click that follows a drag is not a press.
-      skipClick.current = dragged;
+      if (lift.current?.moved) end(true);
     },
     onPointerCancel: () => end(false),
     onClick: () => {
@@ -192,8 +271,8 @@ export function usePlanPlacing({
   /** Whether the key was for a device. */
   const onKey = (e: KeyboardEvent): boolean => {
     if ((e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']")) return false;
-    if (e.key === "Escape" && (lift.current || device)) {
-      if (lift.current) end(false);
+    if (e.key === "Escape" && (lift.current || spin.current || device)) {
+      if (lift.current || spin.current) end(false);
       else setDevice(null);
     } else if (!canEdit || !device || e.metaKey || e.ctrlKey || e.altKey) return false;
     else if (e.key === "Delete" || e.key === "Backspace") remove(device);
@@ -207,6 +286,20 @@ export function usePlanPlacing({
   const act = useRef({ down: (_: PointerEvent) => {}, move: (_: PointerEvent) => {}, end, onKey });
   act.current = {
     down: (e) => {
+      if ((e.target as Element).closest(".fp-turn")) {
+        const s = device && sheetOf(device.part);
+        const d = device && deviceOf(s, device.key);
+        const b = s && drawingBox(s);
+        e.preventDefault();
+        if (!s || !d || !b || e.button !== 0) return;
+        const c = planToPaper(s.plan, s.frame, d);
+        const centre = { x: b.left + c.x * b.px, y: b.top + c.y * b.px };
+        frame.current?.contentWindow?.focus();
+        svgOf(s.part.id)?.setPointerCapture(e.pointerId);
+        spin.current = { ...device!, centre, grab: bearing(centre, { x: e.clientX, y: e.clientY }), from: normaliseDeg(d.angle), to: normaliseDeg(d.angle), moved: false };
+        down.current = { x: e.clientX, y: e.clientY };
+        return;
+      }
       const g = (e.target as Element).closest<SVGGElement>(".fp-device");
       const part = g?.closest<HTMLElement>(".page")?.dataset.block;
       const s = part && canEdit ? sheetOf(part) : null;
@@ -221,14 +314,30 @@ export function usePlanPlacing({
       setDevice({ part: s.part.id, key: d.key });
     },
     move: (e) => {
+      const t = spin.current;
+      if (t) {
+        if (!t.moved && Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) < HOLD_PX) return;
+        t.moved = true;
+        return spinTo(t, e.clientX, e.clientY, e.metaKey || e.ctrlKey);
+      }
       const l = lift.current;
       if (!l || (!l.moved && Math.hypot(e.clientX - l.from.x, e.clientY - l.from.y) < HOLD_PX)) return;
       l.moved = true;
       lifted(l.part, l.key, true);
+      svgOf(l.part)?.querySelectorAll(".fp-turn").forEach((g) => g.remove());
       drag(e.clientX, e.clientY);
     },
     end,
     onKey,
+  };
+  const down = useRef({ x: 0, y: 0 });
+  /** Devices on a wall face away from it, so only the others have a handle. */
+  const handle = useRef(() => {});
+  handle.current = () => {
+    const s = device && sheetOf(device.part);
+    const d = device && deviceOf(s, device.key);
+    if (canEdit && s && d && !d.side) showHandle(s, d);
+    else frame.current?.contentDocument?.querySelectorAll(".fp-turn").forEach((g) => g.remove());
   };
   const picked = useRef(device);
   picked.current = device;
@@ -240,21 +349,29 @@ export function usePlanPlacing({
       const page = g.closest<HTMLElement>(".page");
       g.classList.toggle("on", !!picked.current && picked.current.key === g.dataset.key && picked.current.part === page?.dataset.block);
     }
+    if (!lift.current && !spin.current) handle.current();
   }, [canEdit]);
   useEffect(mark, [mark, device]);
   const onDraw = useCallback(
     (el: HTMLIFrameElement) => {
       const d = el.contentDocument;
-      if (d && (frame.current !== el || !d.body.dataset.placing)) {
+      if (d && heard.current !== d) {
         frame.current = el;
-        d.body.dataset.placing = "";
-        d.addEventListener("pointerdown", (e) => act.current.down(e));
+        heard.current = d;
+        // While the drawing holds the pointer, the clicks are the drawing's too, so what was pressed is remembered.
+        let onDevice = false;
+        d.addEventListener("pointerdown", (e) => {
+          onDevice = !!(e.target as Element).closest(".fp-device, .fp-turn");
+          act.current.down(e);
+        });
         d.addEventListener("pointermove", (e) => act.current.move(e));
         d.addEventListener("pointerup", () => act.current.end(true));
         d.addEventListener("pointercancel", () => act.current.end(false));
         d.addEventListener("keydown", (e) => void act.current.onKey(e));
+        // The handle keeps its size on screen when the sheets are drawn bigger or smaller.
+        d.defaultView?.addEventListener("resize", () => setTimeout(() => !spin.current && handle.current(), 60));
         // Two quick presses on a device are not a wish to change the plan under it.
-        d.addEventListener("dblclick", (e) => (e.target as Element).closest(".fp-device") && e.stopPropagation(), true);
+        d.addEventListener("dblclick", (e) => onDevice && e.stopPropagation(), true);
       }
       mark();
     },

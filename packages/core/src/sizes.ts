@@ -83,7 +83,7 @@ const BY_TYPE: Readonly<Record<string, TypeSize>> = {
 };
 
 /** For a survey object nobody has given a product, or one that says too little: the type whose usual size stands in. */
-const TYPE_OF_OBJECT: Readonly<Record<string, string>> = {
+export const TYPE_OF_OBJECT: Readonly<Record<string, string>> = {
   flat_panel_display: "display",
   projection_screen: "projection_screen",
   ptz_camera: "ptz_camera",

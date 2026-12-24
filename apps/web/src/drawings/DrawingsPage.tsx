@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, placesPatch, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type Placing, type PlacesPatch } from "@signal/core";
+import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, placesPatch, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type Placing, type PlacesPatch, type RoomDesign } from "@signal/core";
 import { changedSheets, renderPackage, type PackageRenderInput } from "@signal/report";
 import { api, newId } from "../api";
 import { Field } from "../editor/PropertiesPanel";
@@ -18,6 +18,7 @@ import { PageList, Preview, PX_PER_MM, groupPages, thumbWidth, type PreviewHandl
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
 import { printHtml } from "../ui/printFrame";
 import { SaveStatus } from "../ui/SaveStatus";
+import { DeviceIcon } from "../ui/DeviceIcon";
 import { Select } from "../ui/Select";
 import { toast } from "../ui/Toast";
 import { useDocSave } from "../ui/useDocSave";
@@ -28,6 +29,8 @@ import { FloorDevices } from "./FloorDevices";
 import { PLAN_FILES } from "./planFile";
 import { SheetSizeSelect } from "./SheetSizeSelect";
 import { PLACING_CSS, usePlanPlacing } from "./usePlanPlacing";
+import { useWallPlacing } from "./useWallPlacing";
+import { WallDevice } from "./WallDevice";
 
 const partId = () => newId("dp");
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -260,20 +263,29 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
 
   // ── Devices on the floor plans ──────────────────────────────────────────
   const drawnContent = useMemo(() => (content && doc ? { ...content, doc } : null), [content, doc]);
+  const onMove = useCallback(
+    (optionId: string, next: RoomDesign) => {
+      const before = content?.flowmaps[optionId]?.design;
+      const patch = before && placesPatch(before, next);
+      if (!patch || isEmptyPatch(patch)) return;
+      setContent((c) => (c ? withMoves(c, { [optionId]: patch }) : c));
+      queue({ places: { [optionId]: patch } });
+    },
+    [content, queue],
+  );
   const onPlace = useCallback(
     (part: PackagePart, next: Placing) => {
-      const before = content?.flowmaps[part.optionId]?.design;
-      if (!before) return;
-      const patch = placesPatch(before, next.design);
-      if (!isEmptyPatch(patch)) {
-        setContent((c) => (c ? withMoves(c, { [part.optionId]: patch }) : c));
-        queue({ places: { [part.optionId]: patch } });
-      }
+      if (!content?.flowmaps[part.optionId]) return;
+      onMove(part.optionId, next.design);
       update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? { ...p, plan: next.plan } : p)) }));
     },
-    [content, queue, update],
+    [content, onMove, update],
   );
-  const placing = usePlanPlacing({ content: drawnContent, canEdit, onPlace, onPickSheet: useCallback((id: string) => setSel({ kind: "block", id }), []) });
+  const pickSheet = useCallback((id: string) => setSel({ kind: "block", id }), []);
+  const placing = usePlanPlacing({ content: drawnContent, canEdit, onPlace, onPickSheet: pickSheet });
+  const hanging = useWallPlacing({ content: drawnContent, canEdit, onMove, onPickSheet: pickSheet });
+  const [onPlansDrawn, onWallsDrawn] = [placing.onDraw, hanging.onDraw];
+  const onDraw = useCallback((el: HTMLIFrameElement) => (onPlansDrawn(el), onWallsDrawn(el)), [onPlansDrawn, onWallsDrawn]);
 
   // ── Parts ───────────────────────────────────────────────────────────────
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
@@ -306,7 +318,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (placing.onKey(e)) return;
+      if (placing.onKey(e) || hanging.onKey(e)) return;
       if (t.closest("input, textarea, select, [role='dialog']") || !canEdit || !selected) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
@@ -540,7 +552,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               </button>
             </div>
           )}
-          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} css={PLACING_CSS} onDraw={placing.onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
+          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} css={PLACING_CSS} onDraw={onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
         </main>
 
         <aside className="panel right pp-inspector" aria-label="Settings">
@@ -581,6 +593,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                 )}
               </div>
               {canEdit && selected.kind === "floor" && <FloorDevices part={selected.id} unit={doc.unit} placing={placing} />}
+              {canEdit && selected.kind === "elevations" && <WallDevice part={selected.id} unit={doc.unit} hanging={hanging} />}
               {canEdit && (
                 <div className="section">
                   <button className="btn" onClick={() => void remove(selected.id)}>
@@ -716,6 +729,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
 
       {placing.carried && (
         <span className="dp-carried mono" style={{ left: placing.carried.x, top: placing.carried.y }}>
+          <DeviceIcon kind={placing.carried.icon} size="md" />
           {placing.carried.ref}
         </span>
       )}
