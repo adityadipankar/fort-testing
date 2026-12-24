@@ -945,6 +945,7 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .item-pick > .select-wrap { flex: 1; min-width: 0; }
 .field > .item-pick { margin-bottom: 0; }
 .item-values { overflow: auto; padding: var(--inset-md); outline: none; }
+.item-values-title { margin: 0 0 var(--gap-md); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--weight-semibold); color: var(--text-primary); }
 /* Every box the same width: units and currencies sit in a column of their own, empty where a field has none. */
 :is(.item-values, .library-item) { --unit-col: calc(2 * var(--size-control-md)); }
 :is(.item-values, .library-item) .field > div:not(:has(> .row)) { padding-right: calc(var(--unit-col) + var(--gap-sm)); }
