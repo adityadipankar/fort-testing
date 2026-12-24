@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cadSvg, heightsOf, plainLeaders, readCad } from "../src/drawings/cadSvg";
-import { layersOf, shapesIn, thinFor, togetherWith, type PlanShapes } from "../src/drawings/planShapes";
+import { layerOutline, layersOf, shapesIn, thinFor, togetherWith, type PlanShapes } from "../src/drawings/planShapes";
 
 /** A DXF of these entities, with a block "DOOR" of a line and an arc. */
 const dxf = (entities: string, units = 1) =>
@@ -85,6 +85,12 @@ describe("a CAD drawing's layers and things", () => {
       { name: "A-9", count: 3, on: true },
       { name: "A-10", count: 1, on: false },
     ]);
+  });
+
+  it("outlines a layer's lines and the boxes of its words apart", () => {
+    const [a, b] = page.shapes;
+    const mixed = { ...page, shapes: [{ ...a!, layer: "L" }, { ...b!, layer: "L", style: null, box: [1, 2, 3, 4] as [number, number, number, number] }, { ...b!, layer: "M" }] };
+    expect(layerOutline(mixed, "L")).toEqual({ lines: a!.d, words: "M1 2H3V4H1z" });
   });
 
   it("picks all of a thing, and never half of one", () => {
