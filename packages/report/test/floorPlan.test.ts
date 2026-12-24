@@ -80,6 +80,24 @@ describe("devices on a floor plan sheet", () => {
     expect(sheet(before)).not.toContain('class="fp-walls"');
   });
 
+  it("draws the room afresh from its corners, whichever way round they were clicked", () => {
+    const clean = (room: typeof plan.room) => {
+      const c = content([["fb", 400, 300]]);
+      c.doc.parts[0]!.plan = { ...c.doc.parts[0]!.plan!, room, clean: true };
+      return { html: sheet(c), ...planSheet(c.doc.parts[0]!.plan, "o", c) };
+    };
+    const [one, back] = [clean(plan.room), clean([...plan.room].reverse())];
+    expect(one.html).not.toContain("<image");
+    expect(one.html).toContain('class="fp-clean"');
+    expect(one.html).toContain('data-key="fb"');
+    // 6 m by 4 m of floor inside 150 mm walls.
+    expect(one.frame.width / one.frame.perUnit).toBeCloseTo(630);
+    expect(one.html).toContain(">6000 mm<");
+    expect(back.frame).toEqual(one.frame);
+    // Without an outline there is nothing to draw it from.
+    expect(clean([]).html).toContain("<image");
+  });
+
   it("reads a spot on the paper back as a place on the plan", () => {
     const { frame } = planSheet(plan, "o", content());
     const p = paperToPlan(plan, frame, planToPaper(plan, frame, { x: 123, y: 456 }));

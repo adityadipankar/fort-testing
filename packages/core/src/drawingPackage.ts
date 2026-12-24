@@ -94,6 +94,8 @@ export const FloorPlan = z.object({
   unlocked: z.boolean().optional(),
   /** The room's corners, in order. Empty when nobody has outlined it. */
   room: z.array(z.object({ x: at, y: at })).max(500).default([]),
+  /** Draw the room afresh from its corners, in place of the architect's drawing, which is kept. */
+  clean: z.boolean().optional(),
   /** Which way of the drawing the front wall is: 0 up, 1 right, 2 down, 3 left. Absent until a device tells, or someone does (planPlaces.ts). */
   front: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
   /**

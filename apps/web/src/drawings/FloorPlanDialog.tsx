@@ -8,14 +8,16 @@ import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { useExitAnimation } from "../ui/useExitAnimation";
 import { CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
 import { findRoom, openPlanFile, openStoredPlan, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
+import { PlanLooks } from "./PlanLooks";
 import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
 
-export type PlanStep = "crop" | "scale" | "room";
+export type PlanStep = "crop" | "scale" | "room" | "look";
 type Step = "page" | PlanStep;
 const STEPS: { id: PlanStep; label: string }[] = [
   { id: "crop", label: "Crop" },
   { id: "scale", label: "Scale" },
   { id: "room", label: "Room" },
+  { id: "look", label: "Look" },
 ];
 
 /** The unit lengths were last typed in here: the next room's plan is mostly dimensioned the same way. */
@@ -158,6 +160,8 @@ export function FloorPlanDialog({
     setByHand(true);
   };
   const closed = room.length >= 3 && !byHand;
+  /** The room drawn afresh, rather than the architect's drawing. */
+  const [clean, setClean] = useState(!!stored?.clean);
   const removeCorner = (i: number) => {
     // An outline with two corners is no outline.
     if (closed && room.length <= 3) return;
@@ -170,7 +174,7 @@ export function FloorPlanDialog({
     if (!page || !crop || !mmPerUnit || busy) return;
     setBusy(true);
     setError("");
-    const rest = { width: page.width, height: page.height, crop, mmPerUnit, room: room.length >= 3 ? room : [], ...(ends.length === 2 ? { measure: ends } : {}) };
+    const rest = { width: page.width, height: page.height, crop, mmPerUnit, room: room.length >= 3 ? room : [], clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
@@ -187,7 +191,7 @@ export function FloorPlanDialog({
 
   const at = STEPS.findIndex((s) => s.id === step);
   const back = step === "crop" ? (file && file.pages.length > 1 ? () => setStep("page") : null) : at > 0 ? () => go(STEPS[at - 1]!.id) : null;
-  const next = step === "room" ? null : () => go(STEPS[at + 1]!.id);
+  const next = step === "look" || (step === "room" && !closed) ? null : () => go(STEPS[at + 1]!.id);
   // Two ends picked again but no length yet: there is nothing to save until it is typed.
   const mayNext = !!page && (step === "crop" || (!!mmPerUnit && !(measured && ends.length > 0 && !(lengthMm > 0))));
   const go = (to: Step) => {
@@ -231,7 +235,7 @@ export function FloorPlanDialog({
                 {STEPS.map((s, i) => (
                   <li key={s.id} className={s.id === step ? "on" : ""} aria-current={s.id === step ? "step" : undefined}>
                     {stored ? (
-                      <button type="button" className="fp-step" disabled={busy || !mayNext} onClick={() => go(s.id)}>
+                      <button type="button" className="fp-step" disabled={busy || !mayNext || (s.id === "look" && !closed)} title={s.id === "look" && !closed ? "Outline the room first" : undefined} onClick={() => go(s.id)}>
                         {s.label}
                       </button>
                     ) : (
@@ -248,7 +252,9 @@ export function FloorPlanDialog({
 
           {step === "page" ? (
             file ? <Pages file={file} picked={pageNo} onPick={(no) => (no === pageNo && page ? setStep("crop") : void openPage(file, no))} /> : <div className="fp-wait">{!error && <Waiting>Opening the file</Waiting>}</div>
-          ) : page && crop ? (
+          ) : step === "look" && page && crop && mmPerUnit ? (
+            <PlanLooks plan={{ width: page.width, height: page.height, crop, mmPerUnit, room }} url={page.url} unit={unit} clean={clean} onClean={setClean} />
+          ) : page && crop && step !== "look" ? (
             <Stage
               page={page}
               crop={crop}
@@ -322,6 +328,7 @@ export function FloorPlanDialog({
                   )}
                 </>
               )}
+              {step === "look" && <p>Pick how the sheet shows the room. You can switch later, and the original is always kept.</p>}
               {step === "room" && (
                 <>
                   <p>
@@ -361,11 +368,11 @@ export function FloorPlanDialog({
                 </button>
               )}
               {!stored && next && step !== "page" && (
-                <button type="button" className="btn primary" disabled={!mayNext} onClick={next}>
+                <button type="button" className="btn primary" disabled={!mayNext || looking} onClick={next}>
                   Next
                 </button>
               )}
-              {!stored && step === "room" && (
+              {!stored && !next && (step === "room" || step === "look") && (
                 <button type="button" className="btn primary" disabled={busy || looking || !page} title={closed ? undefined : "You can outline the room later"} onClick={() => void done()}>
                   {busy ? <Waiting>Adding</Waiting> : action}
                 </button>
@@ -455,7 +462,7 @@ function Stage({
 }: {
   page: PlanPage;
   crop: Crop;
-  step: Exclude<Step, "page">;
+  step: Exclude<Step, "page" | "look">;
   unit: LengthUnit;
   mmPerUnit: number | null;
   ends: Point[];

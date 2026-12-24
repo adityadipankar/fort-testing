@@ -2662,6 +2662,15 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-len { fill: var(--border-canvas); stroke: var(--bg-page); stroke-width: 3; paint-order: stroke; font-family: var(--font-mono); font-size: var(--text-caption-size); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .fp-zoom { position: absolute; right: var(--gap-md); bottom: var(--gap-md); display: flex; padding: 2px; border-radius: var(--radius-md); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); cursor: var(--cursor-arrow); }
 .fp-looking { position: absolute; top: var(--gap-md); left: 50%; transform: translateX(-50%); padding: var(--inset-sm) var(--inset-md); border-radius: var(--radius-md); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); }
+.fp-looks { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-lg); }
+.fp-look-card { display: flex; flex-direction: column; gap: var(--gap-sm); min-width: 0; min-height: 0; padding: var(--inset-md); border-radius: var(--radius-lg); background: var(--bg-canvas); box-shadow: 0 0 0 1px var(--border-default) inset; cursor: pointer; }
+.fp-look-card.on { background: var(--bg-selected); box-shadow: 0 0 0 2px var(--border-selected) inset; }
+.fp-look-head { display: flex; align-items: center; gap: var(--gap-md); min-height: var(--size-control-md); }
+.fp-look-head label { display: flex; align-items: center; gap: var(--gap-sm); cursor: pointer; }
+.fp-look-head input { accent-color: var(--bg-action-primary); }
+.fp-look-head .trace { margin-left: auto; color: var(--text-secondary); }
+.fp-look-paper { flex: 1; min-height: 0; overflow: hidden; border-radius: var(--radius-md); background: var(--bg-page); }
+.fp-look-paper svg { display: block; width: 100%; height: 100%; }
 .fp-foot { display: flex; align-items: center; gap: var(--gap-lg); min-height: var(--size-control-lg); }
 .fp-ask { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap-md); }
 .fp-ask p { margin: 0; }
