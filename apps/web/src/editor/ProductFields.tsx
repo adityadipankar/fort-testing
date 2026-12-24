@@ -1,4 +1,4 @@
-import { formatMoney, libraryItemOf, marginPercent, percentText, priceAge, priceAgeText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
+import { formatMoney, libraryItemOf, marginPercent, percentText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
 import { useMemo } from "react";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { linkProps } from "../router";
@@ -61,7 +61,7 @@ export function ProductFields({
   loads?: ProductLoads;
   /** The project's currency: a product priced for the first time takes it. */
   currency?: string;
-  /** The project's pricing: the team's markup, minimum margin, labour rates and when a price counts as old. */
+  /** The project's pricing: the team's markup, minimum margin and labour rates. */
   pricing?: Pricing;
   /** The team's library: its brands are offered first in the brand field. */
   library?: readonly Product[];
@@ -152,7 +152,6 @@ export function ProductPricing({ product, readOnly, currency, pricing, priceUnit
             onChange={(code) => onChange({ unitPrice: { ...product.unitPrice, currency: code }, ...(product.unitCost ? { unitCost: { ...product.unitCost, currency: code } } : {}) })}
           />
         </div>
-        <OldPrice product={product} staleDays={pricing?.priceStaleDays} />
       </Field>
       <Field label={perM ? "Cost per m" : "Unit cost"}>
         <div className="row">
@@ -362,16 +361,4 @@ export function productTitle(p: Product): string {
 /** Price for display, or "No price" while it is zero. */
 export function productPrice(p: Product): string {
   return p.unitPrice.amount ? formatMoney(p.unitPrice).replace(/\.00$/, "") + (p.priceUnit === "meter" ? "/m" : "") : "No price";
-}
-
-/** Under a price, only once it's older than the team allows: a fresh one needs no note (Aditya, 2026-12-24). */
-function OldPrice({ product, staleDays }: { product: Product; staleDays?: number }) {
-  const age = product.unitPrice.amount ? priceAge(product, undefined, staleDays) : null;
-  if (!age?.stale) return null;
-  return (
-    <div className="price-date text-caption" title={`${product.priceSource ? `${product.priceSource}, ` : ""}${new Date(product.priceUpdatedAt!).toLocaleDateString()}`}>
-      <Icon name="alert" size="xs" />
-      <span className="ellipsis">Price is {priceAgeText(age.days)}</span>
-    </div>
-  );
 }
