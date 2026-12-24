@@ -278,6 +278,47 @@ function* piecesOf(path: string): Generator<{ a: Point; b: Point; closing: boole
   if (at !== start) yield { a: at, b: start, closing: true };
 }
 
+/** Nothing closed that takes up less of the page than this is a room, whatever its scale. */
+const LEAST_SHARE = 0.0005;
+/** How far apart a room's outline may end, of its size. */
+const GAP_SHARE = 0.05;
+const [LEAST_ROOM_CORNERS, MOST_ROOM_CORNERS] = [4, 40];
+
+/** The closed shapes in the drawing that could be rooms, going by their size and corners, in page units. */
+export function closedShapes({ shapes, steps, width, height }: PlanShapes): Point[][] {
+  const page = width * height * steps * steps;
+  const out: Point[][] = [];
+  const seen = new Set<string>();
+  for (const s of shapes) {
+    if (s.words || s.style === null) continue;
+    const area = (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]);
+    if (area < page * LEAST_SHARE || area > page * BACKDROP) continue;
+    // Filled ones come with their holes; each ring is looked at by itself.
+    for (const { d } of splitPath(s.d, true)) {
+      const points: Point[] = [];
+      let open = 0;
+      for (const { a, b, closing } of piecesOf(d)) {
+        if (closing) open = Math.hypot(b.x - a.x, b.y - a.y);
+        if ((a.x !== b.x || a.y !== b.y) && points.push(a) > 4 * MOST_ROOM_CORNERS) break;
+      }
+      // A line that doesn't come back to where it began goes around nothing.
+      if (open > GAP_SHARE * Math.sqrt(area) && s.style.includes(`fill="none"`)) continue;
+      const corners = points.filter((p, i) => {
+        const [a, b] = [points[(i + points.length - 1) % points.length]!, points[(i + 1) % points.length]!];
+        const [u, v] = [{ x: p.x - a.x, y: p.y - a.y }, { x: b.x - p.x, y: b.y - p.y }];
+        return Math.abs(u.x * v.y - u.y * v.x) > 0.02 * Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y);
+      });
+      if (corners.length < LEAST_ROOM_CORNERS || corners.length > MOST_ROOM_CORNERS) continue;
+      const key = corners.map((p) => `${Math.round(p.x / steps)} ${Math.round(p.y / steps)}`).sort().join();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const ring = corners.map((p) => ({ x: p.x / steps, y: p.y / steps }));
+      if (Math.abs(ring.reduce((sum, a, i) => sum + a.x * ring[(i + 1) % ring.length]!.y - ring[(i + 1) % ring.length]!.x * a.y, 0)) / 2 >= width * height * LEAST_SHARE) out.push(ring);
+    }
+  }
+  return out;
+}
+
 /** Whether any of a line is in a box, its edges included. */
 function crosses(a: Point, b: Point, [x0, y0, x1, y1]: Box): boolean {
   let [from, to] = [0, 1];

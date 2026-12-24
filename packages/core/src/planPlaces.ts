@@ -149,7 +149,7 @@ export function unitOf(key: string): { id: string; unit: number } {
 }
 const UNITS_MOST = 200;
 
-type Drawn = Pick<FloorPlan, "room" | "mmPerUnit" | "front" | "placed">;
+type Drawn = Pick<FloorPlan, "room" | "mmPerUnit" | "front" | "placed"> & Partial<Pick<FloorPlan, "unscaled">>;
 type Place = { wall?: WallSide; alongWallMm?: number };
 
 const placeOf = (o: DeviceObject, unit: number): Place => (unit === 1 ? { wall: o.wall, alongWallMm: o.alongWallMm } : (o.moreUnits?.[unit - 2] ?? {}));
@@ -282,23 +282,25 @@ const withSpot = (plan: FloorPlan, key: string, spot: PlanSpot | undefined): Flo
 const setUnit = (design: RoomDesign, id: string, unit: number, place: Place): RoomDesign => ({ ...design, objects: design.objects.map((o) => (o.id === id ? withUnitPlace(o, unit, place) : o)) });
 
 /** Where a device dragged to a spot lands: against the wall it is near, else right there. `reach` is how near, in the plan's units. */
-export function landing(plan: Pick<FloorPlan, "room" | "mmPerUnit">, size: DeviceSize, to: PlanSpot, reach: number): PlanSpot & { edge?: Edge } {
+export function landing(plan: Pick<FloorPlan, "room" | "mmPerUnit"> & Partial<Pick<FloorPlan, "moreRooms">>, size: DeviceSize, to: PlanSpot, reach: number): PlanSpot & { edge?: Edge } {
   const room = planRoom(plan);
-  const near = room?.edges
+  // Another room on the same drawing holds a device too, but its walls aren't ones that have an elevation.
+  const others = (plan.moreRooms ?? []).flatMap((r) => planRoom(r)?.edges ?? []);
+  const near = [...(room?.edges ?? []), ...others]
     .map((edge) => {
       const l = { x: edge.b.x - edge.a.x, y: edge.b.y - edge.a.y };
       const t = Math.min(1, Math.max(0, dot({ x: to.x - edge.a.x, y: to.y - edge.a.y }, l) / dot(l, l)));
       const at = { x: edge.a.x + t * l.x, y: edge.a.y + t * l.y };
       return { edge, at, off: Math.hypot(to.x - at.x, to.y - at.y) };
     })
-    .reduce((a, b) => (b.off < a.off ? b : a));
+    .reduce<{ edge: Edge; at: Point; off: number } | null>((a, b) => (a && a.off <= b.off ? a : b), null);
   if (!near || near.off > size.depthMm / 2 / plan.mmPerUnit + reach) return to;
   // Kept clear of the corners, so its outline stays in the room.
   const long = Math.hypot(near.edge.b.x - near.edge.a.x, near.edge.b.y - near.edge.a.y);
   const half = Math.min(size.widthMm / 2 / plan.mmPerUnit, long / 2);
   const d = { x: (near.edge.b.x - near.edge.a.x) / long, y: (near.edge.b.y - near.edge.a.y) / long };
   const s = Math.min(long - half, Math.max(half, dot({ x: near.at.x - near.edge.a.x, y: near.at.y - near.edge.a.y }, d)));
-  return { ...against({ x: near.edge.a.x + s * d.x, y: near.edge.a.y + s * d.y }, near.edge, size.depthMm, plan.mmPerUnit), edge: near.edge };
+  return { ...against({ x: near.edge.a.x + s * d.x, y: near.edge.a.y + s * d.y }, near.edge, size.depthMm, plan.mmPerUnit), ...(others.includes(near.edge) ? {} : { edge: near.edge }) };
 }
 
 /** Whether a device belongs on a wall when it is put against one, rather than on the floor next to it. */
@@ -311,7 +313,7 @@ function hangs(design: RoomDesign, o: DeviceObject, product: Product | undefined
 /** The wall lengths the plan gives, by side. */
 function planLengths(plan: Drawn): Partial<Record<WallSide, number>> {
   const room = planRoom(plan);
-  if (!room || plan.front === undefined) return {};
+  if (!room || plan.front === undefined || plan.unscaled) return {};
   return Object.fromEntries(PLAN_WAYS.map(({ id }) => [sideAt(id, plan.front!), Math.round((room.ways[id].to - room.ways[id].from) * plan.mmPerUnit)]));
 }
 

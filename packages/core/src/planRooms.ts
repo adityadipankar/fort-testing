@@ -1,0 +1,94 @@
+import type { Point } from "./model";
+import type { PlanPicture } from "./planOutline";
+import { wallThickness } from "./planWallThickness";
+
+/**
+ * Which closed shapes of an architect's drawing are rooms (Aditya, 2026-12-24):
+ * they are outlined as soon as the page lands, to pick from. A shape in the
+ * drawing is exact, where a room found from a picture is a guess, so only these
+ * are offered; anywhere else, a click looks for the walls (planOutline.ts).
+ */
+
+/** A closet is left out, and so are most tables. */
+const LEAST_M2 = 2.5;
+/** One that takes up more of the page than this is the page's own frame. */
+const PAGE_SHARE = 0.6;
+/** Of the box around it, a room fills at least this much. */
+const LEAST_FILL = 0.35;
+/** Narrower than this all along, it is a wall or a line in a table. */
+const LEAST_WIDE_MM = 1000;
+/** At least this much of what is around it is drawn as a wall, with a thickness. A legend's box and an elevation have one line. */
+const LEAST_WALLED = 0.35;
+/** Two outlines around each other of about one size are the same room: a wall's two faces. */
+const SAME = 0.75;
+/** The least that the rooms in a building take up of it. */
+const ROOMS_FILL = 0.5;
+
+interface Sized {
+  corners: Point[];
+  area: number;
+}
+
+/** The rooms among closed shapes, largest first. All in the picture's pixels. */
+export function roomsAmong(picture: PlanPicture, mmPerPx: number, shapes: readonly Point[][]): Point[][] {
+  if (!(mmPerPx > 0)) return [];
+  const rooms: Sized[] = [];
+  for (const corners of shapes) {
+    const r = { corners, area: areaOf(corners) };
+    if (isRoom(picture, mmPerPx, r) && !rooms.some((o) => sameRoom(o, r))) rooms.push(r);
+  }
+  return withoutParts(rooms).map((r) => r.corners);
+}
+
+function isRoom(picture: PlanPicture, mmPerPx: number, { corners, area }: Sized): boolean {
+  if (area * mmPerPx * mmPerPx < LEAST_M2 * 1e6 || area > PAGE_SHARE * picture.width * picture.height) return false;
+  const [xs, ys] = [corners.map((p) => p.x), corners.map((p) => p.y)];
+  if (area < LEAST_FILL * (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) return false;
+  const long = corners.map((p, k) => Math.hypot(corners[(k + 1) % corners.length]!.x - p.x, corners[(k + 1) % corners.length]!.y - p.y));
+  const round = long.reduce((n, l) => n + l, 0);
+  if ((2 * area) / round < LEAST_WIDE_MM / mmPerPx / 2) return false;
+  const thick = wallThickness(picture, mmPerPx, corners);
+  return long.reduce((n, l, k) => (thick[k] ? n + l : n), 0) >= LEAST_WALLED * round;
+}
+
+const sameRoom = (a: Sized, b: Sized) => Math.min(a.area, b.area) > SAME * Math.max(a.area, b.area) && inOutline(a.corners, insideOf(b.corners)) && inOutline(b.corners, insideOf(a.corners));
+
+/** Without what is only a part of a room, such as a table, and without what is several rooms, such as the building. */
+function withoutParts(all: Sized[]): Sized[] {
+  const left = [...all].sort((a, b) => b.area - a.area);
+  const out: Sized[] = [];
+  while (left.length) {
+    const r = left.shift()!;
+    const inside = left.filter((o) => inOutline(r.corners, insideOf(o.corners)));
+    const direct = inside.filter((o) => !inside.some((p) => p !== o && p.area > o.area && inOutline(p.corners, insideOf(o.corners))));
+    // Rooms fill most of a building; furniture never fills a room.
+    if (direct.length > 1 && direct.reduce((n, o) => n + o.area, 0) > ROOMS_FILL * r.area) continue;
+    out.push(r);
+    for (const o of inside) left.splice(left.indexOf(o), 1);
+  }
+  return out;
+}
+
+export const areaOf = (pts: readonly Point[]) => Math.abs(pts.reduce((sum, a, i) => sum + a.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * a.y, 0)) / 2;
+
+/** Whether a point is inside an outline. */
+export const inOutline = (pts: readonly Point[], p: Point) =>
+  pts.reduce((inside, a, i) => {
+    const b = pts[(i + 1) % pts.length]!;
+    return a.y > p.y !== b.y > p.y && p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) ? !inside : inside;
+  }, false);
+
+/** A point inside an outline, however it bends: halfway along the widest line across its middle. */
+export function insideOf(pts: readonly Point[]): Point {
+  const ys = pts.map((p) => p.y);
+  // Off the middle by a hair, where a corner may be.
+  const y = (Math.min(...ys) + Math.max(...ys)) / 2 + (Math.max(...ys) - Math.min(...ys)) * 1e-3;
+  const hits = pts.flatMap((a, i) => {
+    const b = pts[(i + 1) % pts.length]!;
+    return a.y > y !== b.y > y ? [a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y)] : [];
+  });
+  hits.sort((a, b) => a - b);
+  let best = [pts[0]!.x, pts[0]!.x] as [number, number];
+  for (let i = 0; i + 1 < hits.length; i += 2) if (hits[i + 1]! - hits[i]! > best[1] - best[0]) best = [hits[i]!, hits[i + 1]!];
+  return { x: (best[0] + best[1]) / 2, y };
+}
