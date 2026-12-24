@@ -93,14 +93,14 @@ describe("ops", () => {
     expect(nextRef(d, "ZZ")).toBe("ZZ-01");
   });
 
-  it("assigns a product, keeping same-name ports and dropping broken connections", () => {
+  it("assigns a product, moving cables to ports that fit and dropping the rest", () => {
     const d = sampleDesign();
-    // Swap the floor box for a floor core: only OUT 1 survives, FB-01 OUT 2 → FP-01 is dropped.
+    // Swap the floor box for a floor core. Its OUT 1 is power, not HDMI, so it is a new port and FB-01 OUT 2 → FP-01 is dropped.
     const { design, removedConnectionIds } = assignProduct(d, "ob_fb01", product("prd_legrand_2211"), newId);
     const fb = design.objects.find((o) => o.id === "ob_fb01")!;
     expect(fb.productId).toBe("prd_legrand_2211");
     expect(fb.ports.map((p) => p.name)).toEqual(["PWR 1", "OUT 1"]);
-    expect(fb.ports.find((p) => p.name === "OUT 1")!.id).toBe("ob_fb01:OUT 1");
+    expect(fb.ports.find((p) => p.name === "OUT 1")!.id).not.toBe("ob_fb01:OUT 1");
     expect(removedConnectionIds).toEqual(["cn_1"]);
     expect(design.connections.find((c) => c.id === "cn_1")).toBeUndefined();
   });

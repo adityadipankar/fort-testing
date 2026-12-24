@@ -1,5 +1,7 @@
 import {
   cableIdRanges,
+  connectorOf,
+  designLookup,
   deviceSchedule,
   partySchedule,
   siteSchedule,
@@ -28,7 +30,7 @@ import {
 import { fontWeight, palette, print } from "@signal/tokens";
 import { elevationSheets } from "./elevation";
 import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument, sheetsHead, type DrawingSheetInput, type SheetLegend } from "./export";
-import { flowSize } from "./flow";
+import { flowSize, type FlowBundling } from "./flow";
 import { rackSvg } from "./rack";
 import { formatDate, paginate } from "./report";
 import { esc } from "./svg";
@@ -108,13 +110,15 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
       // Installers pull from this sheet, so no cable hides in a bundle: each has its own line and number.
       const cables = packageCables(design, content);
       const scheduled = content.doc.parts.some((p) => p.kind === "cables" && p.optionId === part.optionId);
+      const lookup = designLookup(design);
+      const connector: FlowBundling["connector"] = content.connectors ? (o, port) => connectorOf(port, o.productId ? lookup(o.productId) : undefined, content.deviceTypes) : undefined;
       const sheet = (shown: RoomDesign, rows: CableRow[], what?: string): Drawn & { mmPerUnit: number } => {
         const legend = rows.length ? cableLegend(rows, paper, scheduled) : undefined;
         const numbers = new Map(rows.map((c) => [c.connectionId, c.id]));
         const area = sheetDrawingArea({ paper, legend });
-        const drawn = flowSize(shown, none, area.width / area.height, { bundle: false, numbers });
+        const drawn = flowSize(shown, none, area.width / area.height, { bundle: false, numbers, connector });
         return {
-          svg: flowSheetSvg(shown, none, paper, { bundle: false, numbers }, legend),
+          svg: flowSheetSvg(shown, none, paper, { bundle: false, numbers, connector }, legend),
           kind: "Signal flow",
           name: what ? `${f.name} · ${what}` : f.name,
           part: what,
@@ -199,30 +203,33 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
         ctx,
       ).map((svg) => ({ svg, text: true, kind: "Site requirements", name: f.name }));
     }
-    case "cables":
+    case "cables": {
+      const ends = content.connectors ? [{ label: "Connector", width: 9 }] : [];
+      const end = (e: CableRow["from"]) => [`${e.ref} ${e.device}`, e.port, ...(content.connectors ? [e.connector || "—"] : [])];
       return tables(
         [
           { label: "Cable", width: 8 },
-          { label: "From", width: 20 },
+          { label: "From", width: content.connectors ? 17 : 20 },
           { label: "Port", width: 10 },
-          { label: "To", width: 20 },
+          ...ends,
+          { label: "To", width: content.connectors ? 17 : 20 },
           { label: "Port", width: 10 },
+          ...ends,
           { label: "Signal", width: 9 },
           { label: "Cable type", width: 15 },
           { label: "Length", width: 8 },
         ],
         packageCables(design, content).map((c) => [
           c.id,
-          `${c.from.ref} ${c.from.device}`,
-          c.from.port,
-          `${c.to.ref} ${c.to.device}`,
-          c.to.port,
+          ...end(c.from),
+          ...end(c.to),
           signalName(c.signal),
           c.cableType || "Not chosen",
           c.lengthM === undefined ? "—" : `${Number(c.lengthM.toFixed(1))} m`,
         ]),
         ctx,
       ).map((svg) => ({ svg, text: true, kind: "Cable schedule", name: f.name }));
+    }
   }
 }
 

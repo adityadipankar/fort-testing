@@ -101,6 +101,16 @@ describe("drawing package", () => {
     expect(drawing).not.toMatch(/\d+ (×|cables)/);
   });
 
+  it("names connectors on the flow and cable sheets, and leaves packages issued before that as they were", () => {
+    const now = content();
+    const { connectors: _c, ...before } = now;
+    const drawn = (c: PackageContent, kind: string) => renderPackage({ content: c, name: "Drawings", issues: [], draft: true }).pages.filter((p) => p.kind === kind).map((p) => p.html).join("");
+    expect(drawn(now, "flowmap")).toContain(">RJ45</text>");
+    expect(drawn(now, "cables")).toContain("<th>Connector</th>");
+    expect(drawn(before, "flowmap")).not.toContain(">RJ45</text>");
+    expect(drawn(before, "cables")).not.toContain("<th>Connector</th>");
+  });
+
   it("splits a large room's flow by system, losing no cable and no device", () => {
     const c = content((d) => {
       const [objects, connections] = [[...d.objects], [...d.connections]];

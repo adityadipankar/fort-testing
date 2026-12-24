@@ -1,4 +1,4 @@
-import { cableBundles, cableIdRanges, designLookup, productLabel, roundedCablePath, routeBundled, trunkText, type CableRoute, type DeviceObject, type Point, type ProductLookup, type Rack, type RouteBox, type RoomDesign } from "@signal/core";
+import { besideName, cableBundles, cableIdRanges, designLookup, productLabel, roundedCablePath, routeBundled, trunkText, type CableRoute, type DeviceObject, type Point, type ProductLookup, type Rack, type RouteBox, type RoomDesign } from "@signal/core";
 import { fontFamily, palette, space } from "@signal/tokens";
 import { Dxf, type DrawingPen } from "./dxf";
 import { esc } from "./svg";
@@ -19,6 +19,8 @@ const SANS = `'Report Sans', 'Merriweather Sans', Arial, sans-serif`;
 const MONO = fontFamily.mono.replace(/"/g, "'");
 
 const CARD_W = 200;
+/** Room for a connector beside each port's name. */
+const CARD_W_CONNECTORS = 256;
 const PAD = 12;
 const GAP = 12;
 const AREA_HEAD = 22;
@@ -87,6 +89,8 @@ export interface FlowBundling {
   keys?: boolean;
   /** Name each cable by its number (by connection id) in place of its type, for a drawing with a cable legend. */
   numbers?: Map<string, string>;
+  /** What to write beside a port's name: its connector. */
+  connector?: (o: DeviceObject, port: DeviceObject["ports"][number]) => string | undefined;
 }
 /** A trunk's label: how many cables, their type and their IDs. */
 const trunkLabel = (cables: Connection[], lookup: ProductLookup, ids = true) => trunkText(cables, (c) => clip(cableType(c, lookup), 22), { ids }).toUpperCase();
@@ -107,7 +111,8 @@ export function flowSize(design: RoomDesign, lookup: ProductLookup, aspect?: num
   return { w, h };
 }
 
-function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number, { bundle = true, keys = false, numbers }: FlowBundling = {}) {
+function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number, { bundle = true, keys = false, numbers, connector }: FlowBundling = {}) {
+  const cardW = connector ? CARD_W_CONNECTORS : CARD_W;
   // Products kept in the design first, then the caller's lookup (the retired catalog, for older designs).
   const lookup = designLookup(design, fallback);
   const L = design.layout ?? {};
@@ -124,11 +129,11 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
     let y = AREA_HEAD + PAD;
     for (const o of order(objs, "y")) {
       const h = cardHeight(o);
-      cards.push({ o, box: { x: PAD, y, w: CARD_W, h } });
+      cards.push({ o, box: { x: PAD, y, w: cardW, h } });
       y += h + GAP;
     }
     const h = Math.max(y - GAP + PAD, AREA_HEAD + PAD + 30);
-    areaFrames.push({ id, name, box: { x: 0, y: 0, w: CARD_W + 2 * PAD, h }, cards });
+    areaFrames.push({ id, name, box: { x: 0, y: 0, w: cardW + 2 * PAD, h }, cards });
   };
   for (const a of order(design.areas, "x")) {
     column(
@@ -404,12 +409,20 @@ export function flowSvg(
       );
       const top = box.y + CARD_HEAD + PRODUCT_H + PORT_ROW / 2 + 2;
       if (!o.ports.length) parts.push(text(box.x + 8, top + 3, "No ports", { size: 6.5, fill: GREY }));
+      // The connector stands beside the name, towards the middle of the card.
+      const connector = (p: (typeof o.ports)[number], y: number, out: boolean) => {
+        const t = clip(besideName(p.name, opts.connector?.(o, p)), 14);
+        const dx = 7 + clip(p.name, 16).length * 3.9 + 6;
+        if (t) parts.push(text(out ? box.x + box.w - dx : box.x + dx, y + 2.4, t, { size: 6, mono: true, fill: GREY, anchor: out ? "end" : undefined }));
+      };
       portsIn(o).forEach((p, i) => {
         const y = top + i * PORT_ROW;
+        connector(p, y, false);
         parts.push(`<circle cx="${box.x}" cy="${y}" r="2.2" fill="${PAPER}" stroke="${INK}" stroke-width=".8"/>`, text(box.x + 7, y + 2.4, clip(p.name, 16), { size: 6.5, mono: true }));
       });
       portsOut(o).forEach((p, i) => {
         const y = top + i * PORT_ROW;
+        connector(p, y, true);
         parts.push(
           `<circle cx="${box.x + box.w}" cy="${y}" r="2.2" fill="${PAPER}" stroke="${INK}" stroke-width=".8"/>`,
           text(box.x + box.w - 7, y + 2.4, clip(p.name, 16), { size: 6.5, mono: true, anchor: "end" }),

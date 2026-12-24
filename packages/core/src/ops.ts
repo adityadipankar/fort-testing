@@ -1,5 +1,5 @@
 import { RoomDesign, type BomItem, type DeviceObject, type Port, type Product, type Rack } from "./model";
-import { tiersMovedTo } from "./tiers";
+import { matchPorts, tiersMovedTo } from "./tiers";
 
 export type ProductLookup = (id: string) => Product | undefined;
 
@@ -144,8 +144,9 @@ export function portsFromProduct(
 }
 
 /**
- * Assign a product to an object (and keep it in `design.products`). Returns a new design; connections to
- * ports that no longer exist are removed and reported.
+ * Assign a product to an object (and keep it in `design.products`). Its cables move to the new product's
+ * ports that do the same job, whatever they are called. Returns a new design; a cable the product has no
+ * port for is removed and reported.
  */
 export function assignProduct(
   design: RoomDesign,
@@ -155,7 +156,10 @@ export function assignProduct(
 ): { design: RoomDesign; removedConnectionIds: string[] } {
   const obj = design.objects.find((o) => o.id === objectId);
   if (!obj) throw new Error(`Unknown object ${objectId}`);
-  const ports = portsFromProduct(product, obj.ports, newId);
+  const used = new Set(design.connections.flatMap((c) => [c.from, c.to]).flatMap((e) => (e.objectId === objectId ? [e.portId] : [])));
+  const had = new Set(obj.ports.map((p) => p.id));
+  const matched = product.ports.length ? matchPorts(obj.ports, product.ports, used) : { ports: [], lost: [] };
+  const ports = matched.ports.flatMap((p) => (matched.lost.includes(p) ? [] : [had.has(p.id) ? p : { ...p, id: newId() }]));
   const portIds = new Set(ports.map((p) => p.id));
   // The product's standard quantity, unless someone already set another one on this device.
   const standard = (obj.productId && design.products[obj.productId]?.defaultQuantity) || 1;

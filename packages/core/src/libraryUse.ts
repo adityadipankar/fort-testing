@@ -1,6 +1,8 @@
 import { formatMoney } from "./bom";
+import { portGroups } from "./connectors";
 import { libraryCellText } from "./libraryGrid";
 import type { Product, RoomDesign } from "./model";
+import { matchPorts } from "./tiers";
 
 /**
  * A team library item where it is used: each flowmap keeps its own copy of the
@@ -24,7 +26,7 @@ export function libraryItemOf(product: Product, library: readonly Product[]): Pr
 }
 
 /** What an edit to a library item can change where the item is used. */
-export const LIBRARY_ATTRIBUTES = ["name", "brand", "model", "sku", "type", "size", "rackUnits", "power", "poeDraw", "poeBudget", "weight", "source", "price", "cost", "hours", "rate", "quantity"] as const;
+export const LIBRARY_ATTRIBUTES = ["name", "brand", "model", "sku", "type", "size", "rackUnits", "power", "poeDraw", "poeBudget", "weight", "ports", "source", "price", "cost", "hours", "rate", "quantity"] as const;
 export type LibraryAttribute = (typeof LIBRARY_ATTRIBUTES)[number];
 
 type Rates = readonly { id: string; name: string }[];
@@ -50,6 +52,7 @@ const ATTRIBUTES: Record<LibraryAttribute, Attribute> = {
   poeDraw: { label: "PoE draw", fields: ["poeDrawW"], text: (p) => number(p.poeDrawW, "W") },
   poeBudget: { label: "PoE budget", fields: ["poeBudgetW"], text: (p) => number(p.poeBudgetW, "W") },
   weight: { label: "Weight", fields: ["weightKg"], text: (p) => number(p.weightKg, "kg") },
+  ports: { label: "Ports", fields: ["ports"], text: (p) => portGroups(p.ports).map((g) => g.label + (g.ports[0]!.connector ? ` (${g.ports[0]!.connector})` : "")).join(", ") },
   source: { label: "Data sheet", fields: ["source"], text: (p) => p.source?.url ?? "" },
   price: { label: "Unit price", fields: ["unitPrice", "priceUnit"], along: ["priceUpdatedAt", "priceSource", "priceBasis"], text: (p) => priced(p.unitPrice, p) },
   cost: { label: "Unit cost", fields: ["unitCost"], text: (p) => priced(p.unitCost, p) },
@@ -64,6 +67,7 @@ function key(p: Product, a: LibraryAttribute): string {
   // An amount of nothing has no currency or unit worth telling apart.
   if (a === "price" && !p.unitPrice.amount) return "";
   if (a === "cost" && !p.unitCost?.amount) return "";
+  if (a === "ports") return JSON.stringify(p.ports.map((x) => [x.name, x.signal, x.direction, x.connector ?? ""]));
   return JSON.stringify(ATTRIBUTES[a].fields.map((f) => p[f]).map((v) => (v && typeof v === "object" ? Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1)) : v || null)));
 }
 
@@ -123,9 +127,15 @@ export function acceptLibraryChanges(design: RoomDesign, update: LibraryUpdate, 
   if (!copy) return design;
   const at = new Set(attributes.includes("quantity") ? devicesAtStandard(design, update).map((o) => o.id) : []);
   const bomQuantity = update.item.defaultQuantity ?? 1;
+  // Cables stay on the ports that do the same job; one the item no longer has is kept while a cable is on it.
+  const ports = attributes.includes("ports");
+  const used = new Set(ports ? design.connections.flatMap((c) => [c.from, c.to]).map((e) => `${e.objectId}|${e.portId}`) : []);
   return {
     ...design,
     products: { ...design.products, [update.productId]: { ...takeAttributes(copy, update.item, attributes), id: copy.id } },
-    objects: at.size ? design.objects.map((o) => (at.has(o.id) ? { ...o, bomQuantity } : o)) : design.objects,
+    objects: design.objects.map((o) => {
+      const next = at.has(o.id) ? { ...o, bomQuantity } : o;
+      return ports && o.productId === update.productId ? { ...next, ports: matchPorts(o.ports, update.item.ports, new Set(o.ports.filter((p) => used.has(`${o.id}|${p.id}`)).map((p) => p.id))).ports } : next;
+    }),
   };
 }
