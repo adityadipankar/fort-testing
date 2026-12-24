@@ -2637,6 +2637,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-thumb img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
 .fp-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: var(--radius-lg); background: var(--bg-canvas); touch-action: none; user-select: none; cursor: grab; }
 .fp-stage.aim { cursor: crosshair; }
+.fp-stage.pick { cursor: var(--cursor-arrow); }
+.fp-picked { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.fp-box { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); stroke: var(--border-canvas); pointer-events: none; }
 .fp-stage.busy { cursor: progress; }
 .fp-image { position: absolute; max-width: none; background: var(--bg-page); pointer-events: none; }
 .fp-over { position: absolute; inset: 0; }
