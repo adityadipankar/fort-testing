@@ -9,7 +9,7 @@ export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace
   if (now)
     return (
       <>
-        <p className="faint">Pull the frame's sides, or drag inside it to move it. Your devices and the scale stay as they are.</p>
+        <p className="faint">Pull the frame's sides, or drag inside it to slide the drawing. Your devices and the scale stay as they are.</p>
         <p>
           {formatLength(now.width * plan.mmPerUnit, unit)} wide, {formatLength(now.height * plan.mmPerUnit, unit)} high
         </p>

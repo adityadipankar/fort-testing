@@ -30,3 +30,16 @@ export const handleAt = (side: CropSide, f: Crop) => ({
   x: f.x + (side.includes("w") ? 0 : side.includes("e") ? f.width : f.width / 2),
   y: f.y + (side.includes("n") ? 0 : side.includes("s") ? f.height : f.height / 2),
 });
+
+/** What of the page is in view while cropping: the middle of it, in the page's units, and how big a unit is drawn. */
+export interface CropView {
+  x: number;
+  y: number;
+  perUnit: number;
+}
+/** How much of the space the kept part fills, so there is some of the rest around it to pull into. */
+const FILL = 0.85;
+/** The smallest the page is ever drawn: all of it. */
+export const leastView = (page: { width: number; height: number }, space: { width: number; height: number }) => Math.min(space.width / page.width, space.height / page.height) * FILL;
+/** The kept part, as big as the space allows. */
+export const viewOf = (crop: Crop, space: { width: number; height: number }): CropView => ({ x: crop.x + crop.width / 2, y: crop.y + crop.height / 2, perUnit: Math.min(space.width / crop.width, space.height / crop.height) * FILL });
