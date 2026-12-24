@@ -1,4 +1,4 @@
-import { wallThickness, type FloorPlan, type PlanPicture, type Point } from "@signal/core";
+import { roomsAmong, wallThickness, type FloorPlan, type PlanPicture, type Point } from "@signal/core";
 import { api } from "../api";
 import type { CadAnswer } from "./cad.worker";
 import { cropAround } from "./crop";
@@ -348,6 +348,18 @@ export async function findRoom(page: PlanPage, crop: Crop, mmPerUnit: number, at
   } finally {
     worker.terminate();
   }
+}
+
+/** The longest side of the picture a whole page is looked through in. */
+const ROOMS_PX = 2400;
+
+/** The rooms among a drawing's closed shapes, in the page's units. */
+export async function findRooms(page: PlanPage, mmPerUnit: number, shapes: Point[][]): Promise<Point[][]> {
+  if (!shapes.length) return [];
+  const k = Math.min(ROOMS_PX / Math.max(page.width, page.height), mmPerUnit / WALLS_MM_PER_PX);
+  const picture = await page.picture({ x: 0, y: 0, width: page.width, height: page.height }, page.width * k, page.height * k);
+  const to = (by: number) => (pts: Point[]) => pts.map((p) => ({ x: p.x * by, y: p.y * by }));
+  return picture ? roomsAmong(picture, mmPerUnit / k, shapes.map(to(k))).map(to(1 / k)) : [];
 }
 
 /** How thick the drawing shows each of the room's walls, in the page's units. Null for one it doesn't tell. */

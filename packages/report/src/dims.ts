@@ -70,13 +70,14 @@ const handles = (on: string, spot: DimSheet["spot"], round = false) =>
 export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDevice[], layer: PlanLayer = "floor"): DimSheet {
   const free = (p: Pt) => paperToPlan(plan, f, p);
   const devices = new Map(placed.map((d) => [d.key, d]));
+  const guess = plan.unscaled ? { guess: { x: true, y: true } } : {};
   const spot: DimSheet["spot"] = (e) => {
-    if (!e.on) return planToPaper(plan, f, e);
+    if (!e.on) return { ...planToPaper(plan, f, e), ...guess };
     const d = devices.get(e.on);
     if (!d) return null;
     const [w, h] = [(e.x * d.size.widthMm) / 2 / plan.mmPerUnit, (e.y * d.size.depthMm) / 2 / plan.mmPerUnit];
     const [cos, sin] = [Math.cos((d.angle * Math.PI) / 180), Math.sin((d.angle * Math.PI) / 180)];
-    return { ...planToPaper(plan, f, { x: d.x + w * cos - h * sin, y: d.y + w * sin + h * cos }), ...(d.size.typical && (e.x || e.y) ? { typical: true } : {}) };
+    return { ...planToPaper(plan, f, { x: d.x + w * cos - h * sin, y: d.y + w * sin + h * cos }), ...guess, ...(d.size.typical && (e.x || e.y) ? { typical: true } : {}) };
   };
   const inside = plan.room.length >= 3 ? plan.room : [];
   const outside = inside.length ? outerCorners(plan) : [];

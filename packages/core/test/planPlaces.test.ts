@@ -207,3 +207,20 @@ describe("devices on a ceiling plan", () => {
     expect(now.key).toBe("k");
   });
 });
+
+describe("a plan with more than one room, or without a scale", () => {
+  const next = [{ x: 720, y: 100 }, { x: 900, y: 100 }, { x: 900, y: 500 }, { x: 720, y: 500 }];
+  it("holds a device to a wall of another room, without an elevation for it", () => {
+    const now = put({ ...start, plan: plan({ moreRooms: [next] }) }, "tv", 800, 110);
+    expect(at(now, "tv")).toMatchObject({ x: 800, y: 103.8, angle: 0 });
+    expect(now.plan.front).toBeUndefined();
+    expect(now.design.sketch.wallLengthsMm).toBeUndefined();
+  });
+  it("gives no wall lengths until the scale is set, and then the right ones", () => {
+    const now = put({ ...start, plan: plan({ unscaled: true }) }, "tv", 420, 110);
+    expect(now.design.sketch.wallLengthsMm).toBeUndefined();
+    const scaled = carryPlan(now.plan, { ...now.plan, mmPerUnit: 5, unscaled: undefined }, now.design, none);
+    expect(scaled.design.sketch.wallLengthsMm).toMatchObject({ front: 3000, left: 2000 });
+    expect(at(scaled, "tv")).toMatchObject({ x: 420, alongMm: 1600 });
+  });
+});

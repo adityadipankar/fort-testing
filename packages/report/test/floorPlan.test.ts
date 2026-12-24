@@ -237,3 +237,24 @@ describe("a room's ceiling plan", () => {
     expect(frame(2)).toBe(frame(1));
   });
 });
+
+describe("several rooms as one drawing, and one without a scale", () => {
+  const drawn = (change: Partial<FloorPlan>) => {
+    const c = content();
+    c.doc.parts[0]!.plan = { ...c.doc.parts[0]!.plan!, ...change };
+    return { html: sheet(c), plan: c.doc.parts[0]!.plan! };
+  };
+  const moreRooms = [[{ x: 720, y: 100 }, { x: 900, y: 100 }, { x: 900, y: 500 }, { x: 720, y: 500 }]];
+  it("outlines every room, and fades around all of them", () => {
+    const { html } = drawn({ moreRooms });
+    expect(/class="fp-walls" d="([^"]*)"/.exec(html)![1]!.match(/M/g)).toHaveLength(2);
+    const [, id] = /<mask id="([^"]+)"/.exec(html)!;
+    expect(html).toContain(`mask="url(#${id})"`);
+  });
+  it("isn't drawn afresh, as a trace has one room", () => expect(drawn({ moreRooms, clean: true }).html).not.toContain("fp-clean"));
+  it("says it isn't to scale, and writes no lengths", () => {
+    const { html, plan } = drawn({ unscaled: true, clean: true });
+    expect(planFrame(plan, { width: 380, height: 240 }, "mm").scaleLabel).toBe("Not to scale");
+    expect(html).toContain('<g class="fp-lengths" pointer-events="none"></g>');
+  });
+});

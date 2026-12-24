@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extrasOf, goneFrom, keptPart, shapesIn, shapesLike, splitPath, writePlanShapes, type PlanShapes } from "../src/drawings/planShapes";
+import { closedShapes, extrasOf, goneFrom, keptPart, shapesIn, shapesLike, splitPath, writePlanShapes, type PlanShapes } from "../src/drawings/planShapes";
 
 describe("a page's lines, one by one", () => {
   it("takes a path apart where each shape starts, and lines further, at every move", () => {
@@ -63,5 +63,14 @@ describe("a page's lines, one by one", () => {
     const kept = { ...page, shapes: [page.shapes[1]!, page.shapes[3]!] };
     expect(goneFrom(page, kept)).toEqual(new Set([0, 2]));
     expect(goneFrom(kept, page)).toBeNull();
+  });
+
+  it("finds the shapes that close, with every corner, and not a line that ends elsewhere", () => {
+    const shape = (d: string): PlanShapes["shapes"][number] => ({ ...line(0), d, box: [0, 100, 200, 300] });
+    const all = closedShapes({ ...page, shapes: [shape("M100 100l200 0l0 200l-200 0z"), shape("M400 100l100 0l100 0l0 200l-200 0l0-200"), shape("M700 100l200 0l0 200l-200 0")] });
+    expect(all).toEqual([
+      [{ x: 10, y: 10 }, { x: 30, y: 10 }, { x: 30, y: 30 }, { x: 10, y: 30 }],
+      [{ x: 40, y: 10 }, { x: 60, y: 10 }, { x: 60, y: 30 }, { x: 40, y: 30 }],
+    ]);
   });
 });

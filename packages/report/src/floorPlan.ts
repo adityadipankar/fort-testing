@@ -43,18 +43,20 @@ export interface PlanFrame {
   scaleLabel: string;
 }
 
-type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet">>;
+type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet" | "unscaled" | "moreRooms">>;
 type Pt = { x: number; y: number };
 
 /** How thick a traced wall is drawn when the drawing doesn't tell: the outline only says where its inside face is. */
 export const WALL_MM = 150;
 /** How thick one of the room's walls is, in the plan's units. */
 export const wallThick = (plan: Pick<FloorPlan, "walls" | "mmPerUnit">, wall: number) => plan.walls?.[wall] ?? WALL_MM / plan.mmPerUnit;
+/** What a sheet says for its scale until someone has set it. */
+const NO_SCALE = "Not to scale";
 /** The paper around a clean plan for its wall lengths. */
 const DIMS = 9;
 
 /** Whether a plan is drawn from the room's corners. Without an outline there is nothing to draw it from. */
-export const isClean = (plan: Pick<FloorPlan, "room" | "clean">) => !!plan.clean && plan.room.length >= 3;
+export const isClean = (plan: Pick<FloorPlan, "room" | "clean"> & Partial<Pick<FloorPlan, "moreRooms">>) => !!plan.clean && plan.room.length >= 3 && !plan.moreRooms?.length;
 
 /** What the sheet shows of a plan: the crop, or the traced room with its walls. */
 export function planPart(plan: Shown): FloorPlan["crop"] {
@@ -92,14 +94,14 @@ export function planFrame(plan: Shown, space: { width: number; height: number },
       width,
       height,
       perUnit,
-      scaleLabel: planScales(unit).find((s) => s.n === scale)?.label ?? `1:${+scale.toFixed(1)}`,
+      scaleLabel: plan.unscaled ? NO_SCALE : planScales(unit).find((s) => s.n === scale)?.label ?? `1:${+scale.toFixed(1)}`,
     };
   }
   const least = Math.max(w / (space.width - edge), h / (space.height - edge));
   const round = Math.max(1, Math.ceil(least / 500) * 500);
   const s = planScales(unit).find((x) => x.n >= least) ?? { n: round, label: `1:${round}` };
   const [width, height] = [w / s.n, h / s.n];
-  return { x: (space.width - width) / 2, y: (space.height - height) / 2, width, height, perUnit: plan.mmPerUnit / s.n, scaleLabel: s.label };
+  return { x: (space.width - width) / 2, y: (space.height - height) / 2, width, height, perUnit: plan.mmPerUnit / s.n, scaleLabel: plan.unscaled ? NO_SCALE : s.label };
 }
 
 const TAG = 2.4;
@@ -188,7 +190,7 @@ function devicesSvg(plan: FloorPlan, f: PlanFrame, space: { width: number; heigh
 const sizeText = (s: DeviceSize, unit: LengthUnit) => `${s.round ? `${formatSize(s.widthMm, unit)} round` : `${formatSize(s.widthMm, unit)} × ${formatSize(s.depthMm, unit)}`}${s.typical ? " (typical)" : ""}`;
 
 /** What is on the plan, by tag. It leaves space for everything that will be, so the plan stays put while devices are placed. */
-function planLegend({ items }: PlanDevices, unit: LengthUnit, most: number): SheetLegend | undefined {
+function planLegend({ items }: PlanDevices, unit: LengthUnit, most: number, unscaled = false): SheetLegend | undefined {
   if (!items.length) return undefined;
   const on = items.filter((i) => i.left.length < i.quantity);
   const typical = on.some((i) => i.size.typical);
@@ -197,7 +199,7 @@ function planLegend({ items }: PlanDevices, unit: LengthUnit, most: number): She
     rows: on.map((i) => [i.ref, i.name, i.left.length ? `${i.quantity - i.left.length} of ${i.quantity}` : String(i.quantity), sizeText(i.size, unit)]),
     widths: [14, 42, 14, 30],
     most: Math.max(items.length, most),
-    note: `Outlines are to scale, seen from above.${typical ? " Dashed: the typical size for its type." : ""}`,
+    note: `${unscaled ? "Seen from above. The plan isn't to scale yet." : "Outlines are to scale, seen from above."}${typical ? " Dashed: the typical size for its type." : ""}`,
   };
 }
 
@@ -210,7 +212,7 @@ export function planSheet(plan: FloorPlan, optionId: string, content: PackageCon
   const parts = content.doc.parts.filter((p) => p.optionId === optionId && (p.kind === "floor" || p.kind === "ceiling"));
   const paired = design && parts.length > 1 && parts.every((p) => planOfPart(content.doc, p)?.key === plan.key);
   const most = paired ? planDevices(plan, design, designLookup(design), content.deviceTypes, layer === "floor" ? "ceiling" : "floor").items.length : 0;
-  const legend = devices && planLegend(devices, unit, most);
+  const legend = devices && planLegend(devices, unit, most, plan.unscaled);
   const space = sheetDrawingArea({ paper, legend });
   return { space, below: sheetDrawingArea({ paper }).height - space.height, legend, devices, frame: planFrame(plan, space, unit) };
 }
@@ -224,7 +226,7 @@ export function planOnSheet(plan: FloorPlan, space: { width: number; height: num
 
 /** The room's walls as they were outlined, drawn firmly over the architect's lines. */
 export const planRoom = (plan: Shown, f: PlanFrame) =>
-  plan.room.length < 3 ? "" : `<path class="fp-walls" d="M${plan.room.map((p) => planToPaper(plan, f, p)).map((p) => `${n2(p.x)} ${n2(p.y)}`).join("L")}Z" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
+  plan.room.length < 3 ? "" : `<path class="fp-walls" d="${[plan.room, ...(plan.moreRooms ?? [])].map((r) => ring(r.map((p) => planToPaper(plan, f, p)))).join("")}" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
 
 /** What of an odd-shaped crop's frame isn't in it, as blank paper. */
 export function planCut(plan: Shown, f: PlanFrame): string {
@@ -238,9 +240,20 @@ export function planCut(plan: Shown, f: PlanFrame): string {
 export function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
   const fade = plan.fade ?? DEFAULT_FADE;
   if (plan.room.length < 3 || !fade) return "";
-  const kept = ring(outerCorners(plan).map((p) => planToPaper(plan, f, p)));
+  const rooms = [outerCorners(plan), ...(plan.moreRooms ?? []).map((room) => outerCorners({ room, mmPerUnit: plan.mmPerUnit }))].map((r) => r.map((p) => planToPaper(plan, f, p)));
+  if (rooms.length > 1) return fadeAround(rooms, f, fade);
+  const kept = ring(rooms[0]!);
   // The room can reach past the crop, where there is nothing to veil: this is cut to the crop.
   return `<svg class="fp-fade" x="${n2(f.x)}" y="${n2(f.y)}" width="${n2(f.width)}" height="${n2(f.height)}" viewBox="${n2(f.x)} ${n2(f.y)} ${n2(f.width)} ${n2(f.height)}" overflow="hidden" pointer-events="none"><path fill="${P.white}" fill-opacity="${n2(fade / 100)}" fill-rule="evenodd" d="M${n2(f.x)} ${n2(f.y)}h${n2(f.width)}v${n2(f.height)}h${n2(-f.width)}z${kept}"/></svg>`;
+}
+
+/** The same veil around several rooms. They share walls, so what is left out of it is cut with a mask, where a path would veil the overlaps. */
+function fadeAround(rooms: Pt[][], f: PlanFrame, fade: number): string {
+  const d = rooms.map(ring).join("");
+  // The same sheet is on the page more than once, with the same mask under the same name.
+  const id = `fp-rooms-${[...d].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
+  const box = `x="${n2(f.x)}" y="${n2(f.y)}" width="${n2(f.width)}" height="${n2(f.height)}"`;
+  return `<g class="fp-fade" pointer-events="none"><mask id="${id}" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="white"/><path d="${d}" fill="black"/></mask><rect ${box} fill="${P.white}" fill-opacity="${n2(fade / 100)}" mask="url(#${id})"/></g>`;
 }
 
 /** The room's corners moved out by the thickness of the walls that meet there, in the plan's units. Sharp corners are cut short so none runs off. */
@@ -410,7 +423,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   const f = planFrame(plan, space, unit);
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
   const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer), unit) : "";
-  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${wallLengths(plan, f, unit)}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
+  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${plan.unscaled ? "" : wallLengths(plan, f, unit)}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
   const c = plan.crop;
   const n = (v: number) => +v.toFixed(3);
   // Walls outside the crop are cut off with the rest of the plan, a hair past its edge so one along it keeps its full line.

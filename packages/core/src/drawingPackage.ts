@@ -116,12 +116,16 @@ export const FloorPlan = z.object({
   sheet: z.object({ scale: z.number().min(1).max(100_000), x: at, y: at }).optional(),
   /** Real millimetres to one unit. */
   mmPerUnit: size,
+  /** Nobody has said how long anything on it is: `mmPerUnit` is a guess, so no length may be taken from it. */
+  unscaled: z.boolean().optional(),
   /** Both ends of the length the scale was set from, to change it later. */
   measure: z.array(z.object({ x: at, y: at })).length(2).optional(),
   /** Open to changes of its crop, scale and outline. Locked when absent, so moving devices never moves it. */
   unlocked: z.boolean().optional(),
   /** The room's corners, in order. Empty when nobody has outlined it. */
   room: z.array(z.object({ x: at, y: at })).max(500).default([]),
+  /** The corners of the other rooms on it, when the sheet shows several as one drawing. `room` is the one its walls and elevations go by. */
+  moreRooms: z.array(z.array(z.object({ x: at, y: at })).min(3).max(500)).max(100).optional(),
   /** How thick each wall is, from its corner to the next, in the file's units like the corners. Null where the drawing doesn't tell. */
   walls: z.array(z.number().positive().max(1_000_000).nullable()).max(500).optional(),
   /** Doors, windows and gaps in the room's walls. */
