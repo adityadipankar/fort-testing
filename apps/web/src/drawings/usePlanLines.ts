@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Point } from "@signal/core";
-import { shapeAt, shapesIn, shapesLike, togetherWith, writePlanShapes, type PlanShapes } from "./planShapes";
+import { shapeAt, shapesIn, shapesLike, togetherWith, wholeGroups, writePlanShapes, type PlanShapes } from "./planShapes";
 
 const NONE: ReadonlySet<number> = new Set();
 const all = (l: PlanShapes, not: ReadonlySet<number>) => l.shapes.flatMap((_, i) => (not.has(i) ? [] : [i]));
@@ -15,7 +15,9 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
   const gone = steps[at]!;
   /** The layer pointed at in the list. */
   const [lit, setLit] = useState<string | null>(null);
-  const start = useCallback((l: PlanShapes | null) => (setLines(l), setLit(null), setPicked(NONE), setSteps([NONE]), setAt(0)), []);
+  /** Blocks and dimensions taken apart, to pick their lines one by one. */
+  const [apart, setApart] = useState<ReadonlySet<string>>(new Set());
+  const start = useCallback((l: PlanShapes | null) => (setLines(l), setApart(new Set()), setLit(null), setPicked(NONE), setSteps([NONE]), setAt(0)), []);
 
   const go = (to: number, list = steps) => {
     if (!lines || !list[to]) return;
@@ -29,6 +31,8 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     // An empty page is no floor plan.
     if (lines && next.size > gone.size && next.size < lines.shapes.length) go(at + 1, [...steps.slice(0, at + 1), next]);
   };
+  const together = useMemo(() => (lines && picked.size ? [...wholeGroups(lines, gone, picked)].filter((g) => !apart.has(g)) : []), [lines, gone, picked, apart]);
+  const ungroup = () => together.length && (setApart(new Set([...apart, ...together])), setPicked(NONE));
   const pick = (these: Iterable<number>, more: boolean) =>
     setPicked((was) => {
       if (!more) return new Set(these);
@@ -49,6 +53,7 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     else if (mod && key === "z") go(e.shiftKey ? at + 1 : at - 1);
     else if (mod && key === "y") go(at + 1);
     else if (mod && key === "a") setPicked(new Set(all(lines, gone)));
+    else if (mod && e.shiftKey && key === "g") ungroup();
     else if (key === "escape" && picked.size) setPicked(NONE);
     else return;
     // The package under the window has keys of its own.
@@ -69,13 +74,15 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     lit,
     light: setLit,
     start,
-    pickAt: (p: Point, near: number, more: boolean) => {
+    /** `piece`: only the line itself, not the block it is in. */
+    pickAt: (p: Point, near: number, more: boolean, piece = false) => {
       const i = lines && shapeAt(lines, gone, p, near);
-      if (i !== null) pick(togetherWith(lines!, gone, [i]), more);
+      if (i !== null) pick(piece ? [i] : togetherWith(lines!, gone, [i], apart), more && !piece);
       else if (!more) setPicked(NONE);
     },
-    pickIn: (a: Point, b: Point, more: boolean) => lines && pick(shapesIn(lines, gone, a, b), more),
+    pickIn: (a: Point, b: Point, more: boolean) => lines && pick(shapesIn(lines, gone, a, b, apart), more),
     similar: () => lines && setPicked(shapesLike(lines, gone, picked)),
+    ungroup: together.length ? ungroup : undefined,
     removePicked: () => remove(picked),
     keepPicked: () => lines && remove(all(lines, picked)),
     /** Show or hide layers; hidden ones are deleted, and can be shown again until this is closed. */
