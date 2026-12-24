@@ -119,7 +119,7 @@ export function AgentView() {
   const intro = (
     <>
       <p className="muted agent-intro">
-        Ask your AI agent about your projects, sketches, flowmaps, BOMs, cable schedules and library. ChatGPT and Claude can also make you a new flowmap. No agent can change or delete what&apos;s already there.
+        Ask your AI agent about your projects, sketches, flowmaps, BOMs, cable schedules and catalog. ChatGPT and Claude can also make you a new flowmap. No agent can change or delete what&apos;s already there.
       </p>
       <Connected />
     </>

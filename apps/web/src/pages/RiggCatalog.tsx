@@ -61,7 +61,7 @@ export function RiggCatalog() {
       const { item, added } = await api.takeFromCatalog(c.id);
       setLibrary((cur) => [...(cur ?? []).filter((p) => p.id !== item.id), item]);
       const name = `${c.facts.brand} ${c.facts.model}`;
-      toast(added ? `${name} is in your library. Add your price when you use it.` : `Filled in the blanks of ${name}. Nothing you entered changed.`);
+      toast(added ? `${name} is in your team catalog. Add your price when you use it.` : `Filled in the blanks of ${name}. Nothing you entered changed.`);
     } catch {
       toast("Couldn't add it. Refresh the page and try again.");
     } finally {
@@ -75,12 +75,12 @@ export function RiggCatalog() {
     if (own && !missingFacts(own, c.facts).length)
       return (
         <span className="faint text-caption rc-held">
-          <Icon name="check" size="xs" /> In your library
+          <Icon name="check" size="xs" /> In your team catalog
         </span>
       );
     return (
-      <button type="button" className="btn small" disabled={busy !== null} onClick={() => void take(c)} title={own ? "Adds the details your item is missing. Nothing you entered changes." : "Adds it to your team library without a price"}>
-        {own ? "Fill in details" : "Add to library"}
+      <button type="button" className="btn small" disabled={busy !== null} onClick={() => void take(c)} title={own ? "Adds the details your item is missing. Nothing you entered changes." : "Adds it to your team catalog without a price"}>
+        {own ? "Fill in details" : "Add to team catalog"}
       </button>
     );
   };
@@ -88,12 +88,12 @@ export function RiggCatalog() {
   return (
     <div className="lib">
       <p className="muted text-caption rc-note">
-        Product facts shared by teams on Rigg, without prices. Add a product to your library, then set your own price. Check the facts with the manufacturer before you order.
+        Product facts shared by teams on Rigg, without prices. Add a product to your team catalog, then set your own price. Check the facts with the manufacturer before you order.
       </p>
       <div className="lib-tools">
         <a className="btn" {...linkProps("/library")}>
           <Icon name="back" size="sm" />
-          Your library
+          Team catalog
         </a>
         <div className="search lib-search">
           <span className="search-icon">

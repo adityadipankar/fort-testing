@@ -48,7 +48,7 @@ export const TOURS: Record<TourId, TourStep[]> = {
     },
     {
       title: "Enter a product once",
-      body: "Save it to your team's library with its ports and price, and use it in every project.",
+      body: "Save it to your team's catalog with its ports and price, and use it in every project.",
       art: "library",
       target: ["nav-library"],
       side: "right",

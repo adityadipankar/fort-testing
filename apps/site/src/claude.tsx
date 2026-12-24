@@ -27,7 +27,7 @@ export const LONG_CABLES = [
 const ASKS = [
   { title: "Catch up on a job", ask: "Which rooms in the Frankfurt job have a flowmap, and which are approved?" },
   { title: "Explain a price", ask: "What are the five most expensive lines on the boardroom BOM?" },
-  { title: "Find a product", ask: "Which ceiling microphones are in our team library, and what do they cost?" },
+  { title: "Find a product", ask: "Which ceiling microphones are in our team catalog, and what do they cost?" },
 ];
 
 const FAQ = [

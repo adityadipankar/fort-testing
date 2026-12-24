@@ -30,7 +30,7 @@ export async function saveLibraryItem(db: Db, teamId: string, item: Product, use
 async function saveItem(db: Db, teamId: string, item: Product, userId?: string): Promise<Product> {
   let data = Product.parse(item);
   const [existing] = await db.select({ teamId: libraryItems.teamId, data: libraryItems.data }).from(libraryItems).where(eq(libraryItems.id, data.id));
-  if (existing && existing.teamId !== teamId) throw new NotFoundError(`Library item ${data.id} not found`);
+  if (existing && existing.teamId !== teamId) throw new NotFoundError(`Catalog item ${data.id} not found`);
   // Tier picks are set in the library's own grid (saveLibraryItems): a flowmap's copy, or an older app, doesn't know the current ones. An older app leaves out the standard quantity too.
   data = { ...stampHandPrice(existing?.data, data), budgetTier: existing?.data.budgetTier, tierRank: existing?.data.tierRank, defaultQuantity: data.defaultQuantity ?? existing?.data.defaultQuantity };
   if (existing) {
@@ -53,7 +53,7 @@ export async function deleteLibraryItem(db: Db, teamId: string, id: string): Pro
       .delete(libraryItems)
       .where(and(eq(libraryItems.id, id), eq(libraryItems.teamId, teamId)))
       .returning({ id: libraryItems.id });
-    if (!deleted.length) throw new NotFoundError(`Library item ${id} not found`);
+    if (!deleted.length) throw new NotFoundError(`Catalog item ${id} not found`);
   });
 }
 
@@ -96,7 +96,7 @@ export async function importLibraryItems(db: Db, teamId: string, items: Product[
     let updated = 0;
     for (const data of parsed) {
       const team = owner.get(data.id);
-      if (team && team !== teamId) throw new NotFoundError(`Library item ${data.id} not found`);
+      if (team && team !== teamId) throw new NotFoundError(`Catalog item ${data.id} not found`);
       if (team) {
         await tx
           .update(libraryItems)
@@ -160,7 +160,7 @@ export async function mergeLibrary(db: Db, teamId: string, keepId: string, other
     const byId = new Map(rows.map((r) => [r.id, r.data]));
     const keep = byId.get(keepId);
     const others = ids.map((id) => byId.get(id));
-    if (!keep || others.some((o) => !o)) throw new NotFoundError("Library item not found");
+    if (!keep || others.some((o) => !o)) throw new NotFoundError("Catalog item not found");
     const data = Product.parse(mergeLibraryItems(keep, others as Product[]));
     // One of them was kept out of the Rigg catalog: so is the item that now holds its details.
     const keepPrivate = rows.some((r) => r.keepPrivate);

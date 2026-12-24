@@ -26,7 +26,7 @@ const PAGES: Record<string, string> = {
   "/invoices": "Invoices",
   "/search": "Search",
   "/trash": "Recently Deleted",
-  "/library": "Library",
+  "/library": "Catalog",
   "/templates": "Templates",
   "/shared": "Shared with me",
   "/billing": "Plan and billing",

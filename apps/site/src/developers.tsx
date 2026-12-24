@@ -16,7 +16,7 @@ const MCP_TOOLS: [string, string][] = [
   ["get_flowmap", "A flowmap's areas, racks, devices, connections and open comments. detail=full returns the whole design document, as GET /flowmaps/{id} does."],
   ["get_bom", "A flowmap's bill of materials, by area, with totals."],
   ["get_cable_schedule", "Every cable on a flowmap: cable ID, both ends, signal, type and length."],
-  ["search_library", "Search the team library of saved and imported products."],
+  ["search_library", "Search the team catalog of saved and imported products."],
   ["list_device_types", "The built-in device types, with their ports, and the cable types a new flowmap can use."],
   ["create_flowmap", "Adds a new flowmap to a room, or to a new room, from a plan of devices, racks and cables. Needs Sign in with Rigg. check_only=true checks the plan without saving."],
 ];

@@ -342,7 +342,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
                 onChange={(e) => edit({ staleDays: e.target.value })}
               />
               <span className="muted">days</span>
-              <span className="muted text-caption">Library prices not updated for longer than this are flagged as old.</span>
+              <span className="muted text-caption">Catalog prices not updated for longer than this are flagged as old.</span>
             </div>
           </>
         )}
