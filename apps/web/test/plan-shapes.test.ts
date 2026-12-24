@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keptPart, shapesIn, shapesLike, splitPath, writePlanShapes, type PlanShapes } from "../src/drawings/planShapes";
+import { extrasOf, goneFrom, keptPart, shapesIn, shapesLike, splitPath, writePlanShapes, type PlanShapes } from "../src/drawings/planShapes";
 
 describe("a page's lines, one by one", () => {
   it("takes a path apart where each shape starts, and lines further, at every move", () => {
@@ -31,5 +31,19 @@ describe("a page's lines, one by one", () => {
     expect([...shapesLike(page, new Set([1]), new Set([0]))]).toEqual([0, 3]);
     expect(keptPart(page, new Set([0, 3]))).toEqual({ x: 19, y: 9, width: 12, height: 12 });
     expect(keptPart(page, new Set([0, 1, 2, 3]))).toBeNull();
+  });
+
+  it("starts with furniture, text and dimensions off, by the names of their layers", () => {
+    const on = (...layers: string[]) => ({ ...page, shapes: layers.map((layer, i) => ({ ...line(i), layer })) });
+    const names = ["A-WALL", "A-FURN", "Cabinetry", "Dim @ 24", "Struc_Section_Dim", "A-ANNO-TEXT", "RoomLabels", "Staircase", "Doors", "Dimmer panels"];
+    expect([...extrasOf(on(...names))].map((i) => names[i])).toEqual(["A-FURN", "Cabinetry", "Dim @ 24", "Struc_Section_Dim", "A-ANNO-TEXT", "RoomLabels"]);
+    expect(extrasOf(on("Text", "Dims")).size).toBe(0);
+    expect(extrasOf(page).size).toBe(0);
+  });
+
+  it("knows what is gone from the page in what was kept of it", () => {
+    const kept = { ...page, shapes: [page.shapes[1]!, page.shapes[3]!] };
+    expect(goneFrom(page, kept)).toEqual(new Set([0, 2]));
+    expect(goneFrom(kept, page)).toBeNull();
   });
 });
