@@ -47,6 +47,35 @@ describe("a room's walls from one click", () => {
     near(bounds(outlineRoom(picture, MM, { x: 150, y: 120 })!), [50, 50, 350, 250]);
   });
 
+  it("follows the short walls of a bay", () => {
+    const { picture, box } = room();
+    // Out by 400 mm for 2 m of the bottom wall, drawn as two thin faces.
+    box(40, 250, 320, 10, 255);
+    for (const [y, by] of [[250, 0], [259, 9]] as const) {
+      box(50, y, 101 - by, 1);
+      box(250 + by, y, 101 - by, 1);
+      box(150 - by, y, 1, 21);
+      box(250 + by, y, 1, 21);
+      box(150 - by, y + 20, 101 + 2 * by, 1);
+    }
+    const r = outlineRoom(picture, MM, { x: 200, y: 150 })!;
+    expect(r).toHaveLength(8);
+    expect(Math.abs(bounds(r)[3]! - 270)).toBeLessThanOrEqual(3);
+  });
+
+  it("closes a doorway beside a corner, where the wall goes on for less than its own thickness", () => {
+    const { picture, box } = room();
+    // Two rooms side by side, and the door between them right against the top wall. The other room is open to the page.
+    box(200, 95, 10, 155);
+    box(350, 100, 10, 100, 255);
+    box(350, 40, 70, 10);
+    box(350, 250, 70, 10);
+    box(350, 40, 10, 220, 255);
+    const r = outlineRoom(picture, MM, { x: 100, y: 150 })!;
+    expect(r).toHaveLength(4);
+    near(bounds(r), [50, 50, 200, 250]);
+  });
+
   it("follows an L", () => {
     const { picture, box } = room();
     box(250, 40, 10, 110);
