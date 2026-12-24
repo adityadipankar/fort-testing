@@ -42,6 +42,7 @@ import {
   removeArea,
   moveObjectToArea,
   mergeRackUnit,
+  makeWay,
   moveRackDevice,
   rackFreeBelow,
   splitRackUnit,
@@ -128,6 +129,7 @@ import { useOpenDevices } from "../editor/openDevices";
 import { LayersPanel } from "../editor/LayersPanel";
 import { PortPicker } from "../editor/PortPicker";
 import { LibraryUpdates } from "../editor/LibraryUpdates";
+import { rackActions } from "../editor/rackActions";
 import { openLibrary } from "../library/libraryNews";
 import { ProductPicker } from "../editor/ProductPicker";
 import { productTitle } from "../editor/ProductFields";
@@ -695,7 +697,8 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
       const kind = ITEM_TYPES.some((t) => t.id === p.id);
       const placing = design.objects.filter((o) => o.id === popup.objectId);
       const product = !p.id ? { ...p, id: newId("pd") } : ((kind && kindChoice(p, ed.library, ed.pricing, design, placing)) || withoutTierIds(p));
-      const { design: next, removedConnectionIds } = assignProduct(design, popup.objectId, product, () => newId("pt"));
+      const { design: given, removedConnectionIds } = assignProduct(design, popup.objectId, product, () => newId("pt"));
+      const next = makeWay(given, popup.objectId, lookup);
       apply(kind ? fillTiersOf(next, [product.id], ed.library, designLookup(next, lookup), ed.pricing) : next);
       if (kind && product.id !== p.id) flash(`${p.name}: your first choice is ${productTitle(product)}`);
       if (!p.id) setFillIn(product.id);
@@ -962,6 +965,12 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
     const obj = target.kind === "object" ? design.objects.find((o) => o.id === target.id) : undefined;
     if (obj) items.push({ label: obj.productId ? "Change product…" : "Find a product…", hint: k("Mod", "K"), disabled: !edit, onSelect: () => setPopup({ kind: "product", objectId: obj.id, at }) });
     if (target.kind === "area") items.push(addObjectItem(target.id, at, edit), ...tidyItem([target.id], edit));
+    if (target.kind === "rack" && edit && !isMapLocked(design, target.id)) {
+      const act = rackActions(target.id, { design, lookup, library: ed.library, newId, apply, flash });
+      if (act.devices) items.push({ label: "Arrange devices", onSelect: act.arrange });
+      if (act.empty) items.push({ label: "Fill with blank panels", onSelect: act.fill });
+      if (act.blanks) items.push({ label: "Remove blank panels", onSelect: act.clear });
+    }
     if (obj?.placement.kind === "area") items.push(addObjectItem(obj.placement.areaId, at, edit));
     if (items.length) items.push("separator");
     items.push(

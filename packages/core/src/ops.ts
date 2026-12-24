@@ -1,4 +1,5 @@
 import { RoomDesign, type BomItem, type DeviceObject, type Port, type Product, type Rack } from "./model";
+import { isBlankPanel } from "./objectTypes";
 import { matchPorts, tiersMovedTo } from "./tiers";
 
 export type ProductLookup = (id: string) => Product | undefined;
@@ -247,7 +248,9 @@ export function rackUsage(design: RoomDesign, rackId: string, fallback: ProductL
     if (e && (e.full.length > 1 || e.left.length > 1 || e.right.length > 1 || (e.full.length > 0 && e.left.length + e.right.length > 0)))
       overlaps.push({ u, objectIds: [...e.full, ...e.left, ...e.right] });
   }
-  const usedU = slots.filter((s) => s.objectId || s.left || s.right).length;
+  // A blank panel fills a unit without using it.
+  const blanks = new Set(design.objects.flatMap((o) => (isBlankPanel(o) ? [o.id] : [])));
+  const usedU = slots.filter((s) => [s.objectId, s.left, s.right].some((id) => id && !blanks.has(id))).length;
   return { rack, usedU, freeU: rack.sizeU - usedU, slots, overlaps, outOfBounds, misplaced: [...misplaced] };
 }
 

@@ -1,4 +1,4 @@
-import { designLookup, productLabel, type DeviceObject, type ProductLookup, type RoomDesign } from "@signal/core";
+import { designLookup, isBlankPanel, productLabel, type DeviceObject, type ProductLookup, type RoomDesign } from "@signal/core";
 import { palette } from "@signal/tokens";
 import { esc } from "./svg";
 
@@ -102,6 +102,10 @@ export function rackSvg(design: RoomDesign, fallback: ProductLookup): string {
       const by = yOf(p.startU + units - 1) + 1.5;
       const bw = half - 4;
       const bh = units * U_H - 3;
+      if (isBlankPanel(o)) {
+        parts.push(`<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="${PANEL}" stroke="${GREY}" stroke-width=".5" rx="2"/>`, text(bx + bw / 2, by + bh / 2 + 2.5, "Blank", { size: 6.5, fill: GREY, anchor: "middle" }));
+        continue;
+      }
       const product = o.productId ? lookup(o.productId) : undefined;
       const chars = Math.floor(bw / 4.4);
       parts.push(

@@ -1,6 +1,7 @@
 import {
   AreaKind,
   OBJECT_TYPES,
+  isBlankPanel,
   areaKindLabel,
   billableLength,
   moveObjectToArea,
@@ -51,6 +52,7 @@ import { DeviceTiers } from "./TierAlternatives";
 import { ConnectorSection } from "./Connectors";
 import { SiteWorkSection } from "./SiteWork";
 import type { Anchor } from "../ui/Popover";
+import { rackActions } from "./rackActions";
 import { bundleCables, type MapItem, type Selection } from "./Canvas";
 import type { ArrangeOp, Pricing } from "@signal/core";
 import { hint } from "./shortcuts";
@@ -597,20 +599,22 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           </Field>
         )}
       </div>
-      <SiteWorkSection key={o.id} value={o} usual={o.placement.kind === "rack" ? undefined : usualSiteNeeds(design, o, lookup, p.pricing?.deviceTypes)} readOnly={readOnly} onChange={set} />
-      <div className="section">
-        <h3>Connections</h3>
-        {o.ports.length === 0 ? (
-          <div className="muted text-caption">
-            Choose a device type to get its typical ports, or add ports with + on the card.
-          </div>
-        ) : (
-          <div className="port-conns">
-            {portList("IN", ins)}
-            {portList("OUT", outs)}
-          </div>
-        )}
-      </div>
+      {!isBlankPanel(o) && <SiteWorkSection key={o.id} value={o} usual={o.placement.kind === "rack" ? undefined : usualSiteNeeds(design, o, lookup, p.pricing?.deviceTypes)} readOnly={readOnly} onChange={set} />}
+      {!isBlankPanel(o) && (
+        <div className="section">
+          <h3>Connections</h3>
+          {o.ports.length === 0 ? (
+            <div className="muted text-caption">
+              Choose a device type to get its typical ports, or add ports with + on the card.
+            </div>
+          ) : (
+            <div className="port-conns">
+              {portList("IN", ins)}
+              {portList("OUT", outs)}
+            </div>
+          )}
+        </div>
+      )}
       <ConnectorSection key={`c${o.id}`} ports={o.ports} product={product} team={p.pricing?.deviceTypes} readOnly={readOnly} onChange={(ports) => set({ ports })} />
       {objIssues.length > 0 && <IssuesList issues={objIssues} design={design} select={p.select} title="Issues" />}
       {!readOnly && mapLockOf(design, o.id) && <LockedNote design={design} id={o.id} apply={apply} />}
@@ -816,8 +820,9 @@ function RackProps(p: Props & { rack: Rack }) {
   const racks = catalog.filter((x) => x.category === "rack");
   const product = rack.productId ? lookup(rack.productId) : undefined;
   const set = (patch: Partial<Rack>) => apply(updateRack(design, rack.id, patch));
-  const count = design.objects.filter((o) => o.placement.kind === "rack" && o.placement.rackId === rack.id).length;
+  const count = design.objects.filter((o) => o.placement.kind === "rack" && o.placement.rackId === rack.id && !isBlankPanel(o)).length;
   const loads = useMemo(() => designLoads(design, lookup).racks.find((r) => r.rackId === rack.id), [design, lookup, rack.id]);
+  const act = rackActions(rack.id, p);
   return (
     <aside className="panel right">
       <div className="section">
@@ -870,6 +875,31 @@ function RackProps(p: Props & { rack: Rack }) {
           <TextField value={rack.location} disabled={readOnly} placeholder="e.g. AV closet" onCommit={(v) => set({ location: v })} />
         </Field>
       </div>
+      {!readOnly && !rack.mapLocked && (act.devices > 0 || act.blanks > 0 || act.empty > 0) && (
+        <div className="section">
+          <h3>Layout</h3>
+          {act.devices > 0 && (
+            <>
+              <button className="btn" onClick={act.arrange}>
+                Arrange devices
+              </button>
+              <p className="hint">Power at the bottom, heavy devices low and network at the top, with a blank panel between devices that run hot. Locked devices stay where they are.</p>
+            </>
+          )}
+          <div className="btn-row">
+            {act.empty > 0 && (
+              <button className="btn" onClick={act.fill}>
+                Fill {act.empty}U with blank panels
+              </button>
+            )}
+            {act.blanks > 0 && (
+              <button className="btn" onClick={act.clear}>
+                Remove {act.blanks} blank panel{act.blanks === 1 ? "" : "s"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <SiteWorkSection key={`site-${rack.id}`} value={rack} usual={usualRackNeeds(p.pricing?.deviceTypes)} readOnly={readOnly} onChange={set} />
       {loads && <LoadRows totals={loads} title="Totals" />}
       {!readOnly && rack.mapLocked && <LockedNote design={design} id={rack.id} apply={apply} />}

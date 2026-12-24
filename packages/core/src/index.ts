@@ -59,6 +59,7 @@ export * from "./roomPlaces";
 export * from "./parties";
 export * from "./siteWork";
 export * from "./connectors";
+export * from "./rackArrange";
 export * from "./elevations";
 export * from "./drawingPackage";
 export * from "./changeOrder";

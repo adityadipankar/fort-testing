@@ -1,4 +1,4 @@
-import { besideName, cableBundles, cableIdRanges, designLookup, productLabel, roundedCablePath, routeBundled, trunkText, type CableRoute, type DeviceObject, type Point, type ProductLookup, type Rack, type RouteBox, type RoomDesign } from "@signal/core";
+import { besideName, cableBundles, cableIdRanges, designLookup, isBlankPanel, productLabel, roundedCablePath, routeBundled, trunkText, type CableRoute, type DeviceObject, type Point, type ProductLookup, type Rack, type RouteBox, type RoomDesign } from "@signal/core";
 import { fontFamily, palette, space } from "@signal/tokens";
 import { Dxf, type DrawingPen } from "./dxf";
 import { esc } from "./svg";
@@ -450,6 +450,10 @@ export function flowSvg(
       );
     }
     for (const { o, box } of r.devices) {
+      if (isBlankPanel(o)) {
+        parts.push(`<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="${PAPER}" stroke="${GREY}" stroke-width=".4" rx="2"/>`, text(box.x + box.w / 2, box.y + box.h / 2 + 2.3, "Blank", { size: 6, fill: GREY, anchor: "middle" }));
+        continue;
+      }
       parts.push(
         `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="${PANEL}" stroke="${INK}" stroke-width=".8" rx="2"/>`,
         text(box.x + 6, box.y + Math.min(box.h / 2 + 3, 12), clip(`${o.ref} ${o.name}`, box.w > 120 ? 34 : 16), { size: 7 }),
@@ -553,7 +557,7 @@ export function drawFlow<P extends DrawingPen>(d: P, design: RoomDesign, fallbac
     }
     for (const { o, box } of r.devices) {
       d.rect("DEVICES", box.x, box.y, box.w, box.h);
-      d.text("DEVICES", box.x + 6, box.y + Math.min(box.h / 2 + 3, 12), `${o.ref} ${o.name}`, 5);
+      d.text("DEVICES", box.x + 6, box.y + Math.min(box.h / 2 + 3, 12), isBlankPanel(o) ? "Blank" : `${o.ref} ${o.name}`, 5);
     }
   }
 

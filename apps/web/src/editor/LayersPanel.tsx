@@ -1,5 +1,5 @@
 import { inset, space } from "@signal/tokens";
-import { connectionsAt, freeRuns, getObjectType, mapLockOf, otherEnd, type DeviceObject, type Port, type PortRef, type Product, type RoomDesign } from "@signal/core";
+import { connectionsAt, freeRuns, getObjectType, isBlankPanel, mapLockOf, otherEnd, type DeviceObject, type Port, type PortRef, type Product, type RoomDesign } from "@signal/core";
 import { useEffect, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { ConnectionGlyph } from "../ui/Glyph";
 import { EditableName } from "../ui/EditableName";
@@ -389,6 +389,7 @@ export function LayersPanel({
         {design.racks.length === 0 && <div className="tree-empty">No rack yet.</div>}
         {design.racks.map((r) => {
           const objs = rackObjects(r.id);
+          const blanks = objs.filter(isBlankPanel).length;
           const sel = selection?.kind === "rack" && selection.id === r.id;
           const runs = freeRuns(design, r.id, lookup);
           const free = runs.reduce((n, run) => n + run.size, 0);
@@ -417,7 +418,10 @@ export function LayersPanel({
                   </>
                 }
               />
-              {open(r.id) && objs.map((o) => objectRows(o, 1, true))}
+              {open(r.id) && objs.filter((o) => q || !isBlankPanel(o)).map((o) => objectRows(o, 1, true))}
+              {open(r.id) && !q && blanks > 0 && (
+                <Row depth={1} dim icon={<Icon name="rack" size="sm" />} children={<span className="name">Blank panels</span>} meta={<span className="size">{blanks}</span>} />
+              )}
               {open(r.id) && !readOnly && !q && top && onFreeSlot && (
                 <button className="tree-add" style={{ paddingLeft: inset.lg + 2 * space[5] + space[2] }} onClick={(e) => onFreeSlot(r.id, top.topU, at(e))}>
                   <Icon name="plus" size="xs" />
@@ -430,7 +434,7 @@ export function LayersPanel({
         })}
       </div>
       <div className="tree-foot">
-        {design.areas.length} area{design.areas.length === 1 ? "" : "s"} · {design.objects.length} objects · {design.racks.length} rack{design.racks.length === 1 ? "" : "s"} ·{" "}
+        {design.areas.length} area{design.areas.length === 1 ? "" : "s"} · {design.objects.filter((o) => !isBlankPanel(o)).length} objects · {design.racks.length} rack{design.racks.length === 1 ? "" : "s"} ·{" "}
         {design.connections.length} connections
       </div>
     </aside>

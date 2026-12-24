@@ -42,6 +42,8 @@ export const OBJECT_TYPES: readonly ObjectType[] = [
   { key: "network_switch", label: "Network Switch", refPrefix: "SW", defaultMount: "rack", group: "rack", categories: ["network"] },
   { key: "amplifier", label: "Amplifier", refPrefix: "AM", defaultMount: "rack", group: "rack", categories: ["speaker", "dsp"] },
   { key: "control_processor", label: "Control Processor", refPrefix: "CT", defaultMount: "rack", group: "rack", categories: ["control"] },
+  // Covers empty rack units. Drawn as a plain panel, and left out of the device schedules (rackArrange.ts).
+  { key: "blank_panel", label: "Blank Panel", refPrefix: "BP", defaultMount: "rack", group: "rack", categories: ["accessory"] },
 ] as const;
 
 const byKey = new Map(OBJECT_TYPES.map((t) => [t.key, t]));
@@ -55,3 +57,7 @@ const AREA_KIND_LABELS: Record<string, string> = { wall: "Wall", floor: "Floor",
 export function areaKindLabel(kind: string): string {
   return AREA_KIND_LABELS[kind] ?? "Area";
 }
+
+/** A panel that covers an empty rack unit. */
+export const BLANK_PANEL = "blank_panel";
+export const isBlankPanel = (o: { objectType: string }): boolean => o.objectType === BLANK_PANEL;

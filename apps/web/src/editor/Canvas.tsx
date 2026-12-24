@@ -5,9 +5,9 @@ import {
   candidatePorts,
   connectionsAt,
   otherEnd,
-  freeRuns,
   rackSpanFree,
   rackUsage,
+  isBlankPanel,
   designLoads,
   formatLoad,
   type RackLoad,
@@ -2187,12 +2187,13 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
   const devSel = c.selection?.kind === "object" && c.selection.id === obj.id;
   const open = !!c.openDevices?.ids.includes(obj.id);
   const lifted = c.rackDrag?.id === obj.id;
+  const blank = isBlankPanel(obj);
   // The second line: brand and model, or what the device is until those are set.
   const model = prod && [prod.brand, prod.model].filter(Boolean).join(" ");
   const what = prod && (prod.model ? model : [prod.brand, prod.name === obj.name ? "" : prod.name].filter(Boolean).join(" · "));
   return (
     <div
-      className={`rack-dev ${half ? "half" : ""} ${devSel ? "sel" : ""} ${(c.hoverId === obj.id || c.boxed.has(obj.id)) && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""} ${issueClass(c.checks, obj.id)}`}
+      className={`rack-dev ${blank ? "blank" : ""} ${half ? "half" : ""} ${devSel ? "sel" : ""} ${(c.hoverId === obj.id || c.boxed.has(obj.id)) && !devSel ? "hover" : ""} ${lifted ? "lifted" : ""} ${issueClass(c.checks, obj.id)}`}
       data-id={obj.id}
       data-route-box={obj.id}
       data-drag={`rackdev|${obj.id}`}
@@ -2203,51 +2204,57 @@ function RackDevCard({ obj, half, c }: { obj: DeviceObject; half?: boolean; c: C
         c.actions.select({ kind: "object", id: obj.id });
       }}
     >
-      <div className="rack-dev-head">
-        {prod && !c.kinds && <Logo brand={prod.brand} name={prod.name} size={half ? "sm" : "md"} />}
-        <div className="grow">
-          <div className="name">
-            <span className="ellipsis" title={obj.name}>{obj.name}</span>
-            {!half && <span className="ref">{obj.ref}</span>}
-            {/* A half slot has no room for the button until it is open. */}
-            {(!half || open) && (
-              <button
-                className="toggle"
-                data-hit
-                title={open ? "Collapse" : "Show all ports"}
-                aria-expanded={open}
-                onMouseDown={(e) => e.stopPropagation()}
-                onClick={(e) => (e.stopPropagation(), open ? c.openDevices?.setOpen(obj.id, false) : c.actions.select({ kind: "object", id: obj.id }))}
-              >
-                <Icon name={open ? "collapse" : "expand"} size="xs" />
-              </button>
-            )}
-          </div>
-          {prod ? (
-            what ? (
-              <div className="model ellipsis" title={what}>{what}</div>
-            ) : (
-              <div className="model unset ellipsis">Brand and model not set</div>
-            )
-          ) : c.readOnly ? (
-            <div className="model faint ellipsis">No device details yet</div>
-          ) : (
-            <div className="product">
-              <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
-                <Icon name="plus" size="xs" />
-                Device
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-      {open ? (
-        <>
-          <div className="rack-divider" />
-          <PortColumns object={obj} c={c} />
-        </>
+      {blank ? (
+        <span className="ellipsis">{obj.name}</span>
       ) : (
-        <RackPortsChip object={obj} c={c} compact={half} />
+        <>
+          <div className="rack-dev-head">
+            {prod && !c.kinds && <Logo brand={prod.brand} name={prod.name} size={half ? "sm" : "md"} />}
+            <div className="grow">
+              <div className="name">
+                <span className="ellipsis" title={obj.name}>{obj.name}</span>
+                {!half && <span className="ref">{obj.ref}</span>}
+                {/* A half slot has no room for the button until it is open. */}
+                {(!half || open) && (
+                  <button
+                    className="toggle"
+                    data-hit
+                    title={open ? "Collapse" : "Show all ports"}
+                    aria-expanded={open}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => (e.stopPropagation(), open ? c.openDevices?.setOpen(obj.id, false) : c.actions.select({ kind: "object", id: obj.id }))}
+                  >
+                    <Icon name={open ? "collapse" : "expand"} size="xs" />
+                  </button>
+                )}
+              </div>
+              {prod ? (
+                what ? (
+                  <div className="model ellipsis" title={what}>{what}</div>
+                ) : (
+                  <div className="model unset ellipsis">Brand and model not set</div>
+                )
+              ) : c.readOnly ? (
+                <div className="model faint ellipsis">No device details yet</div>
+              ) : (
+                <div className="product">
+                  <button className="dashed-btn" data-hit onMouseDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), c.actions.addProduct(obj.id, at(e)))}>
+                    <Icon name="plus" size="xs" />
+                    Device
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+          {open ? (
+            <>
+              <div className="rack-divider" />
+              <PortColumns object={obj} c={c} />
+            </>
+          ) : (
+            <RackPortsChip object={obj} c={c} compact={half} />
+          )}
+        </>
       )}
     </div>
   );
@@ -2334,7 +2341,6 @@ function SplitUnits({ rack, slots, c }: { rack: Rack; slots: RackSlot[]; c: Card
 function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: number } & CardProps) {
   const usage = rackUsage(c.design, rack.id, c.lookup);
   const loads = c.loads?.find((r) => r.rackId === rack.id);
-  const runs = freeRuns(c.design, rack.id, c.lookup);
   const product = rack.productId ? c.lookup(rack.productId) : undefined;
   const sel = (c.selection?.kind === "rack" && c.selection.id === rack.id) || c.multiIds.has(rack.id);
   const slotAt = (u: number) => usage.slots[rack.sizeU - u]!;
@@ -2350,7 +2356,7 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
       let h = Math.min(prod?.rackUnits ?? 1, u);
       // A full-width device stops where the units below it stop holding it (another device, or a split unit).
       for (let k = 1; k < h; k++) if (slotAt(u - k).objectId !== obj.id) h = k;
-      track.push({ u, size: h, free: false });
+      track.push({ u, size: h, free: isBlankPanel(obj) });
       rows.push(
         <div key={u} className="rack-row" style={{ minHeight: U * h }}>
           <RackBand top={u} count={h} />
@@ -2367,8 +2373,8 @@ function RackView({ rack, pos, width, ...c }: { rack: Rack; pos: Point; width: n
       rows.push(<SplitUnits key={u} rack={rack} slots={block} c={c} />);
       u -= block.length;
     } else {
-      const run = runs.find((r) => r.topU === u);
-      const size = run?.size ?? 1;
+      let size = 1;
+      while (u - size >= 1 && !slotAt(u - size).objectId && !slotAt(u - size).split) size++;
       const top = u; // `u` keeps changing in this loop; the click handler needs this row's value
       for (let i = 0; i < size; i++) track.push({ u: u - i, size: 1, free: true });
       rows.push(
