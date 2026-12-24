@@ -57,7 +57,7 @@ export const PACKAGE_PARTS = [
 ] as const;
 export type PackagePartKind = (typeof PACKAGE_PARTS)[number]["kind"];
 const PART_KINDS = PACKAGE_PARTS.map((p) => p.kind) as [PackagePartKind, ...PackagePartKind[]];
-/** The parts a flowmap has by itself. A floor plan is added from a file instead. */
+/** The parts a flowmap has by itself. A floor plan comes from a file instead. */
 export const FLOWMAP_PARTS = PACKAGE_PARTS.filter((p) => p.kind !== "floor");
 export const sheetNumber = (hundred: number, n: number): string => `AV-${hundred}${String(n).padStart(2, "0")}`;
 export const packagePart = (kind: PackagePartKind) => PACKAGE_PARTS.find((p) => p.kind === kind)!;
@@ -132,7 +132,7 @@ export const PackagePart = z.object({
   id,
   kind: z.enum(PART_KINDS),
   optionId: id,
-  /** On a floor plan part. */
+  /** On a floor plan part, once someone has added the plan. */
   plan: FloorPlan.optional(),
 });
 export type PackagePart = z.infer<typeof PackagePart>;
@@ -144,6 +144,8 @@ export const PackageDoc = z.object({
   /** On the cover; empty, the project's name. */
   title: z.string().max(200).default(""),
   parts: z.array(PackagePart).max(500).default([]),
+  /** Every room has been given its floor plan sheet, so one that is missing was taken out. */
+  floors: z.boolean().optional(),
 });
 export type PackageDoc = z.infer<typeof PackageDoc>;
 
@@ -271,6 +273,11 @@ export function insertParts(parts: readonly PackagePart[], added: readonly Packa
     out.splice(last + 1, 0, p);
   }
   return out;
+}
+
+/** The package with a floor plan sheet for each of these rooms, by flowmap: empty, asking for the plan, until it is there. */
+export function withFloorParts(doc: PackageDoc, optionIds: readonly string[], newId: (prefix: string) => string): PackageDoc {
+  return { ...doc, floors: true, parts: insertParts(doc.parts, packageParts(optionIds, newId, ["floor"])) };
 }
 
 /** The flowmaps a new package starts with: each room's approved one, else the latest edited. */
@@ -405,6 +412,8 @@ export interface PackageWarning {
   name: string;
   roomName: string;
   approved: boolean;
+  /** Its floor plan sheet still waits for the plan, so it isn't in what goes out. */
+  noPlan: boolean;
   /** Devices with no product yet. */
   toChoose: number;
   /** Devices and racks that aren't on the room's floor plan. */
@@ -420,11 +429,12 @@ export function packageWarnings(content: PackageContent): PackageWarning[] {
     const parts = content.doc.parts.filter((p) => p.optionId === optionId);
     const plan = parts.find((p) => p.kind === "floor")?.plan;
     const approved = f.status === "approved";
+    const noPlan = !plan && parts.some((p) => p.kind === "floor");
     const toChoose = design.objects.filter((o) => !o.productId && !isBlankPanel(o)).length;
     const lookup = designLookup(design);
     const toPlace = content.sizes && plan ? planDevices(plan, design, lookup, content.deviceTypes).items.reduce((n, i) => n + i.left.length, 0) : 0;
     const drawn = content.sizes && (plan || parts.some((p) => p.kind === "elevations"));
     const typical = drawn ? design.objects.filter((o) => o.placement.kind !== "rack" && o.productId && deviceSize(lookup(o.productId), o.objectType, content.deviceTypes).typical).length : 0;
-    return approved && !toChoose && !toPlace && !typical ? [] : [{ optionId, name: f.name, roomName: f.roomName, approved, toChoose, toPlace, typical }];
+    return approved && !noPlan && !toChoose && !toPlace && !typical ? [] : [{ optionId, name: f.name, roomName: f.roomName, approved, noPlan, toChoose, toPlace, typical }];
   });
 }

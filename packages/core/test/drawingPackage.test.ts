@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FloorPlan, PackageDoc, packagePlanKeys, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertParts, packageDesign, packageParts, productLookup, remapPackageDoc, sampleDesign } from "../src/index";
+import { FloorPlan, PackageDoc, packagePlanKeys, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertParts, packageDesign, packageParts, packageWarnings, productLookup, remapPackageDoc, sampleDesign, withFloorParts } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -47,8 +47,17 @@ describe("drawing packages", () => {
     expect(ids("3")).toEqual(["1", "2", "3", "x", "y"]);
   });
 
-  it("keep a room's floor plan ahead of the elevations, in a copied project too, and never start with an empty one", () => {
-    expect(packageParts(["a"], newId).map((p) => p.kind)).not.toContain("floor");
+  it("have a floor plan sheet for every room from the start, and say which still wait for their plan", () => {
+    const doc = withFloorParts(PackageDoc.parse({ parts: packageParts(["a", "b"], newId) }), ["a", "b"], newId);
+    expect(doc.parts.slice(0, 3).map((p) => [p.kind, p.optionId])).toEqual([["floor", "a"], ["floor", "b"], ["elevations", "a"]]);
+    expect(PackageDoc.parse(doc).floors).toBe(true);
+    expect(packagePlanKeys(doc)).toEqual([]);
+    const flowmap = { name: "A", roomName: "Room", roomCode: "", status: "approved", design: { ...sampleDesign(), objects: [] } };
+    const content = { doc, project: { name: "P", client: "", site: "" }, companyName: "", flowmaps: { a: flowmap } };
+    expect(packageWarnings(content)).toMatchObject([{ optionId: "a", noPlan: true, toPlace: 0 }]);
+  });
+
+  it("keep a room's floor plan ahead of the elevations, in a copied project too", () => {
     const plan = FloorPlan.parse({ key: "plans/p/1.svg", width: 842, height: 595, crop: { x: 0, y: 0, width: 842, height: 595 }, mmPerUnit: 23 });
     const parts = insertParts(packageParts(["a"], newId), [{ id: "f", kind: "floor", optionId: "a", plan }]);
     expect(parts.slice(0, 2).map((p) => p.kind)).toEqual(["floor", "elevations"]);

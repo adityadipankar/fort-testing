@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillRack, packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, type PackageContent } from "@signal/core";
+import { fillRack, packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, withFloorParts, type PackageContent } from "@signal/core";
 import { changedSheets, rackSvg, renderPackage, type PackageIssueRow } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
@@ -33,6 +33,22 @@ describe("drawing package", () => {
     for (const x of numbers) expect(covers).toContain(`<td>${x}</td>`);
     expect(r.html).toContain("HQ &lt;fit-out&gt;");
     expect(r.html).not.toContain("HQ <fit-out>");
+  });
+
+  it("asks for each room's floor plan on a sheet that never prints, has no number and isn't a change", () => {
+    const c = content();
+    const now = { ...c, doc: withFloorParts(c.doc, ["o0"], newId) };
+    const input = { name: "Drawings", issues: [], draft: true };
+    const before = renderPackage({ ...input, content: c });
+    const asking = renderPackage({ ...input, content: now, waiting: true });
+    const sheet = asking.pages.find((p) => p.waiting)!;
+    expect(sheet.number).toBe("");
+    expect(sheet.html).toContain("Drag and drop the Room 0 floor plan here");
+    expect(asking.html).not.toContain("Drag and drop");
+    expect(asking.pages.filter((p) => !p.waiting).map((p) => p.number)).toEqual(before.pages.map((p) => p.number));
+    expect(changedSheets(before, asking)).toEqual({ changed: [], removed: [] });
+    expect(renderPackage({ ...input, content: now }).pages).toHaveLength(before.pages.length);
+    expect(asking.empty).toEqual(before.empty);
   });
 
   it("is a draft until it is issued, then carries the revision and what it is for", () => {

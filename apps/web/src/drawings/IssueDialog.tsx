@@ -122,6 +122,7 @@ export function IssueDialog({
                   {list.format(
                     [
                       !w.approved && "isn't approved yet",
+                      w.noPlan && "has no floor plan yet, so that sheet is left out",
                       w.toChoose > 0 && `has ${devices(w.toChoose)} with no product`,
                       w.toPlace > 0 && `has ${devices(w.toPlace)} not on the floor plan`,
                       w.typical > 0 && `has ${devices(w.typical)} drawn at a typical size`,
