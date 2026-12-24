@@ -60,6 +60,8 @@ export interface PackageRenderInput {
   locale?: string;
   /** For a draft: its date in the title block. */
   date?: string;
+  /** Show the floor plan sheets that still wait for a plan, for someone who can add it. They never print. */
+  waiting?: boolean;
   /** Links to the stored floor plans, by key. */
   plans?: Record<string, string>;
 }
@@ -79,6 +81,8 @@ export interface PackageSheet {
   html: string;
   /** What is drawn, without the title block: two packages can be compared by it. */
   drawing: string;
+  /** It asks for its floor plan, and has no number until it has one. */
+  waiting?: boolean;
 }
 
 export interface PackageRender {
@@ -378,7 +382,15 @@ const issuesTable = (issues: PackageIssueRow[], locale: string) =>
 /** The newest issues the cover has room for. */
 const COVER_ISSUES = 8;
 
+/** What an empty floor plan sheet says: the room it is for, and where the plan goes. */
+const planDrop = (room: string) =>
+  `<div class="plan-drop"><p>Drag and drop the ${esc(room)} floor plan here</p><button type="button" aria-label="Upload the ${esc(room)} floor plan">Upload</button><small>PDF, DWG, DXF or a picture</small></div>`;
+
 const css = `
+.plan-drop { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: ${print.space[8]}mm; padding: ${print.space[13]}mm; border: ${print.rule * 2}pt dashed ${P.grey}; background: ${P.panel}; text-align: center; }
+.plan-drop p { margin: 0; font-size: ${print.type["display-sm"]}pt; line-height: ${print.line.snug}; overflow-wrap: anywhere; }
+.plan-drop button { padding: ${print.space[7]}mm ${print.space[12]}mm; border: 0; border-radius: ${print.space[5]}mm; background: ${palette.primary[800]}; color: ${P.white}; font: inherit; font-size: ${print.type.title}pt; cursor: pointer; }
+.plan-drop small { color: ${P.grey}; font-size: ${print.type.subtitle}pt; }
 .sched { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type.body}pt; line-height: ${print.line.normal}; }
 .sched th, .sched td { padding: ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .sched th, .index th, .issues th { color: ${P.grey}; font-size: ${print.type.caption}pt; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; }
@@ -428,6 +440,12 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   for (const part of doc.parts) {
     const f = content.flowmaps[part.optionId];
     if (!f) continue;
+    if (part.kind === "floor" && !part.plan) {
+      if (!input.waiting) continue;
+      const room = f.roomCode ? `${f.roomName} (${f.roomCode})` : f.roomName;
+      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(f.roomName), text: true, kind: "Floor plan", name: "", room }, part.id), drawing: "", waiting: true });
+      continue;
+    }
     const drawn = drawPart(part, f, content, { paper: doc.paper });
     if (!drawn.length) empty.push(part);
     drawn.forEach((d, i) => {
@@ -459,10 +477,11 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   const rest = Math.max(1, Math.floor(area.height / INDEX_ROW_MM) - 1);
   // The cover sheets are in the index too, and how many there are depends on its length.
   let covers = 1;
-  while (sheets.length + covers > first + (covers - 1) * rest) covers++;
+  const drawn = sheets.filter((s) => !s.waiting);
+  while (drawn.length + covers > first + (covers - 1) * rest) covers++;
   const all: IndexRow[] = [
     ...Array.from({ length: covers }, (_, i) => ({ number: sheetNumber(0, i + 1), title: i ? "Sheet index, continued" : "Cover and sheet index", room: "" })),
-    ...sheets,
+    ...drawn,
   ];
   const about = [
     ["Client", project.client],
@@ -484,13 +503,13 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   const pages = [...coverSheets, ...sheets];
   const head = `${sheetsHead(doc.paper)}<style>${css}</style>`;
   const title = [project.name, input.name, last && !draft ? `Rev ${last.rev}` : ""].filter(Boolean).join(" ");
-  return { html: sheetsDocument(head, pages.map((p) => p.html), title), head, pages, empty, widthMm: size.widthMm, heightMm: size.heightMm };
+  return { html: sheetsDocument(head, [...coverSheets, ...drawn].map((p) => p.html), title), head, pages, empty, widthMm: size.widthMm, heightMm: size.heightMm };
 }
 
 /** The numbers of the sheets in `now` that aren't in `then`, or are drawn differently. The cover follows from the rest, so it doesn't count. */
 export function changedSheets(then: PackageRender, now: PackageRender): { changed: string[]; removed: string[] } {
-  const was = new Map(then.pages.filter((p) => p.kind !== "cover").map((p) => [p.number, p.drawing]));
-  const is = now.pages.filter((p) => p.kind !== "cover");
+  const was = new Map(then.pages.filter((p) => p.kind !== "cover" && !p.waiting).map((p) => [p.number, p.drawing]));
+  const is = now.pages.filter((p) => p.kind !== "cover" && !p.waiting);
   const numbers = new Set(is.map((p) => p.number));
   return { changed: is.filter((p) => was.get(p.number) !== p.drawing).map((p) => p.number), removed: [...was.keys()].filter((n) => !numbers.has(n)) };
 }

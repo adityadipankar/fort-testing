@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, placesPatch, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type Placing, type PlacesPatch, type RoomDesign } from "@signal/core";
+import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, placesPatch, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
 import { changedSheets, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
@@ -32,11 +32,12 @@ import { SheetSizeSelect } from "./SheetSizeSelect";
 import { PLACING_CSS, usePlanPlacing } from "./usePlanPlacing";
 import { PlanTools } from "./PlanTools";
 import { CROP_CSS, usePlanCrop } from "./usePlanCrop";
+import { DROP_CSS, usePlanDrop } from "./usePlanDrop";
 import { useWallPlacing } from "./useWallPlacing";
 import { ExportElevations, WallSheets } from "./WallSheets";
 
 const partId = () => newId("dp");
-const SHEET_CSS = PLACING_CSS + CROP_CSS;
+const SHEET_CSS = PLACING_CSS + CROP_CSS + DROP_CSS;
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 /** The value already held when the new one says the same, so nothing is drawn again for it. */
 const unlessSame = <T,>(next: T) => (now: T) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
@@ -87,6 +88,16 @@ const withMoves = (content: PackageContent, places: Record<string, PlacesPatch> 
   return moved.length ? { ...content, flowmaps: { ...content.flowmaps, ...Object.fromEntries(moved) } } : content;
 };
 
+/** A package from before every room had a floor plan sheet, with one for each room it shows. Kept with the next change. */
+const withFloors = (doc: PackageDoc, tree: ProjectTree) => {
+  if (doc.floors) return doc;
+  const lacking = tree.rooms.flatMap((r) => {
+    const own = doc.parts.filter((p) => r.options.some((o) => o.id === p.optionId));
+    return own.length && !own.some((p) => p.kind === "floor") ? [own[0]!.optionId] : [];
+  });
+  return withFloorParts(doc, lacking, newId);
+};
+
 /** The computer's own file window. Null when nothing is picked. */
 const pickFile = (accept: string) =>
   new Promise<File | null>((resolve) => {
@@ -124,7 +135,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         setPkg(p);
         addLinks(p.plans);
         setContent(p.content);
-        setDoc(p.doc);
+        setDoc(p.access?.role === "view" ? p.doc : withFloors(p.doc, t));
         setName(p.name);
         setTree(t);
       },
@@ -245,9 +256,9 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const shownDoc = useDeferredValue(doc);
   const draft = useMemo(() => {
     if (!shownDoc || !content || !pkg) return null;
-    const input: PackageRenderInput = { content: { ...content, doc: shownDoc }, name, issues: pkg.issues, draft: true, logoUrl: pkg.logoUrl, locale: navigator.language, date: new Date().toISOString(), plans: links };
+    const input: PackageRenderInput = { content: { ...content, doc: shownDoc }, name, issues: pkg.issues, draft: true, logoUrl: pkg.logoUrl, locale: navigator.language, date: new Date().toISOString(), waiting: mayEdit, plans: links };
     return renderPackage(input);
-  }, [shownDoc, content, pkg, name, links]);
+  }, [shownDoc, content, pkg, name, mayEdit, links]);
   const drawIssue = useCallback(
     (id: string) => {
       const issue = kept[id];
@@ -300,7 +311,11 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const cleanPlan = (id: string, clean: boolean) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, clean: clean || undefined } } : p)) }));
   const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onLock: lockPlan });
   const [onPlansDrawn, onWallsDrawn, onCropDrawn] = [placing.onDraw, hanging.onDraw, cropper.onDraw];
-  const onDraw = useCallback((el: HTMLIFrameElement) => (onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el)), [onPlansDrawn, onWallsDrawn, onCropDrawn]);
+  const onDropDrawn = usePlanDrop({
+    onFile: (id, file) => planFor(id, file),
+    onUpload: (id) => void uploadFor(id),
+  });
+  const onDraw = useCallback((el: HTMLIFrameElement) => (onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onDropDrawn(el)), [onPlansDrawn, onWallsDrawn, onCropDrawn, onDropDrawn]);
 
   // ── Parts ───────────────────────────────────────────────────────────────
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
@@ -371,6 +386,14 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const file = await pickFile(PLAN_FILES);
     if (file) setPlanning({ optionId: r.optionId, roomName: r.name, source: { file }, partId });
   };
+  const planFor = (id: string, file: File) => {
+    const part = doc?.parts.find((p) => p.id === id);
+    if (part && canEdit) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source: { file }, partId: id });
+  };
+  const uploadFor = async (id: string) => {
+    const file = await pickFile(PLAN_FILES);
+    if (file) planFor(id, file);
+  };
   const editPlan = (part: PackagePart, start?: PlanStep) => {
     const link = part.plan && links[part.plan.key];
     if (link) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source: { plan: part.plan!, link, full: part.plan!.full ? links[part.plan!.full] : undefined }, partId: part.id, start });
@@ -409,7 +432,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   ];
   const sheetMenu = (id: string): MenuItem[] => {
     const part = doc?.parts.find((p) => p.id === id);
-    const open: MenuItem[] = part?.kind === "floor" ? (canEdit ? [...(part.plan?.unlocked ? [{ label: "Edit floor plan", onSelect: () => editPlan(part) }] : []), { label: part.plan?.unlocked ? "Lock floor plan" : "Unlock floor plan", onSelect: () => lockPlan(part.id, !!part.plan?.unlocked) }] : []) : part && flowmaps.some((f) => f.id === part.optionId) ? [{ label: partLink(part).label, onSelect: () => openPart(id) }] : [];
+    const open: MenuItem[] = part?.kind === "floor" ? (!canEdit ? [] : !part.plan ? [{ label: "Upload floor plan…", onSelect: () => void uploadFor(id) }] : [...(part.plan?.unlocked ? [{ label: "Edit floor plan", onSelect: () => editPlan(part) }] : []), { label: part.plan?.unlocked ? "Lock floor plan" : "Unlock floor plan", onSelect: () => lockPlan(part.id, !!part.plan?.unlocked) }]) : part && flowmaps.some((f) => f.id === part.optionId) ? [{ label: partLink(part).label, onSelect: () => openPart(id) }] : [];
     if (!canEdit) return open;
     return [
       ...open,
@@ -551,7 +574,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         <aside className="panel left pp-pages" aria-label="Sheets">
           <div className="panel-head">
             <span className="grow">Sheets</span>
-            <span className="faint w-regular">{render.pages.length}</span>
+            <span className="faint w-regular">{render.pages.filter((p) => !p.waiting).length}</span>
             {canEdit && (
               <button className="icon-btn" title="Add drawings" aria-label="Add drawings" onClick={(e) => setAddAt({ x: e.currentTarget.getBoundingClientRect().left, y: e.currentTarget.getBoundingClientRect().bottom })}>
                 <Icon name="plus" size="sm" />
@@ -600,7 +623,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               <div className="section">
                 <p>{selected.kind === "floor" ? roomOf(selected) : flowmaps.find((f) => f.id === selected.optionId)?.label}</p>
                 <p className="faint">
-                  {sheetsOf(selected.id).length ? `${count(sheetsOf(selected.id).length, "sheet")}: ${sheetsOf(selected.id).map((p) => p.number).join(", ")}` : "No sheets yet"}
+                  {selected.kind === "floor" && !selected.plan ? "No floor plan yet. Drop the file on the sheet, or upload it here. It can be a PDF, a DWG or DXF drawing, or a picture." : sheetsOf(selected.id).length ? `${count(sheetsOf(selected.id).length, "sheet")}: ${sheetsOf(selected.id).map((p) => p.number).join(", ")}` : "No sheets yet"}
                 </p>
                 {selected.plan && (
                   <p className="faint">
@@ -608,6 +631,13 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     {selected.plan.page ? `, page ${selected.plan.page}` : ""}.{selected.plan.picture ? " Kept as a picture." : ""}
                     {selected.plan.room.length ? "" : " The room isn't outlined yet."}
                   </p>
+                )}
+                {selected.kind === "floor" && !selected.plan && canEdit && (
+                  <div className="btn-row">
+                    <button className="btn primary" onClick={() => void uploadFor(selected.id)}>
+                      Upload floor plan
+                    </button>
+                  </div>
                 )}
                 {selected.plan && canEdit && (
                   <PlanTools
@@ -664,13 +694,13 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   </Field>
                 </div>
               )}
-              {!issue && planRooms.some((r) => mayEdit || r.part) && (
+              {!issue && planRooms.some((r) => mayEdit || r.part?.plan) && (
                 <div className="section">
                   <h3>Floor plans</h3>
-                  {canEdit && !planRooms.some((r) => r.part) && <p className="faint">Add the architect's plan of each room, from a PDF, a DWG or DXF drawing, or a picture.</p>}
+                  {canEdit && !planRooms.some((r) => r.part?.plan) && <p className="faint">Add the architect's plan of each room, from a PDF, a DWG or DXF drawing, or a picture.</p>}
                   <div className="dp-rooms">
                     {planRooms.map(({ part, ...r }) =>
-                      part ? (
+                      part?.plan ? (
                         <button key={r.id} type="button" className="dp-issue" title={`Show ${r.name}'s floor plan`} onClick={() => pick({ kind: "block", id: part.id }, draft?.pages.findIndex((p) => p.blockId === part.id))}>
                           <span className="grow ellipsis">{r.name}</span>
                           <span className="faint mono">{sheetsOf(part.id)[0]?.number}</span>
@@ -680,7 +710,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                           <span className="grow ellipsis" title={r.name}>
                             {r.name}
                           </span>
-                          <button className="btn outline" aria-label={`Add floor plan for ${r.name}`} onClick={() => void addPlan(r)}>
+                          <button className="btn outline" aria-label={`Add floor plan for ${r.name}`} onClick={() => void addPlan(r, part?.id)}>
                             <Icon name="plus" size="sm" /> Add floor plan
                           </button>
                         </div>
@@ -787,7 +817,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
           items={sheetMenu(menu.id)}
         />
       )}
-      {planning && <FloorPlanDialog packageId={packageId} roomName={planning.roomName} unit={doc.unit} source={planning.source} start={planning.start} replacing={!!planning.partId} onClose={() => setPlanning(null)} onDone={planDone} />}
+      {planning && <FloorPlanDialog packageId={packageId} roomName={planning.roomName} unit={doc.unit} source={planning.source} start={planning.start} replacing={!!doc.parts.find((p) => p.id === planning.partId)?.plan} onClose={() => setPlanning(null)} onDone={planDone} />}
       {issuing && <IssueDialog pkg={pkg} warnings={warnings} changed={since ? [...since.changed, ...since.removed] : []} onClose={() => setIssuing(false)} onIssued={(p) => (setPkg(p), setContent(p.content), setIssuing(false), open(p.latestIssue!.id))} />}
     </div>
   );
