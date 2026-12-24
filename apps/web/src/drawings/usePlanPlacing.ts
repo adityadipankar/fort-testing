@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { designLookup, formatRotation, landing, normaliseDeg, placeOnPlan, prunePlan, SHEET_SIZES, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanSpot } from "@signal/core";
+import { designLookup, formatRotation, landing, normaliseDeg, placeOnPlan, prunePlan, SHEET_SIZES, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanSpot, type SnapGuide } from "@signal/core";
 import { paperToPlan, planOutline, planSheet, planToPaper } from "@signal/report";
 import { palette, print } from "@signal/tokens";
 import { PX_PER_MM } from "../ui/PageView";
 import { rotateCursor } from "../ui/rotateCursor";
 import { bearing } from "../ui/selectionStyle";
+import { snapKeys, useSnapTaps } from "../ui/snapTaps";
+import { BOTH, guideLines, lineUp, SNAP_PX, turnedBox } from "./sheetSnap";
 
 /*
  * Putting a room's devices on its floor plan: dragged from the "To place" list
@@ -20,6 +22,8 @@ const HOLD_PX = 4;
 const RING_GAP_PX = 4;
 const RING_MIN_PX = 10;
 const TURN_PX = 18;
+/** A wall this much out of square with the sheet is slanted. */
+const SQUARE = 0.01;
 /** With Shift, a device turns in these steps. */
 const STEP_DEG = 15;
 
@@ -33,6 +37,7 @@ export const PLACING_CSS =
   `.fp-turn{font-family:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,monospace;font-size:12px;}.fp-ring{fill:none;stroke:${palette.azure[600]};pointer-events:none;}` +
   `.fp-turn-hold{fill:none;pointer-events:all;}` +
   `.fp-pill{fill:${palette.print.paper};stroke:${palette.azure[600]};}.fp-turn text{fill:${palette.print.ink};text-anchor:middle;dominant-baseline:central;}` +
+  `.fp-guide{stroke:${palette.azure[600]};pointer-events:none;}` +
   `.fp-ghost{pointer-events:none;}.fp-ghost .fp-shape{stroke:${palette.azure[600]};stroke-width:${print.rule};}`;
 
 /** One unit of a device on one floor plan. */
@@ -48,8 +53,12 @@ interface Lift extends PickedDevice {
   from: { x: number; y: number };
   /** From the pointer to the device's center, in the plan's units. */
   off: { x: number; y: number };
+  /** Where it was on the plan, for one that was on it. */
+  start?: { x: number; y: number };
   moved: boolean;
   to?: PlanSpot;
+  /** What it lines up with there, in millimeters of the paper. */
+  guides?: SnapGuide[];
 }
 
 /** A device being turned by a corner. */
@@ -82,6 +91,7 @@ export function usePlanPlacing({
   const heard = useRef<Document | null>(null);
   const lift = useRef<Lift | null>(null);
   const spin = useRef<Spin | null>(null);
+  const taps = useSnapTaps();
 
   /** One floor plan, as its sheet lays it out. */
   const sheetOf = useCallback(
@@ -125,7 +135,7 @@ export function usePlanPlacing({
     if (!svg || !l.to) return;
     const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
     g.setAttribute("class", "fp-ghost");
-    g.innerHTML = planOutline(s.plan, s.frame, l.size, landing(s.plan, l.size, l.to, reach(s)));
+    g.innerHTML = planOutline(s.plan, s.frame, l.size, landing(s.plan, l.size, l.to, reach(s))) + guideLines(l.guides ?? [], 1 / (drawingBox(s)?.px ?? 1));
     svg.append(g);
   };
   /** A frame around the picked device. Just outside its corners the pointer turns it (Aditya, 2026-12-24); one on a wall faces away from it, so that doesn't turn. */
@@ -197,13 +207,47 @@ export function usePlanPlacing({
     setDevice({ part: s.part.id, key });
   };
 
+  /** Where a dragged device goes: in line with the others and the room when it nearly is, and along its wall when it is on one. */
+  const aligned = (s: Sheet, l: Lift, to: PlanSpot, held: "x" | "y" | null): { to: PlanSpot; guides: SnapGuide[] } => {
+    const px = drawingBox(s)?.px;
+    if (!px) return { to, guides: [] };
+    const mm = s.frame.perUnit / s.plan.mmPerUnit;
+    const boxOf = (at: PlanSpot, size: DeviceSize) => turnedBox(planToPaper(s.plan, s.frame, at), size.widthMm * mm, size.depthMm * mm, at.angle);
+    const corners = s.plan.room.length >= 3 ? s.plan.room.map((p) => planToPaper(s.plan, s.frame, p)) : [];
+    const [xs, ys] = [corners.map((p) => p.x), corners.map((p) => p.y)];
+    const [left, top] = [Math.min(...xs), Math.min(...ys)];
+    const others = [
+      ...(s.devices?.placed ?? []).filter((d) => d.key !== l.key).map((d) => boxOf(d, d.size)),
+      ...corners.map((p) => ({ ...p, w: 0, h: 0 })),
+      ...(corners.length ? [{ x: left, y: top, w: Math.max(...xs) - left, h: Math.max(...ys) - top }] : []),
+    ];
+    const land = landing(s.plan, l.size, to, reach(s));
+    const along = land.edge && { x: Math.abs(land.edge.b.x - land.edge.a.x), y: Math.abs(land.edge.b.y - land.edge.a.y) };
+    // Along a wall that isn't square to the sheet there is no lining up.
+    const ways = along ? { x: along.y < along.x * SQUARE, y: along.x < along.y * SQUARE } : { ...BOTH };
+    if (held) ways[held] = false;
+    // The guides are found in screen pixels, which is what "in line" is judged in.
+    const scaled = (b: { x: number; y: number; w: number; h: number }) => ({ x: b.x * px, y: b.y * px, w: b.w * px, h: b.h * px });
+    const { dx, dy, guides } = lineUp(scaled(boxOf(land, l.size)), others.map(scaled), SNAP_PX, ways);
+    const next = { x: land.x + dx / px / s.frame.perUnit, y: land.y + dy / px / s.frame.perUnit, angle: to.angle };
+    // The corner of the room, or a wall it comes near, can still have it elsewhere.
+    const at = landing(s.plan, l.size, next, reach(s));
+    if (!guides.length || at.edge?.a !== land.edge?.a || Math.hypot(at.x - next.x, at.y - next.y) * s.frame.perUnit * px > 0.5) return { to, guides: [] };
+    return { to: next, guides: guides.map((g) => ({ ...g, at: g.at / px, from: g.from / px, to: g.to / px })) };
+  };
   /** The pointer moved, in the frame's pixels. */
-  const drag = (x: number, y: number) => {
+  const drag = (x: number, y: number, keys: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => {
     const l = lift.current;
     const s = l && sheetOf(l.part);
     if (!l || !s) return;
     const at = spotAt(s, x, y);
     l.to = at ? { x: at.x + l.off.x, y: at.y + l.off.y, angle: l.angle } : undefined;
+    l.guides = [];
+    // Shift keeps it level or upright with where it was.
+    const held = l.to && l.start && keys.shiftKey ? (Math.abs(l.to.x - l.start.x) < Math.abs(l.to.y - l.start.y) ? "x" : "y") : null;
+    if (l.to && held) l.to[held] = l.start![held];
+    if (l.to && !keys.metaKey && !keys.ctrlKey) Object.assign(l, aligned(s, l, l.to, held));
+    taps.hold(snapKeys(l.guides));
     showGhost(s, l);
   };
   const lifted = (part: string, key: string, on: boolean) => {
@@ -215,6 +259,7 @@ export function usePlanPlacing({
     lift.current = null;
     setCarried(null);
     clearGhost();
+    taps.reset();
     if (!l) return;
     lifted(l.part, l.key, false);
     const s = sheetOf(l.part);
@@ -239,7 +284,7 @@ export function usePlanPlacing({
       skipClick.current = true;
       const box = frame.current?.getBoundingClientRect();
       const over = !!box && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
-      if (over) drag(e.clientX - box.left, e.clientY - box.top);
+      if (over) drag(e.clientX - box.left, e.clientY - box.top, e);
       else {
         l.to = undefined;
         clearGhost();
@@ -318,7 +363,7 @@ export function usePlanPlacing({
       e.preventDefault();
       frame.current?.contentWindow?.focus();
       const at = spotAt(s, e.clientX, e.clientY);
-      lift.current = { part: s.part.id, key: d.key, ref: d.ref, size: d.size, angle: d.angle, from: { x: e.clientX, y: e.clientY }, off: at ? { x: d.x - at.x, y: d.y - at.y } : { x: 0, y: 0 }, moved: false };
+      lift.current = { part: s.part.id, key: d.key, ref: d.ref, size: d.size, angle: d.angle, from: { x: e.clientX, y: e.clientY }, off: at ? { x: d.x - at.x, y: d.y - at.y } : { x: 0, y: 0 }, start: { x: d.x, y: d.y }, moved: false };
       svgOf(s.part.id)?.setPointerCapture(e.pointerId);
       onPickSheet(s.part.id);
       setDevice({ part: s.part.id, key: d.key });
@@ -335,7 +380,7 @@ export function usePlanPlacing({
       l.moved = true;
       lifted(l.part, l.key, true);
       svgOf(l.part)?.querySelectorAll(".fp-turn").forEach((g) => g.remove());
-      drag(e.clientX, e.clientY);
+      drag(e.clientX, e.clientY, e);
     },
     end,
     onKey,
