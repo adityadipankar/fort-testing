@@ -2618,6 +2618,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .dp-issue { display: flex; align-items: center; gap: var(--gap-sm); min-height: var(--size-control-md); padding: 0 var(--inset-sm); border: 0; border-radius: var(--radius-md); background: none; color: var(--text-primary); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .dp-issue:hover { background: var(--bg-hover); }
 .dp-issue.on { background: var(--bg-selected); color: var(--text-selected); }
+/* A linked flowmap: its name, then when it was last edited. */
+.dp-issue:has(.dp-flowmap) { padding-block: var(--inset-xs); }
+.dp-flowmap { display: flex; flex-direction: column; min-width: 0; }
 .dp-issue-modal { display: flex; flex-direction: column; gap: var(--gap-md); }
 .dp-issue-modal .modal-head, .dp-issue-modal .field { margin-bottom: 0; }
 .dp-issue-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-md); }

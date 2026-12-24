@@ -258,14 +258,14 @@ export interface OptionSummary {
   /** Its other linked BOMs. */
   moreBoms?: { id: string; name: string; grandTotal: Money | null }[];
   updatedAt: string;
+  /** When the design was last saved, and by whom. Null or missing: not since it was made, or an older server. */
+  editedAt?: string | null;
+  editedBy?: string;
   /** The sketch version it was based on (null: started from a sketch never submitted). */
   basedOnRev: number | null;
 }
 
 export interface Option extends Omit<OptionSummary, "objectCount" | "connectionCount" | "grandTotal"> {
-  /** When the design was last saved, and by whom. */
-  editedAt?: string | null;
-  editedBy?: string;
   /** Your access to its project, sent by the server. */
   access?: Access;
   /** Whether the project's team may export to CAD, Visio, HTML and XML. Missing from older servers (they don't limit it). */

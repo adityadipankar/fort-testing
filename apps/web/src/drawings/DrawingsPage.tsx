@@ -5,6 +5,7 @@ import { changedSheets, renderPackage, type PackageRenderInput } from "@signal/r
 import { api, newId } from "../api";
 import { Field } from "../editor/PropertiesPanel";
 import { useTabTitle } from "../desktopTabs";
+import { ago } from "../pages/HomePage";
 import { fileLinkProps, navigate, openFile } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
@@ -79,9 +80,11 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   // Draw the flowmaps as they look now, leaving the edits here alone.
   const reload = useCallback(
     () =>
-      api.drawingPackage(packageId).then((p) => {
+      api.drawingPackage(packageId).then(async (p) => {
         setContent(unlessSame<PackageContent | null>(p.content));
         setPkg(unlessSame<DrawingPackage | null>(p));
+        // Its flowmaps' names, and when each was last edited.
+        setTree(unlessSame<ProjectTree | null>(await api.project(p.projectId)));
       }),
     [packageId],
   );
@@ -225,7 +228,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   // ── Menus and downloads ─────────────────────────────────────────────────
   const [addAt, setAddAt] = useState<{ x: number; y: number } | null>(null);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; id: string } | null>(null);
-  const flowmaps = (tree?.rooms ?? []).flatMap((r) => r.options.map((o) => ({ id: o.id, label: `${r.name} · ${o.name}` })));
+  const flowmaps = (tree?.rooms ?? []).flatMap((r) => r.options.map((o) => ({ id: o.id, label: `${r.name} · ${o.name}`, editedAt: o.editedAt ?? o.updatedAt })));
   const has = (kind: PackagePartKind, optionId: string) => !!doc?.parts.some((p) => p.kind === kind && p.optionId === optionId);
   const linked = flowmaps.filter((f) => doc?.parts.some((p) => p.optionId === f.id));
   const openPart = (id: string) => {
@@ -463,7 +466,12 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     {linked.map((f) => (
                       <a key={f.id} className="dp-issue" title={`Open ${f.label}`} {...fileLinkProps(`/options/${f.id}`)}>
                         <Icon name="flow" size="sm" />
-                        <span className="grow ellipsis">{f.label}</span>
+                        <span className="grow dp-flowmap">
+                          <span className="ellipsis">{f.label}</span>
+                          <span className="faint text-caption" title={new Date(f.editedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}>
+                            Edited {ago(f.editedAt)}
+                          </span>
+                        </span>
                       </a>
                     ))}
                   </div>
