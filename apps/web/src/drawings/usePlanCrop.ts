@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FloorPlan, PackagePart, Placing } from "@signal/core";
-import { planOutline, planRoom, type PlanFrame } from "@signal/report";
+import { isClean, planOutline, planRoom, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R, ROTATE_HANDLE_R } from "../ui/selectionStyle";
 import { CROP_SIDES, handleAt, leastView, moveCrop, pullCrop, viewOf, type Crop, type CropSide, type CropView } from "./crop";
@@ -77,7 +77,7 @@ export function usePlanCrop({
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   /** The whole page as it is laid out on the sheet while cropping. Most of it may be past the edges. */
   const whole = (s: Sheet, v: CropView) => {
-    const plan: FloorPlan = { ...s.plan, crop: { x: 0, y: 0, width: s.plan.width, height: s.plan.height } };
+    const plan: FloorPlan = { ...s.plan, clean: undefined, crop: { x: 0, y: 0, width: s.plan.width, height: s.plan.height } };
     const at: PlanFrame = { x: s.space.width / 2 - v.x * v.perUnit, y: s.space.height / 2 - v.y * v.perUnit, width: plan.width * v.perUnit, height: plan.height * v.perUnit, perUnit: v.perUnit, scaleLabel: "" };
     return { plan, at };
   };
@@ -107,7 +107,8 @@ export function usePlanCrop({
 
   const start = (part: string) => {
     const s = canEdit ? sheetOf(part) : null;
-    if (!s?.plan.unlocked) return;
+    // A traced plan has no page to crop: it is the room.
+    if (!s?.plan.unlocked || isClean(s.plan)) return;
     setDevice(null);
     setCropping({ part, crop: s.plan.crop, view: viewOf(s.plan.crop, s.space) });
   };
@@ -136,6 +137,7 @@ export function usePlanCrop({
     if (!cropping) d?.querySelectorAll(".fp-crop-page").forEach((g) => g.remove());
     d?.querySelectorAll(".page.unlocked").forEach((p) => p.classList.remove("unlocked"));
     const s = canEdit && selected ? sheetOf(selected) : null;
+    if (s && isClean(s.plan)) return;
     const svg = s && svgOf(s.part.id);
     const b = s && drawingBox(s);
     if (!s || !svg || !b) return;

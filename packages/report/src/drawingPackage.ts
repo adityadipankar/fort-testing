@@ -30,7 +30,7 @@ import {
 import { fontWeight, palette, print } from "@signal/tokens";
 import { elevationSheets } from "./elevation";
 import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument, sheetsHead, type DrawingSheetInput, type SheetLegend } from "./export";
-import { floorPlanSvg, planSheet } from "./floorPlan";
+import { floorPlanSvg, isClean, planSheet } from "./floorPlan";
 import { flowSize, type FlowBundling } from "./flow";
 import { rackSvg } from "./rack";
 import { formatDate, paginate } from "./report";
@@ -115,7 +115,7 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
     case "floor": {
       if (!part.plan) return [];
       const { space, legend, devices, frame } = planSheet(part.plan, part.optionId, content);
-      return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key, devices?.placed, content.outlines), kind: "Floor plan", name: "", scale: frame.scaleLabel, legend, file: part.plan.key }];
+      return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key, devices?.placed, content.outlines), kind: "Floor plan", name: "", scale: frame.scaleLabel, legend, file: isClean(part.plan) ? undefined : part.plan.key }];
     }
     case "elevations":
       return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name });

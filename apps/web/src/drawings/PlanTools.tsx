@@ -1,10 +1,11 @@
 import { formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
 import { Icon } from "../ui/Icon";
+import { isClean } from "@signal/report";
 import type { PlanStep } from "./FloorPlanDialog";
 import type { usePlanCrop } from "./usePlanCrop";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void }) {
+export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace, onClean }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void }) {
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
@@ -26,9 +27,21 @@ export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace
         </div>
       </>
     );
+  const clean = isClean(plan);
+  const drawnAs = plan.room.length >= 3 && (
+    <div className="seg fp-look" role="group" aria-label="Draw the floor plan as">
+      <button type="button" className={clean ? "" : "on"} aria-pressed={!clean} title="The architect's drawing, in light gray" onClick={() => clean && onClean(false)}>
+        Original
+      </button>
+      <button type="button" className={clean ? "on" : ""} aria-pressed={clean} title="The room drawn afresh from its corners" onClick={() => !clean && onClean(true)}>
+        Clean plan
+      </button>
+    </div>
+  );
   if (!plan.unlocked)
     return (
       <>
+        {drawnAs}
         <button className="btn" onClick={() => onLock(false)}>
           <Icon name="unlock" size="sm" /> Unlock floor plan
         </button>
@@ -37,11 +50,14 @@ export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace
     );
   return (
     <>
-      <p className="faint">Press the drawing on the sheet to crop it.</p>
+      {drawnAs}
+      <p className="faint">{clean ? "Drawn from the room's corners. Change its outline and it is drawn again." : "Press the drawing on the sheet to crop it."}</p>
       <div className="btn-row">
-        <button className="btn" onClick={() => cropper.start(part)}>
-          <Icon name="crop" size="sm" /> Crop
-        </button>
+        {!clean && (
+          <button className="btn" onClick={() => cropper.start(part)}>
+            <Icon name="crop" size="sm" /> Crop
+          </button>
+        )}
         <button className="btn" title="Change the length between two points, which sets the scale" onClick={() => onEdit("scale")}>
           <Icon name="ruler" size="sm" /> Set length
         </button>

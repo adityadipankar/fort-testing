@@ -1,4 +1,4 @@
-import { designLookup, formatSize, isImperial, planDevices, type DeviceSize, type FloorPlan, type LengthUnit, type PackageContent, type PlanDevice, type PlanDevices, type PlanSpot } from "@signal/core";
+import { designLookup, formatLength, formatSize, isImperial, planDevices, type DeviceSize, type FloorPlan, type LengthUnit, type PackageContent, type PlanDevice, type PlanDevices, type PlanSpot } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { sheetDrawingArea, type SheetLegend } from "./export";
 import { esc } from "./svg";
@@ -42,10 +42,32 @@ export interface PlanFrame {
   scaleLabel: string;
 }
 
+type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "clean">;
+type Pt = { x: number; y: number };
+
+/** How thick a traced wall is drawn: the outline only says where its inside face is. */
+export const WALL_MM = 150;
+/** The paper around a clean plan for its wall lengths. */
+const DIMS = 9;
+
+/** Whether a plan is drawn from the room's corners. Without an outline there is nothing to draw it from. */
+export const isClean = (plan: Pick<FloorPlan, "room" | "clean">) => !!plan.clean && plan.room.length >= 3;
+
+/** What the sheet shows of a plan: the crop, or the traced room with its walls. */
+export function planPart(plan: Shown): FloorPlan["crop"] {
+  if (!isClean(plan)) return plan.crop;
+  const wall = WALL_MM / plan.mmPerUnit;
+  const [xs, ys] = [plan.room.map((p) => p.x), plan.room.map((p) => p.y)];
+  const [x, y] = [Math.min(...xs) - wall, Math.min(...ys) - wall];
+  return { x, y, width: Math.max(...xs) + wall - x, height: Math.max(...ys) + wall - y };
+}
+
 /** The scale a plan prints at in a space, and where it lands. */
-export function planFrame(plan: Pick<FloorPlan, "crop" | "mmPerUnit">, space: { width: number; height: number }, unit: LengthUnit): PlanFrame {
-  const [w, h] = [plan.crop.width * plan.mmPerUnit, plan.crop.height * plan.mmPerUnit];
-  const least = Math.max(w / space.width, h / space.height);
+export function planFrame(plan: Shown, space: { width: number; height: number }, unit: LengthUnit): PlanFrame {
+  const part = planPart(plan);
+  const edge = isClean(plan) ? 2 * DIMS : 0;
+  const [w, h] = [part.width * plan.mmPerUnit, part.height * plan.mmPerUnit];
+  const least = Math.max(w / (space.width - edge), h / (space.height - edge));
   const round = Math.max(1, Math.ceil(least / 500) * 500);
   const s = (isImperial(unit) ? IMPERIAL : METRIC).find((x) => x.n >= least) ?? { n: round, label: `1:${round}` };
   const [width, height] = [w / s.n, h / s.n];
@@ -63,11 +85,17 @@ const n2 = (v: number) => +v.toFixed(2);
 const outline = (size: DeviceSize, perMm: number) => ({ w: Math.max(LEAST, size.widthMm * perMm), d: Math.max(LEAST, size.depthMm * perMm) });
 
 /** Where a spot on the plan is on the paper, and back. */
-export const planToPaper = (plan: Pick<FloorPlan, "crop">, f: PlanFrame, p: { x: number; y: number }) => ({ x: f.x + (p.x - plan.crop.x) * f.perUnit, y: f.y + (p.y - plan.crop.y) * f.perUnit });
-export const paperToPlan = (plan: Pick<FloorPlan, "crop">, f: PlanFrame, p: { x: number; y: number }) => ({ x: plan.crop.x + (p.x - f.x) / f.perUnit, y: plan.crop.y + (p.y - f.y) / f.perUnit });
+export function planToPaper(plan: Shown, f: PlanFrame, p: Pt): Pt {
+  const part = planPart(plan);
+  return { x: f.x + (p.x - part.x) * f.perUnit, y: f.y + (p.y - part.y) * f.perUnit };
+}
+export function paperToPlan(plan: Shown, f: PlanFrame, p: Pt): Pt {
+  const part = planPart(plan);
+  return { x: part.x + (p.x - f.x) / f.perUnit, y: part.y + (p.y - f.y) / f.perUnit };
+}
 
 /** A device's outline from above, on the paper. Dashed when its size is only the usual one for its type. */
-export function planOutline(plan: Pick<FloorPlan, "crop" | "mmPerUnit">, f: PlanFrame, size: DeviceSize, at: PlanSpot): string {
+export function planOutline(plan: Shown, f: PlanFrame, size: DeviceSize, at: PlanSpot): string {
   const { x, y } = planToPaper(plan, f, at);
   const { w, d } = outline(size, f.perUnit / plan.mmPerUnit);
   const look = `class="fp-shape" fill="${P.white}" stroke="${P.ink}" stroke-width="0.3"${size.typical ? ' stroke-dasharray="1 0.7"' : ""}`;
@@ -156,19 +184,121 @@ export function planSheet(plan: FloorPlan, optionId: string, content: PackageCon
 }
 
 /** The room's walls as they were outlined, drawn firmly over the architect's lines. */
-export const planRoom = (plan: Pick<FloorPlan, "room" | "crop">, f: PlanFrame) =>
+export const planRoom = (plan: Shown, f: PlanFrame) =>
   plan.room.length < 3 ? "" : `<path class="fp-walls" d="M${plan.room.map((p) => planToPaper(plan, f, p)).map((p) => `${n2(p.x)} ${n2(p.y)}`).join("L")}Z" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
+
+/** The room's corners moved out by a wall's thickness, in the plan's units. Sharp corners are cut short so none runs off. */
+function outerCorners(room: Pt[], by: number): Pt[] {
+  const area = room.reduce((sum, a, i) => sum + a.x * room[(i + 1) % room.length]!.y - room[(i + 1) % room.length]!.x * a.y, 0);
+  const pts = room.filter((p, i) => Math.hypot(p.x - room[(i + 1) % room.length]!.x, p.y - room[(i + 1) % room.length]!.y) > 1e-6);
+  const out = (a: Pt, b: Pt) => {
+    const l = Math.hypot(b.x - a.x, b.y - a.y) * (area > 0 ? 1 : -1);
+    return { x: (b.y - a.y) / l, y: -(b.x - a.x) / l };
+  };
+  return pts.flatMap((p, i) => {
+    const [m, n] = [out(pts[(i + pts.length - 1) % pts.length]!, p), out(p, pts[(i + 1) % pts.length]!)];
+    const k = 1 + m.x * n.x + m.y * n.y;
+    if (k < 0.2) return [m, n].map((v) => ({ x: p.x + v.x * by, y: p.y + v.y * by }));
+    return [{ x: p.x + ((m.x + n.x) / k) * by, y: p.y + ((m.y + n.y) / k) * by }];
+  });
+}
+const ring = (pts: Pt[]) => `M${pts.map((p) => `${n2(p.x)} ${n2(p.y)}`).join("L")}Z`;
+
+/** The room drawn afresh from its corners: walls in one even hatch, as areas have on the flowmap, around a white floor. */
+export function cleanRoom(plan: Shown, f: PlanFrame): string {
+  const at = (p: Pt) => planToPaper(plan, f, p);
+  const inside = plan.room.map(at);
+  const outside = outerCorners(plan.room, WALL_MM / plan.mmPerUnit).map(at);
+  const walls = ring(outside) + ring(inside);
+  // Each hatch line is drawn, not a pattern: the same sheet is on the page more than once, and ids would meet.
+  const [l, t, r, b] = [Math.min(...outside.map((p) => p.x)), Math.min(...outside.map((p) => p.y)), Math.max(...outside.map((p) => p.x)), Math.max(...outside.map((p) => p.y))];
+  return `<g class="fp-clean" pointer-events="none"><path d="${ring(inside)}" fill="${P.white}"/>${hatched([outside, inside], { l, t, r, b })}<path d="${walls}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linejoin="miter"/></g>`;
+}
+
+const HATCH = 1.4;
+/** 45 degree lines, kept to between the outlines by counting crossings. */
+function hatched(rings: Pt[][], box: { l: number; t: number; r: number; b: number }): string {
+  let d = "";
+  // Along x - y = c, by how far across the page.
+  const step = HATCH * Math.SQRT2;
+  for (let c = Math.ceil((box.l - box.b) / step) * step; c < box.r - box.t; c += step) {
+    const hits = rings.flatMap((pts) =>
+      pts.flatMap((p, i) => {
+        const q = pts[(i + 1) % pts.length]!;
+        const [u, v] = [p.x - p.y - c, q.x - q.y - c];
+        return u < 0 !== v < 0 ? [p.x + ((q.x - p.x) * u) / (u - v)] : [];
+      }),
+    );
+    hits.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < hits.length; i += 2) d += `M${n2(hits[i]!)} ${n2(hits[i]! - c)}L${n2(hits[i + 1]!)} ${n2(hits[i + 1]! - c)}`;
+  }
+  return `<path d="${d}" fill="none" stroke="${P.grey}" stroke-width="0.18"/>`;
+}
+
+const isIn = (p: Pt, pts: Pt[]) => pts.reduce((inside, a, i) => {
+  const b = pts[(i + 1) % pts.length]!;
+  return a.y > p.y !== b.y > p.y && p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) ? !inside : inside;
+}, false);
+
+/** Each wall's length, outside it, or inside where the next wall is in the way. A wall too short for its length goes without. */
+function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit): string {
+  const outer = 4 + (WALL_MM / plan.mmPerUnit) * f.perUnit;
+  const pts = plan.room.map((p) => planToPaper(plan, f, p));
+  const walls = outerCorners(plan.room, WALL_MM / plan.mmPerUnit).map((p) => planToPaper(plan, f, p));
+  const turn = pts.reduce((sum, a, i) => sum + a.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * a.y, 0) > 0 ? 1 : -1;
+  return pts
+    .map((a, i) => {
+      const b = pts[(i + 1) % pts.length]!;
+      const long = Math.hypot(b.x - a.x, b.y - a.y);
+      const text = formatLength((long / f.perUnit) * plan.mmPerUnit, unit);
+      if (long < text.length * LETTER + 2) return "";
+      const o = { x: ((b.y - a.y) / long) * turn, y: (-(b.x - a.x) / long) * turn };
+      const u = { x: (b.x - a.x) / long, y: (b.y - a.y) / long };
+      const line = (by: number) => [a, b].map((e) => ({ x: e.x + o.x * by, y: e.y + o.y * by })) as [Pt, Pt];
+      const half = (text.length * LETTER) / 2 + 0.5;
+      const blocked = [-half, 0, half].some((k) => isIn({ x: (a.x + b.x) / 2 + o.x * outer + u.x * k, y: (a.y + b.y) / 2 + o.y * outer + u.y * k }, walls));
+      const [p, q] = line(blocked ? -3 : outer);
+      const tick = (e: Pt) => `M${n2(e.x - u.x * 0.6 - o.x * 0.6)} ${n2(e.y - u.y * 0.6 - o.y * 0.6)}L${n2(e.x + u.x * 0.6 + o.x * 0.6)} ${n2(e.y + u.y * 0.6 + o.y * 0.6)}`;
+      // Read from the bottom or the right of the sheet.
+      let turned = (Math.atan2(u.y, u.x) * 180) / Math.PI;
+      if (turned >= 89.9) turned -= 180;
+      if (turned < -90.1) turned += 180;
+      const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      return `<path d="M${n2(p.x)} ${n2(p.y)}L${n2(q.x)} ${n2(q.y)}${tick(p)}${tick(q)}" fill="none" stroke="${P.grey}" stroke-width="0.2"/><text transform="translate(${n2(mid.x)} ${n2(mid.y)}) rotate(${n2(turned)})" y="${n2(TAG * 0.35)}" font-size="${TAG}" font-family="${MONO}" text-anchor="middle" fill="${P.ink}" stroke="${P.white}" stroke-width="1.2" paint-order="stroke">${esc(text)}</text>`;
+    })
+    .join("");
+}
 
 /** The plan as it prints. `href` is a link to the stored drawing. */
 export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], outline = false): string {
   const f = planFrame(plan, space, unit);
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="Floor plan">`;
+  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${wallLengths(plan, f, unit)}</g>${devicesSvg(plan, f, space, placed)}</svg>`;
   const c = plan.crop;
   const n = (v: number) => +v.toFixed(3);
   // Walls outside the crop are cut off with the rest of the plan, a hair past its edge so one along it keeps its full line.
   const kept = `x="${n(f.x - 1)}" y="${n(f.y - 1)}" width="${n(f.width + 2)}" height="${n(f.height + 2)}"`;
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="Floor plan">` +
+    open +
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
     `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${outline && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, f)}</svg>` : ""}${devicesSvg(plan, f, space, placed)}</svg>`
   );
+}
+
+/** The original and the trace of a room, both framed on the room at the same size, and the trace laid over the original. */
+export function planLooks(plan: Pick<FloorPlan, "width" | "height" | "crop" | "mmPerUnit" | "room">, unit: LengthUnit, href: string) {
+  const shown: Shown = { ...plan, clean: true };
+  const part = planPart(shown);
+  // As much paper as the room and its lengths take, with the room's longer side always as long.
+  const perUnit = 150 / Math.max(part.width, part.height);
+  const edge = DIMS + 3;
+  const f: PlanFrame = { x: edge, y: edge, width: part.width * perUnit, height: part.height * perUnit, perUnit, scaleLabel: "" };
+  const start = planToPaper(shown, f, { x: 0, y: 0 });
+  const image = `<image href="${esc(href)}" x="${n2(start.x)}" y="${n2(start.y)}" width="${n2(plan.width * perUnit)}" height="${n2(plan.height * perUnit)}" preserveAspectRatio="none"/>`;
+  const svg = (inner: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n2(f.width + 2 * edge)} ${n2(f.height + 2 * edge)}">${inner}</svg>`;
+  return {
+    original: svg(image),
+    traced: svg(cleanRoom(shown, f) + wallLengths(shown, f, unit)),
+    both: svg(`${image}<g style="mix-blend-mode:multiply">${cleanRoom(shown, f)}</g>`),
+  };
 }

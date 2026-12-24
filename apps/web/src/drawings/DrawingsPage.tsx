@@ -297,6 +297,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         return { ...p, plan: locked ? plan : { ...plan, unlocked: true } };
       }),
     }));
+  const cleanPlan = (id: string, clean: boolean) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, clean: clean || undefined } } : p)) }));
   const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onLock: lockPlan });
   const [onPlansDrawn, onWallsDrawn, onCropDrawn] = [placing.onDraw, hanging.onDraw, cropper.onDraw];
   const onDraw = useCallback((el: HTMLIFrameElement) => (onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el)), [onPlansDrawn, onWallsDrawn, onCropDrawn]);
@@ -616,6 +617,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     cropper={cropper}
                     onLock={(locked) => lockPlan(selected.id, locked)}
                     onEdit={(step) => editPlan(selected, step)}
+                    onClean={(clean) => cleanPlan(selected.id, clean)}
                     onReplace={() => void addPlan({ optionId: selected.optionId, name: roomOf(selected) }, selected.id)}
                   />
                 )}
