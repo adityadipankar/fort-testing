@@ -23,6 +23,12 @@ describe("device sizes", () => {
     expect(deviceSize(product({ itemType: "type_ceiling_speaker_6", category: "speaker" }), "ceiling_speaker").round).toBe(true);
   });
 
+  it("goes by the object when its product doesn't say what type it is", () => {
+    expect(deviceSize(product({ category: "camera" }), "ptz_camera")).toMatchObject({ widthMm: 142, depthMm: 170, typical: true });
+    expect(deviceSize(product({ category: "floor_box" }), "floor_core").widthMm).toBe(267);
+    expect(deviceSize(product({ category: "speaker" }), "ceiling_speaker").round).toBe(true);
+  });
+
   it("lets a team change a type's usual size, one part at a time, and put it back", () => {
     const team = setTypeSize(undefined, "ptz_camera", "widthMm", 200);
     expect(usualTypeSize("ptz_camera", team)).toMatchObject({ widthMm: 200, depthMm: 170 });

@@ -80,7 +80,7 @@ const BY_TYPE: Readonly<Record<string, TypeSize>> = {
   type_av_credenza: inches(48, 20, 30),
 };
 
-/** For a survey object nobody has given a product: the type whose usual size stands in. */
+/** For a survey object nobody has given a product, or one that says too little: the type whose usual size stands in. */
 const TYPE_OF_OBJECT: Readonly<Record<string, string>> = {
   flat_panel_display: "display",
   projection_screen: "projection_screen",
@@ -95,6 +95,7 @@ const TYPE_OF_OBJECT: Readonly<Record<string, string>> = {
   ceiling_speaker: "type_ceiling_speaker_6",
   ceiling_mic_array: "type_ceiling_mic_array",
   floor_box: "floor_box",
+  floor_core: "floor_box",
   table_box: "type_table_box",
   table_mic: "type_table_mic_array",
 };
@@ -146,7 +147,9 @@ const ownSize = (p: Product | undefined): Partial<TypeSize> => Object.fromEntrie
 
 /** A device's size, from its product or, without one, from what kind of object it is. */
 export function deviceSize(product: Product | undefined, objectType: string, team?: TeamDeviceTypes): DeviceSize {
-  const typeId = product ? deviceTypeOf(product)?.id : TYPE_OF_OBJECT[objectType];
+  const ofProduct = product && deviceTypeOf(product)?.id;
+  // A product whose type has no usual size, or that has no type, takes that of the object it is drawn as.
+  const typeId = ofProduct && usualTypeSize(ofProduct, team) ? ofProduct : TYPE_OF_OBJECT[objectType];
   const own = ownSize(product);
   const screen = product ? fromScreen(product, typeId) : {};
   const usual = (typeId && usualTypeSize(typeId, team)) || {};
