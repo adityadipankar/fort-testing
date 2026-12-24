@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { moveOnWall, snapToWall, unitKey, type PackageContent, type RoomDesign, type WallMove } from "@signal/core";
-import { elevationFrame, elevationLayout, elevationSvg, packageWalls } from "@signal/report";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { ASSUMED_WALL_MM, designLookup, moveOnWall, setObjectSurface, SHEET_SIZES, snapToWall, unitKey, unitOf, withUnitPlace, type DeviceIconKind, type PackageContent, type RoomDesign, type WallMove, type WallSide } from "@signal/core";
+import { elevationFrame, elevationLayout, elevationSvg, packageElevations, packageWalls } from "@signal/report";
 import { PX_PER_MM } from "../ui/PageView";
 
 /*
@@ -12,6 +12,8 @@ import { PX_PER_MM } from "../ui/PageView";
 
 /** A press that moves less than this is a click, and closer than this a drag keeps the height or distance it started from. */
 const HOLD_PX = 6;
+/** A device let go this near to its usual height hangs at it. */
+const USUAL_PX = 12;
 
 /** One unit of a device on one wall's sheet. */
 export interface PickedOnWall {
@@ -24,6 +26,16 @@ interface Drag extends PickedOnWall {
   x: number;
   y: number;
   to?: WallMove;
+}
+
+/** A device on its way from the "To place" list to a wall. */
+interface Hang {
+  part: string;
+  id: string;
+  from: { x: number; y: number };
+  moved: boolean;
+  /** The sheet it is over, and the flowmap with it there. */
+  over?: { page: number; design: RoomDesign };
 }
 
 const keyOf = (g: SVGGElement) => unitKey(g.dataset.id ?? "", Number(g.dataset.unit ?? 1));
@@ -44,12 +56,15 @@ export function useWallPlacing({
   const frame = useRef<HTMLIFrameElement | null>(null);
   const heard = useRef<Document | null>(null);
   const dragging = useRef<Drag | null>(null);
+  const hang = useRef<Hang | null>(null);
+  /** The tag that follows the pointer from the list until it is over a wall. */
+  const [carried, setCarried] = useState<{ ref: string; icon: DeviceIconKind; x: number; y: number } | null>(null);
 
   const partOf = useCallback(
     (id: string) => {
       const part = content?.doc.parts.find((p) => p.id === id && p.kind === "elevations");
       const design = part && content?.flowmaps[part.optionId]?.design;
-      return content && part && design ? { part, design, walls: packageWalls(design, content) } : null;
+      return content && part && design ? { part, design, ...packageElevations(design, content) } : null;
     },
     [content],
   );
@@ -66,14 +81,14 @@ export function useWallPlacing({
   picked.current = device;
   useEffect(mark, [mark, device]);
 
-  /** Draw one wall's sheet with a device somewhere else on it, or as it is. The sheet doesn't shift or change scale meanwhile. */
-  const draw = (d: Drag, to: WallMove | undefined) => {
+  /** Draw one wall's sheet as it would be in another design, or as it is. The sheet doesn't shift or change scale meanwhile. */
+  const draw = (d: Pick<Drag, "part" | "page">, design?: RoomDesign) => {
     const now = partOf(d.part);
     const wall = now?.walls[d.page];
     const svg = svgOf(d);
     if (!now || !wall || !svg || !content) return;
     const { opts } = elevationLayout(wall, content.doc.unit, { paper: content.doc.paper });
-    const shown = to ? packageWalls(moveOnWall(now.design, d.key, to), content).find((w) => w.side === wall.side) : wall;
+    const shown = design ? packageWalls(design, content).find((w) => w.side === wall.side) : wall;
     if (!shown) return;
     const next = new DOMParser().parseFromString(elevationSvg(shown, { ...opts, frame: elevationFrame(wall, opts) }), "image/svg+xml").documentElement;
     // Only what is inside is replaced: the drawing itself holds the pointer.
@@ -86,11 +101,92 @@ export function useWallPlacing({
     const now = d?.to && partOf(d.part);
     if (!d || !now) return;
     if (drop && d.to && Object.keys(d.to).length) onMove(now.part.optionId, moveOnWall(now.design, d.key, d.to));
-    else draw(d, undefined);
+    else draw(d);
   };
+
+  // ── From the list ───────────────────────────────────────────────────────
+  /** The device on a wall, at a spot on it or wherever it falls. */
+  const hung = (design: RoomDesign, id: string, side: WallSide, at: WallMove = {}) => moveOnWall(setObjectSurface(design, id, side, designLookup(design)), unitKey(id, 1), at);
+  /** The wall sheet under a point of the frame's window, with the device there. */
+  const over = (h: Hang, x: number, y: number): Hang["over"] => {
+    const now = partOf(h.part);
+    if (!now || !content) return undefined;
+    const { paper, unit } = content.doc;
+    for (const [page, sheet] of pagesOf(h.part).entries()) {
+      const wall = now.walls[page];
+      const svg = sheet.querySelector<SVGSVGElement>(".fig > svg");
+      if (!wall || !svg) continue;
+      // Browsers differ on whether what is in a zoomed page measures itself before or after the zoom; the pointer is always after.
+      const zoom = Number(sheet.ownerDocument.documentElement.style.zoom) || 1;
+      const k = (SHEET_SIZES[paper].widthMm * PX_PER_MM * zoom) / sheet.getBoundingClientRect().width;
+      const r = svg.getBoundingClientRect();
+      const [left, top] = [r.left * k, r.top * k];
+      if (x < left || y < top || x > left + r.width * k || y > top + r.height * k) continue;
+      const frame = elevationFrame(wall, elevationLayout(wall, unit, { paper }).opts);
+      const px = PX_PER_MM * zoom;
+      const to = snapToWall(wall, ((x - left) / px - frame.x) / frame.scale, (frame.floor - (y - top) / px) / frame.scale, unit);
+      const usual = packageWalls(hung(now.design, h.id, wall.side), content).find((w) => w.side === wall.side)?.devices.find((d) => d.id === h.id);
+      const keep = usual && usual.height !== "none" && Math.abs(usual.heightMm - to.heightAffMm) * frame.scale * px <= USUAL_PX;
+      return { page, design: hung(now.design, h.id, wall.side, keep ? { alongWallMm: to.alongWallMm } : to) };
+    }
+    return undefined;
+  };
+  const endHang = (drop: boolean) => {
+    const h = hang.current;
+    hang.current = null;
+    setCarried(null);
+    const now = h?.over && partOf(h.part);
+    if (!h?.over || !now) return;
+    if (!drop) return draw({ part: h.part, page: h.over.page });
+    onMove(now.part.optionId, h.over.design);
+    setDevice({ part: h.part, key: unitKey(h.id, 1) });
+  };
+  const skipClick = useRef(false);
+  /** Put a device that isn't on a wall yet on one. */
+  const putOn = (part: string, id: string, side: WallSide) => {
+    const now = partOf(part);
+    if (!now) return;
+    onMove(now.part.optionId, hung(now.design, id, side));
+    setDevice({ part, key: unitKey(id, 1) });
+  };
+  /** For an item in the list: drag it onto a wall's sheet, or press it to put it on the first wall. */
+  const fromList = (part: string, item: { id: string; ref: string; icon: DeviceIconKind }) => ({
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      skipClick.current = false;
+      hang.current = { part, id: item.id, from: { x: e.clientX, y: e.clientY }, moved: false };
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
+      const h = hang.current;
+      if (!h || (!h.moved && Math.hypot(e.clientX - h.from.x, e.clientY - h.from.y) < HOLD_PX)) return;
+      h.moved = true;
+      // The click that follows a drag is not a press, also when Esc called it off.
+      skipClick.current = true;
+      const box = frame.current?.getBoundingClientRect();
+      const inside = !!box && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+      const was = h.over?.page;
+      h.over = inside ? over(h, e.clientX - box.left, e.clientY - box.top) : undefined;
+      if (was !== undefined && was !== h.over?.page) draw({ part, page: was });
+      if (h.over) draw({ part, page: h.over.page }, h.over.design);
+      setCarried(h.over ? null : { ref: item.ref, icon: item.icon, x: e.clientX, y: e.clientY });
+    },
+    onPointerUp: () => hang.current?.moved && endHang(true),
+    onPointerCancel: () => endHang(false),
+    onClick: () => {
+      if (skipClick.current) return void (skipClick.current = false);
+      hang.current = null;
+      putOn(part, item.id, partOf(part)?.walls[0]?.side ?? "front");
+    },
+  });
 
   /** Whether the key was for a device. */
   const onKey = (e: KeyboardEvent): boolean => {
+    if (e.key === "Escape" && hang.current) {
+      endHang(false);
+      e.preventDefault();
+      return true;
+    }
     if (!device || (e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']")) return false;
     // Delete means nothing for a device on its wall, and must not take the whole sheet away while one is picked.
     if (e.key !== "Escape" && e.key !== "Delete" && e.key !== "Backspace") return false;
@@ -134,7 +230,7 @@ export function useWallPlacing({
       const at = snapToWall(wall, device.xMm + dx * mmPerPx, device.heightMm - dy * mmPerPx, unit);
       // What it wasn't moved in stays as it was, so a usual height isn't written down as a chosen one.
       d.to = { ...(Math.abs(dx) < HOLD_PX ? {} : { alongWallMm: at.alongWallMm }), ...(Math.abs(dy) < HOLD_PX ? {} : { heightAffMm: at.heightAffMm }) };
-      draw(d, d.to);
+      draw(d, moveOnWall(now.design, d.key, d.to));
     },
     end,
     onKey,
@@ -155,7 +251,7 @@ export function useWallPlacing({
         d.addEventListener("pointerup", () => act.current.end(true));
         d.addEventListener("pointercancel", () => act.current.end(false));
         d.addEventListener("keydown", (e) => void act.current.onKey(e));
-        // Two quick presses on a device are not a wish to open the elevations page.
+        // Two quick presses on a device are not a wish to open the flowmap.
         d.addEventListener("dblclick", (e) => onDevice && e.stopPropagation(), true);
       }
       mark();
@@ -172,5 +268,14 @@ export function useWallPlacing({
     return null;
   }, [device, partOf]);
   const move = (to: WallMove) => now && onMove(now.part.optionId, moveOnWall(now.design, device!.key, to));
-  return { picked: now, setDevice, move, onKey, onDraw };
+  /** The picked device goes on another wall. */
+  const toWall = (side: WallSide) => {
+    if (!now || side === now.wall.side) return;
+    const { id, unit } = unitOf(device!.key);
+    if (unit === 1) return onMove(now.part.optionId, setObjectSurface(now.design, id, side, designLookup(now.design)));
+    // Without a distance it would go back in with the others, so it starts halfway along the other wall.
+    const alongWallMm = Math.round((now.walls.find((w) => w.side === side)?.lengthMm ?? ASSUMED_WALL_MM) / 2);
+    onMove(now.part.optionId, { ...now.design, objects: now.design.objects.map((o) => (o.id === id ? withUnitPlace(o, unit, { wall: side, alongWallMm }) : o)) });
+  };
+  return { picked: now, setDevice, move, toWall, putOn, fromList, carried, partOf, onKey, onDraw };
 }

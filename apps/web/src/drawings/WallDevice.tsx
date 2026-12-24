@@ -1,9 +1,10 @@
-import { formatLength, type LengthUnit } from "@signal/core";
+import { formatLength, WALL_SIDES, type LengthUnit, type WallSide } from "@signal/core";
 import { Field } from "../editor/PropertiesPanel";
 import { UnitProvider } from "../survey/unit";
 import { DeviceIcon } from "../ui/DeviceIcon";
 import { Icon } from "../ui/Icon";
 import { LengthField } from "../ui/LengthField";
+import { Select } from "../ui/Select";
 import type { useWallPlacing } from "./useWallPlacing";
 
 /** An elevation sheet's settings: the device picked on it, with its measurements to type. */
@@ -28,6 +29,15 @@ export function WallDevice({ part, unit, hanging }: { part: string; unit: Length
             <Icon name="close" size="sm" />
           </button>
         </h3>
+        <Field label="Wall">
+          <Select value={wall.side} aria-label={`Wall for ${d.ref}`} onChange={(e) => hanging.toWall(e.target.value as WallSide)}>
+            {WALL_SIDES.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <Field label="Height">
           <LengthField
             value={d.height === "set" ? d.heightMm : undefined}
@@ -45,7 +55,7 @@ export function WallDevice({ part, unit, hanging }: { part: string; unit: Length
             onCommit={(alongWallMm) => alongWallMm !== undefined && hanging.move({ alongWallMm })}
           />
         </Field>
-        <p className="faint">On the {wall.label.toLowerCase()}. It moves on the floor plan too. Hold Shift to drag in one direction only.</p>
+        <p className="faint">It moves on the floor plan too. Hold Shift to drag in one direction only.</p>
       </div>
     </UnitProvider>
   );

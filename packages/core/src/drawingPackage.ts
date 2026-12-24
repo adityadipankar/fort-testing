@@ -168,6 +168,8 @@ export interface PackageContent {
   connectors?: boolean;
   /** Devices are on the floor plans, and drawn at their real size. The same goes for packages issued before. */
   sizes?: boolean;
+  /** The room's outline is on its floor plan. Packages issued before it was stay as they were sent out. */
+  outlines?: boolean;
 }
 
 /**
@@ -219,6 +221,7 @@ export function packageContent(src: PackageSource): PackageContent {
     flowmaps,
     connectors: true,
     sizes: true,
+    outlines: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),
   };

@@ -74,6 +74,12 @@ describe("devices on a floor plan sheet", () => {
     expect(planSheet(before.doc.parts[0]!.plan!, "o", before).space).toEqual(sheetDrawingArea({ paper: "A3" }));
   });
 
+  it("draws the room's outline, except on packages issued before it was", () => {
+    const { outlines: _, ...before } = content();
+    expect(sheet(content())).toContain('class="fp-walls"');
+    expect(sheet(before)).not.toContain('class="fp-walls"');
+  });
+
   it("reads a spot on the paper back as a place on the plan", () => {
     const { frame } = planSheet(plan, "o", content());
     const p = paperToPlan(plan, frame, planToPaper(plan, frame, { x: 123, y: 456 }));

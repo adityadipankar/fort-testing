@@ -141,7 +141,6 @@ import { VersionBar, VersionCanvas, VersionDialog, VersionHistory, useVersionAct
 import { FileName, fileActions, useStar } from "../ui/FileMenu";
 import { ChecksPanel, canvasChecks, issueKey } from "../editor/ChecksPanel";
 import { CablesView } from "./CablesView";
-import { ElevationsView } from "./ElevationsView";
 import { shareProject } from "../ui/ShareDialog";
 import { clientApproval } from "../ui/ApprovalDialog";
 import type { BomSheetSummary, FlowmapVersion, FlowmapVersionInfo, OptionSite, Person } from "@signal/client";
@@ -220,7 +219,7 @@ function readPanels(): Panels {
   }
 }
 
-export type EditorView = "map" | "bom" | "cables" | "elevations";
+export type EditorView = "map" | "bom" | "cables";
 
 export function OptionPage({ optionId, view, bomId, site = false }: { optionId: string; view: EditorView; /** In the BOM view, one of the flowmap's BOMs after its first. */ bomId?: string; site?: boolean }) {
   const ed = useEditor(optionId, view === "bom" ? "bom" : "flowmap");
@@ -1461,18 +1460,6 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
             navigate(`/options/${optionId}`);
           }}
         />
-      ) : view === "elevations" ? (
-        <UnitProvider value={sketchUnit(siteInfo?.base?.survey ?? siteInfo?.draft ?? design)}>
-          <ElevationsView
-            editor={ed}
-            design={design}
-            status={STATUS_LABEL[ed.option.status]}
-            onShow={(id) => {
-              setSelection({ kind: "object", id });
-              navigate(`/options/${optionId}`);
-            }}
-          />
-        </UnitProvider>
       ) : (
         <LinkedBomView key={bomId ?? ""} editor={ed} design={design} bomId={bomId} />
       )}
@@ -1731,7 +1718,6 @@ function TopBar({
       label: "View",
       items: [
         { label: "Cable schedule", checked: view === "cables", onSelect: () => navigate(view === "cables" ? `/options/${option.id}` : `/options/${option.id}/cables`) },
-        { label: "Wall elevations", checked: view === "elevations", onSelect: () => navigate(view === "elevations" ? `/options/${option.id}` : `/options/${option.id}/elevations`) },
         "separator",
         // A radio group: the menu goes two levels deep, so the three modes sit here in a row of their own.
         ...CABLE_MODES.map((m) => ({ label: `Cables: ${m.label}`, hint: m.id === "show" ? "⇧C" : undefined, checked: mapView.cables === m.id, onSelect: () => setMapView({ cables: m.id }) })),
@@ -1842,7 +1828,7 @@ function TopBar({
       notice={onSync && <NewUpdates show={newUpdates} onSync={onSync} what="this flowmap's sketch" />}
       right={
         <>
-          {(view === "cables" || view === "elevations") && (
+          {view === "cables" && (
             <a className="btn" {...linkProps(`/options/${option.id}`)} title="Back to the flowmap">
               <Icon name="flow" size="sm" /> Back to flowmap
             </a>
@@ -1927,9 +1913,6 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
           <LengthField value={design.sketch.ceilingHeightMm} placeholder="Not set" title="Finished floor to ceiling" disabled={ed.readOnly} onCommit={(mm) => ed.apply(setCeilingHeight(design, mm))} />
         </Field>
         {!ed.readOnly && lost > 0 && <p className="hint">{lost === 1 ? "1 device is" : `${lost} devices are`} on a wall, but not said which. Pick the wall on the device, or the side on its area.</p>}
-        <a className="btn" {...linkProps(`/options/${ed.option!.id}/elevations`)} title="Each wall drawn from the front, with its devices">
-          Wall elevations
-        </a>
       </div>
       <TierFillSection design={design} library={ed.library} lookup={ed.lookup} pricing={ed.pricing} readOnly={ed.readOnly} apply={ed.apply} />
       <LoadRows totals={loads.room} title="Room totals" />
