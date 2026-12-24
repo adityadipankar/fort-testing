@@ -1363,6 +1363,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               catalog={catalog}
               library={ed.library}
               saveToLibrary={(p) => void ed.saveToLibrary(p)}
+              editInLibrary={ed.editInLibrary}
               newId={newId}
               lookup={lookup}
               selection={liveSelection}

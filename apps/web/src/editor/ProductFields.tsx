@@ -1,26 +1,32 @@
 import { formatMoney, marginPercent, percentText, priceAge, priceAgeText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
-import { useMemo } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { linkProps } from "../router";
 import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { BrandField } from "./BrandField";
+import { EditInLibraryDialog } from "./EditInLibraryDialog";
+import { libraryItemOf, type EditInLibrary } from "./libraryItem";
 import { Field, TextField } from "./PropertiesPanel";
+
+export type ProductLoads = "device" | "poe-draw" | "poe-supply" | "rack";
 
 /**
  * The editable details of a product used in a design: what it is, brand,
  * model, part number and price (Rigg has no catalog; the team types these in
  * or starts from an item type or its library). Edits go to the design's copy
- * of the product, so every item that uses it changes together.
+ * of the product, so every item that uses it changes together. A product from
+ * the team library shows only what is decided per job.
  */
 export function ProductFields({
   product,
   design,
   readOnly,
   onChange,
-  inLibrary,
   onSaveToLibrary,
+  onEditInLibrary,
+  onChangeProduct,
   onDetach,
   rackUnits,
   priceUnit,
@@ -33,9 +39,12 @@ export function ProductFields({
   design: RoomDesign;
   readOnly: boolean;
   onChange: (patch: Partial<Omit<Product, "id">>) => void;
-  /** The team library already has this product (saving updates it). */
-  inLibrary: boolean;
+  /** Offered for a product typed in by hand, until the library has it. */
   onSaveToLibrary?: () => void;
+  /** Correct a library product's facts for the whole team, and in this flowmap. */
+  onEditInLibrary: EditInLibrary;
+  /** Pick another product (where there's no list to choose from beside the fields). */
+  onChangeProduct?: (e: MouseEvent) => void;
   /** Give the selected item its own copy (shown when others share the product). */
   onDetach?: () => void;
   /** Show the rack-units field (rack-mounted devices). */
@@ -47,7 +56,7 @@ export function ProductFields({
    * device ("poe-draw" when it is fed over Ethernet, "poe-supply" for a PoE
    * switch), weight alone for a rack.
    */
-  loads?: "device" | "poe-draw" | "poe-supply" | "rack";
+  loads?: ProductLoads;
   /** The project's currency: a product priced for the first time takes it. */
   currency?: string;
   /** The project's pricing: the team's markup, minimum margin, labour rates and when a price counts as old. */
@@ -56,6 +65,10 @@ export function ProductFields({
   library?: readonly Product[];
 }) {
   const brands = useMemo(() => [...Object.values(design.products ?? {}), ...library].map((p) => p.brand), [design.products, library]);
+  // A library product's facts are the same on every job, so they're hidden here
+  // and corrected in the library (Aditya, 2026-12-24). What's decided per job stays.
+  const libraryItem = libraryItemOf(product, library);
+  const [editing, setEditing] = useState(false);
   const uses = productUseCount(design, product.id);
   // Cost and margin are on paid plans; a cost already entered still shows.
   const costOpen = usePlanIncludes("costMargin");
@@ -69,18 +82,29 @@ export function ProductFields({
   const rates = pricing?.labourRates ?? [];
   return (
     <>
-      <Field label="Item">
-        <TextField value={product.name} disabled={readOnly} placeholder="What it is" onCommit={(v) => v.trim() && onChange({ name: v.trim() })} />
-      </Field>
-      <Field label="Brand">
-        <BrandField value={product.brand} name={product.name} disabled={readOnly} own={brands} onCommit={(brand) => onChange({ brand })} />
-      </Field>
-      <Field label="Model">
-        <TextField value={product.model} mono disabled={readOnly} placeholder="Model" onCommit={(v) => onChange({ model: v.trim() })} />
-      </Field>
-      <Field label="Part no.">
-        <TextField value={product.sku} mono disabled={readOnly} placeholder="SKU / order code" onCommit={(v) => onChange({ sku: v.trim() })} />
-      </Field>
+      {libraryItem && !readOnly && (
+        <div className="product-actions">
+          {onChangeProduct && (
+            <button className="btn" onClick={onChangeProduct}>
+              Change product
+            </button>
+          )}
+          <button className="btn" onClick={() => setEditing(true)} title="Correct its details for the whole team">
+            Edit in library
+          </button>
+        </div>
+      )}
+      {libraryItem && editing && (
+        <EditInLibraryDialog
+          item={libraryItem}
+          brands={brands}
+          rackUnits={rackUnits}
+          loads={loads}
+          onClose={() => setEditing(false)}
+          onSave={(facts) => onEditInLibrary(libraryItem, facts, product.id)}
+        />
+      )}
+      {!libraryItem && <ProductIdentity product={product} readOnly={readOnly} brands={brands} onChange={onChange} />}
       <Field label={priceUnit && product.priceUnit === "meter" ? "Price per m" : "Unit price"}>
         <div className="row">
           <TextField
@@ -210,6 +234,52 @@ export function ProductFields({
           </div>
         </Field>
       )}
+      {!libraryItem && <ProductSpecs product={product} readOnly={readOnly} rackUnits={rackUnits} loads={loads} onChange={onChange} />}
+      {uses > 1 && (
+        <div className="product-shared muted text-caption">
+          Used by {uses} items in this flowmap. Changes apply to all of them.
+          {!readOnly && onDetach && (
+            <button className="link-btn" onClick={onDetach}>
+              Make this one separate
+            </button>
+          )}
+        </div>
+      )}
+      {!readOnly && !libraryItem && onSaveToLibrary && (
+        <button className="btn ghost" onClick={onSaveToLibrary} title="Reuse it in this team's other designs">
+          <Icon name="plus" size="xs" /> Save to team library
+        </button>
+      )}
+    </>
+  );
+}
+
+type Facts = { product: Product; readOnly: boolean; onChange: (patch: Partial<Omit<Product, "id">>) => void };
+
+/** What the product is: item, brand, model and part number. */
+export function ProductIdentity({ product, readOnly, brands, onChange }: Facts & { brands: string[] }) {
+  return (
+    <>
+      <Field label="Item">
+        <TextField value={product.name} disabled={readOnly} placeholder="What it is" onCommit={(v) => v.trim() && onChange({ name: v.trim() })} />
+      </Field>
+      <Field label="Brand">
+        <BrandField value={product.brand} name={product.name} disabled={readOnly} own={brands} onCommit={(brand) => onChange({ brand })} />
+      </Field>
+      <Field label="Model">
+        <TextField value={product.model} mono disabled={readOnly} placeholder="Model" onCommit={(v) => onChange({ model: v.trim() })} />
+      </Field>
+      <Field label="Part no.">
+        <TextField value={product.sku} mono disabled={readOnly} placeholder="SKU / order code" onCommit={(v) => onChange({ sku: v.trim() })} />
+      </Field>
+    </>
+  );
+}
+
+/** What its data sheet says: rack units, power, weight and the sheet itself. */
+export function ProductSpecs({ product, readOnly, rackUnits, loads, onChange }: Facts & { rackUnits?: boolean; loads?: ProductLoads }) {
+  return (
+    <>
       {rackUnits && (
         <Field label="Rack units">
           <TextField
@@ -257,21 +327,6 @@ export function ProductFields({
           )}
         </div>
       </Field>
-      {uses > 1 && (
-        <div className="product-shared muted text-caption">
-          Used by {uses} items in this flowmap. Changes apply to all of them.
-          {!readOnly && onDetach && (
-            <button className="link-btn" onClick={onDetach}>
-              Make this one separate
-            </button>
-          )}
-        </div>
-      )}
-      {!readOnly && onSaveToLibrary && (
-        <button className="btn ghost" onClick={onSaveToLibrary} title="Reuse it in this team's other designs">
-          <Icon name="plus" size="xs" /> {inLibrary ? "Update in team library" : "Save to team library"}
-        </button>
-      )}
     </>
   );
 }

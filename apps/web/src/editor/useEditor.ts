@@ -20,9 +20,11 @@ import {
   type OptionStatus,
   type Comment,
   type Product,
+  updateProduct,
 } from "@signal/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, newId } from "../api";
+import { libraryItemOf, type EditInLibrary } from "./libraryItem";
 import { LiveRoom, type LiveStatus, type Peer, type ServerMessage } from "./live";
 
 export type SaveState = "saved" | "unsaved" | "saving" | "offline" | "error";
@@ -451,6 +453,24 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     },
     [flash, library, apply],
   );
+  /** Correct a library item's facts, here and in this flowmap's copies of it. Prices stay as each has them. */
+  const editInLibrary = useCallback<EditInLibrary>(
+    async (item, facts, productId) => {
+      try {
+        const saved = await api.saveLibraryItem({ ...item, ...facts });
+        if (latest.current) {
+          const copies = new Set([productId, ...Object.values(latest.current.products).filter((x) => libraryItemOf(x, library)?.id === item.id).map((x) => x.id)]);
+          apply([...copies].reduce((d, id) => updateProduct(d, id, facts, lookup), latest.current));
+        }
+        setLibrary((l) => l.map((x) => (x.id === saved.id ? saved : x)));
+        flash(`Updated ${[saved.brand, saved.model].filter(Boolean).join(" ") || saved.name} in your team library`);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [flash, library, apply, lookup],
+  );
   /** Put a Rigg catalog product in the team's library and hand back the item, or null when it failed. */
   const takeFromCatalog = useCallback(
     async (id: string) => {
@@ -484,6 +504,7 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     catalog,
     library,
     saveToLibrary,
+    editInLibrary,
     takeFromCatalog,
     removeFromLibrary,
     lookup,

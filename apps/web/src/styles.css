@@ -1529,6 +1529,10 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .icon-btn.flip-x svg { transform: scaleX(-1); }
 .sketch-empty .sketch-empty-btn { pointer-events: auto; margin-top: var(--gap-sm); }
 /* Device details typed in by the team (no catalog): shared-product note and library button. */
+.product-actions { display: flex; flex-wrap: wrap; gap: var(--gap-sm); margin-bottom: var(--gap-sm); }
+.product-actions .btn { flex: 1; justify-content: center; }
+.edit-library-modal { display: flex; flex-direction: column; gap: var(--gap-lg); }
+.edit-library-modal .modal-head { margin-bottom: 0; }
 .product-shared { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-xs); margin: var(--gap-sm) 0; }
 .panel .section:not(.row) > * + .btn.ghost { margin-top: var(--gap-sm); }
 

@@ -25,6 +25,7 @@ import type { Anchor } from "../ui/Popover";
 import { Select } from "../ui/Select";
 import { ProductFields, productPrice, productTitle } from "./ProductFields";
 import { Field, TextField } from "./PropertiesPanel";
+import type { EditInLibrary } from "./libraryItem";
 
 interface Props {
   object: DeviceObject;
@@ -41,6 +42,7 @@ interface Props {
   /** Open the product picker for a tier. */
   pick: (tier: string, at: Anchor) => void;
   saveToLibrary: (p: Product) => void;
+  editInLibrary: EditInLibrary;
 }
 
 /**
@@ -230,7 +232,8 @@ function TierDetails(p: Props & { tier: TeamTier; base: TeamTier; other: Product
         loads={other.poeBudgetW || other.category === "network" ? "poe-supply" : other.poeDrawW ? "poe-draw" : "device"}
         onChange={(patch) => apply(updateProduct(design, other.id, patch, p.lookup))}
         library={p.library}
-        inLibrary={p.library.some((x) => x.id === other.id)}
+        onEditInLibrary={p.editInLibrary}
+        onChangeProduct={(e) => p.pick(tier.id, anchorAt(e))}
         onSaveToLibrary={() => p.saveToLibrary(other)}
       />
       {uses === 1 && <div className="muted text-caption">Also used on the drawing. Changes here apply there too.</div>}
