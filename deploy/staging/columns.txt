@@ -6,6 +6,25 @@
 #   deleted = the whole table is emptied by mask.sql
 #   keep    = copied as is (ids, enums, codes, product/catalog data, room and file names)
 
+accounting_connections.access_token           deleted
+accounting_connections.connected_by           deleted
+accounting_connections.connected_by_name      deleted
+accounting_connections.id                     deleted
+accounting_connections.meta                   deleted
+accounting_connections.provider               deleted
+accounting_connections.refresh_token          deleted
+accounting_connections.settings               deleted
+accounting_connections.team_id                deleted
+accounting_connections.tenant_id              deleted
+accounting_connections.tenant_name            deleted
+accounting_syncs.error                        deleted
+accounting_syncs.invoice_id                   deleted
+accounting_syncs.payments                     deleted
+accounting_syncs.provider                     deleted
+accounting_syncs.remote_id                    deleted
+accounting_syncs.remote_number                deleted
+accounting_syncs.state                        deleted
+accounting_syncs.tenant_id                    deleted
 api_keys.created_by                           deleted
 api_keys.created_by_name                      deleted
 api_keys.hash                                 deleted
@@ -67,6 +86,25 @@ catalog_products.unconfirmed                  keep
 catalog_takes.facts                           keep
 catalog_takes.key                             keep
 catalog_takes.team_id                         keep
+choice_answers.answered_by_name               deleted
+choice_answers.changes                        deleted
+choice_answers.email                          deleted
+choice_answers.id                             deleted
+choice_answers.ip                             deleted
+choice_answers.link_id                        deleted
+choice_answers.name                           deleted
+choice_answers.note                           deleted
+choice_answers.picks                          deleted
+choice_answers.reply                          deleted
+choice_answers.state                          deleted
+choice_answers.total                          deleted
+choice_answers.user_agent                     deleted
+choice_links.created_by                       deleted
+choice_links.created_by_name                  deleted
+choice_links.id                               deleted
+choice_links.offer                            deleted
+choice_links.proposal_id                      deleted
+choice_links.token                            deleted
 email_tokens.email                            deleted
 email_tokens.id                               deleted
 email_tokens.kind                             deleted
@@ -199,6 +237,10 @@ proposals.doc                                 mask
 proposals.id                                  keep
 proposals.name                                mask
 proposals.project_id                          keep
+push_devices.platform                         deleted
+push_devices.session_id                       deleted
+push_devices.token                            deleted
+push_devices.user_id                          deleted
 room_options.design                           mask
 room_options.edited_by                        mask
 room_options.id                               keep
@@ -268,6 +310,7 @@ users.name                                    mask
 users.notification_prefs                      keep
 users.onboarding                              keep
 users.password_hash                           mask
+users.tours_seen                              keep
 webhook_deliveries.event                      deleted
 webhook_deliveries.id                         deleted
 webhook_deliveries.last_error                 deleted
