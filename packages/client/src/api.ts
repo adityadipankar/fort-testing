@@ -329,6 +329,9 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<DrawingPackage>("POST", `/projects/${encodeURIComponent(projectId)}/drawing-packages`, input),
     drawingPackage: (id: string) => call<DrawingPackage>("GET", `/drawing-packages/${encodeURIComponent(id)}`),
     saveDrawingPackage: (id: string, input: { name?: string; doc?: import("@signal/core").PackageDoc }) => call<DrawingPackage>("PATCH", `/drawing-packages/${encodeURIComponent(id)}`, input),
+    /** A signed form to upload a floor plan for a package (straight to storage). */
+    packagePlanUpload: (id: string, contentType: string) =>
+      call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/drawing-packages/${encodeURIComponent(id)}/plan/upload`, { contentType }),
     duplicateDrawingPackage: (id: string) => call<DrawingPackage>("POST", `/drawing-packages/${encodeURIComponent(id)}/duplicate`),
     deleteDrawingPackage: (id: string) => call<{ ok: true }>("DELETE", `/drawing-packages/${encodeURIComponent(id)}`),
     issueDrawingPackage: (id: string, input: import("@signal/core").IssueInput) => call<DrawingPackage>("POST", `/drawing-packages/${encodeURIComponent(id)}/issues`, input),

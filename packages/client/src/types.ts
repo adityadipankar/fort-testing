@@ -349,12 +349,14 @@ export interface DrawingPackage extends DrawingPackageSummary {
   doc: import("@signal/core").PackageDoc;
   content: import("@signal/core").PackageContent;
   issues: PackageIssueSummary[];
+  /** Links to its floor plans, by key; each works for about an hour. Older servers leave it out. */
+  plans?: Record<string, string>;
   logoUrl: string | null;
   access?: { role: ProjectRole; canShare: boolean };
 }
 
 /** An issue with everything its sheets showed. */
-export type PackageIssue = PackageIssueSummary & { content: import("@signal/core").PackageContent };
+export type PackageIssue = PackageIssueSummary & { content: import("@signal/core").PackageContent; plans?: Record<string, string> };
 
 /** A proposal to edit: its document, signed links for its images, and the viewer's access. */
 export interface Proposal extends ProposalSummary {

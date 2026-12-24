@@ -40,10 +40,11 @@ export const DEFAULT_SHEET_SIZE: SheetSize = "A3";
 /**
  * What a part of a package draws, in the order a new package has them. Each
  * kind has its own hundred, "AV-301" being the first elevation, so a sheet
- * number is never taken for a device tag. 0 is the cover; 1 and 2 are kept for
- * floor and ceiling plans.
+ * number is never taken for a device tag. 0 is the cover; 2 is kept for
+ * ceiling plans.
  */
 export const PACKAGE_PARTS = [
+  { kind: "floor", label: "Floor plan", hundred: 1 },
   { kind: "elevations", label: "Wall elevations", hundred: 3 },
   { kind: "flowmap", label: "Signal flow", hundred: 4 },
   { kind: "racks", label: "Rack layout", hundred: 5 },
@@ -54,13 +55,50 @@ export const PACKAGE_PARTS = [
 ] as const;
 export type PackagePartKind = (typeof PACKAGE_PARTS)[number]["kind"];
 const PART_KINDS = PACKAGE_PARTS.map((p) => p.kind) as [PackagePartKind, ...PackagePartKind[]];
+/** The parts a flowmap has by itself. A floor plan is added from a file instead. */
+export const FLOWMAP_PARTS = PACKAGE_PARTS.filter((p) => p.kind !== "floor");
 export const sheetNumber = (hundred: number, n: number): string => `AV-${hundred}${String(n).padStart(2, "0")}`;
 export const packagePart = (kind: PackagePartKind) => PACKAGE_PARTS.find((p) => p.kind === kind)!;
 
 const id = z.string().min(1).max(100);
 
+const size = z.number().finite().positive().max(1e6);
+const at = z.number().finite().min(-1e6).max(1e6);
+
+/**
+ * A room's floor plan (Aditya, 2026-12-24): a page of the architect's PDF, or
+ * a picture, with the part the sheet shows and what it measures. Everything is
+ * in the file's own units, points of a PDF page or pixels, so a change of crop
+ * or scale never moves the rest.
+ */
+export const FloorPlan = z.object({
+  /** Where the drawing is stored. */
+  key: z.string().min(1).max(300),
+  /** The file it came from. */
+  name: z.string().max(300).default(""),
+  /** Its page in a PDF. */
+  page: z.number().int().positive().optional(),
+  /** Kept as a picture (a scan, a photo) rather than as lines. */
+  picture: z.boolean().optional(),
+  width: size,
+  height: size,
+  /** What the sheet shows of it. */
+  crop: z.object({ x: at, y: at, width: size, height: size }),
+  /** Real millimetres to one unit. */
+  mmPerUnit: size,
+  /** The room's corners, in order. Empty when nobody has outlined it. */
+  room: z.array(z.object({ x: at, y: at })).max(500).default([]),
+});
+export type FloorPlan = z.infer<typeof FloorPlan>;
+
 /** One part: a flowmap's sheets of one kind. It can take several sheets, one a wall for elevations. */
-export const PackagePart = z.object({ id, kind: z.enum(PART_KINDS), optionId: id });
+export const PackagePart = z.object({
+  id,
+  kind: z.enum(PART_KINDS),
+  optionId: id,
+  /** On a floor plan part. */
+  plan: FloorPlan.optional(),
+});
 export type PackagePart = z.infer<typeof PackagePart>;
 
 export const PackageDoc = z.object({
@@ -174,7 +212,7 @@ export interface PackageFlowmapSource {
 }
 
 /** One of each part for these flowmaps, a kind at a time: every room's elevations, then every room's flow, and so on. */
-export function packageParts(optionIds: readonly string[], newId: (prefix: string) => string, kinds: readonly PackagePartKind[] = PART_KINDS): PackagePart[] {
+export function packageParts(optionIds: readonly string[], newId: (prefix: string) => string, kinds: readonly PackagePartKind[] = FLOWMAP_PARTS.map((p) => p.kind)): PackagePart[] {
   return kinds.flatMap((kind) => optionIds.map((optionId) => ({ id: newId("dp"), kind, optionId })));
 }
 
@@ -195,6 +233,9 @@ export function insertParts(parts: readonly PackagePart[], added: readonly Packa
 export function defaultPackageFlowmaps(rooms: readonly { flowmaps: PackageFlowmapSource[] }[]): string[] {
   return rooms.flatMap((r) => defaultFlowmapOf(r.flowmaps)?.id ?? []);
 }
+
+/** The stored drawings a package's floor plans show. */
+export const packagePlanKeys = (doc: PackageDoc): string[] => [...new Set(doc.parts.flatMap((p) => (p.plan ? [p.plan.key] : [])))];
 
 /** A package for a copied project, pointing at the copied flowmaps. */
 export function remapPackageDoc(doc: PackageDoc, optionIds: ReadonlyMap<string, string>): PackageDoc {

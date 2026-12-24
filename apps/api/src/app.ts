@@ -17,6 +17,7 @@ import {
   defaultPackageFlowmaps,
   packageContent,
   packageParts,
+  packagePlanKeys,
   LengthUnit,
   DEFAULT_SHEET_SIZE,
   OptionStatus,
@@ -131,7 +132,7 @@ import {
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
 import { welcomeEmail } from "./welcome";
-import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, mediaFromEnv, safeMediaKey, type DiskMediaStore, type FontFormat, type ImageType, type MediaStore } from "./media";
+import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, PACKAGE_PLAN_TYPES, mediaFromEnv, safeMediaKey, type DiskMediaStore, type FontFormat, type ImageType, type MediaStore, type PackagePlanType } from "./media";
 import type { LiveHub } from "./live";
 import { billingRoutes, type BillingHooks } from "./billing";
 import { sanitizeSvg } from "./svgSanitize";
@@ -3332,9 +3333,16 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const options = await Promise.all(tree.rooms.flatMap((r) => r.options.filter((o) => ids.has(o.id)).map((o) => getOption(db, o.id))));
     return packageContent({ doc, project: tree, companyName: brand.name, rooms: tree.rooms, options, lookup: products, pricing: tree.resolvedPricing, cableIdPattern: settings?.cableIdPattern });
   };
+  // Short-lived links to the floor plans a package's sheets show. Only a plan the saved package
+  // names is signed; packages in a copied project keep pointing at the same file.
+  const planLinks = async (doc: PackageDoc): Promise<Record<string, string>> => {
+    const keys = media ? packagePlanKeys(doc).filter((k) => k.startsWith("plans/") && !k.includes("..")) : [];
+    return Object.fromEntries(await Promise.all(keys.map(async (k) => [k, await media!.readUrl(k)] as const)));
+  };
   const drawingsOut = async (c: Context<Env>, p: Awaited<ReturnType<typeof getDrawingPackage>>) => ({
     ...p,
     content: await packageContentOf(p.projectId, p.doc),
+    plans: await planLinks(p.doc),
     logoUrl: await readLogo((await teamBrandOfProject(db, p.projectId)).logoKey),
     access: accessOf(c),
   });
@@ -3353,6 +3361,13 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   });
   app.get("/drawing-packages/:id", async (c) => c.json(await drawingsOut(c, await getDrawingPackage(db, c.req.param("id")))));
   app.patch("/drawing-packages/:id", async (c) => c.json(await drawingsOut(c, await updateDrawingPackage(db, c.req.param("id"), await body(c, DrawingsInput)))));
+  // A floor plan goes straight from the browser to storage, then its key is saved in the package.
+  app.post("/drawing-packages/:id/plan/upload", async (c) => {
+    if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
+    const { contentType } = await body(c, z.object({ contentType: z.enum(Object.keys(PACKAGE_PLAN_TYPES) as [PackagePlanType, ...PackagePlanType[]]) }));
+    const key = `plans/${c.var.access.projectId}/${randomUUID()}.${PACKAGE_PLAN_TYPES[contentType]}`;
+    return c.json({ key, maxBytes: MAX_PLAN_BYTES, ...(await media.uploadForm(key, contentType, MAX_PLAN_BYTES)) });
+  });
   app.post("/drawing-packages/:id/duplicate", async (c) => {
     const src = await getDrawingPackage(db, c.req.param("id"));
     return c.json(await drawingsOut(c, await createDrawingPackage(db, { id: newId("dp"), projectId: src.projectId, name: `${src.name} copy`, doc: src.doc, userId: c.var.session.user.id })), 201);
@@ -3371,7 +3386,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await audit.item(user, "project", p.projectId, "project.drawings_issued", { packageId: p.id, package: p.name, rev: input.rev, purpose: input.purpose });
     return c.json(await drawingsOut(c, await getDrawingPackage(db, p.id)), 201);
   });
-  app.get("/drawing-packages/:id/issues/:issue", async (c) => c.json(await getPackageIssue(db, c.req.param("id"), c.req.param("issue"))));
+  app.get("/drawing-packages/:id/issues/:issue", async (c) => {
+    const issue = await getPackageIssue(db, c.req.param("id"), c.req.param("issue"));
+    return c.json({ ...issue, plans: await planLinks(issue.content.doc) });
+  });
   app.delete("/drawing-packages/:id/issues/:issue", async (c) => {
     const p = await getDrawingPackage(db, c.req.param("id"));
     const gone = await removeLatestIssue(db, p.id, c.req.param("issue"));

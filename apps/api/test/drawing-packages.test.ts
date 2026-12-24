@@ -1,7 +1,11 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SAMPLE_PRODUCTS, embedProducts, productLookup, sampleDesign } from "@signal/core";
-import { openDb, seed, type DbHandle } from "@signal/db";
+import { openDb, referencedMediaKeys, seed, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
+import { diskMedia } from "../src/media";
 
 let h: DbHandle;
 let app: ReturnType<typeof createApp>;
@@ -132,5 +136,39 @@ describe("drawing packages", () => {
     expect(older.design.objects[i].ports[0].connector).toBe("etherCON");
     const cleared = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: older.version, design, ...all, connectors: true });
     expect(cleared.design.objects[i].ports[0].connector).toBeUndefined();
+  });
+
+  it("take a floor plan for a room, and sign links only to the plans they name", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "plans-"));
+    const kept = app;
+    try {
+      app = createApp(h.db, { media: diskMedia(dir, "http://localhost"), mailer: false });
+      const me = await signUp("draw-plan@studio.test");
+      const { p, o } = await project(me);
+      const pkg = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
+      expect(pkg.plans).toEqual({});
+      const form = await json("POST", `/drawing-packages/${pkg.id}/plan/upload`, me, { contentType: "image/svg+xml" });
+      expect(form.key).toMatch(new RegExp(`^plans/${p.id}/[\\w-]+\\.svg$`));
+      expect((await req("POST", `/drawing-packages/${pkg.id}/plan/upload`, me, { contentType: "text/html" })).status).toBe(400);
+      const other = await signUp("draw-plan-other@studio.test");
+      expect((await req("POST", `/drawing-packages/${pkg.id}/plan/upload`, other, { contentType: "image/png" })).status).toBe(404);
+
+      const plan = (key: string) => ({ key, name: "Level 2.pdf", page: 2, width: 842, height: 595, crop: { x: 0, y: 0, width: 842, height: 595 }, mmPerUnit: 23.2, room: [] });
+      const parts = [
+        { id: "f", kind: "floor", optionId: o.id, plan: plan(form.key) },
+        { id: "g", kind: "floor", optionId: o.id, plan: plan("avatars/someone/1.png") },
+        { id: "h", kind: "floor", optionId: o.id, plan: plan("plans/../avatars/1.png") },
+      ];
+      const saved = await json("PATCH", `/drawing-packages/${pkg.id}`, me, { doc: { ...pkg.doc, parts } });
+      expect(saved.doc.parts[0].plan).toEqual(plan(form.key));
+      expect(Object.keys(saved.plans)).toEqual([form.key]);
+      const sent = await json("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("A"));
+      expect(Object.keys((await json("GET", `/drawing-packages/${pkg.id}/issues/${sent.latestIssue.id}`, me)).plans)).toEqual([form.key]);
+      // The clean-up of files nothing uses leaves it alone, in the draft and in what was issued.
+      expect((await referencedMediaKeys(h.db)).has(form.key)).toBe(true);
+    } finally {
+      app = kept;
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -11,6 +11,7 @@ export * from "./dxf";
 export * from "./export";
 export * from "./elevation";
 export * from "./drawingPackage";
+export * from "./floorPlan";
 export * from "./vsdx";
 export * from "./formats";
 export * from "./richText";

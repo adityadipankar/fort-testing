@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PackageDoc, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertParts, packageDesign, packageParts, productLookup, remapPackageDoc, sampleDesign } from "../src/index";
+import { FloorPlan, PackageDoc, packagePlanKeys, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertParts, packageDesign, packageParts, productLookup, remapPackageDoc, sampleDesign } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -45,6 +45,17 @@ describe("drawing packages", () => {
     const ids = (after?: string) => insertParts(had, [part("x", "elevations"), part("y", "flowmap")], after).map((p) => p.id);
     expect(ids()).toEqual(["1", "x", "2", "y", "3"]);
     expect(ids("3")).toEqual(["1", "2", "3", "x", "y"]);
+  });
+
+  it("keep a room's floor plan ahead of the elevations, in a copied project too, and never start with an empty one", () => {
+    expect(packageParts(["a"], newId).map((p) => p.kind)).not.toContain("floor");
+    const plan = FloorPlan.parse({ key: "plans/p/1.svg", width: 842, height: 595, crop: { x: 0, y: 0, width: 842, height: 595 }, mmPerUnit: 23 });
+    const parts = insertParts(packageParts(["a"], newId), [{ id: "f", kind: "floor", optionId: "a", plan }]);
+    expect(parts.slice(0, 2).map((p) => p.kind)).toEqual(["floor", "elevations"]);
+    const doc = remapPackageDoc(PackageDoc.parse({ parts }), new Map([["a", "a2"]]));
+    expect(doc.parts[0]).toMatchObject({ optionId: "a2", plan });
+    expect(packagePlanKeys(doc)).toEqual(["plans/p/1.svg"]);
+    expect(FloorPlan.safeParse({ ...plan, mmPerUnit: 0 }).success).toBe(false);
   });
 
   it("point at the copied flowmaps in a copied project, dropping the rest", () => {

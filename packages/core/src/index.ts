@@ -62,6 +62,7 @@ export * from "./connectors";
 export * from "./rackArrange";
 export * from "./elevations";
 export * from "./drawingPackage";
+export * from "./planOutline";
 export * from "./changeOrder";
 export * from "./choice";
 export * from "./invoice";
