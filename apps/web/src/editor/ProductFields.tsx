@@ -100,7 +100,7 @@ export function ProductFields({
       )}
       {!readOnly && !libraryItem && onSaveToLibrary && (
         <button className="btn ghost" onClick={onSaveToLibrary} title="Reuse it in this team's other designs">
-          <Icon name="plus" size="xs" /> Save to catalog
+          <Icon name="plus" size="xs" /> Save to team catalog
         </button>
       )}
     </>

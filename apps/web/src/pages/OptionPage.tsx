@@ -314,6 +314,8 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
   const [addingTemplate, setAddingTemplate] = useState(false);
   const [popup, setPopup] = useState<Popup>(null);
   const viewerSeat = useSession()?.seat === "viewer";
+  /** A device just started from scratch, whose values open by themselves. */
+  const [fillIn, setFillIn] = useState<string>();
   /** The right-click menu on the map. */
   const [mapMenu, setMapMenu] = useState<{ at: Anchor; items: MenuItem[]; label: string } | null>(null);
   const closeMapMenu = useCallback(() => setMapMenu(null), []);
@@ -668,6 +670,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
           const typed = ITEM_TYPES.some((t) => t.id === p.id);
           const product = !p.id ? blankAlternative(base, newId("pd"), obj.ports) : typed ? { ...p, id: newId("pd") } : p;
           apply(setAlternative(design, base.id, popup.tier, product));
+          if (!p.id) setFillIn(product.id);
         }
         return setPopup(null);
       }
@@ -675,6 +678,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
       const product = p.id ? p : { ...p, id: newId("pd") };
       const { design: next, removedConnectionIds } = assignProduct(design, popup.objectId, product, () => newId("pt"));
       apply(next);
+      if (!p.id) setFillIn(product.id);
       if (removedConnectionIds.length) flash(`${removedConnectionIds.length} connection(s) removed: those ports don't exist on ${productTitle(product)}`);
       setPopup(null);
     },
@@ -1395,6 +1399,8 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               library={ed.library}
               saveToLibrary={(p) => void ed.saveToLibrary(p)}
               openCatalog={viewerSeat ? undefined : openCatalog}
+              fillIn={fillIn}
+              onFillIn={() => setFillIn(undefined)}
               newId={newId}
               lookup={lookup}
               selection={liveSelection}

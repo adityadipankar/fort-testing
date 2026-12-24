@@ -939,6 +939,12 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .cable-chip.none { background: var(--bg-canvas); color: var(--text-secondary); }
 .product-btn { width: 100%; margin-bottom: var(--gap-sm); display: flex; align-items: center; gap: var(--gap-md); padding: var(--inset-sm); text-align: left; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface-raised); transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
 .product-btn:hover:not(:disabled) { border-color: var(--line-subtle); box-shadow: var(--elevation-control); }
+/* An item's dropdown with the icon that opens its values (editor/ItemValues.tsx). */
+.item-pick { display: flex; align-items: center; gap: var(--gap-xs); min-width: 0; margin-bottom: var(--gap-sm); }
+.item-pick > .product-btn { flex: 1; min-width: 0; width: auto; margin-bottom: 0; }
+.item-pick > .select-wrap { flex: 1; min-width: 0; }
+.field > .item-pick { margin-bottom: 0; }
+.item-values { overflow: auto; padding: var(--inset-md); outline: none; }
 .product-btn:disabled { cursor: var(--cursor-arrow); }
 .product-btn .sku { font-family: var(--font-mono); font-weight: var(--weight-semibold); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); }
 /* A device's budget tiers (editor/TierAlternatives.tsx) and the BOM's tier switch. */
