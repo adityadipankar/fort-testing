@@ -42,7 +42,7 @@ export interface PlanFrame {
   scaleLabel: string;
 }
 
-type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean">;
+type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "width" | "height" | "sheet">>;
 type Pt = { x: number; y: number };
 
 /** How thick a traced wall is drawn: the outline only says where its inside face is. */
@@ -68,14 +68,33 @@ export function planPart(plan: Shown): FloorPlan["crop"] {
   return { x, y, width: Math.max(...xs, ...dx) + wall - x, height: Math.max(...ys, ...dy) + wall - y };
 }
 
+/** The scales a plan can be drawn to, largest first. */
+export const planScales = (unit: LengthUnit): readonly { n: number; label: string }[] => (isImperial(unit) ? IMPERIAL : METRIC);
+/** However far a plan is moved, this much of it stays on the sheet to take hold of. */
+const KEEP = 20;
+
 /** The scale a plan prints at in a space, and where it lands. */
 export function planFrame(plan: Shown, space: { width: number; height: number }, unit: LengthUnit): PlanFrame {
   const part = planPart(plan);
   const edge = isClean(plan) ? 2 * DIMS : 0;
   const [w, h] = [part.width * plan.mmPerUnit, part.height * plan.mmPerUnit];
+  if (plan.sheet && plan.width && plan.height) {
+    const { scale, x, y } = plan.sheet;
+    const perUnit = plan.mmPerUnit / scale;
+    const [width, height] = [w / scale, h / scale];
+    const kept = (at: number, long: number, room: number) => Math.min(Math.max(at, Math.min(KEEP, long) - long), room - Math.min(KEEP, long));
+    return {
+      x: kept(space.width / 2 + x + (part.x - plan.width / 2) * perUnit, width, space.width),
+      y: kept(space.height / 2 + y + (part.y - plan.height / 2) * perUnit, height, space.height),
+      width,
+      height,
+      perUnit,
+      scaleLabel: planScales(unit).find((s) => s.n === scale)?.label ?? `1:${+scale.toFixed(1)}`,
+    };
+  }
   const least = Math.max(w / (space.width - edge), h / (space.height - edge));
   const round = Math.max(1, Math.ceil(least / 500) * 500);
-  const s = (isImperial(unit) ? IMPERIAL : METRIC).find((x) => x.n >= least) ?? { n: round, label: `1:${round}` };
+  const s = planScales(unit).find((x) => x.n >= least) ?? { n: round, label: `1:${round}` };
   const [width, height] = [w / s.n, h / s.n];
   return { x: (space.width - width) / 2, y: (space.height - height) / 2, width, height, perUnit: plan.mmPerUnit / s.n, scaleLabel: s.label };
 }
@@ -186,7 +205,14 @@ export function planSheet(plan: FloorPlan, optionId: string, content: PackageCon
   const devices = design ? planDevices(plan, design, designLookup(design), content.deviceTypes) : undefined;
   const legend = devices && planLegend(devices, unit);
   const space = sheetDrawingArea({ paper, legend });
-  return { space, legend, devices, frame: planFrame(plan, space, unit) };
+  return { space, below: sheetDrawingArea({ paper }).height - space.height, legend, devices, frame: planFrame(plan, space, unit) };
+}
+
+/** The same plan put where a frame has it, for `planFrame` to draw it there again. */
+export function planOnSheet(plan: FloorPlan, space: { width: number; height: number }, at: Pick<PlanFrame, "x" | "y">, scale: number): FloorPlan {
+  const part = planPart(plan);
+  const perUnit = plan.mmPerUnit / scale;
+  return { ...plan, sheet: { scale, x: at.x - space.width / 2 - (part.x - plan.width / 2) * perUnit, y: at.y - space.height / 2 - (part.y - plan.height / 2) * perUnit } };
 }
 
 /** The room's walls as they were outlined, drawn firmly over the architect's lines. */
@@ -356,10 +382,10 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit): string {
     .join("");
 }
 
-/** The plan as it prints. `href` is a link to the stored drawing. */
-export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades }: Pick<PackageContent, "outlines" | "fades"> = {}): string {
+/** The plan as it prints. `href` is a link to the stored drawing. One that was put somewhere runs on for `below` mm, under the legend, down to the title block. */
+export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades }: Pick<PackageContent, "outlines" | "fades"> = {}, below = 0): string {
   const f = planFrame(plan, space, unit);
-  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="Floor plan">`;
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="Floor plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
   if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${wallLengths(plan, f, unit)}</g>${devicesSvg(plan, f, space, placed)}</svg>`;
   const c = plan.crop;
   const n = (v: number) => +v.toFixed(3);

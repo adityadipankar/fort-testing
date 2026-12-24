@@ -104,6 +104,13 @@ export const FloorPlan = z.object({
   height: size,
   /** What the sheet shows of it. */
   crop: z.object({ x: at, y: at, width: size, height: size }),
+  /**
+   * Where someone put it on its sheet: the scale, as in 1:50, and how far the
+   * middle of the whole page is from the middle of the drawing's space, in
+   * millimetres of paper. The page rather than the crop, so that a new crop
+   * leaves the lines where they are. Absent, it fits the sheet, in the middle.
+   */
+  sheet: z.object({ scale: z.number().min(1).max(100_000), x: at, y: at }).optional(),
   /** Real millimetres to one unit. */
   mmPerUnit: size,
   /** Both ends of the length the scale was set from, to change it later. */

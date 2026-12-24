@@ -118,8 +118,8 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
   switch (part.kind) {
     case "floor": {
       if (!part.plan) return [];
-      const { space, legend, devices, frame } = planSheet(part.plan, part.optionId, content);
-      return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key, devices?.placed, content), kind: "Floor plan", name: "", scale: frame.scaleLabel, legend, file: isClean(part.plan) ? undefined : part.plan.key }];
+      const { space, below, legend, devices, frame } = planSheet(part.plan, part.optionId, content);
+      return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key, devices?.placed, content, below), kind: "Floor plan", name: "", scale: frame.scaleLabel, legend, file: isClean(part.plan) ? undefined : part.plan.key }];
     }
     case "elevations":
       return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name });

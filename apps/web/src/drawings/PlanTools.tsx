@@ -1,12 +1,14 @@
 import { DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
 import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
-import { isClean } from "@signal/report";
+import { isClean, planScales } from "@signal/report";
 import type { PlanStep } from "./FloorPlanDialog";
+import { Select } from "../ui/Select";
 import type { usePlanCrop } from "./usePlanCrop";
+import type { usePlanMove } from "./usePlanMove";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace, onClean, onFade }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void }) {
+export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, onReplace, onClean, onFade }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void }) {
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
@@ -53,14 +55,27 @@ export function PlanTools({ part, plan, unit, cropper, onLock, onEdit, onReplace
         <button className="btn" onClick={() => onLock(false)}>
           <Icon name="unlock" size="sm" /> Unlock floor plan
         </button>
-        <p className="faint">Locked, so only devices move. Unlock it to {clean ? "change its outline, doors and windows" : "crop it or change its scale"}.</p>
+        <p className="faint">Locked, so only devices move. Unlock it to move or resize it, or to change {clean ? "its outline, doors and windows" : "its crop or its length"}.</p>
       </>
     );
+  const scales = planScales(unit);
+  const fits = mover.fitLabel(part);
   return (
     <>
       {drawnAs}
       {around}
-      <p className="faint">{clean ? "Drawn from the room's corners. Change its outline and it is drawn again." : "Press the drawing on the sheet to crop it."}</p>
+      <p className="faint">Drag the drawing to move it, or a corner to resize it.{clean ? "" : " Double-click it to crop."}</p>
+      <Field label="Scale">
+        <Select value={plan.sheet ? String(plan.sheet.scale) : ""} aria-label="Scale on the sheet" onChange={(e) => mover.scaleTo(part, e.target.value ? Number(e.target.value) : null)}>
+          <option value="">Fit to sheet{fits ? ` (${fits})` : ""}</option>
+          {plan.sheet && !scales.some((s) => s.n === plan.sheet!.scale) && <option value={plan.sheet.scale}>1:{+plan.sheet.scale.toFixed(1)}</option>}
+          {scales.map((s) => (
+            <option key={s.n} value={s.n}>
+              {s.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
       <div className="btn-row">
         {!clean && !plan.picture && (
           <button className="btn" title="Delete the lines this sheet doesn't need" onClick={() => onEdit("lines")}>

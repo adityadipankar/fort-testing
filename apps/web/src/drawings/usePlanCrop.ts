@@ -3,15 +3,16 @@ import type { FloorPlan, PackagePart, Placing } from "@signal/core";
 import { isClean, planOutline, planRoom, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R, ROTATE_HANDLE_R } from "../ui/selectionStyle";
+import { CORNERS } from "./planDrag";
 import { CROP_SIDES, handleAt, leastView, moveCrop, pullCrop, viewOf, type Crop, type CropSide, type CropView } from "./crop";
 import type { usePlanPlacing } from "./usePlanPlacing";
 
 /*
  * A floor plan's drawing on its own sheet (Aditya, 2026-12-24). It is locked
- * once added, so moving devices never moves it. Unlocked, a press on it puts a
- * frame round what the sheet keeps, to pull, or to slide the drawing in. The
- * kept part fills the sheet, with some of the page around it; pulled past the
- * edge, it zooms out.
+ * once added, so moving devices never moves it. Unlocked, a drag moves it
+ * (usePlanMove.ts), and two presses put a frame round what the sheet keeps, to
+ * pull, or to slide the drawing in. The kept part fills the sheet, with some of
+ * the page around it; pulled past the edge, it zooms out.
  */
 
 /** How near a handle or a side counts as on it. */
@@ -20,7 +21,7 @@ const AZURE = palette.azure[600];
 
 export const CROP_CSS =
   `.fp-lock{cursor:pointer;}.fp-lock circle{fill:${palette.print.paper};stroke:${AZURE};}.fp-lock path,.fp-lock rect{fill:none;stroke:${AZURE};stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;}` +
-  `.fp-open{fill:none;stroke:${AZURE};stroke-dasharray:6 4;pointer-events:none;}.unlocked image{cursor:pointer;}` +
+  `.fp-open{fill:none;stroke:${AZURE};stroke-dasharray:6 4;pointer-events:none;}` +
   `.fp-crop-hit{fill:transparent;}.fp-crop-frame{fill:transparent;stroke:${AZURE};stroke-width:2;cursor:grab;}.fp-crop-frame:active{cursor:grabbing;}.fp-crop-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;}` +
   `[data-side=n],[data-side=s]{cursor:ns-resize;}[data-side=e],[data-side=w]{cursor:ew-resize;}[data-side=nw],[data-side=se]{cursor:nwse-resize;}[data-side=ne],[data-side=sw]{cursor:nesw-resize;}`;
 
@@ -137,7 +138,6 @@ export function usePlanCrop({
     if (!cropping) d?.querySelectorAll(".fp-crop-page").forEach((g) => g.remove());
     d?.querySelectorAll(".page.unlocked").forEach((p) => p.classList.remove("unlocked"));
     const s = canEdit && selected ? sheetOf(selected) : null;
-    if (s && isClean(s.plan)) return;
     const svg = s && svgOf(s.part.id);
     const b = s && drawingBox(s);
     if (!s || !svg || !b) return;
@@ -180,11 +180,15 @@ export function usePlanCrop({
       svg.closest(".page")?.classList.toggle("unlocked", open);
       // Beside the drawing's top corner, or in it where the drawing fills the sheet.
       const r = ROTATE_HANDLE_R;
-      const x = Math.min((f.x + f.width) * b.px + r + 8, s.space.width * b.px - r - 1);
-      const y = Math.max(f.y * b.px + r, r + 1);
+      const x = Math.min((f.x + f.width) * b.px + r + 16, s.space.width * b.px - r - 1);
+      const beside = (f.x + f.width) * b.px + r + 16 <= x;
+      const y = Math.max(f.y * b.px + r + (beside || !open ? 0 : 16), r + 1);
       html =
-        `<g transform="scale(${px})">${open ? `<rect class="fp-open" x="${f.x * b.px}" y="${f.y * b.px}" width="${f.width * b.px}" height="${f.height * b.px}"/>` : ""}` +
-        `<g class="fp-lock"><title>${open ? "Lock the floor plan" : "Unlock the floor plan to crop it"}</title><circle cx="${x}" cy="${y}" r="${r}"/>` +
+        `<g transform="scale(${px})">${open ? `<rect class="fp-open" x="${f.x * b.px}" y="${f.y * b.px}" width="${f.width * b.px}" height="${f.height * b.px}"/>${CORNERS.map((side) => {
+          const p = handleAt(side, { x: f.x * b.px, y: f.y * b.px, width: f.width * b.px, height: f.height * b.px });
+          return `<g data-size="${side}"><title>Resize</title><circle class="fp-crop-hit" cx="${p.x}" cy="${p.y}" r="${NEAR_PX}"/><circle class="fp-crop-knob" cx="${p.x}" cy="${p.y}" r="${CORNER_HANDLE_R}"/></g>`;
+        }).join("")}` : ""}` +
+        `<g class="fp-lock"><title>${open ? "Lock the floor plan" : "Unlock the floor plan to move or crop it"}</title><circle cx="${x}" cy="${y}" r="${r}"/>` +
         `<rect x="${x - 5}" y="${y - 1}" width="10" height="7" rx="1"/><path d="M${open ? x + 2 : x - 3},${y - 1} v-2.5 a3,3 0 0 1 6,0${open ? "" : " v2.5"}"/></g></g>`;
     }
     const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -246,7 +250,7 @@ export function usePlanCrop({
   const ended = useRef(false);
   const tick = useRef(zoomOut);
   tick.current = zoomOut;
-  const act = useRef({ down: (_: PointerEvent) => {}, move: (_: PointerEvent) => {}, up: () => {}, click: (_: MouseEvent) => {}, onKey });
+  const act = useRef({ down: (_: PointerEvent) => {}, move: (_: PointerEvent) => {}, up: () => {}, click: (_: MouseEvent) => {}, twice: (_: MouseEvent) => {}, onKey });
   act.current = {
     down: (e) => {
       ended.current = false;
@@ -284,7 +288,12 @@ export function usePlanCrop({
       const part = t.closest<HTMLElement>(".page")?.dataset.block;
       if (!part || ended.current || cropping || !canEdit) return;
       if (t.closest(".fp-lock")) onLock(part, !!sheetOf(part)?.plan.unlocked);
-      else if (t.closest("image")) start(part);
+    },
+    twice: (e) => {
+      const t = e.target as Element;
+      const part = t.closest<HTMLElement>(".page")?.dataset.block;
+      if (t.closest(".fp-tools, .fp-crop-page, image")) e.stopPropagation();
+      if (part && !cropping && canEdit && t.closest("image")) start(part);
     },
     onKey,
   };
@@ -302,8 +311,7 @@ export function usePlanCrop({
       d.addEventListener("keydown", (e) => void act.current.onKey(e));
       // The handles keep their size on screen when the sheets are drawn bigger or smaller.
       d.defaultView?.addEventListener("resize", () => setTimeout(() => paint.current(), 60));
-      // On a floor plan two quick presses are two presses.
-      d.addEventListener("dblclick", (e) => (e.target as Element).closest(".fp-tools, .fp-crop-page, image") && e.stopPropagation(), true);
+      d.addEventListener("dblclick", (e) => act.current.twice(e), true);
     }
     paint.current();
   }, []);

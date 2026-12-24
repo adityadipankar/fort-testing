@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FloorPlan, PackageDoc, packageContent, placeOnPlan, Product, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
-import { paperToPlan, planPart, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
+import { paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: `Name ${id}`, objectType, placement: { kind: "room" as const }, ...x });
@@ -19,6 +19,32 @@ function content(placed: [string, number, number][] = [], paper: "A3" | "A4" = "
   });
 }
 const sheet = (c: PackageContent) => renderPackage({ content: c, name: "D", issues: [], draft: true, plans: { [plan.key]: "https://x/a" } }).pages.find((p) => p.kind === "floor")!.html;
+
+describe("a plan put somewhere on its sheet", () => {
+  const space = { width: 380, height: 240 };
+  it("is drawn there, to that scale", () => {
+    const put = planOnSheet(plan, space, { x: 12, y: 34 }, 100);
+    expect(planFrame(put, space, "mm")).toEqual({ x: 12, y: 34, width: 100, height: 80, perUnit: 0.1, scaleLabel: "1:100" });
+    expect(planFrame(planOnSheet(plan, space, { x: 12, y: 34 }, 48), space, "ft-in").scaleLabel).toBe("1/4\" = 1'-0\"");
+  });
+  it("keeps its lines where they are when it is cropped again, or traced", () => {
+    const put = planOnSheet(plan, space, { x: 12, y: 34 }, 100);
+    const at = (p: FloorPlan) => planToPaper(p, planFrame(p, space, "mm"), { x: 300, y: 200 });
+    for (const p of [{ ...put, crop: { x: 90, y: 50, width: 400, height: 500 } }, { ...put, clean: true }]) {
+      expect(at(p).x).toBeCloseTo(at(put).x);
+      expect(at(p).y).toBeCloseTo(at(put).y);
+    }
+  });
+  it("runs on under the legend, down to the title block", () => {
+    const c = content([["tv", 300, 200]]);
+    expect(sheet(c)).not.toContain("overflow:visible");
+    c.doc.parts[0]!.plan = planOnSheet(c.doc.parts[0]!.plan!, space, { x: 0, y: 0 }, 50);
+    expect(sheet(c)).toMatch(/overflow:visible;clip-path:inset\(0 0 -\d+mm 0\)/);
+  });
+  it("never leaves the sheet altogether", () => {
+    expect(planFrame(planOnSheet(plan, space, { x: 900, y: -900 }, 100), space, "mm")).toMatchObject({ x: 360, y: -60 });
+  });
+});
 
 describe("the rooms around the one the sheet is for", () => {
   const faded = (change: Partial<FloorPlan> = {}, more: Partial<PackageContent> = {}) => {
