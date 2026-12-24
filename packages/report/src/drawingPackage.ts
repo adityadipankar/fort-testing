@@ -387,7 +387,11 @@ const planDrop = (room: string, widthMm: number) =>
   `<div class="plan-drop"><div style="zoom:${+(widthMm / SHEET_SIZES.A3.widthMm).toFixed(3)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 14v5.5h16V14"/></svg><p>Drag and drop the ${esc(room)} floor plan here</p><small>PDF, DWG, DXF or a picture</small><button type="button" aria-label="Upload the ${esc(room)} floor plan">Upload</button></div></div>`;
 
 const css = `
-.plan-drop { height: 100%; display: flex; align-items: center; justify-content: center; padding: ${print.space[13]}mm; border: ${print.rule}pt dashed ${P.line}; border-radius: ${print.space[5]}mm; background: ${P.panel}; text-align: center; }
+.plan-drop { height: 100%; display: flex; align-items: center; justify-content: center; padding: ${print.space[13]}mm; border: ${print.rule * 2}pt dashed ${P.grey}; border-bottom: 0; background: ${P.panel}; text-align: center; }
+/* All of the sheet down to its title block, with a dashed edge in place of the sheet's own line. */
+.frame:has(.plan-drop) { border-color: transparent; }
+.frame:has(.plan-drop) > .tb { box-shadow: 0 0 0 ${print.rule}pt ${P.ink}; }
+.fig:has(> .plan-drop) { inset: -${print.rule}pt -${print.rule}pt 19mm !important; }
 .plan-drop > div { display: flex; flex-direction: column; align-items: center; }
 .plan-drop svg { width: ${print.space[11]}mm; height: ${print.space[11]}mm; margin-bottom: ${print.space[6]}mm; fill: none; stroke: ${P.grey}; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .plan-drop p { margin: 0; font-size: ${print.type["subtitle-lg"]}pt; line-height: ${print.line.normal}; overflow-wrap: anywhere; }
