@@ -109,7 +109,9 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
       if (i !== null) pick(piece ? [i] : togetherWith(lines!, gone, [i], apart), more && !piece);
       else if (!more) setPicked(NONE);
     },
-    pickIn: (a: Point, b: Point, more: boolean) => lines && pick(shapesIn(lines, gone, a, b, apart), more),
+    /** What a box would pick, shown while it is drawn. */
+    aimIn: (a: Point, b: Point) => lines && setAimed(new Set(shapesIn(lines, gone, a, b, apart))),
+    pickIn: (a: Point, b: Point, more: boolean) => lines && (setAimed(NONE), pick(shapesIn(lines, gone, a, b, apart), more)),
     similar: () => lines && setPicked(shapesLike(lines, gone, picked)),
     ungroup: together.length ? ungroup : undefined,
     showAll: () => gone.size && go(at + 1, [...steps.slice(0, at + 1), NONE]),

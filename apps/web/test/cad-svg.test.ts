@@ -96,8 +96,10 @@ describe("a CAD drawing's layers and things", () => {
   it("picks all of a thing, and never half of one", () => {
     expect(togetherWith(page, new Set(), [1])).toEqual([1, 2]);
     expect(togetherWith(page, new Set(), [3])).toEqual([3]);
-    expect(shapesIn(page, new Set(), { x: 0, y: 0 }, { x: 4, y: 4 })).toEqual([0, 3]);
-    expect(shapesIn(page, new Set(), { x: 0, y: 0 }, { x: 9, y: 4 })).toEqual([0, 1, 2, 3]);
+    expect(shapesIn(page, new Set(), { x: 0, y: 0 }, { x: 1.5, y: 4 })).toEqual([0]);
+    // One piece of it touched brings the rest.
+    expect(shapesIn(page, new Set(), { x: 0, y: 0 }, { x: 2.5, y: 0.5 })).toEqual([1, 2, 0]);
+    expect(shapesIn(page, new Set(), { x: 0, y: 0 }, { x: 2.5, y: 0.5 }, new Set(["1"]))).toEqual([0, 1]);
   });
 
   it("lets go of a group that was taken apart, and finds its pieces in the block's other copies", () => {
