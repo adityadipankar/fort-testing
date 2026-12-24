@@ -100,6 +100,7 @@ export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDe
     bomNotes: optionalById(base.bomNotes, local.bomNotes, remote.bomNotes),
     moreBoms: mergeBoms(base.moreBoms, local.moreBoms, remote.moreBoms),
     tiers: base.tiers || local.tiers || remote.tiers ? mergeRecord(base.tiers, local.tiers, remote.tiers) : undefined,
+    budgetLock: same(local.budgetLock, base.budgetLock) ? remote.budgetLock : local.budgetLock,
     // Locked or unlocked here wins, else theirs.
     idLock: same(local.idLock, base.idLock) ? remote.idLock : local.idLock,
     revisions: optionalById(base.revisions, local.revisions, remote.revisions),

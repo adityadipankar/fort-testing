@@ -45,6 +45,7 @@ import { ProductFields, productTitle } from "./ProductFields";
 import { standardValues } from "./libraryItem";
 import { ItemValues } from "./ItemValues";
 import { LoadRows } from "./Loads";
+import { DeviceSpecs } from "./DeviceSpecs";
 import { DeviceTiers } from "./TierAlternatives";
 import type { Anchor } from "../ui/Popover";
 import { bundleCables, type MapItem, type Selection } from "./Canvas";
@@ -75,6 +76,8 @@ interface Props {
   /** `key`: changes with the same key in a row are one undo step. */
   apply: (d: RoomDesign, key?: string) => void;
   select: (s: Selection) => void;
+  /** Say something to the person for a moment. */
+  flash: (message: string) => void;
   /** `tier`: pick what the device becomes in that budget tier, not what's on the drawing. */
   openProductPicker: (objectId: string, at: Anchor, tier?: string) => void;
   openPortPicker: (objectId: string, portId: string, at: Anchor) => void;
@@ -482,6 +485,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
           </Field>
         )}
       </div>
+      {product && !design.budgetLock && <DeviceSpecs object={o} product={product} design={design} library={p.library} lookup={lookup} pricing={p.pricing} readOnly={readOnly} newId={p.newId} apply={apply} flash={p.flash} />}
       <div className="section">
         {product ? (
           <DeviceTiers

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COVER_PHOTOS, starterTemplateContent, assignCableIds, BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, keepStandard, productLookup, resolvePricing, sampleDesign, setAlternative, surveyOnly, undecided, type RichNode } from "@signal/core";
+import { COVER_PHOTOS, starterTemplateContent, assignCableIds, BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, keepStandard, lockBudget, productLookup, resolvePricing, sampleDesign, setAlternative, surveyOnly, undecided, type RichNode } from "@signal/core";
 import { bookletOrder, paginateRich, proposalPricedSnapshot, proposalSums, proposalTiers, renderProposal, richHtml, type ProposalDocInput } from "../src";
 import { palette, print } from "@signal/tokens";
 import { fadeLayers } from "../src/report";
@@ -621,6 +621,18 @@ describe("budget tiers side by side", () => {
     // The proposal's own total stays what's on the drawing.
     expect(proposalPricedSnapshot(i).total).toEqual(proposalPricedSnapshot(tiered()).total);
     expect(proposalTiers(i)!.tiers.map((t) => t.tier.id)).toEqual(["standard", "premium"]);
+  });
+
+  it("draws kinds of device, not products, until the client approves a budget", () => {
+    const flowmap = (i: ProposalDocInput) => renderProposal(i).pages.find((p) => p.kind === "flowmap")!.html;
+    const i = tiered();
+    const design = i.flowmaps.o1!.design;
+    const names = (d: typeof design) => [...new Set(d.objects.flatMap((o) => (o.productId ? [(d.products[o.productId] ?? lookup(o.productId))!.model] : [])))].filter((m) => m.length > 4);
+    expect(names(design).filter((m) => flowmap(i).includes(m))).toEqual([]);
+    // The same in a proposal that leads with another tier.
+    expect(flowmap(tiered({ budgetTiers: { show: true, shown: ["premium"] } }))).not.toContain("Grand 900");
+    i.flowmaps = { o1: { ...i.flowmaps.o1!, design: lockBudget(design, { client: "Sam", at: "2026-12-24T00:00:00Z" }) } };
+    expect(names(design).some((m) => flowmap(i).includes(m))).toBe(true);
   });
 
   it("holds a tier back while a device in it needs a pick", () => {

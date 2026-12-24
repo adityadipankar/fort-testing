@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TeamDeviceTypes } from "./deviceSpecs";
 import type { Money } from "./model";
 
 /**
@@ -131,6 +132,8 @@ export const TeamPricing = z.object({
   priceStaleDays: PriceStaleDays.optional(),
   /** The team's budget tiers, lowest first. Missing = DEFAULT_TIERS. */
   tiers: TeamTiers.optional(),
+  /** The team's changes to the specs of the built-in device types. Missing = as Rigg ships them. */
+  deviceTypes: TeamDeviceTypes.optional(),
 });
 export type TeamPricing = z.infer<typeof TeamPricing>;
 
@@ -159,6 +162,8 @@ export interface Pricing {
   priceStaleDays?: number;
   /** The team's budget tiers, lowest first. Missing = DEFAULT_TIERS. */
   tiers?: TeamTier[];
+  /** The team's changes to device types (deviceTypes.ts). Missing = as Rigg ships them. */
+  deviceTypes?: TeamDeviceTypes;
 }
 
 /** The project's pricing, filled in from the team's. */
@@ -177,6 +182,7 @@ export function resolvePricing(team: TeamPricing | undefined, project?: ProjectP
     ...(team?.minMarginPercent !== undefined ? { minMarginPercent: team.minMarginPercent } : {}),
     ...(team?.priceStaleDays !== undefined ? { priceStaleDays: team.priceStaleDays } : {}),
     ...(team?.tiers ? { tiers: team.tiers } : {}),
+    ...(team?.deviceTypes ? { deviceTypes: team.deviceTypes } : {}),
   };
 }
 
@@ -195,7 +201,7 @@ export const teamHasLabourRate = (pricing: Pick<Pricing, "labourRates"> | undefi
  * when it counts a price as old.
  */
 export function clientPricing(p: Pricing): Pricing {
-  const { labourRates, markupPercent: _m, minMarginPercent: _n, priceStaleDays: _s, ...rest } = p;
+  const { labourRates, markupPercent: _m, minMarginPercent: _n, priceStaleDays: _s, deviceTypes: _d, ...rest } = p;
   return labourRates ? { ...rest, labourRates: labourRates.map(({ cost: _c, ...r }) => r) } : rest;
 }
 

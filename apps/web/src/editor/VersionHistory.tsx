@@ -284,12 +284,15 @@ export function VersionHistory({
 export function VersionCanvas({
   version,
   lookup,
+  kinds,
   selection = null,
   hoverId = null,
   zoomRef,
 }: {
   version: FlowmapVersion;
   lookup: (id: string) => Product | undefined;
+  /** `lookup` gives kinds of device rather than products. */
+  kinds?: boolean;
   selection?: Selection;
   hoverId?: string | null;
   zoomRef: RefObject<CanvasControls | null>;
@@ -302,6 +305,7 @@ export function VersionCanvas({
       <Canvas
         design={design}
         lookup={lookup}
+        kinds={kinds}
         selection={selection}
         hoverId={hoverId}
         readOnly

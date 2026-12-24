@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FlowmapVersion, Option, Product } from "@signal/client";
-import { designLookup, productLookup } from "@signal/core";
+import { designLookup, drawnLookup, productLookup } from "@signal/core";
 import { ApiError, api } from "../api";
 import { useTabTitle } from "../desktopTabs";
 import type { CanvasControls } from "../editor/Canvas";
@@ -24,6 +24,7 @@ export function VersionPage({ optionId, versionId }: { optionId: string; version
     );
   }, [optionId, versionId]);
   const lookup = useMemo(() => (data ? designLookup(data.version.design, productLookup(data.legacy)) : () => undefined), [data]);
+  const drawn = useMemo(() => (data ? drawnLookup(data.version.design, lookup, data.option.pricing) : lookup), [data, lookup]);
   useTabTitle(data && `${data.option.name} · ${versionTitle(data.version)}`);
 
   if (error)
@@ -95,7 +96,7 @@ export function VersionPage({ optionId, versionId }: { optionId: string; version
         }
       />
       <div className="stage">
-        <VersionCanvas version={version} lookup={lookup} zoomRef={zoom} />
+        <VersionCanvas version={version} lookup={drawn} kinds={drawn !== lookup} zoomRef={zoom} />
         <div className="review-zoom" role="group" aria-label="Zoom">
           <button className="icon-btn" onClick={() => zoom.current?.zoomBy(1 / 1.25)} title="Zoom out" aria-label="Zoom out">
             <Icon name="zoomOut" />

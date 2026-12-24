@@ -69,7 +69,7 @@ export function ProductPicker({
   // This kind of device in the tier being picked. What is on the drawing can be the pick in another tier too.
   const at = pricingTier(pricing, tier);
   const drawn = object.productId ? (design.products?.[object.productId] ?? ITEM_TYPES.find((t) => t.id === object.productId)) : undefined;
-  const kind = useMemo(() => drawn && comparable(drawn, pickGroups(library, pricing)), [drawn, library, pricing]);
+  const kind = useMemo(() => drawn && comparable(drawn, pickGroups(library, pricing), pricing), [drawn, library, pricing]);
   const listed = (kind?.order[at.id] ?? []).filter((p) => !p.discontinued);
   const listedIds = new Set(listed.map((p) => p.id));
   const groups: [string, Product[], "lib" | "own" | "type"][] = [

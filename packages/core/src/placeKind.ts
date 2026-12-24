@@ -1,3 +1,4 @@
+import { deviceKind, isKindId, kindMatches } from "./deviceTypes";
 import { isItemType } from "./itemTypes";
 import { swapDrawn } from "./linePicks";
 import { applyTierFill, firstThatFits, libraryGroup, tierFill, tierOrder, withoutTierIds } from "./libraryTiers";
@@ -12,11 +13,16 @@ import { BASE_TIER, type Pricing } from "./pricing";
  * for someone to pick.
  */
 
-/** The team's first choice in Standard for a built-in type, with a port for every cable on these devices. */
+/** The team's first choice in Standard for a kind of device, with a port for every cable on these devices. Once the client has approved a budget, the first choice in that tier. */
 export function kindChoice(type: Product, library: readonly Product[], pricing?: Pricing, design?: RoomDesign, using: readonly DeviceObject[] = []): Product | undefined {
-  const kind = libraryGroup(type);
-  if (!kind.known) return undefined;
-  const ordered = tierOrder(library.filter((p) => libraryGroup(p).key === kind.key), BASE_TIER, pricing);
+  const team = pricing?.deviceTypes;
+  const { key, known, kind } = libraryGroup(type, team);
+  if (!known) return undefined;
+  const alike = (p: Product) => {
+    const have = kind && deviceKind(p, team);
+    return kind ? !!have && kindMatches(kind, have) : libraryGroup(p, team).key === key;
+  };
+  const ordered = tierOrder(library.filter(alike), design?.budgetLock?.tier ?? BASE_TIER, pricing);
   const pick = design ? firstThatFits(design, using, ordered) : ordered.find((p) => !p.discontinued);
   return pick && withoutTierIds(pick);
 }
@@ -36,7 +42,7 @@ export interface KindFill {
 /** The kinds on a flowmap the catalog can turn into products. One someone gave a brand, a model or a price is a product already. */
 export function kindFills(design: RoomDesign, library: readonly Product[], lookup: ProductLookup, pricing?: Pricing): KindFill[] {
   const byType = new Map<string, DeviceObject[]>();
-  for (const o of design.objects) if (o.productId && isItemType(o.productId)) byType.set(o.productId, [...(byType.get(o.productId) ?? []), o]);
+  for (const o of design.objects) if (o.productId && (isItemType(o.productId) || isKindId(o.productId))) byType.set(o.productId, [...(byType.get(o.productId) ?? []), o]);
   return [...byType].flatMap(([typeId, objects]) => {
     const type = design.products[typeId] ?? lookup(typeId);
     if (!type || type.brand || type.model || type.unitPrice.amount) return [];

@@ -31,7 +31,7 @@ function drawnOn(design: RoomDesign, sourceIds: readonly string[]): string[] {
 }
 
 /** What a line can be in a tier. Empty when there is nothing else to pick. `design` is the drawing, not the tier's own design. */
-export function linePicks(design: RoomDesign, tier: string, sourceIds: readonly string[], groups: ReadonlyMap<string, LibraryGroup>, lookup: ProductLookup): LinePick[] {
+export function linePicks(design: RoomDesign, tier: string, sourceIds: readonly string[], groups: ReadonlyMap<string, LibraryGroup>, lookup: ProductLookup, pricing?: Pick<Pricing, "deviceTypes">): LinePick[] {
   const get = (id: string) => design.products[id] ?? lookup(id);
   const ids = drawnOn(design, sourceIds);
   const drawn = ids[0] ? get(ids[0]) : undefined;
@@ -40,7 +40,7 @@ export function linePicks(design: RoomDesign, tier: string, sourceIds: readonly 
   const altId = chosen === ids[0] ? undefined : chosen;
   const now = (altId ? get(altId) : undefined) ?? drawn;
   const using = design.objects.filter((o) => o.productId && ids.includes(o.productId));
-  const listed = (comparable(drawn, groups)?.order[tier] ?? []).filter((p) => !p.discontinued);
+  const listed = (comparable(drawn, groups, pricing)?.order[design.budgetLock?.tier ?? tier] ?? []).filter((p) => !p.discontinued);
   // What it is now reads as the flowmap has it: its price may differ from the library's.
   const pick = (product: Product): LinePick => (sameItem(product, now) ? { product: now, current: true, missingPorts: [] } : { product, current: false, missingPorts: portsMissing(design, using, product) });
   const out = listed.filter((p) => tier === BASE_TIER || !sameItem(p, drawn)).map(pick);

@@ -167,6 +167,8 @@ function Routes({ path }: { path: string }) {
   if (path === "/library/rigg-catalog") return <HomePage view="library" riggCatalog />;
   if ((m = match("/library/items/:id", path))) return <HomePage key={m.id} view="library" libraryItem={m.id!} />;
   if (path === "/library") return <HomePage view="library" />;
+  if (path === "/library/tiers") return <HomePage view="library" librarySection="tiers" />;
+  if (path === "/library/device-types") return <HomePage view="library" librarySection="device-types" />;
   if (path === "/templates") return <HomePage view="templates" />;
   if (path === "/connect-agent") return <HomePage view="agent" />;
   if (path === "/shared") return <HomePage view="shared" />;

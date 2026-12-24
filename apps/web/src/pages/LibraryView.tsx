@@ -18,6 +18,7 @@ import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { MergeLibraryDialog } from "./MergeLibraryDialog";
 import { api, newId } from "../api";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
+import { DeviceTypes } from "../library/DeviceTypes";
 import { LibraryGrid, type GridSection, type GridSort, type TierPlace } from "../library/LibraryGrid";
 import { libraryItemPath } from "../library/libraryNews";
 import { useLibrary } from "../library/useLibrary";
@@ -36,7 +37,15 @@ const itemTitle = (p: Product) => (p.brand || p.model ? `${p.brand} ${p.model}`.
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const COSTS_KEY = "signal.library.costs";
-const GROUP_KEY = "signal.library.group";
+
+/** The catalog's sections (Aditya, 2026-12-24): the items, which tiers they are in, and what each type of device is specified by. */
+export type LibrarySection = "products" | "tiers" | "device-types";
+const SECTIONS: { id: LibrarySection; path: string; label: string }[] = [
+  { id: "products", path: "/library", label: "Products" },
+  { id: "tiers", path: "/library/tiers", label: "Tiers" },
+  { id: "device-types", path: "/library/device-types", label: "Device types" },
+];
+
 /** A view choice kept on this device. */
 function useKept(key: string, first: boolean): [boolean, () => void] {
   const [on, setOn] = useState(() => (localStorage.getItem(key) ?? (first ? "on" : "off")) === "on");
@@ -59,20 +68,22 @@ const sortValue = (p: Product, f: LibraryField, text: (p: Product) => string): s
  * budget tiers from here: items without a type or a price, old prices,
  * duplicates, and kinds of item with nothing in a tier.
  */
-export function LibraryView() {
+export function LibraryView({ section: asked = "products" }: { section?: LibrarySection }) {
   const session = useSession();
   const viewerSeat = session?.seat === "viewer";
   const isAdmin = !!session && session.role !== "member";
+  // Device types are a team setting: only those who can change them see them.
+  const sections = SECTIONS.filter((s) => s.id !== "device-types" || isAdmin);
+  const section = sections.some((s) => s.id === asked) ? asked : "products";
   const riggCatalog = useRiggCatalog();
   // Items an admin keeps out of the Rigg catalog; null while the team doesn't share (or to members).
   const [keptOut, setKeptOut] = useState<Set<string> | null>(null);
   const lib = useLibrary();
   const { items, latest, loads } = lib;
-  const { tiers, staleDays, currency } = lib.settings;
+  const { tiers, staleDays, currency, deviceTypes } = lib.settings;
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<GridSort | null>(null);
-  const [grouped, toggleGrouped] = useKept(GROUP_KEY, false);
   const [costs, toggleCosts] = useKept(COSTS_KEY, true);
   // Grouped by type: show one tier alone, to put it in order.
   const [onlyTier, setOnlyTier] = useState("");
@@ -97,7 +108,7 @@ export function LibraryView() {
 
   const now = useMemo(() => new Date(), [loads]); // eslint-disable-line react-hooks/exhaustive-deps
   const named = useMemo(() => (items ?? []).filter((p) => p.name), [items]);
-  const ready = useMemo(() => libraryReadiness(named, tiers, now, staleDays), [named, tiers, now, staleDays]);
+  const ready = useMemo(() => libraryReadiness(named, tiers, now, staleDays, deviceTypes), [named, tiers, now, staleDays, deviceTypes]);
   const discontinued = useMemo(() => named.filter((p) => p.discontinued), [named]);
   // The same product saved more than once (by brand and model, or SKU): core libraryTidy.ts.
   const duplicates = useMemo(() => libraryDuplicates(named), [named]);
@@ -119,7 +130,7 @@ export function LibraryView() {
 
   // ── Which rows, in which order ─────────────────────────────────────────
   // Worked out when the view changes, not on every edit: a row keeps its place while someone works on it.
-  const byKind = grouped || filter === "picks";
+  const byKind = section === "tiers" || filter === "picks";
   const one = byKind ? tiers.find((t) => t.id === onlyTier) : undefined;
   const layout = useMemo((): { key: string; ids: string[] }[] => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -178,7 +189,7 @@ export function LibraryView() {
   const inOrder = byKind && !sort && filter !== "duplicates";
   useEffect(() => setFresh([]), [layout]);
 
-  const sections = useMemo((): GridSection[] => {
+  const rows = useMemo((): GridSection[] => {
     const byId = new Map((items ?? []).map((p) => [p.id, p]));
     const groups = new Map(ready.groups.map((g) => [g.key, g]));
     const take = (ids: string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
@@ -200,18 +211,18 @@ export function LibraryView() {
     if (out.length === 1 && !out[0]!.key) return [{ ...out[0]!, items: [...out[0]!.items, ...added] }];
     return [...out, { key: "new", items: added, head: layout.some((g) => g.key) ? <strong>New items</strong> : undefined }];
   }, [layout, fresh, items, ready.groups, tiers, viewerSeat, inOrder, one]);
-  const shownCount = sections.reduce((n, s) => n + s.items.length, 0);
+  const shownCount = rows.reduce((n, s) => n + s.items.length, 0);
 
   // ── Edits ──────────────────────────────────────────────────────────────
   const undoAction = { label: "Undo", run: () => void lib.undo() };
   const edit = useCallback(
     (edits: LibraryCellEdit[], base = latest.current, added: string[] = []) => {
-      const r = editLibrary(base, edits, tiers);
+      const r = editLibrary(base, edits, tiers, deviceTypes);
       lib.change(r.items, [...new Set([...added, ...r.changed])]);
       if (r.error) toast(r.error);
       return r;
     },
-    [tiers, lib.change], // eslint-disable-line react-hooks/exhaustive-deps
+    [tiers, deviceTypes, lib.change], // eslint-disable-line react-hooks/exhaustive-deps
   );
   /** Put an item at a place in a tier's order. */
   const place = (id: string, to: number, p = orderIn.get(id)) => {
@@ -327,8 +338,31 @@ export function LibraryView() {
     />
   );
 
+  const tabs = (
+    <nav className="seg lib-sections" aria-label="Catalog sections">
+      {sections.map((s) => (
+        <a key={s.id} className={s.id === section ? "on" : ""} aria-current={s.id === section ? "page" : undefined} {...linkProps(s.path)}>
+          {s.label}
+        </a>
+      ))}
+    </nav>
+  );
+  if (section === "device-types")
+    return (
+      <div className="lib">
+        <div className="lib-tools">
+          {tabs}
+          <span className="grow" />
+          <SaveStatus state={lib.saveState} />
+        </div>
+        <DeviceTypes items={named} team={deviceTypes} onChange={(next) => void lib.setDeviceTypes(next).then((ok) => ok || toast("Couldn't save that. Check the connection and try again."))} />
+      </div>
+    );
+
   if (!items.length)
     return (
+      <div className="lib">
+      <div className="lib-tools">{tabs}</div>
       <div className="home-empty">
         <span className="tile lg sketch">
           <Icon name="library" />
@@ -349,11 +383,13 @@ export function LibraryView() {
         </div>
         {dialog}
       </div>
+      </div>
     );
 
   return (
     <div className="lib">
       <div className="lib-tools">
+        {tabs}
         <div className="search lib-search">
           <span className="search-icon">
             <Icon name="search" />
@@ -362,10 +398,6 @@ export function LibraryView() {
         </div>
         <span className="grow faint text-caption lib-count">{shownCount === items.length ? count(named.length, "item") : `${shownCount} of ${named.length}`}</span>
         <SaveStatus state={lib.saveState} />
-        <button type="button" className={`btn${byKind ? " on" : ""}`} aria-pressed={byKind} disabled={filter === "picks"} onClick={toggleGrouped} title="Put items of the same kind and size together, in your order for each tier">
-          <Icon name="group" size="sm" />
-          Group by type
-        </button>
         {byKind && filter !== "duplicates" && (
           <Select className="lib-only" aria-label="Tier to show" title="Show one tier alone to put its items in order" value={one?.id ?? ""} onChange={(e) => setOnlyTier(e.target.value)}>
             <option value="">All tiers</option>
@@ -397,7 +429,7 @@ export function LibraryView() {
         )}
       </div>
       <LibraryGrid
-        sections={sections}
+        sections={rows}
         fields={fields}
         tiers={tiers}
         staleDays={staleDays}

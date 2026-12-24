@@ -1,5 +1,6 @@
 import { CATEGORY_LABEL } from "./bom";
 import { parseHoursText, parseMoneyText, parsePriceUnitText } from "./bomSheet";
+import type { TeamDeviceTypes } from "./deviceSpecs";
 import { guessCategory, guessItemType, itemTypeOf } from "./itemTypeGuess";
 import { CABLE_TYPES, ITEM_TYPES } from "./itemTypes";
 import { itemTiers, libraryGroup, setItemTiers, withTierIds } from "./libraryTiers";
@@ -196,7 +197,7 @@ export interface LibraryEditResult {
  * tier; one that joins a tier, or moves into another kind, goes after the ones
  * already put in order there.
  */
-export function editLibrary(items: readonly Product[], edits: readonly LibraryCellEdit[], tiers: readonly TeamTier[]): LibraryEditResult {
+export function editLibrary(items: readonly Product[], edits: readonly LibraryCellEdit[], tiers: readonly TeamTier[], deviceTypes?: TeamDeviceTypes): LibraryEditResult {
   const next = new Map(items.map((p) => [p.id, p]));
   let error: string | undefined;
   for (const e of edits) {
@@ -212,7 +213,7 @@ export function editLibrary(items: readonly Product[], edits: readonly LibraryCe
     // A new row is filed by the first name it's given.
     if (e.field === "name" && !p.name && !r.itemType && r.category === "accessory") r.category = guessCategory(r.name) ?? r.category;
     const done = unnamed ? { ...r, name: brandModel(r) || p.name } : r;
-    const moved = libraryGroup(done).key !== libraryGroup(p).key;
+    const moved = libraryGroup(done, deviceTypes).key !== libraryGroup(p, deviceTypes).key;
     next.set(e.id, moved ? { ...withTierIds(done), tierRanks: undefined } : done);
   }
   return { items: items.map((p) => next.get(p.id)!), changed: items.filter((p) => next.get(p.id) !== p).map((p) => p.id), error };

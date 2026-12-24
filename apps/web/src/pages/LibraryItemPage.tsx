@@ -1,10 +1,11 @@
-import { editLibrary, itemTiers, libraryCellText, libraryTypeChoices, setItemTiers, type LibraryField, type Pricing, type Product, type TeamTier } from "@signal/core";
+import { BRAND_SPEC, SIZE_SPEC, deviceTypeOf, editLibrary, itemTiers, libraryCellText, libraryTypeChoices, setItemTiers, type LibraryField, type Pricing, type Product, type TeamDeviceTypes, type TeamTier, specValue, typeSpecs, withSpec } from "@signal/core";
 import { useEffect, useMemo, useState } from "react";
 import { nameFileTab } from "../analytics";
 import { api } from "../api";
 import { ProductIdentity, ProductPricing, ProductSpecs, productTitle } from "../editor/ProductFields";
 import { Field, TextField } from "../editor/PropertiesPanel";
 import { announceLibraryChange } from "../library/libraryNews";
+import { SpecInput } from "../library/SpecInput";
 import { useLibrary } from "../library/useLibrary";
 import { linkProps, navigate } from "../router";
 import { useSession } from "../session";
@@ -88,24 +89,26 @@ export function LibraryItemPage({ itemId }: { itemId: string }) {
           </button>
         )}
       </div>
-      <ItemForm items={items} tiers={settings.tiers} draft={draft} busy={busy || viewerSeat} currency={settings.currency} onChange={setDraft} />
+      <ItemForm items={items} tiers={settings.tiers} deviceTypes={settings.deviceTypes} draft={draft} busy={busy || viewerSeat} currency={settings.currency} onChange={setDraft} />
     </>
   );
 }
 
 /** Everything the library holds about one item. */
-function ItemForm({ items, tiers, draft, busy, currency, pricing, onChange }: { items: readonly Product[]; tiers: readonly TeamTier[]; draft: Product; busy: boolean; currency?: string; pricing?: Pricing; onChange: (p: Product) => void }) {
+function ItemForm({ items, tiers, deviceTypes, draft, busy, currency, pricing, onChange }: { items: readonly Product[]; tiers: readonly TeamTier[]; deviceTypes?: TeamDeviceTypes; draft: Product; busy: boolean; currency?: string; pricing?: Pricing; onChange: (p: Product) => void }) {
   const brands = useMemo(() => items.map((p) => p.brand), [items]);
   const types = useMemo(() => libraryTypeChoices(), []);
   const patch = (x: Partial<Product>) => onChange({ ...draft, ...x });
   const text = (f: LibraryField) => libraryCellText(draft, f, tiers);
   /** Set as the catalog's own cell would be: a tier joined goes last in it, a type brings its category. */
   const cell = (field: LibraryField) => (value: string) => {
-    const r = editLibrary([...items.filter((p) => p.id !== draft.id), draft], [{ id: draft.id, field, text: value }], tiers);
+    const r = editLibrary([...items.filter((p) => p.id !== draft.id), draft], [{ id: draft.id, field, text: value }], tiers, deviceTypes);
     if (r.error) return toast(r.error);
     onChange(r.items.find((p) => p.id === draft.id)!);
   };
   const cable = draft.category === "cable";
+  const sized = ["display", "screen"].includes(draft.category) || !!draft.screenInches;
+  const type = deviceTypeOf(draft);
   const rack = draft.category === "rack";
   return (
     <div className="library-item">
@@ -119,11 +122,19 @@ function ItemForm({ items, tiers, draft, busy, currency, pricing, onChange }: { 
             ))}
           </Select>
         </Field>
-        {["display", "projector", "screen"].includes(draft.category) || draft.screenInches ? (
+        {sized ? (
           <Field label="Size (in)">
-            <TextField value={text("size")} type="number" mono disabled={busy} placeholder="Not set" onCommit={cell("size")} />
+            <TextField value={text("size")} type="number" mono disabled={busy} placeholder={type && !draft.screenInches ? String(specValue(draft, type, { id: SIZE_SPEC }) ?? "Not set") : "Not set"} onCommit={cell("size")} />
           </Field>
         ) : null}
+        {type &&
+          typeSpecs(type, deviceTypes)
+            .filter((s) => s.id !== BRAND_SPEC && !(s.id === SIZE_SPEC && sized))
+            .map((s) => (
+              <Field key={s.id} label={s.unit ? `${s.name} (${s.unit === '"' ? "in" : s.unit})` : s.name}>
+                <SpecInput spec={s} value={specValue(draft, type, s)} disabled={busy} onChange={(v) => onChange(withSpec(draft, s, v))} />
+              </Field>
+            ))}
         <Field label="Tiers">
           <TierChips tiers={tiers} value={itemTiers(draft, tiers).map((t) => t.id)} disabled={busy} onChange={(ids) => onChange(setItemTiers(draft, ids, tiers))} />
         </Field>

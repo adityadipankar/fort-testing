@@ -80,7 +80,9 @@ import {
   tierFill,
   fillTiersOf,
   keepStandard,
+  budgetOpen,
   kindChoice,
+  drawnLookup,
   needsPick,
   withoutTierIds,
   applyTierFill,
@@ -343,6 +345,8 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
   }, []);
   const controls = useRef<CanvasControls | null>(null);
   const { design, apply, lookup, catalog, readOnly, flash } = ed;
+  // What the map shows: kinds of device until the client approves a budget, products after.
+  const drawn = useMemo(() => (design ? drawnLookup(design, lookup, ed.pricing) : lookup), [design, lookup, ed.pricing]);
 
   // Pictures dropped or pasted on the map.
   const [imageSel, setImageSel] = useState<string | null>(null);
@@ -1176,7 +1180,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
 
   const summary = <MapSummary editor={ed} design={design} />;
   // An older version carries its own products.
-  const versionLookup = version ? designLookup(version.design, lookup) : lookup;
+  const versionLookup = version ? drawnLookup(version.design, designLookup(version.design, lookup), ed.pricing) : lookup;
 
   return (
     <MentionPeople.Provider value={people}>
@@ -1205,7 +1209,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
           {panels.layers && (
             <LayersPanel
               design={version?.design ?? design}
-              lookup={version ? versionLookup : lookup}
+              lookup={version ? versionLookup : drawn}
               selection={version ? versionSel : liveSelection}
               onSelect={
                 version
@@ -1259,7 +1263,8 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               follow={followed?.view ?? null}
               design={design}
               hoverId={hoverId}
-              lookup={lookup}
+              lookup={drawn}
+              kinds={drawn !== lookup}
               selection={liveSelection}
               multi={liveMulti}
               selectMany={selectMany}
@@ -1317,7 +1322,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
             />
             {version ? (
               <>
-                <VersionCanvas key={version.id} version={version} lookup={versionLookup} selection={versionSel} hoverId={hoverId} zoomRef={versionControls} />
+                <VersionCanvas key={version.id} version={version} lookup={versionLookup} kinds={budgetOpen(version.design, ed.pricing)} selection={versionSel} hoverId={hoverId} zoomRef={versionControls} />
                 <VersionBar version={version} actions={versionActions} onClose={() => setVersion(null)} />
               </>
             ) : (
@@ -1418,6 +1423,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               pricing={ed.pricing}
               issues={ed.issues}
               openChecks={openChecks}
+              flash={flash}
               apply={apply}
               select={select}
               openProductPicker={(objectId, at, tier) => setPopup({ kind: "product", objectId, at, tier })}
@@ -1848,6 +1854,12 @@ function MapSummary({ editor: ed, design }: { editor: Editor; design: RoomDesign
     <>
     <div className="section">
       <h3>Overview</h3>
+      {design.budgetLock && (
+        <div className="kv" title={`Approved by ${design.budgetLock.client}, ${new Date(design.budgetLock.at).toLocaleDateString()}`}>
+          <span>Budget approved</span>
+          <span>{design.budgetLock.name ?? "A mix of tiers"}</span>
+        </div>
+      )}
       <div className="kv">
         <span>Objects</span>
         <span>{design.objects.length}</span>
@@ -2322,7 +2334,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
     const out = new Map<string, MenuItem[]>();
     if (ed.readOnly) return out;
     for (const line of groups.flatMap((g) => (g.kind === "lines" ? g.lines : []))) {
-      const picks = linePicks(design, shown.tier.id, line.sourceIds, kinds, ed.lookup);
+      const picks = linePicks(design, shown.tier.id, line.sourceIds, kinds, ed.lookup, ed.pricing);
       if (!picks.length) continue;
       const choose = (product: Product | undefined) => {
         const r = pickForLine(design, shown.tier.id, line.sourceIds, product);

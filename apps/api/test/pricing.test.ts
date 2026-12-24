@@ -88,6 +88,13 @@ describe("currency and tax", () => {
     for (const bad of [0, 1.5, 3651]) expect((await req("PATCH", "/team/settings", owner, { priceStaleDays: bad })).status).toBe(400);
     expect(await json("PATCH", "/team/settings", owner, { priceStaleDays: 90 })).toEqual({ priceStaleDays: 90 });
     expect((await json("GET", `/options/${opt.id}`, member)).pricing.priceStaleDays).toBe(90);
+    // Device types: a team's switches reach every flowmap, and only an admin changes them.
+    const deviceTypes = { display: { specs: { size: { on: "tier" } } } };
+    expect((await req("PATCH", "/team/settings", member, { deviceTypes })).status).toBe(403);
+    expect((await req("PATCH", "/team/settings", owner, { deviceTypes: { display: { specs: { size: { on: "client" } } } } })).status).toBe(400);
+    expect(await json("PATCH", "/team/settings", owner, { deviceTypes })).toMatchObject({ deviceTypes });
+    expect((await json("GET", `/options/${opt.id}`, member)).pricing.deviceTypes).toEqual(deviceTypes);
+    await json("PATCH", "/team/settings", owner, { deviceTypes: null });
     expect(await json("PATCH", "/team/settings", owner, { priceStaleDays: null })).toEqual({});
   });
 });

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BASE_TIER, choiceTotals, keepStandard, setAlternative, setAlternativeExtras, undecided, type ChoiceOffer, type RoomDesign } from "@signal/core";
+import { BASE_TIER, budgetOpen, choiceTotals, keepStandard, setAlternative, setAlternativeExtras, undecided, type ChoiceOffer, type RoomDesign } from "@signal/core";
 import { demoSignIn, openDb, seed, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
 
@@ -92,6 +92,10 @@ describe("the client's choice of budget tiers", () => {
     expect(after.design.objects.some((o) => o.productId === "prd_nec_p501")).toBe(false);
     expect(after.design.bomExtras?.some((e) => e.name === "Wall mount")).toBe(true);
     expect(after.design.tiers).toEqual({});
+    // The budget is settled: a mix, since only the display went to Premium. An app that doesn't know about it can't undo it.
+    expect(after.design.budgetLock).toEqual({ client: "Dana Client", at: expect.any(String) });
+    const { budgetLock: _lock, ...older } = after.design;
+    expect((await save(() => older as RoomDesign)).design?.budgetLock ?? (await design()).design.budgetLock).toMatchObject({ client: "Dana Client" });
     expect(after.design.connections.length).toBe(before.design.connections.length);
     // The flowmap with every tier is there to go back to.
     const versions = await ok("GET", `/options/${OPTION}/versions`);
@@ -99,6 +103,22 @@ describe("the client's choice of budget tiers", () => {
     // Closed: the client can't send another, and the proposal stops printing the link.
     expect((await req("POST", path, { revision: page.revision, picks: {}, ...client }, null)).status).toBe(409);
     expect((await ok("GET", new URL(link.link.url).pathname, undefined, null)).html).not.toContain(made.link.url);
+  });
+
+  it("names the tier when the client takes all of it", async () => {
+    const id = await proposal();
+    // Whatever an earlier choice settled is open again on a flowmap put back to its tiers.
+    await save((d) => ({ ...d, budgetLock: null }));
+    expect(budgetOpen((await design()).design)).toBe(true);
+    const made = await ok("POST", `/proposals/${id}/choice`);
+    const path = new URL(made.link.url).pathname;
+    const offer = (await ok("GET", path, undefined, null)).offer as ChoiceOffer;
+    const picks = Object.fromEntries(offer.rooms[0]!.items.filter((i) => i.options.some((o) => o.tier === "premium")).map((i) => [i.id, "premium"]));
+    await ok("POST", path, { revision: 1, picks, ...client }, null);
+    const s = await ok("GET", `/proposals/${id}/choice`);
+    await ok("POST", `/proposals/${id}/choice/${s.answers[0].id}/approve`);
+    expect((await design()).design.budgetLock).toMatchObject({ tier: "premium", name: "Premium" });
+    await save((d) => ({ ...d, budgetLock: null }));
   });
 
   it("keeps every choice, answers the newest, and holds prices until new ones are sent", async () => {

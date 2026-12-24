@@ -69,7 +69,8 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
   const here = fills.filter((f) => f.productId === product.id);
   const has = tiers.some((t) => mine?.alternatives[t.id]);
   const base = tiers.find((t) => t.id === BASE_TIER)!;
-  if (tiers.length < 2 || (readOnly && !has))
+  // Once the client has approved a budget there is one product, and nothing left to compare.
+  if (tiers.length < 2 || design.budgetLock || (readOnly && !has))
     return (
       <>
         <h3>Device</h3>
@@ -170,7 +171,7 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
 
 /** A tier with nothing of its own for the device: the same as the drawing on purpose, or still to be picked. */
 function NoAlternative({ tier, base, same, needs, first, ...p }: Props & { tier: TeamTier; base: TeamTier; same: boolean; needs: boolean; first?: Product }) {
-  const kind = libraryGroup(p.product);
+  const kind = libraryGroup(p.product, p.pricing?.deviceTypes);
   return (
     <div className="tier-fill">
       {same ? (
@@ -220,7 +221,7 @@ export function TierFillSection({ design, library, lookup, pricing, readOnly, ap
   const kinds = useMemo(() => (readOnly ? [] : kindFills(design, library, lookup, pricing)), [readOnly, design, library, lookup, pricing]);
   const tiers = teamTiers(pricing);
   const base = tiers.find((t) => t.id === BASE_TIER)!;
-  const needs = tiers.map((tier) => ({ tier, left: needsPick(design, tier.id, pricing) })).filter((x) => x.left.length);
+  const needs = design.budgetLock ? [] : tiers.map((tier) => ({ tier, left: needsPick(design, tier.id, pricing) })).filter((x) => x.left.length);
   if (!fills.length && !kinds.length && !needs.length) return null;
   const devices = new Set(fills.map((f) => f.productId)).size;
   return (
