@@ -66,6 +66,7 @@ export * from "./elevations";
 export * from "./drawingPackage";
 export * from "./planOutline";
 export * from "./planPlaces";
+export * from "./planOpenings";
 export * from "./changeOrder";
 export * from "./choice";
 export * from "./invoice";

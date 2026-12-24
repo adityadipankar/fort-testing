@@ -2640,11 +2640,14 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-layers { flex: none; display: flex; flex-direction: column; width: var(--size-popover-sm); overflow: auto; }
 .fp-layers-head { display: flex; align-items: center; gap: var(--gap-sm); margin-bottom: var(--gap-sm); }
 .fp-layers-head h3 { margin: 0; }
-.fp-layer { flex: none; display: flex; gap: var(--gap-sm); min-height: var(--size-control-sm); }
+.fp-layer { flex: none; display: flex; gap: var(--gap-sm); min-height: var(--size-control-sm); padding-right: var(--gap-xs); border-radius: var(--radius-sm); }
+.fp-layer:hover, .fp-layer:has(:focus-visible) { background: var(--bg-hover); }
 .fp-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: var(--radius-lg); background: var(--bg-canvas); touch-action: none; user-select: none; cursor: grab; }
 .fp-stage.aim { cursor: crosshair; }
 .fp-stage.pick { cursor: var(--cursor-arrow); }
 .fp-picked { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.fp-lit .fp-picked { stroke-width: 2; }
+.fp-lit-words { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); pointer-events: none; }
 .fp-box { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); stroke: var(--border-canvas); pointer-events: none; }
 .fp-stage.busy { cursor: progress; }
 .fp-image { position: absolute; max-width: none; background: var(--bg-page); pointer-events: none; }

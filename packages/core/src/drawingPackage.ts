@@ -68,6 +68,22 @@ const size = z.number().finite().positive().max(1e6);
 const at = z.number().finite().min(-1e6).max(1e6);
 
 /**
+ * A door, a window or a plain gap in a wall of a floor plan, by its two edges.
+ * They are kept as places on the drawing, not as a wall and a distance, so
+ * adding a corner to the outline leaves them where they are.
+ */
+export const PlanOpening = z.object({
+  kind: z.enum(["door", "window", "gap"]),
+  a: z.object({ x: at, y: at }),
+  b: z.object({ x: at, y: at }),
+  /** A door hinges at `b` instead of `a`. */
+  flipX: z.boolean().optional(),
+  /** A door opens out of the room instead of into it. */
+  flipY: z.boolean().optional(),
+});
+export type PlanOpening = z.infer<typeof PlanOpening>;
+
+/**
  * A room's floor plan (Aditya, 2026-12-24): a page of the architect's PDF, or
  * a picture, with the part the sheet shows and what it measures. Everything is
  * in the file's own units, points of a PDF page or pixels, so a change of crop
@@ -96,6 +112,8 @@ export const FloorPlan = z.object({
   unlocked: z.boolean().optional(),
   /** The room's corners, in order. Empty when nobody has outlined it. */
   room: z.array(z.object({ x: at, y: at })).max(500).default([]),
+  /** Doors, windows and gaps in the room's walls. */
+  openings: z.array(PlanOpening).max(200).optional(),
   /** Draw the room afresh from its corners, in place of the architect's drawing, which is kept. */
   clean: z.boolean().optional(),
   /** Which way of the drawing the front wall is: 0 up, 1 right, 2 down, 3 left. Absent until a device tells, or someone does (planPlaces.ts). */

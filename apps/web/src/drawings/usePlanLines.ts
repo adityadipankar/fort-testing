@@ -13,7 +13,9 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
   const [steps, setSteps] = useState<ReadonlySet<number>[]>([NONE]);
   const [at, setAt] = useState(0);
   const gone = steps[at]!;
-  const start = useCallback((l: PlanShapes | null) => (setLines(l), setPicked(NONE), setSteps([NONE]), setAt(0)), []);
+  /** The layer pointed at in the list. */
+  const [lit, setLit] = useState<string | null>(null);
+  const start = useCallback((l: PlanShapes | null) => (setLines(l), setLit(null), setPicked(NONE), setSteps([NONE]), setAt(0)), []);
 
   const go = (to: number, list = steps) => {
     if (!lines || !list[to]) return;
@@ -64,6 +66,8 @@ export function usePlanLines(active: boolean, onChange: (svg: string) => void) {
     lines,
     gone,
     picked,
+    lit,
+    light: setLit,
     start,
     pickAt: (p: Point, near: number, more: boolean) => {
       const i = lines && shapeAt(lines, gone, p, near);

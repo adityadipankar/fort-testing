@@ -228,6 +228,12 @@ export function shapeAt({ shapes, steps }: PlanShapes, gone: ReadonlySet<number>
   return null;
 }
 
+/** Everything on a layer, shown or not: its lines as one path, and the boxes of its words as another. */
+export function layerOutline(lines: PlanShapes, name: string): { lines: string; words: string } {
+  const of = (words: boolean) => outlineOf(lines, new Set(lines.shapes.flatMap((s, i) => (s.layer === name && (s.style === null) === words ? [i] : []))));
+  return { lines: of(false), words: of(true) };
+}
+
 /** The picked shapes as one path, and a box around each that has none. */
 export const outlineOf = ({ shapes }: PlanShapes, picked: ReadonlySet<number>): string =>
   [...picked].map((i) => shapes[i]!).map((s) => (s.style === null ? `M${s.box[0]} ${s.box[1]}H${s.box[2]}V${s.box[3]}H${s.box[0]}z` : s.d)).join("");

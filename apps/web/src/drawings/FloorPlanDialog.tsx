@@ -10,7 +10,7 @@ import { CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop
 import { findRoom, linesPage, openPlanFile, openStoredPlan, MAX_SVG_BYTES, uploadPackagePlan, type PlanFile, type PlanPage } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
 import { PlanLooks } from "./PlanLooks";
-import { keptPart, outlineOf, readPlanShapes, thinFor, writePlanShapes } from "./planShapes";
+import { keptPart, layerOutline, outlineOf, readPlanShapes, thinFor, writePlanShapes } from "./planShapes";
 import { usePlanLines, type PlanLines } from "./usePlanLines";
 import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
 
@@ -758,6 +758,7 @@ function Stage({
   /** The box being drawn around lines, in page units. */
   const [boxed, setBoxed] = useState<[Point, Point] | null>(null);
   const pickedPath = useMemo(() => (step === "lines" && lines.lines ? outlineOf(lines.lines, lines.picked) : ""), [step, lines.lines, lines.picked]);
+  const lit = useMemo(() => (step === "lines" && lines.lines && lines.lit !== null ? layerOutline(lines.lines, lines.lit) : null), [step, lines.lines, lines.lit]);
   const press = (e: ReactPointerEvent) => {
     if (!view) return;
     if (step === "lines") {
@@ -860,6 +861,20 @@ function Stage({
             />}
             {step === "lines" && lines.lines && (
               <>
+                {lit && (
+                  <>
+                    {/* The rest steps back; the layer's words stay as they are, on a tint. */}
+                    <mask id="fp-lit-words">
+                      <rect width={size.w} height={size.h} fill="white" />
+                      <path transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={lit.words} fill="black" />
+                    </mask>
+                    <rect className="fp-outside" width={size.w} height={size.h} mask="url(#fp-lit-words)" />
+                    <g className="fp-lit" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`}>
+                      <path className="fp-lit-words" d={lit.words} />
+                      <path className="fp-picked" d={lit.lines} />
+                    </g>
+                  </>
+                )}
                 {pickedPath && <path className="fp-picked" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={pickedPath} />}
                 {boxed && <rect className="fp-box" x={Math.min(S(boxed[0]).x, S(boxed[1]).x)} y={Math.min(S(boxed[0]).y, S(boxed[1]).y)} width={Math.abs(boxed[1].x - boxed[0].x) * view.k} height={Math.abs(boxed[1].y - boxed[0].y) * view.k} />}
               </>
