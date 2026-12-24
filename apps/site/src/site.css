@@ -442,6 +442,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .trust-seal > * { grid-area: 1 / 1; }
 .trust-ring { width: 100%; fill: currentColor; }
 .trust-seal strong { font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--weight-semibold); }
+.trust-mark > span:last-child { font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 .site-foot-grid a:not(.site-brand, .store) { font-size: var(--text-body-sm-size); color: var(--text-secondary); text-decoration: none; width: fit-content; }
 .site-foot-grid a:not(.site-brand, .store):hover { color: var(--text-primary); }
 /* Products as steps on the canvas, and the pitch. */
