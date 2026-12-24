@@ -56,9 +56,11 @@ export function ItemValues({ label = "Price and details", startOpen, onStarted, 
       {at &&
         createPortal(
           <Popover anchor={at} onClose={close}>
-            <div ref={body} className="item-values" role="dialog" aria-label={label} tabIndex={-1}>
-              <h3>{label}</h3>
-              {children}
+            <div ref={body} className="panel item-values" role="dialog" aria-label={label} tabIndex={-1}>
+              <div className="section">
+                <h3>{label}</h3>
+                {children}
+              </div>
             </div>
           </Popover>,
           document.body,
