@@ -78,6 +78,11 @@ import {
   teamTiers,
   tierResults,
   tierFill,
+  fillTiersOf,
+  keepStandard,
+  kindChoice,
+  needsPick,
+  withoutTierIds,
   applyTierFill,
   linePicks,
   pickForLine,
@@ -668,16 +673,20 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
         if (obj && base) {
           // Typed in from scratch, or from an item type: its own copy, so editing it leaves devices on the drawing alone.
           const typed = ITEM_TYPES.some((t) => t.id === p.id);
-          const product = !p.id ? blankAlternative(base, newId("pd"), obj.ports) : typed ? { ...p, id: newId("pd") } : p;
+          const product = !p.id ? blankAlternative(base, newId("pd"), obj.ports) : typed ? { ...p, id: newId("pd") } : withoutTierIds(p);
           apply(setAlternative(design, base.id, popup.tier, product));
           if (!p.id) setFillIn(product.id);
         }
         return setPopup(null);
       }
       // A new blank device gets its own id; item types and library items keep theirs, so items using the same one share it.
-      const product = p.id ? p : { ...p, id: newId("pd") };
+      // A kind of device takes the team's first choice from the catalog, and so does each of its other tiers.
+      const kind = ITEM_TYPES.some((t) => t.id === p.id);
+      const placing = design.objects.filter((o) => o.id === popup.objectId);
+      const product = !p.id ? { ...p, id: newId("pd") } : ((kind && kindChoice(p, ed.library, ed.pricing, design, placing)) || withoutTierIds(p));
       const { design: next, removedConnectionIds } = assignProduct(design, popup.objectId, product, () => newId("pt"));
-      apply(next);
+      apply(kind ? fillTiersOf(next, [product.id], ed.library, designLookup(next, lookup), ed.pricing) : next);
+      if (kind && product.id !== p.id) flash(`${p.name}: your first choice is ${productTitle(product)}`);
       if (!p.id) setFillIn(product.id);
       if (removedConnectionIds.length) flash(`${removedConnectionIds.length} connection(s) removed: those ports don't exist on ${productTitle(product)}`);
       setPopup(null);
@@ -1451,7 +1460,7 @@ export function OptionPage({ optionId, view, bomId, site = false }: { optionId: 
               object={o}
               design={design}
               library={ed.library}
-              priceStaleDays={ed.pricing.priceStaleDays}
+              pricing={ed.pricing}
               tier={teamTiers(ed.pricing).find((t) => t.id === popup.tier)}
               anchor={popup.at}
               onPick={pick.product}
@@ -2267,6 +2276,7 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
   const shown = tiers.find((t) => t.tier.id === tierId) ?? tiers.find((t) => t.tier.id === BASE_TIER)!;
   const onDrawing = shown.tier.id === BASE_TIER;
   const { bom } = shown;
+  const undecided = useMemo(() => needsPick(design, shown.tier.id, ed.pricing), [design, shown.tier, ed.pricing]);
   const tierNotes = [...new Set([...shown.problems.map((x) => x.message), ...shown.issues.map((x) => x.message)])];
   // By area: where each thing goes (the sketch's areas, then racks and cabling). By product: one line per product, for ordering.
   const [grouping, setGroupingState] = useState<"area" | "product">(bomGrouping);
@@ -2380,6 +2390,26 @@ function BomView({ editor: ed, design }: { editor: Editor; design: RoomDesign })
           <ExportButton onExport={(f) => void download(f)} data-tour="bom-export" title="Download the BOM as a CSV file or an Excel workbook" />
         </div>
       </div>
+      {undecided.length > 0 && (
+        <div className="gaps">
+          <strong>
+            {undecided.length} product{undecided.length === 1 ? " needs" : "s need"} a pick in {shown.tier.name}
+          </strong>
+          <ul>
+            {undecided.map((n) => (
+              <li key={n.productId}>
+                {n.objects.map((o) => o.ref).join(", ")}: {ed.lookup(n.productId)?.name || n.objects[0]!.name}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-xs">They are counted as in {baseName} for now, and {shown.tier.name} can't go on a proposal until each has a pick.</p>
+          {!ed.readOnly && (
+            <button className="btn" onClick={() => ed.apply(keepStandard(design, shown.tier.id, ...undecided.map((n) => n.productId)))}>
+              Use {baseName} for all
+            </button>
+          )}
+        </div>
+      )}
       {tierNotes.length > 0 && (
         <div className="gaps">
           <strong>Check these before offering {shown.tier.name}</strong>

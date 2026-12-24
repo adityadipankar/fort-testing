@@ -2,7 +2,7 @@ import { CATEGORY_LABEL } from "./bom";
 import { parseHoursText, parseMoneyText, parsePriceUnitText } from "./bomSheet";
 import { guessCategory, guessItemType, itemTypeOf } from "./itemTypeGuess";
 import { CABLE_TYPES, ITEM_TYPES } from "./itemTypes";
-import { libraryGroup } from "./libraryTiers";
+import { itemTiers, libraryGroup, setItemTiers, withTierIds } from "./libraryTiers";
 import type { Product, ProductCategory } from "./model";
 import { guessField, parseCategoryText, type PriceListField } from "./priceList";
 import { marginPercent, priceForMargin, type TeamTier } from "./pricing";
@@ -24,7 +24,7 @@ export const LIBRARY_FIELD_LABEL: Record<LibraryField, string> = {
   sku: "SKU",
   type: "Type",
   size: "Size",
-  tier: "Tier",
+  tier: "Tiers",
   cost: "Cost",
   price: "Price",
   unit: "Unit",
@@ -56,6 +56,24 @@ export function libraryTypeChoices(): string[] {
 
 const decimal = (amount: number) => (amount ? (amount / 100).toFixed(2) : "");
 
+/** Tiers as a cell shows them: "Essential, Standard". */
+export const tierNames = (tiers: readonly TeamTier[]): string => tiers.map((t) => t.name).join(", ");
+
+/** The ids of the tiers named in a cell, separated by commas, semicolons, slashes or plus signs. Empty text names none. */
+export function parseTierNames(text: string, tiers: readonly TeamTier[]): string[] | { error: string } {
+  const find = (name: string) => tiers.find((x) => norm(x.name) === norm(name))?.id;
+  // A tier's own name may hold one of the separators.
+  const whole = find(text);
+  if (whole) return [whole];
+  const out: string[] = [];
+  for (const name of text.split(/[,;/+]/).filter((x) => x.trim())) {
+    const id = find(name);
+    if (!id) return { error: `Your team has no tier called "${name.trim()}"` };
+    out.push(id);
+  }
+  return out;
+}
+
 /** A cell as plain text: what is copied, and what editing it starts from. */
 export function libraryCellText(p: Product, f: LibraryField, tiers: readonly TeamTier[]): string {
   switch (f) {
@@ -64,7 +82,7 @@ export function libraryCellText(p: Product, f: LibraryField, tiers: readonly Tea
     case "size":
       return p.screenInches ? String(p.screenInches) : "";
     case "tier":
-      return tiers.find((t) => t.id === p.budgetTier)?.name ?? "";
+      return tierNames(itemTiers(p, tiers));
     case "cost":
       return decimal(p.unitCost?.amount ?? 0);
     case "price":
@@ -107,9 +125,8 @@ export function setLibraryCell(p: Product, f: LibraryField, text: string, tiers:
       return n > 0 && n <= 2000 ? { ...p, screenInches: Math.round(n * 10) / 10 } : { error: `"${t}" isn't a size in inches` };
     }
     case "tier": {
-      if (!t) return { ...p, budgetTier: undefined };
-      const tier = tiers.find((x) => norm(x.name) === norm(t));
-      return tier ? { ...p, budgetTier: tier.id } : { error: `Your team has no tier called "${t}"` };
+      const read = parseTierNames(t, tiers);
+      return Array.isArray(read) ? setItemTiers(p, read, tiers) : read;
     }
     case "price": {
       const amount = t ? parseMoneyText(t) : 0;
@@ -195,8 +212,8 @@ export function editLibrary(items: readonly Product[], edits: readonly LibraryCe
     // A new row is filed by the first name it's given.
     if (e.field === "name" && !p.name && !r.itemType && r.category === "accessory") r.category = guessCategory(r.name) ?? r.category;
     const done = unnamed ? { ...r, name: brandModel(r) || p.name } : r;
-    const moved = done.budgetTier !== p.budgetTier || libraryGroup(done).key !== libraryGroup(p).key;
-    next.set(e.id, moved && done.tierRank !== undefined ? { ...done, tierRank: undefined } : done);
+    const moved = libraryGroup(done).key !== libraryGroup(p).key;
+    next.set(e.id, moved ? { ...withTierIds(done), tierRanks: undefined } : done);
   }
   return { items: items.map((p) => next.get(p.id)!), changed: items.filter((p) => next.get(p.id) !== p).map((p) => p.id), error };
 }

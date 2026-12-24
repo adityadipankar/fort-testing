@@ -6,6 +6,7 @@ import {
   libraryCellText,
   libraryDuplicates,
   libraryReadiness,
+  itemTiers,
   orderTier,
   suggestTierPicks,
   type LibraryCellEdit,
@@ -17,7 +18,7 @@ import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { MergeLibraryDialog } from "./MergeLibraryDialog";
 import { api, newId } from "../api";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
-import { LibraryGrid, type GridSection, type GridSort } from "../library/LibraryGrid";
+import { LibraryGrid, type GridSection, type GridSort, type TierPlace } from "../library/LibraryGrid";
 import { libraryItemPath } from "../library/libraryNews";
 import { useLibrary } from "../library/useLibrary";
 import { linkProps, navigate } from "../router";
@@ -26,6 +27,7 @@ import { useRiggCatalog } from "../ui/catalogFacts";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon, type IconName } from "../ui/Icon";
 import { SaveStatus } from "../ui/SaveStatus";
+import { Select } from "../ui/Select";
 import { toast } from "../ui/Toast";
 import { PriceListImport } from "./PriceListImport";
 
@@ -72,6 +74,8 @@ export function LibraryView() {
   const [sort, setSort] = useState<GridSort | null>(null);
   const [grouped, toggleGrouped] = useKept(GROUP_KEY, false);
   const [costs, toggleCosts] = useKept(COSTS_KEY, true);
+  // Grouped by type: show one tier alone, to put it in order.
+  const [onlyTier, setOnlyTier] = useState("");
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; ids: string[] } | null>(null);
   const [merging, setMerging] = useState<Product[] | null>(null);
   const [importing, setImporting] = useState(false);
@@ -116,6 +120,7 @@ export function LibraryView() {
   // ── Which rows, in which order ─────────────────────────────────────────
   // Worked out when the view changes, not on every edit: a row keeps its place while someone works on it.
   const byKind = grouped || filter === "picks";
+  const one = byKind ? tiers.find((t) => t.id === onlyTier) : undefined;
   const layout = useMemo((): { key: string; ids: string[] }[] => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const hit = (p: Product) => {
@@ -138,22 +143,32 @@ export function LibraryView() {
     if (filter === "duplicates") return duplicates.map((g) => ({ key: `dup:${g[0]!.id}`, ids: ids(g) })).filter((g) => g.ids.length);
     const pool = filter === "untyped" ? ready.untyped : filter === "unpriced" ? ready.unpriced : filter === "stale" ? ready.stale : filter === "discontinued" ? discontinued : named;
     if (!byKind) return [{ key: "", ids: ids(pool) }];
-    const inPool = new Set(pool.map((p) => p.id));
+    const inPool = new Set((one ? pool.filter((p) => itemTiers(p, tiers).includes(one)) : pool).map((p) => p.id));
     return (filter === "picks" ? ready.missing : ready.groups).map((g) => ({ key: g.key, ids: ids(g.items.filter((p) => inPool.has(p.id))) })).filter((g) => g.ids.length);
-  }, [q, filter, sort, byKind, loads, !items]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, filter, sort, byKind, one?.id, loads, !items]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Rows added since then, at the end. */
   const [fresh, setFresh] = useState<string[]>([]);
-  /** Items of a kind that share a tier, in the team's order: what autofill tries first. */
+  /** Items of a kind that share a tier, in the team's order: what a flowmap tries first. */
   const places = useMemo(() => {
-    const out = new Map<string, { at: number; ids: string[]; tier: string }>();
+    const out = new Map<string, TierPlace[]>();
     for (const g of ready.groups)
       if (g.known)
-        for (const t of tiers) {
-          const ids = (g.order[t.id] ?? []).map((p) => p.id);
-          if (ids.length > 1) ids.forEach((id, at) => out.set(id, { at, ids, tier: t.name }));
+        for (const tier of tiers) {
+          const ids = (g.order[tier.id] ?? []).map((p) => p.id);
+          if (ids.length > 1) ids.forEach((id, at) => out.set(id, [...(out.get(id) ?? []), { at, ids, tier }]));
         }
     return out;
   }, [ready.groups, tiers]);
+  /** The tier each row is listed under: the one shown alone, else the item's lowest. */
+  const orderIn = useMemo(() => {
+    const out = new Map<string, TierPlace>();
+    for (const p of named) {
+      const under = one ?? itemTiers(p, tiers)[0];
+      const place = places.get(p.id)?.find((x) => x.tier.id === under?.id);
+      if (place) out.set(p.id, place);
+    }
+    return out;
+  }, [named, places, one, tiers]);
   // Grouped by type, each tier's items sit together in that order, unless a column is sorted.
   // Then the tier sits beside the name, so the order can be read without scrolling sideways.
   const fields = useMemo(() => {
@@ -173,7 +188,8 @@ export function LibraryView() {
       if (key.startsWith("dup:")) return [{ key, items: list, head: <DuplicateHead items={list} onMerge={viewerSeat ? undefined : () => setMerging(list)} /> }];
       const g = groups.get(key);
       if (g && inOrder) {
-        const at = new Map(tiers.flatMap((t) => g.order[t.id] ?? []).map((p, i) => [p.id, i]));
+        const at = new Map<string, number>();
+        for (const p of (one ? [one] : tiers).flatMap((t) => g.order[t.id] ?? [])) if (!at.has(p.id)) at.set(p.id, at.size);
         list.sort((a, b) => (at.get(a.id) ?? at.size) - (at.get(b.id) ?? at.size));
       }
       return [{ key, items: list, head: key ? g ? <GroupHead group={g} tiers={tiers} /> : <strong>{libraryCellText(list[0]!, "type", tiers)}</strong> : undefined }];
@@ -183,7 +199,7 @@ export function LibraryView() {
     if (!added.length) return out;
     if (out.length === 1 && !out[0]!.key) return [{ ...out[0]!, items: [...out[0]!.items, ...added] }];
     return [...out, { key: "new", items: added, head: layout.some((g) => g.key) ? <strong>New items</strong> : undefined }];
-  }, [layout, fresh, items, ready.groups, tiers, viewerSeat, inOrder]);
+  }, [layout, fresh, items, ready.groups, tiers, viewerSeat, inOrder, one]);
   const shownCount = sections.reduce((n, s) => n + s.items.length, 0);
 
   // ── Edits ──────────────────────────────────────────────────────────────
@@ -197,13 +213,12 @@ export function LibraryView() {
     },
     [tiers, lib.change], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  /** Put an item at a place in its tier's order. */
-  const place = (id: string, to: number) => {
-    const p = places.get(id);
+  /** Put an item at a place in a tier's order. */
+  const place = (id: string, to: number, p = orderIn.get(id)) => {
     if (!p || to === p.at || to < 0 || to >= p.ids.length) return;
     const ids = p.ids.filter((x) => x !== id);
     ids.splice(to, 0, id);
-    const r = orderTier(latest.current, ids);
+    const r = orderTier(latest.current, p.tier.id, ids, tiers);
     lib.change(r.items, r.changed);
   };
   const blank = (): Product => ({ ...Product.parse({ id: newId("pd"), name: "-", category: "accessory", unitPrice: { amount: 0, currency } }), name: "" });
@@ -248,26 +263,26 @@ export function LibraryView() {
     const list = (items ?? []).filter((p) => ids.includes(p.id));
     const p = list[0];
     if (!p) return [];
-    const one = list.length === 1;
-    const twins = one ? duplicates.find((g) => g.some((x) => x.id === p.id)) : undefined;
-    const all = one ? "" : ` ${list.length} items`;
-    const spot = one ? places.get(p.id) : undefined;
+    const single = list.length === 1;
+    const twins = single ? duplicates.find((g) => g.some((x) => x.id === p.id)) : undefined;
+    const all = single ? "" : ` ${list.length} items`;
+    const spots = single ? (places.get(p.id) ?? []) : [];
     return [
-      ...(one ? [{ label: "Open item", icon: "pencil" as const, onSelect: () => void lib.flush().then(() => navigate(libraryItemPath(p.id))) }] : []),
-      ...(spot
-        ? [
-            ...(spot.at > 0 ? [{ label: `Make first choice in ${spot.tier}`, onSelect: () => place(p.id, 0) }, { label: `Move up in ${spot.tier}`, icon: "arrowUp" as const, onSelect: () => place(p.id, spot.at - 1) }] : []),
-            ...(spot.at < spot.ids.length - 1 ? [{ label: `Move down in ${spot.tier}`, icon: "arrowDown" as const, onSelect: () => place(p.id, spot.at + 1) }] : []),
-            "separator" as const,
-          ]
-        : []),
+      ...(single ? [{ label: "Open item", icon: "pencil" as const, onSelect: () => void lib.flush().then(() => navigate(libraryItemPath(p.id))) }] : []),
+      ...spots.flatMap((spot): MenuItem[] => [
+        ...(spot.at > 0 ? [{ label: `Make first choice in ${spot.tier.name}`, onSelect: () => place(p.id, 0, spot) }] : []),
+        // One step at a time only in the tier the rows are in order of.
+        ...(spot.at > 0 && spot === orderIn.get(p.id) ? [{ label: `Move up in ${spot.tier.name}`, icon: "arrowUp" as const, onSelect: () => place(p.id, spot.at - 1, spot) }] : []),
+        ...(spot.at < spot.ids.length - 1 && spot === orderIn.get(p.id) ? [{ label: `Move down in ${spot.tier.name}`, icon: "arrowDown" as const, onSelect: () => place(p.id, spot.at + 1, spot) }] : []),
+      ]),
+      ...(spots.length ? ["separator" as const] : []),
       list.every((x) => x.discontinued)
         ? { label: `Mark${all} as current`, onSelect: () => setDiscontinued(ids, false) }
         : { label: `Mark${all} discontinued`, icon: "discontinued", onSelect: () => setDiscontinued(ids, true) },
-      one
+      single
         ? { label: twins ? `Merge with ${count(twins.length - 1, "duplicate")}…` : "Merge with…", icon: "join", disabled: !twins && named.length < 2, onSelect: () => setMerging(twins ?? [p]) }
         : { label: `Merge${all}…`, icon: "join", disabled: list.length > 50, onSelect: () => setMerging(list) },
-      ...(one && keptOut && p.brand && p.model
+      ...(single && keptOut && p.brand && p.model
         ? [keptOut.has(p.id) ? { label: "Share with the Rigg catalog", icon: "share" as const, onSelect: () => void setKeepOut(p, false) } : { label: "Keep out of the Rigg catalog", icon: "lock" as const, onSelect: () => void setKeepOut(p, true) }]
         : []),
       "separator",
@@ -351,6 +366,16 @@ export function LibraryView() {
           <Icon name="group" size="sm" />
           Group by type
         </button>
+        {byKind && filter !== "duplicates" && (
+          <Select className="lib-only" aria-label="Tier to show" title="Show one tier alone to put its items in order" value={one?.id ?? ""} onChange={(e) => setOnlyTier(e.target.value)}>
+            <option value="">All tiers</option>
+            {tiers.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </Select>
+        )}
         <button type="button" className={`btn${costs ? " on" : ""}`} aria-pressed={costs} onClick={toggleCosts} title="Show or hide cost and labor hours. Clients never see them.">
           <Icon name="chart" size="sm" />
           {costs ? "Hide costs" : "Show costs"}
@@ -378,6 +403,7 @@ export function LibraryView() {
         staleDays={staleDays}
         readOnly={viewerSeat}
         places={places}
+        orderIn={orderIn}
         onPlace={inOrder ? place : undefined}
         sort={sort}
         onSort={(f) => setSort((s) => (s?.field !== f ? { field: f, down: false } : s.down ? null : { field: f, down: true }))}

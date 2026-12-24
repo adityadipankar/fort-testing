@@ -955,6 +955,8 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .product-btn .sku { font-family: var(--font-mono); font-weight: var(--weight-semibold); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); }
 /* A device's budget tiers (editor/TierAlternatives.tsx) and the BOM's tier switch. */
 .tier-fill { display: flex; flex-direction: column; gap: var(--gap-xs); margin-top: var(--gap-sm); }
+.tier-chips { display: flex; flex-wrap: wrap; gap: var(--gap-xs); }
+.tier-chips .filter-chip { max-width: 100%; padding: 0 var(--inset-md); background: none; font-family: inherit; }
 .tier-add { justify-self: start; margin-left: calc(-1 * var(--inset-md)); }
 /* The device's tiers, switched like the BOM's, in a row of their own right above the product. Long names shorten. */
 .tier-head { margin-bottom: var(--gap-sm); }
@@ -1688,6 +1690,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .choice-content { overflow: auto; }
 .choice-list { display: flex; flex-direction: column; gap: var(--gap-xl); padding: var(--inset-xl); }
 .choice-all, .choice-room-head { display: flex; align-items: center; gap: var(--gap-md); flex-wrap: wrap; }
+.choice-about { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-popover-sm)), 1fr)); gap: var(--gap-sm) var(--gap-lg); margin: 0; }
+.choice-about dt { font-weight: var(--weight-medium); }
+.choice-about dd { margin: 0; color: var(--text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 .choice-room { display: flex; flex-direction: column; gap: var(--gap-lg); }
 .choice-room-head h2 { margin: 0; }
 .choice-item { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -1778,6 +1783,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .pricing-rows { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-sm); }
 .pricing-block .input.pricing-num { width: calc(var(--space-11) + var(--space-8)); text-align: right; }
 .pricing-block .input.pricing-name { width: calc(var(--space-12) + var(--space-8)); }
+.pricing-tier { width: 100%; }
 .pricing-add { margin-left: calc(-1 * var(--inset-md)); }
 .pricing-note { margin-top: calc(-1 * var(--gap-sm)); }
 .pricing-note.warn { color: var(--text-warning); }
@@ -2393,7 +2399,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .lib-grid .col-name { width: var(--size-popover-sm); }
 .lib-grid .col-type { width: var(--size-field-min-w); }
 .lib-grid .col-brand, .lib-grid .col-model, .lib-grid .col-sku, .lib-grid .col-source { width: calc(var(--size-popover-sm) / 2); }
-.lib-grid .col-tier, .lib-grid .col-cost, .lib-grid .col-price, .lib-grid .col-margin, .lib-grid .col-hours, .lib-grid .col-quantity, .lib-grid .col-updated { width: calc(var(--size-popover-sm) / 2.25); }
+.lib-grid .col-tier { width: var(--size-popover-sm); }
+.lib-grid .col-cost, .lib-grid .col-price, .lib-grid .col-margin, .lib-grid .col-hours, .lib-grid .col-quantity, .lib-grid .col-updated { width: calc(var(--size-popover-sm) / 2.25); }
 .lib-grid .col-size, .lib-grid .col-unit { width: var(--space-12); }
 .lib-sort { display: inline-flex; align-items: center; gap: var(--gap-xs); width: 100%; height: 100%; padding: 0 var(--inset-sm); border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; }
 .num > .lib-sort { justify-content: flex-end; }
@@ -2415,6 +2422,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .lib-name .icon { flex: none; }
 .lib-guess { color: var(--text-tertiary); }
 .lib-tier { display: inline-flex; padding: 0 var(--inset-xs); border-radius: var(--radius-sm); background: var(--bg-selected); color: var(--text-selected); font-weight: var(--weight-medium); }
+.lib-tier + .lib-tier { margin-left: var(--gap-xs); }
 .lib-place { margin-left: var(--gap-xs); font-variant-numeric: tabular-nums; }
 /* The row number turns into a handle on rows that can be put in order. */
 .lib-grip { display: none; place-items: center; width: 100%; height: 100%; color: var(--icon-default); cursor: grab; touch-action: none; }

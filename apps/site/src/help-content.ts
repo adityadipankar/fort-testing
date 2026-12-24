@@ -681,7 +681,7 @@ export const ARTICLES: Article[] = [
         "Pick the **Header row**, then match each **Column in the file** to a field, such as **Model** and **Sell price**. Click **Review changes**.",
         "Check what's new, what changed and what's skipped, then click **Update catalog**.",
       ] },
-      { p: "The catalog works like a spreadsheet. Click a cell to change it, or paste rows from Excel. Set **Tier** to file an item under a budget tier; any number of items can share one. Click **Group by type** to see comparable items together, and drag them into the order you prefer. Rigg fills a tier with the first one that fits, and the BOM lists them in that order." },
+      { p: "The catalog works like a spreadsheet. Click a cell to change it, or paste rows from Excel. Set **Tiers** to put an item in one or more budget tiers, such as Essential and Standard. Click **Group by type** to see comparable items together, choose a tier, and drag its items into the order you prefer. When you add a kind of device to a flowmap, such as a 43-inch display, Rigg fills each tier with the first item that fits. If a tier has nothing of that kind, the flowmap says the device needs a pick." },
       { shot: "library" },
       { shot: "import-columns" },
       { shot: "import-review" },

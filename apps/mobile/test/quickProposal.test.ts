@@ -104,14 +104,14 @@ describe("a budget proposal on the phone", () => {
     const line = quoteLines(design, "standard", pricing).lines.find((l) => /display/.test(l.name))!;
     const edited = editQuoteLine(design, line, { brand: "Sony", model: "BZ35", unitPrice: { amount: 123400, currency: "USD" } }, pricing);
     const out = quoteLineForLibrary(edited, line, "standard", undefined, () => "lib_sony")!;
-    expect(out.item).toMatchObject({ id: "lib_sony", brand: "Sony", budgetTier: "standard", itemType: line.productId });
+    expect(out.item).toMatchObject({ id: "lib_sony", brand: "Sony", tierIds: ["standard"], itemType: line.productId });
     expect(out.item.priceBasis).toBeUndefined();
     expect(quoteLines(out.design, "standard", pricing).lines.find((l) => l.model === "BZ35")).toMatchObject({ productId: "lib_sony", estimated: false });
     await store.api().saveLibraryItems([out.item]);
-    expect((await store.api().library()).find((p) => p.id === "lib_sony")?.budgetTier).toBe("standard");
+    expect((await store.api().library()).find((p) => p.id === "lib_sony")?.tierIds).toEqual(["standard"]);
     // Saved again: only what the list can change is changed on the library's copy.
-    const held = { ...out.item, tierRank: 2, notes: "Wall mount included" };
-    expect(quoteLineForLibrary(out.design, { productId: "lib_sony" }, "premium", held, id)!.item).toMatchObject({ tierRank: 2, notes: "Wall mount included", budgetTier: "standard" });
+    const held = { ...out.item, tierRanks: { standard: 2 }, notes: "Wall mount included" };
+    expect(quoteLineForLibrary(out.design, { productId: "lib_sony" }, "premium", held, id)!.item).toMatchObject({ tierRanks: { standard: 2 }, notes: "Wall mount included", tierIds: ["standard"] });
 
     const next = await createFromSketch(store, roomId, { roomType: "meeting", tiers: [], paper: "A4" });
     const o = store.getState().options[next.optionId]!.option;

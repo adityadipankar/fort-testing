@@ -1,6 +1,7 @@
 import {
   LIBRARY_COMPUTED,
   LIBRARY_FIELD_LABEL,
+  itemTiers,
   formatMoney,
   guessScreenInches,
   libraryCellText,
@@ -10,6 +11,7 @@ import {
   parseClipboardTable,
   priceAge,
   priceAgeText,
+  tierNames,
   tableToClipboard,
   type LibraryCellEdit,
   type LibraryField,
@@ -47,14 +49,24 @@ export interface GridSort {
   down: boolean;
 }
 
+/** Where an item stands among others of its kind in one of its tiers (from 0). */
+export interface TierPlace {
+  tier: TeamTier;
+  at: number;
+  /** Every item of the kind in that tier, in order. */
+  ids: string[];
+}
+
 interface Props {
   sections: GridSection[];
   fields: readonly LibraryField[];
   tiers: readonly TeamTier[];
   staleDays: number;
   readOnly: boolean;
-  /** Where items that share a tier with others of their kind stand in its order (from 0). */
-  places: ReadonlyMap<string, { at: number; ids: string[]; tier: string }>;
+  /** The places items have in each tier they share with others of their kind. */
+  places: ReadonlyMap<string, readonly TierPlace[]>;
+  /** The one of them that dragging a row changes. */
+  orderIn: ReadonlyMap<string, TierPlace>;
   /** Drag an item to another place in its tier's order. Left out while the rows aren't in that order. */
   onPlace?: (id: string, to: number) => void;
   sort: GridSort | null;
@@ -87,6 +99,8 @@ interface Pos {
 interface Choice {
   label: string;
   value: string;
+  /** Ticked already, where a cell holds several. */
+  checked?: boolean;
 }
 
 const NUMERIC = new Set<LibraryField>(["size", "cost", "price", "hours", "margin", "quantity"]);
@@ -203,9 +217,17 @@ export function LibraryGrid(p: Props) {
   const choices = useMemo((): Choice[] => {
     if (!editing || !field) return [];
     const same = (list: string[]) => list.map((x) => ({ label: x, value: x }));
+    if (field === "tier") {
+      // One or more: a pick from the open list adds or takes away a tier; typing finds one for the last name typed.
+      const names = editing.text.split(",").map((x) => x.trim()).filter(Boolean);
+      const has = (t: TeamTier) => names.some((n) => n.toLowerCase() === t.name.toLowerCase());
+      if (!editing.typed) return tiers.map((t) => ({ label: t.name, checked: has(t), value: tierNames(tiers.filter((x) => (x === t ? !has(x) : has(x)))) }));
+      const last = editing.text.split(",").at(-1)!.trim().toLowerCase();
+      const before = editing.text.split(",").slice(0, -1).map((x) => x.trim()).filter(Boolean);
+      return tiers.filter((t) => t.name.toLowerCase().includes(last)).map((t) => ({ label: t.name, checked: has(t), value: [...before, t.name].join(", ") }));
+    }
     const all =
       field === "type" ? same(libraryTypeChoices())
-      : field === "tier" ? [...same(tiers.map((t) => t.name)), { label: "No tier", value: "" }]
       : field === "unit" ? [{ label: "Each", value: "ea" }, { label: "Meter", value: "m" }]
       : field === "brand" ? same(brands)
       : [];
@@ -396,7 +418,11 @@ export function LibraryGrid(p: Props) {
   // ── Dragging a row to another place in its tier ─────────────────────────
   const [moving, setMoving] = useState<{ id: string; over: string | null } | null>(null);
   /** The place the dragged row would take when let go on this one. */
-  const placeOn = (id: string) => (moving && moving.id !== id && p.places.get(moving.id)?.ids.includes(id) ? p.places.get(id)!.at : null);
+  const placeOn = (id: string) => {
+    if (!moving || moving.id === id) return null;
+    const [from, to] = [p.orderIn.get(moving.id), p.orderIn.get(id)];
+    return from && to && from.tier.id === to.tier.id && from.ids.includes(id) ? to.at : null;
+  };
 
   /** The row under the pointer, when the dragged one can go there. */
   const under = (x: number, y: number) => {
@@ -439,9 +465,16 @@ export function LibraryGrid(p: Props) {
         return guess ? <span className={x.screenInches ? "" : "lib-guess"}>{guess}"</span> : "";
       }
       case "tier": {
-        const name = libraryCellText(x, f, tiers);
-        const place = p.places.get(x.id);
-        return name && <span className="lib-tier">{name}{place && <span className="lib-place">{place.at + 1}</span>}</span>;
+        const places = p.places.get(x.id);
+        return itemTiers(x, tiers).map((t) => {
+          const place = places?.find((q) => q.tier.id === t.id);
+          return (
+            <span key={t.id} className="lib-tier">
+              {t.name}
+              {place && <span className="lib-place">{place.at + 1}</span>}
+            </span>
+          );
+        });
       }
       case "price":
         return x.unitPrice.amount ? formatMoney(x.unitPrice) : "";
@@ -457,7 +490,7 @@ export function LibraryGrid(p: Props) {
   };
   const tip = (x: Product, f: LibraryField): string | undefined => {
     if (f === "name") return x.discontinued ? `${x.name} (discontinued)` : x.name;
-    if (f === "tier" && p.places.has(x.id)) return `Choice ${p.places.get(x.id)!.at + 1} of ${p.places.get(x.id)!.ids.length} in ${p.places.get(x.id)!.tier}`;
+    if (f === "tier" && p.places.has(x.id)) return p.places.get(x.id)!.map((q) => `Choice ${q.at + 1} of ${q.ids.length} in ${q.tier.name}`).join("\n");
     if (f === "updated") return x.priceUpdatedAt && new Date(x.priceUpdatedAt).toLocaleString();
     if (f === "type" && !libraryType(x).sure) return x.itemType || readOnly ? undefined : "Worked out from the name and category. Pick a type to set it.";
     return libraryCellText(x, f, tiers) || undefined;
@@ -482,7 +515,7 @@ export function LibraryGrid(p: Props) {
             onKeyDown={onEditorKey}
             onBlur={() => commit()}
           />
-          {choices.length > 0 && <Choices choices={choices} pick={pick} current={STRICT.has(f) ? libraryCellText(x, f, tiers) : undefined} cell={() => wrap.current?.querySelector(`[data-cell="${r}:${c}"]`) ?? null} onPick={(v) => commit(undefined, v)} />}
+          {choices.length > 0 && <Choices choices={choices} pick={pick} current={STRICT.has(f) ? libraryCellText(x, f, tiers) : undefined} cell={() => wrap.current?.querySelector(`[data-cell="${r}:${c}"]`) ?? null} onPick={(v) => (f === "tier" && !editing.typed ? setEditing({ ...editing, text: v }) : commit(undefined, v))} />}
         </td>
       );
     return (
@@ -548,12 +581,12 @@ export function LibraryGrid(p: Props) {
                 </tr>
               );
             const { item, r } = row;
-            const canMove = !readOnly && !!p.onPlace && p.places.has(item.id);
+            const canMove = !readOnly && !!p.onPlace && p.orderIn.has(item.id);
             const dropAt = moving?.over === item.id ? placeOn(item.id) : null;
             return (
               <Fragment key={item.id}>
                 <tr
-                  className={`${range && wholeRows && r >= range.r0 && r <= range.r1 ? "row-on" : ""} ${item.discontinued ? "lib-discontinued" : ""}${canMove ? " lib-movable" : ""}${moving?.id === item.id ? " lib-moving" : ""}${dropAt === null ? "" : dropAt < p.places.get(moving!.id)!.at ? " drop-before" : " drop-after"}`}
+                  className={`${range && wholeRows && r >= range.r0 && r <= range.r1 ? "row-on" : ""} ${item.discontinued ? "lib-discontinued" : ""}${canMove ? " lib-movable" : ""}${moving?.id === item.id ? " lib-moving" : ""}${dropAt === null ? "" : dropAt < p.orderIn.get(moving!.id)!.at ? " drop-before" : " drop-after"}`}
                   data-item={item.id}
                   aria-rowindex={r + 1}
                   onContextMenu={(e) => {
@@ -567,7 +600,7 @@ export function LibraryGrid(p: Props) {
                     {canMove && (
                       <span
                         className="lib-grip"
-                        title={moving ? undefined : `Drag to change the order in ${p.places.get(item.id)!.tier}`}
+                        title={moving ? undefined : `Drag to change the order in ${p.orderIn.get(item.id)!.tier.name}`}
                         onMouseDown={(e) => (e.preventDefault(), e.stopPropagation())}
                         onPointerDown={(e) => {
                           if (e.button !== 0) return;
@@ -624,6 +657,7 @@ export function LibraryGrid(p: Props) {
 
 /** The list under a cell being edited. It floats over the grid, so the grid's edge doesn't cut it off. */
 function Choices({ choices, pick, current, cell, onPick }: { choices: Choice[]; pick: number; current?: string; cell: () => Element | null; onPick: (value: string) => void }) {
+  const isOn = (x: Choice) => x.checked ?? (current !== undefined && x.value === current);
   const [box, setBox] = useState<DOMRect | null>(null);
   const list = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
@@ -648,7 +682,7 @@ function Choices({ choices, pick, current, cell, onPick }: { choices: Choice[]; 
           key={x.label}
           role="option"
           aria-selected={i === pick}
-          data-current={current !== undefined && x.value === current ? "" : undefined}
+          data-current={isOn(x) ? "" : undefined}
           className={i === pick ? "on" : ""}
           onMouseDown={(e) => {
             e.preventDefault();
@@ -656,7 +690,7 @@ function Choices({ choices, pick, current, cell, onPick }: { choices: Choice[]; 
           }}
         >
           <span className="grow ellipsis">{x.label}</span>
-          {current !== undefined && x.value === current && <Icon name="check" size="xs" />}
+          {isOn(x) && <Icon name="check" size="xs" />}
         </li>
       ))}
     </ul>,

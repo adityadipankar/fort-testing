@@ -16,6 +16,7 @@ import { acceptLibraryChanges, libraryChanges, takeAttributes, type LibraryAttri
   holdPins,
   pinAttached,
   productLookup,
+  needsPickIssues,
   validateDesign,
   type OptionStatus,
   type Comment,
@@ -434,7 +435,8 @@ export function useEditor(optionId: string, kind: "flowmap" | "bom" = "flowmap")
     const seen = new Set<string>();
     return [...Object.values(designProducts ?? {}), ...library, ...ITEM_TYPES, ...CABLE_TYPES].filter((p) => !seen.has(p.id) && seen.add(p.id));
   }, [designProducts, library]);
-  const issues = useMemo(() => (design ? validateDesign(design, lookup) : []), [design, lookup]);
+  const tiers = option?.pricing?.tiers;
+  const issues = useMemo(() => (design ? [...validateDesign(design, lookup), ...needsPickIssues(design, { tiers })] : []), [design, lookup, tiers]);
 
   /** Save a product (with its current details) to the team's library, or update the library's copy. */
   const saveToLibrary = useCallback(

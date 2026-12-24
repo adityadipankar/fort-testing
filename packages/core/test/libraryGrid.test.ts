@@ -8,6 +8,15 @@ import {
   libraryGroup,
   libraryPastedRows,
   libraryReadiness,
+  needsPick,
+  applyKindFills,
+  itemTiers,
+  itemTypeOf,
+  kindChoice,
+  kindFills,
+  mergeLibraryItems,
+  setItemTiers,
+  withTierIds,
   libraryGroups,
   linePicks,
   orderTier,
@@ -35,15 +44,16 @@ describe("library groups", () => {
   });
 
   it("counts what still needs doing", () => {
-    const items = [item("a", { budgetTier: "standard" }), item("b"), item("c", { name: "Thing", category: "accessory", unitPrice: { amount: 0, currency: "USD" } }), item("old", { discontinued: true })];
+    const items = [item("a", { tierIds: ["standard"] }), item("b"), item("c", { name: "Thing", category: "accessory", unitPrice: { amount: 0, currency: "USD" } }), item("old", { discontinued: true })];
     const r = libraryReadiness(items, T);
     expect(r.missing).toHaveLength(1);
     expect(r.missing[0]!.missing.map((t) => t.id)).toEqual(["essential", "premium"]);
     expect(r.untyped.map((p) => p.id)).toEqual(["c"]);
     expect(r.unpriced.map((p) => p.id)).toEqual(["c"]);
-    expect(r.picked).toBe(1);
+    // The first choice in Standard for each kind: nobody filed the accessory, so it counts as Standard too.
+    expect(r.picked).toBe(2);
     // Every item picked: nothing left to choose from.
-    expect(libraryReadiness([item("a", { budgetTier: "standard" }), item("b", { budgetTier: "premium" })], T).missing).toEqual([]);
+    expect(libraryReadiness([item("a", { tierIds: ["standard"] }), item("b", { tierIds: ["premium"] })], T).missing).toEqual([]);
   });
 
   it("suggests picks by price only where nobody chose", () => {
@@ -51,7 +61,7 @@ describe("library groups", () => {
     const picks = suggestTierPicks(libraryGroups([at("mid", 2000), at("low", 1000), at("top", 9000), at("near", 2100)], T), T);
     expect([picks.get("low"), picks.get("top"), picks.size]).toEqual(["essential", "premium", 3]);
     expect(suggestTierPicks(libraryGroups([at("a", 1), at("b", 2)], T), T).size).toBe(0);
-    expect(suggestTierPicks(libraryGroups([at("a", 1, { budgetTier: "premium" }), at("b", 2), at("c", 3)], T), T).size).toBe(0);
+    expect(suggestTierPicks(libraryGroups([at("a", 1, { tierIds: ["premium"] }), at("b", 2), at("c", 3)], T), T).size).toBe(0);
   });
 });
 
@@ -62,7 +72,7 @@ describe("library cells", () => {
     expect(set("type", '75" display').items[0]).toMatchObject({ category: "display", itemType: "type_display_75" });
     expect(set("type", "Cameras").items[0]).toMatchObject({ category: "camera", itemType: undefined });
     expect(set("size", '86"').items[0]!.screenInches).toBe(86);
-    expect(set("tier", "premium").items[0]!.budgetTier).toBe("premium");
+    expect(set("tier", "premium").items[0]!.tierIds).toEqual(["premium"]);
     expect(set("price", "$1,299.50").items[0]!.unitPrice).toEqual({ amount: 129950, currency: "USD" });
     expect(set("hours", "1.5 h").items[0]!.labourHours).toBe(1.5);
   });
@@ -107,23 +117,23 @@ describe("library cells", () => {
   });
 
   it("lets many items of a kind share a tier, new ones after those in order", () => {
-    const items = [item("a", { budgetTier: "premium", tierRank: 0 }), item("b", { budgetTier: "essential", tierRank: 3 }), item("other", { name: '75" display', budgetTier: "premium", tierRank: 0 })];
+    const items = [item("a", { tierIds: ["premium"], tierRanks: { ["premium"]: 0 } }), item("b", { tierIds: ["essential"], tierRanks: { ["essential"]: 3 } }), item("other", { name: '75" display', tierIds: ["premium"], tierRanks: { ["premium"]: 0 } })];
     const r = editLibrary(items, [{ id: "b", field: "tier", text: "Premium" }], T);
-    expect(r.items.map((p) => [p.budgetTier, p.tierRank])).toEqual([["premium", 0], ["premium", undefined], ["premium", 0]]);
+    expect(r.items.map((p) => [p.tierIds, p.tierRanks])).toEqual([[["premium"], { premium: 0 }], [["premium"], undefined], [["premium"], { premium: 0 }]]);
     expect(r.changed).toEqual(["b"]);
     // Moved into another kind: it keeps its tier, and goes last there.
     const moved = editLibrary(items, [{ id: "other", field: "type", text: '65" display' }], T);
     expect(tierOrder(moved.items, "premium").map((p) => p.id)).toEqual(["a", "other"]);
     // An edit that has nothing to do with tiers leaves the order alone.
-    expect(editLibrary(items, [{ id: "a", field: "price", text: "5" }], T).items[0]!.tierRank).toBe(0);
+    expect(editLibrary(items, [{ id: "a", field: "price", text: "5" }], T).items[0]!.tierRanks).toEqual({ premium: 0 });
   });
 
   it("puts a tier in order", () => {
-    const items = [item("a", { budgetTier: "premium" }), item("b", { budgetTier: "premium", unitPrice: { amount: 5, currency: "USD" } }), item("c", { budgetTier: "premium", unitPrice: { amount: 0, currency: "USD" } })];
+    const items = [item("a", { tierIds: ["premium"] }), item("b", { tierIds: ["premium"], unitPrice: { amount: 5, currency: "USD" } }), item("c", { tierIds: ["premium"], unitPrice: { amount: 0, currency: "USD" } })];
     expect(tierOrder(items, "premium").map((p) => p.id)).toEqual(["b", "a", "c"]);
-    const r = orderTier(items, ["c", "a", "b"]);
+    const r = orderTier(items, "premium", ["c", "a", "b"], T);
     expect(tierOrder(r.items, "premium").map((p) => p.id)).toEqual(["c", "a", "b"]);
-    expect(orderTier(r.items, ["c", "a", "b"]).changed).toEqual([]);
+    expect(orderTier(r.items, "premium", ["c", "a", "b"], T).changed).toEqual([]);
     // The first choice is the first one that can be quoted.
     expect(libraryGroups(r.items, T)[0]!.picks.premium!.id).toBe("a");
   });
@@ -137,7 +147,7 @@ describe("library cells", () => {
 });
 
 describe("filling a flowmap's tiers from the library", () => {
-  const library = [item("ess", { budgetTier: "essential" }), item("std", { budgetTier: "standard" }), item("pre", { budgetTier: "premium" }), item("gone", { name: '75" display', budgetTier: "premium", discontinued: true })];
+  const library = [item("ess", { tierIds: ["essential"] }), item("std", { tierIds: ["standard"] }), item("pre", { tierIds: ["premium"] }), item("gone", { name: '75" display', tierIds: ["premium"], discontinued: true })];
   const design = (product: Product) =>
     RoomDesign.parse({
       id: "d", name: "d", objects: [{ id: "o1", objectType: "display", ref: "DSP-1", name: "Display", productId: product.id, placement: { kind: "room", x: 0, y: 0 } }], products: { [product.id]: product },
@@ -149,17 +159,20 @@ describe("filling a flowmap's tiers from the library", () => {
     expect(fills.map((f) => [f.tier.id, f.product.id])).toEqual([["essential", "ess"], ["premium", "pre"]]);
     const filled = applyTierFill(d, fills);
     expect(filled.tiers!.mine!.alternatives).toEqual({ essential: { productId: "ess" }, premium: { productId: "pre" } });
-    expect(filled.products.pre!.budgetTier).toBeUndefined();
+    expect(filled.products.pre).not.toHaveProperty("tierIds");
     expect(tierFill(filled, library, () => undefined)).toEqual([]);
   });
 
-  it("skips the item already on the drawing and discontinued picks", () => {
-    expect(tierFill(design(item("pre")), library, () => undefined).map((f) => f.tier.id)).toEqual(["essential"]);
+  it("keeps the item already on the drawing where it is the pick, and skips discontinued ones", () => {
+    const d = design(item("pre"));
+    const filled = applyTierFill(d, tierFill(d, library, () => undefined));
+    expect(filled.tiers!.pre!.alternatives).toEqual({ essential: { productId: "ess" }, premium: { productId: "pre" } });
+    expect(needsPick(filled, "premium")).toEqual([]);
     expect(tierFill(design(item("big", { name: '75" display' })), library, () => undefined)).toEqual([]);
   });
 
   it("needs the device to be a pick itself when only the category is known", () => {
-    const loose = [item("x", { name: "Bracket", category: "accessory", budgetTier: "standard" }), item("y", { name: "Fancy bracket", category: "accessory", budgetTier: "premium" })];
+    const loose = [item("x", { name: "Bracket", category: "accessory", tierIds: ["standard"] }), item("y", { name: "Fancy bracket", category: "accessory", tierIds: ["premium"] })];
     expect(tierFill(design(item("z", { name: "Cup", category: "accessory" })), loose, () => undefined)).toEqual([]);
     expect(tierFill(design(loose[0]!), loose, () => undefined).map((f) => f.product.id)).toEqual(["y"]);
   });
@@ -169,11 +182,11 @@ describe("picking another product on a BOM line", () => {
   const port = (name: string, id?: string) => ({ ...(id ? { id } : {}), name, signal: "hdmi", direction: "in" }) as never;
   const base = item("mine", { ports: [port("HDMI 1"), port("HDMI 2")] });
   const library = [
-    item("s1", { budgetTier: "standard", tierRank: 1, ports: [port("IN A"), port("IN B")] }),
-    item("s2", { budgetTier: "standard", tierRank: 0, ports: [port("IN A")] }),
-    item("p1", { budgetTier: "premium", tierRank: 1 }),
-    item("p2", { budgetTier: "premium", tierRank: 0 }),
-    item("old", { budgetTier: "premium", discontinued: true }),
+    item("s1", { tierIds: ["standard"], tierRanks: { ["standard"]: 1 }, ports: [port("IN A"), port("IN B")] }),
+    item("s2", { tierIds: ["standard"], tierRanks: { ["standard"]: 0 }, ports: [port("IN A")] }),
+    item("p1", { tierIds: ["premium"], tierRanks: { ["premium"]: 1 } }),
+    item("p2", { tierIds: ["premium"], tierRanks: { ["premium"]: 0 } }),
+    item("old", { tierIds: ["premium"], discontinued: true }),
   ];
   const dev = (id: string, x: object) => ({ id, objectType: "display", ref: id, name: id, placement: { kind: "room", x: 0, y: 0 }, ...x });
   const cable = (id: string, from: string, to: string) => ({ id, from: { objectId: "src", portId: from }, to: { objectId: "o1", portId: to }, cable: {} });
@@ -191,9 +204,10 @@ describe("picking another product on a BOM line", () => {
   const ids = (tier: string, from = d) => linePicks(from, tier, ["o1"], groups, none).map((x) => [x.product?.id, x.current]);
 
   it("lists the tier's items in the team's order, with what it is now", () => {
-    expect(ids("premium")).toEqual([["p2", false], ["p1", false], [undefined, true]]);
+    expect(ids("premium")).toEqual([["p2", false], ["p1", false], [undefined, false]]);
     expect(ids("standard")).toEqual([["mine", true], ["s2", false], ["s1", false]]);
-    expect(ids("essential")).toEqual([]);
+    // Nothing of this kind in Essential: the drawing's own can still be chosen on purpose.
+    expect(ids("essential")).toEqual([[undefined, false]]);
     expect(linePicks(d, "standard", ["o1"], groups, none).map((x) => x.missingPorts)).toEqual([[], ["HDMI 2"], []]);
   });
 
@@ -201,9 +215,9 @@ describe("picking another product on a BOM line", () => {
     const r = pickForLine(d, "premium", ["o1"], library[2]);
     expect(r.devices.map((o) => o.id)).toEqual(["o1", "o2"]);
     expect(r.design.objects).toEqual(d.objects);
-    expect(r.design.products.p1).not.toHaveProperty("tierRank");
+    expect(r.design.products.p1).not.toHaveProperty("tierRanks");
     expect(ids("premium", r.design)).toEqual([["p2", false], ["p1", true], [undefined, false]]);
-    expect(pickForLine(r.design, "premium", ["o1"], undefined).design.tiers).toEqual({});
+    expect(pickForLine(r.design, "premium", ["o1"], undefined).design.tiers).toEqual({ mine: { alternatives: { premium: { productId: "mine" } } } });
   });
 
   it("changes the drawing in its own tier: cables stay on, other tiers follow", () => {
@@ -214,11 +228,75 @@ describe("picking another product on a BOM line", () => {
     expect(next.connections).toEqual(d.connections);
     expect(next.tiers).toEqual({ s1: { alternatives: { premium: { productId: "p1" } } } });
     // Drawn as what a tier had: that tier is the same as the drawing now.
-    expect(pickForLine(tiered, "standard", ["o1"], library[2]).design.tiers).toEqual({});
+    expect(pickForLine(tiered, "standard", ["o1"], library[2]).design.tiers).toEqual({ p1: { alternatives: { premium: { productId: "p1" } } } });
   });
 
   it("fills a tier with the first in order that has the ports", () => {
-    const fits = [item("x", { budgetTier: "premium", tierRank: 0, ports: [port("IN")] }), item("y", { budgetTier: "premium", tierRank: 1, ports: [port("A"), port("B")] })];
+    const fits = [item("x", { tierIds: ["premium"], tierRanks: { ["premium"]: 0 }, ports: [port("IN")] }), item("y", { tierIds: ["premium"], tierRanks: { ["premium"]: 1 }, ports: [port("A"), port("B")] })];
     expect(tierFill(d, fits, none).map((f) => f.product.id)).toEqual(["y"]);
+    // Nothing has them: the device still needs a pick.
+    expect(tierFill(d, [fits[0]!], none)).toEqual([]);
+  });
+});
+
+describe("items in several tiers", () => {
+  const ids = (p: Product) => itemTiers(p, T).map((t) => t.id);
+  const set = (p: Product, text: string) => editLibrary([p], [{ id: p.id, field: "tier", text }], T);
+
+  it("counts an item nobody filed as Standard, after the ones someone did", () => {
+    const cheap = item("new", { unitPrice: { amount: 1, currency: "USD" } });
+    expect(ids(cheap)).toEqual(["standard"]);
+    expect(ids(item("x", { tierIds: ["gone"] }))).toEqual(["standard"]);
+    expect(tierOrder([cheap, item("std", { tierIds: ["standard"] })], "standard").map((p) => p.id)).toEqual(["std", "new"]);
+  });
+
+  it("reads and writes several in a cell, and never leaves none", () => {
+    const both = set(item("a"), "premium; Essential").items[0]!;
+    expect(ids(both)).toEqual(["essential", "premium"]);
+    expect(libraryCellText(both, "tier", T)).toBe("Essential, Premium");
+    expect(ids(set(both, "").items[0]!)).toEqual(["standard"]);
+    expect(set(both, "Essential, Gold").error).toContain("Gold");
+  });
+
+  it("orders each tier on its own", () => {
+    const items = ["a", "b"].map((id) => item(id, { tierIds: ["essential", "standard"] }));
+    const r = orderTier(orderTier(items, "essential", ["b", "a"], T).items, "standard", ["a", "b"], T).items;
+    expect([tierOrder(r, "essential"), tierOrder(r, "standard")].map((l) => l.map((p) => p.id))).toEqual([["b", "a"], ["a", "b"]]);
+    // Leaving a tier gives up the place in it alone, and a tier the team removed is remembered.
+    const a = setItemTiers({ ...r[0]!, tierIds: [...r[0]!.tierIds!, "gone"] }, ["standard"], T);
+    expect([a.tierIds, a.tierRanks]).toEqual([["standard", "gone"], { standard: 0 }]);
+  });
+
+  it("reads items from when they had one tier", () => {
+    const old = withTierIds(item("a", { budgetTier: "premium", tierRank: 2 }));
+    expect(old).toMatchObject({ tierIds: ["premium"], tierRanks: { premium: 2 } });
+    expect(old).not.toHaveProperty("budgetTier");
+    expect(mergeLibraryItems(item("k", { tierIds: ["essential"] }), [old])).toMatchObject({ tierIds: ["essential"], tierRanks: undefined });
+    expect(mergeLibraryItems(item("k"), [old])).toMatchObject({ tierIds: ["premium"], tierRanks: { premium: 2 } });
+  });
+});
+
+describe("placing a kind of device", () => {
+  const type = itemTypeOf("type_display_65")!;
+  const lookup = (id: string) => (id === type.id ? type : undefined);
+  const placed = RoomDesign.parse({
+    id: "d", name: "d", products: { [type.id]: type },
+    objects: ["o1", "o2"].map((id) => ({ id, objectType: "display", ref: id, name: id, productId: type.id, placement: { kind: "room", x: 0, y: 0 } })),
+  } as never);
+  const library = [item("std", { tierIds: ["standard", "premium"] }), item("ess", { tierIds: ["essential"] }), item("old", { tierIds: ["standard"], tierRanks: { standard: 0 }, discontinued: true })];
+
+  it("takes the first choice in Standard and fills the other tiers", () => {
+    expect(kindChoice(type, library)!.id).toBe("std");
+    const fills = kindFills(placed, library, lookup);
+    expect(fills.map((f) => [f.typeId, f.product.id, f.objects.length])).toEqual([[type.id, "std", 2]]);
+    const d = applyKindFills(placed, fills, library, lookup);
+    expect(d.objects.map((o) => o.productId)).toEqual(["std", "std"]);
+    expect(d.tiers).toEqual({ std: { alternatives: { essential: { productId: "ess" }, premium: { productId: "std" } } } });
+    expect(d.products.std).not.toHaveProperty("tierIds");
+  });
+
+  it("leaves a kind the catalog has nothing for, or that someone filled in, alone", () => {
+    expect(kindFills(placed, [item("ess", { tierIds: ["essential"] })], lookup)).toEqual([]);
+    expect(kindFills({ ...placed, products: { [type.id]: { ...type, brand: "LG" } } }, library, lookup)).toEqual([]);
   });
 });

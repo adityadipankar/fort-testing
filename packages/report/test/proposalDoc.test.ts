@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COVER_PHOTOS, starterTemplateContent, assignCableIds, BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, productLookup, sampleDesign, setAlternative, surveyOnly, type RichNode } from "@signal/core";
+import { COVER_PHOTOS, starterTemplateContent, assignCableIds, BomSheetDoc, ProposalDoc, SAMPLE_PRODUCTS, defaultProposalDoc, keepStandard, productLookup, resolvePricing, sampleDesign, setAlternative, surveyOnly, undecided, type RichNode } from "@signal/core";
 import { bookletOrder, paginateRich, proposalPricedSnapshot, proposalSums, proposalTiers, renderProposal, richHtml, type ProposalDocInput } from "../src";
 import { palette, print } from "@signal/tokens";
 import { fadeLayers } from "../src/report";
@@ -597,13 +597,15 @@ describe("a discount", () => {
 });
 
 describe("budget tiers side by side", () => {
-  const tiered = (doc: Partial<ProposalDoc> = {}, price = 100_000) => {
+  const tiered = (doc: Partial<ProposalDoc> = {}, price = 100_000, settled = true) => {
     const i = input(doc);
     const d = withBom();
     const device = d.objects.find((o) => o.productId && !d.connections.some((c) => c.from.objectId === o.id || c.to.objectId === o.id)) ?? d.objects.find((o) => o.productId)!;
     const base = lookup(device.productId!)!;
     const alt = { ...base, id: "pd_alt", brand: "Acme", model: "Grand 900", unitPrice: { amount: price, currency: "USD" } };
-    i.flowmaps = { o1: { ...i.flowmaps.o1!, design: setAlternative({ ...d, products: { ...d.products, [base.id]: base } }, base.id, "premium", alt) } };
+    const design = setAlternative({ ...d, products: { ...d.products, [base.id]: base } }, base.id, "premium", alt);
+    // The other devices stay the same in Premium, unless nobody decided that yet.
+    i.flowmaps = { o1: { ...i.flowmaps.o1!, design: settled ? keepStandard(design, "premium", ...undecided(design, "premium").map((n) => n.productId)) : design } };
     return i;
   };
   const page = (i: ProposalDocInput) => renderProposal(i).pages.find((p) => p.label.startsWith("Budget tiers"))?.html;
@@ -619,6 +621,34 @@ describe("budget tiers side by side", () => {
     // The proposal's own total stays what's on the drawing.
     expect(proposalPricedSnapshot(i).total).toEqual(proposalPricedSnapshot(tiered()).total);
     expect(proposalTiers(i)!.tiers.map((t) => t.tier.id)).toEqual(["standard", "premium"]);
+  });
+
+  it("holds a tier back while a device in it needs a pick", () => {
+    const i = tiered({ budgetTiers: { show: true } }, undefined, false);
+    const premium = proposalTiers(i)!.tiers.find((t) => t.tier.id === "premium")!;
+    expect(premium.ready).toBe(false);
+    expect(premium.needs).toMatchObject([{ flowmapId: "o1" }]);
+    expect(premium.needs[0]!.products.length).toBeGreaterThan(0);
+    expect(page(i)).toBeUndefined();
+  });
+
+  it("lists only devices that differ in the tiers it shows", () => {
+    const i = tiered({ budgetTiers: { show: true, shown: ["essential", "standard"] } });
+    const f = i.flowmaps.o1!;
+    const other = f.design.objects.find((o) => o.productId && !f.design.tiers![o.productId]?.alternatives.premium?.productId.startsWith("pd_"))!;
+    const cheap = setAlternative(f.design, other.productId!, "essential", { ...lookup(other.productId!)!, id: "pd_cheap", brand: "Acme", model: "Lite 100" });
+    i.flowmaps = { o1: { ...f, design: keepStandard(cheap, "essential", ...undecided(cheap, "essential").map((n) => n.productId)) } };
+    const html = page(i)!;
+    expect(html).toContain("Acme Lite 100");
+    expect(html.match(/<br>Conference Room/g)).toHaveLength(1);
+  });
+
+  it("shows the tiers picked for this proposal, and says what they are", () => {
+    const i = tiered({ budgetTiers: { show: true } });
+    i.pricing = { ...resolvePricing(undefined), tiers: [{ id: "standard", name: "Standard", description: "Reliable, for everyday rooms" }, { id: "premium", name: "Premium" }] };
+    expect(page(i)).toContain("Reliable, for everyday rooms");
+    i.doc = { ...i.doc, budgetTiers: { show: true, shown: ["standard"] } };
+    expect(page(i)).toBeUndefined();
   });
 
   it("prints the link to choose under the tiers, or under the total without them", () => {

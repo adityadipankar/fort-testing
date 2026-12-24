@@ -283,7 +283,7 @@ export interface QuickProposal {
   proposalId: string;
   /** The flowmap is good enough to draw for the client. */
   drawn: boolean;
-  tiers: { id: string; name: string; total: Money | null }[];
+  tiers: { id: string; name: string; description?: string; total: Money | null }[];
 }
 
 export interface RoomSummary extends RoomMeta {

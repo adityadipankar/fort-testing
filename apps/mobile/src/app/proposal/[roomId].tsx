@@ -1,4 +1,4 @@
-import { DEFAULT_ROOM_TYPE, ROOM_TYPES, formatMoney, leadTier, teamTiers, type RoomType } from "@signal/core";
+import { DEFAULT_ROOM_TYPE, MAX_SHOWN_TIERS, ROOM_TYPES, formatMoney, leadTier, teamTiers, type RoomType } from "@signal/core";
 import { ApiError, type QuickProposal } from "@signal/client";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -126,6 +126,7 @@ function Setup({ roomId, draft, onReady }: { roomId: string; draft?: Draft; onRe
   const tiers = kept?.length ? kept : standard ? [standard.id] : [];
   const toggle = (id: string) => {
     const next = tiers.includes(id) ? tiers.filter((t) => t !== id) : [...tiers, id];
+    if (next.length > MAX_SHOWN_TIERS) return Alert.alert(`A proposal shows up to ${MAX_SHOWN_TIERS} tiers`, "Untick one first.");
     // In the team's order, and never none.
     if (next.length) setPicked(offer!.tiers.map((t) => t.id).filter((t) => next.includes(t)));
   };
@@ -215,7 +216,10 @@ function Setup({ roomId, draft, onReady }: { roomId: string; draft?: Draft; onRe
                   accessibilityLabel={`${several ? t.name : "Budget estimate"}, ${total}`}
                 >
                   {several && <View style={[st.box, on && st.boxOn]}>{on && <Icon name="check" size={size["icon-sm"]} color={colors.onBrand} strokeWidth={2.4} />}</View>}
-                  <Text style={[st.rowTitle, { flex: 1 }]}>{several ? t.name : "Total"}</Text>
+                  <View style={{ flex: 1, paddingVertical: space[3] }}>
+                    <Text style={st.rowTitle}>{several ? t.name : "Total"}</Text>
+                    {several && !!t.description && <Text style={st.rowSub}>{t.description}</Text>}
+                  </View>
                   <Text style={st.amount}>{total}</Text>
                 </Pressable>
               );

@@ -1,11 +1,16 @@
 import {
   BASE_TIER,
   BomItem,
+  applyKindFills,
   applyTierFill,
   chooseWith,
   formatMoney,
+  keepStandard,
+  keepsStandard,
+  kindFills,
+  libraryGroup,
+  needsPick,
   productUseCount,
-  setAlternative,
   setAlternativeExtras,
   teamTiers,
   tierDesign,
@@ -77,8 +82,11 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
   const tier = tiers.find((t) => t.id === picked) ?? base;
   const chosen = (t: TeamTier) => {
     const alt = mine?.alternatives[t.id];
-    return alt && p.lookup(alt.productId);
+    return alt && alt.productId !== product.id ? p.lookup(alt.productId) : undefined;
   };
+  const same = (t: TeamTier) => keepsStandard(design, product.id, t.id);
+  /** Nobody decided, in a tier the flowmap uses. */
+  const needs = (t: TeamTier) => needsPick(design, t.id, p.pricing).some((n) => n.productId === product.id);
   const trouble = (t: TeamTier) => (chosen(t) ? [...new Set(tierDesign(design, { [product.id]: t.id }).problems.map((x) => x.message))] : []);
   // Other products with tiers, one entry per set, that this one can be chosen together with.
   const others = tierGroups(design, p.pricing).filter((g) => !(g.productIds.length === 1 && g.productIds[0] === product.id));
@@ -98,14 +106,14 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
         <div className="seg" role="group" aria-label="Budget tier">
           {tiers.map((t) => {
             const x = t.id === BASE_TIER ? product : chosen(t);
-            const problems = trouble(t);
+            const problems = needs(t) ? ["Needs a pick"] : trouble(t);
             return (
               <button
                 key={t.id}
                 className={t === tier ? "on" : x ? "" : "same"}
                 aria-pressed={t === tier}
                 onClick={() => setPicked(t.id)}
-                title={[`${t.name}: ${x ? `${productTitle(x)}, ${productPrice(x)}` : `same as ${base.name}`}`, ...problems].join("\n")}
+                title={[...(t.description ? [t.description] : []), x ? `${productTitle(x)}, ${productPrice(x)}` : same(t) ? `Same as ${base.name}` : "No product yet", ...problems].join("\n")}
               >
                 <span className="ellipsis">{t.name}</span>
                 {problems.length > 0 && <Icon name="alert" size="xs" />}
@@ -119,20 +127,11 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
       ) : other ? (
         <TierDetails key={tier.id} {...p} tier={tier} base={base} other={other} problems={trouble(tier)} />
       ) : (
-        <>
-          <p className="hint">
-            {tier.name} uses the same device as {base.name}.
-          </p>
-          {!readOnly && (
-            <button className="btn" onClick={(e) => p.pick(tier.id, anchorAt(e))}>
-              <Icon name="plus" size="xs" /> Add alternative
-            </button>
-          )}
-        </>
+        <NoAlternative {...p} tier={tier} base={base} same={same(tier)} needs={needs(tier)} first={here.find((f) => f.tier.id === tier.id)?.product} />
       )}
       {fills.length > 0 && (
         <div className="tier-fill">
-          {here.length > 0 && (
+          {here.length > 0 && !here.some((f) => f.tier.id === tier.id) && (
             <button className="btn" onClick={() => apply(applyTierFill(design, here))} title={here.map((f) => `${f.tier.name}: ${productTitle(f.product)}, ${productPrice(f.product)}`).join("\n")}>
               <Icon name="library" size="xs" /> Fill tiers from the catalog
             </button>
@@ -169,27 +168,95 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
   );
 }
 
+/** A tier with nothing of its own for the device: the same as the drawing on purpose, or still to be picked. */
+function NoAlternative({ tier, base, same, needs, first, ...p }: Props & { tier: TeamTier; base: TeamTier; same: boolean; needs: boolean; first?: Product }) {
+  const kind = libraryGroup(p.product);
+  return (
+    <div className="tier-fill">
+      {same ? (
+        <p className="hint">
+          {tier.name} uses the same device as {base.name}.
+        </p>
+      ) : (
+        <div className={`tier-note text-caption${needs ? "" : " muted"}`} role={needs ? "status" : undefined}>
+          {needs && <Icon name="alert" size="xs" />}
+          <span>
+            {needs ? "Needs a pick. " : ""}
+            {first ? `Your catalog's first choice is ${productTitle(first)}, ${productPrice(first)}.` : `Your catalog has no ${tier.name} product for this${kind.known ? ` (${kind.label})` : ""}.`}
+          </span>
+        </div>
+      )}
+      {!p.readOnly && (
+        <>
+          {!same && first && (
+            <button className="btn" onClick={() => p.apply(applyTierFill(p.design, [{ productId: p.product.id, tier, product: first }]))}>
+              Use the first choice
+            </button>
+          )}
+          {!same && first?.id !== p.product.id && (
+            <button className="btn" onClick={() => p.apply(keepStandard(p.design, tier.id, p.product.id))} title={`${tier.name} gets the same product as ${base.name}`}>
+              Use the {base.name} one
+            </button>
+          )}
+          <button className="btn ghost" onClick={(e) => p.pick(tier.id, anchorAt(e))}>
+            <Icon name="plus" size="xs" /> Pick {same ? "another product" : "a product"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 const anchorAt = (e: React.MouseEvent): Anchor => ({ x: e.clientX - 380, y: e.clientY - 40 });
 
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
 /**
- * With nothing selected: the tiers the library's picks can fill across the
- * whole flowmap. Gone once they are filled in.
+ * With nothing selected: what the catalog can do for the whole flowmap, and
+ * the tiers where devices still need a pick. Gone once all is decided.
  */
 export function TierFillSection({ design, library, lookup, pricing, readOnly, apply }: Pick<Props, "design" | "library" | "lookup" | "pricing" | "readOnly" | "apply">) {
   const fills = useMemo(() => (readOnly ? [] : tierFill(design, library, lookup, pricing)), [readOnly, design, library, lookup, pricing]);
-  if (!fills.length) return null;
+  const kinds = useMemo(() => (readOnly ? [] : kindFills(design, library, lookup, pricing)), [readOnly, design, library, lookup, pricing]);
+  const tiers = teamTiers(pricing);
+  const base = tiers.find((t) => t.id === BASE_TIER)!;
+  const needs = tiers.map((tier) => ({ tier, left: needsPick(design, tier.id, pricing) })).filter((x) => x.left.length);
+  if (!fills.length && !kinds.length && !needs.length) return null;
   const devices = new Set(fills.map((f) => f.productId)).size;
   return (
     <div className="section">
       <h3>Budget tiers</h3>
-      <p className="hint">
-        Your team catalog has products for {devices} product{devices === 1 ? "" : "s"} on this flowmap. The drawing stays as it is, and alternatives you chose are kept.
-      </p>
-      <div className="tier-fill">
-        <button className="btn" onClick={() => apply(applyTierFill(design, fills))}>
-          <Icon name="library" size="xs" /> Fill {fills.length} alternative{fills.length === 1 ? "" : "s"}
-        </button>
-      </div>
+      {kinds.length > 0 && (
+        <div className="tier-fill">
+          <p className="hint">Your team catalog has products for {plural(kinds.length, "kind")} of device on this flowmap.</p>
+          <button className="btn" onClick={() => apply(applyKindFills(design, kinds, library, lookup, pricing))} title={kinds.map((k) => `${lookup(k.typeId)?.name ?? "Device"}: ${productTitle(k.product)}`).join("\n")}>
+            <Icon name="library" size="xs" /> Use your products
+          </button>
+        </div>
+      )}
+      {fills.length > 0 && (
+        <div className="tier-fill">
+          <p className="hint">Your team catalog can fill the tiers of {plural(devices, "product")}. The drawing stays as it is, and what you chose is kept.</p>
+          <button className="btn" onClick={() => apply(applyTierFill(design, fills))}>
+            <Icon name="library" size="xs" /> Fill {plural(fills.length, "pick")}
+          </button>
+        </div>
+      )}
+      {needs.map(({ tier, left }) => (
+        <div key={tier.id} className="tier-fill">
+          <div className="tier-note text-caption" role="status">
+            <Icon name="alert" size="xs" />
+            <span>
+              {plural(left.length, "product")} {left.length === 1 ? "needs" : "need"} a pick in {tier.name}, so it can't go on a proposal yet.
+            </span>
+          </div>
+          {!readOnly && (
+            <button className="btn" onClick={() => apply(keepStandard(design, tier.id, ...left.map((n) => n.productId)))} title={left.map((n) => `${n.objects.map((o) => o.ref).join(", ")}: ${n.objects[0]!.name}`).join("\n")}>
+              Use {base.name} for all in {tier.name}
+            </button>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -280,8 +347,8 @@ function TierDetails(p: Props & { tier: TeamTier; base: TeamTier; other: Product
         </div>
       )}
       {!readOnly && (
-        <button className="btn ghost" onClick={() => apply(setAlternative(design, product.id, tier.id, undefined))} title={`${tier.name} goes back to the same as ${p.base.name}`}>
-          <Icon name="trash" size="xs" /> Remove from {tier.name}
+        <button className="btn ghost" onClick={() => apply(keepStandard(design, tier.id, product.id))} title={`${tier.name} goes back to the same product as ${p.base.name}`}>
+          Use the {p.base.name} one
         </button>
       )}
     </>

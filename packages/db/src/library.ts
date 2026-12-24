@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { Product, mergeLibraryItems } from "@signal/core";
+import { Product, mergeLibraryItems, withTierIds, withoutTierIds } from "@signal/core";
 import type { Db } from "./client";
 import { libraryItems } from "./schema";
 import { NotFoundError } from "./repo";
@@ -19,7 +19,7 @@ export async function listLibrary(db: Db, teamId: string): Promise<Product[]> {
     .from(libraryItems)
     .where(eq(libraryItems.teamId, teamId))
     .orderBy(asc(libraryItems.category), asc(libraryItems.createdAt));
-  return rows.map((r) => r.data);
+  return rows.map((r) => withTierIds(r.data));
 }
 
 /** Add an item to the team's library, or replace the team's item with the same id. */
@@ -32,7 +32,8 @@ async function saveItem(db: Db, teamId: string, item: Product, userId?: string):
   const [existing] = await db.select({ teamId: libraryItems.teamId, data: libraryItems.data }).from(libraryItems).where(eq(libraryItems.id, data.id));
   if (existing && existing.teamId !== teamId) throw new NotFoundError(`Catalog item ${data.id} not found`);
   // Tier picks are set in the library's own grid (saveLibraryItems): a flowmap's copy, or an older app, doesn't know the current ones. An older app leaves out the standard quantity too.
-  data = { ...stampHandPrice(existing?.data, data), budgetTier: existing?.data.budgetTier, tierRank: existing?.data.tierRank, defaultQuantity: data.defaultQuantity ?? existing?.data.defaultQuantity };
+  const held = existing && withTierIds(existing.data);
+  data = { ...stampHandPrice(held, withoutTierIds(data)), tierIds: held?.tierIds, tierRanks: held?.tierRanks, defaultQuantity: data.defaultQuantity ?? held?.defaultQuantity };
   if (existing) {
     await db
       .update(libraryItems)
@@ -70,6 +71,13 @@ export function stampHandPrice(before: Product | undefined, after: Product, now 
   const dateSent = after.priceUpdatedAt && after.priceUpdatedAt !== before?.priceUpdatedAt;
   if (!changed || !priced || dateSent) return after;
   return { ...after, priceUpdatedAt: now.toISOString(), priceSource: "Edited by hand" };
+}
+
+/** An app from when an item had one tier doesn't send the several it has now: they stay, unless it chose another tier. */
+function keepTierIds(before: Product | undefined, after: Product): Product {
+  if (after.tierIds) return withTierIds(after);
+  if (after.budgetTier && !before?.tierIds?.includes(after.budgetTier)) return withTierIds(after);
+  return { ...withoutTierIds(after), tierIds: before?.tierIds, tierRanks: before?.tierRanks };
 }
 
 /** Most items one save from the library's grid may hold; the app sends more in parts. */
@@ -131,8 +139,8 @@ export async function saveLibraryItems(db: Db, teamId: string, edits: { items: P
           .from(libraryItems)
           .where(and(eq(libraryItems.teamId, teamId), inArray(libraryItems.id, parsed.map((p) => p.id))))
       : [];
-    const byId = new Map(before.map((r) => [r.id, r.data]));
-    const items = parsed.map((p) => stampHandPrice(byId.get(p.id), p));
+    const byId = new Map(before.map((r) => [r.id, withTierIds(r.data)]));
+    const items = parsed.map((p) => stampHandPrice(byId.get(p.id), keepTierIds(byId.get(p.id), p)));
     if (items.length) await importLibraryItems(tx, teamId, items, userId);
     if (remove.length) {
       await withdrawItems(tx, teamId, remove);

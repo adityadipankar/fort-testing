@@ -35,6 +35,7 @@ import {
   ESTIMATE_NOTE,
   hasEstimates,
   leadTier,
+  shownTiers,
   picksForTier,
   teamTiers,
   tierBlockers,
@@ -326,6 +327,7 @@ table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .choice b { display: block; color: ${palette.print.ink}; font-size: ${print.type["body"]}pt; font-weight: ${fontWeight.medium}; }
 .choice span { font-size: ${print.type["caption"]}pt; line-height: ${print.line["body"]}; color: ${palette.print.grey}; overflow-wrap: anywhere; }
 th.best, td.best { font-weight: ${fontWeight.medium}; }
+th .about { display: block; color: ${palette.print.grey}; font-weight: ${fontWeight.regular}; }
 th .tag { margin-left: ${print.space[3]}mm; color: ${palette.print.grey}; font-weight: ${fontWeight.regular}; }
 .tier-totals { margin-top: ${print.space[4]}mm; }
 th { text-align: left; font-size: ${print.type["caption"]}pt; font-weight: ${fontWeight.medium}; padding: 0 ${print.space[3]}mm ${print.space[4]}mm 0; border-bottom: ${print.rule}pt solid ${palette.print.line}; }
@@ -504,11 +506,15 @@ export function proposalSums(input: PricedInput, tier?: string): ProposalSums | 
 export interface ProposalTier {
   tier: TeamTier;
   sums: ProposalSums | null;
+  /** Products nobody has decided on in it, and the flowmaps they are on. */
+  needs: { flowmapId: string; flowmap: string; products: string[]; devices: number }[];
+  /** Flowmaps that are the same in it as drawn, because nothing on them differs there. */
+  unchanged: string[];
   /** Alternatives in it with no price. */
   unpriced: string[];
   /** Cables that have nowhere to go in it. */
   problems: string[];
-  /** Every alternative is priced and fits, so it can be shown to the client. */
+  /** Everything is decided, priced and fits, so it can be shown to the client. */
   ready: boolean;
 }
 
@@ -519,6 +525,8 @@ export interface TierItem {
   where: string;
   /** The product in each tier, by tier id. */
   products: Record<string, string>;
+  /** Ids of the tiers it differs in. */
+  differs: string[];
 }
 
 /**
@@ -534,7 +542,7 @@ export function isBudgetProposal(input: PricedInput): boolean {
 
 /** The budget tiers of the flowmaps in the proposal's total. Null when nothing in it has an alternative. */
 export function proposalTiers(input: PricedInput): { tiers: ProposalTier[]; items: TierItem[] } | null {
-  const flowmaps = countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).flatMap((s) => (s.kind === "flowmap" ? [input.flowmaps[s.id]!] : []));
+  const flowmaps = countedSources(pricedSources(input.doc, input.flowmaps, input.bomSheets), input).flatMap((s) => (s.kind === "flowmap" ? [{ id: s.id, ...input.flowmaps[s.id]! }] : []));
   const groups = flowmaps.map((f) => ({ f, groups: tierGroups(f.design, input.pricing) }));
   const used = new Set(groups.flatMap((g) => g.groups.flatMap((x) => x.tiers)));
   if (!used.size) return null;
@@ -545,7 +553,13 @@ export function proposalTiers(input: PricedInput): { tiers: ProposalTier[]; item
       const sums = proposalSums(input, tier.id);
       const unpriced = [...new Set(blockers.flatMap((b) => b.unpriced))];
       const problems = [...new Set(blockers.flatMap((b) => b.problems.map((p) => p.message)))];
-      return { tier, sums, unpriced, problems, ready: !!sums && !unpriced.length && !problems.length };
+      const needs = flowmaps.flatMap((f, i) => {
+        const left = blockers[i]!.needs;
+        const label = (id: string) => (f.design.products[id] ?? input.lookup(id))?.name || left.find((n) => n.productId === id)!.objects[0]!.name;
+        return left.length ? [{ flowmapId: f.id, flowmap: f.name, products: [...new Set(left.map((n) => label(n.productId)))], devices: left.reduce((n, x) => n + x.objects.length, 0) }] : [];
+      });
+      const unchanged = tier.id === BASE_TIER ? [] : groups.filter((g) => g.f.design.objects.some((o) => o.productId) && !g.groups.some((x) => x.tiers.includes(tier.id))).map((g) => g.f.name);
+      return { tier, sums, needs, unchanged, unpriced, problems, ready: !!sums && !needs.length && !unpriced.length && !problems.length };
     });
   const items = groups.flatMap(({ f, groups: gs }) =>
     gs.flatMap((g) =>
@@ -560,6 +574,7 @@ export function proposalTiers(input: PricedInput): { tiers: ProposalTier[]; item
           quantity: devices.reduce((n, o) => n + o.bomQuantity, 0),
           where: input.rooms[f.roomId]?.name ?? "Room",
           products: Object.fromEntries(tiers.map(({ tier }) => [tier.id, name(f.design.tiers?.[id]?.alternatives[tier.id]?.productId ?? id)])),
+          differs: g.tiers,
         };
       }),
     ),
@@ -1251,8 +1266,9 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
         const alternatives = counted.length < priced.length;
         const taxed = !!input.pricing?.taxes.length;
         const tiered = doc.budgetTiers?.show ? proposalTiers(source) : null;
-        const shown = doc.budgetTiers?.shown;
-        const offered = tiered?.tiers.filter((t) => t.ready && (!shown?.length || shown.includes(t.tier.id))) ?? [];
+        const ready = tiered?.tiers.filter((t) => t.ready) ?? [];
+        const shown = shownTiers(doc, ready.map((t) => t.tier.id));
+        const offered = ready.filter((t) => shown.includes(t.tier.id));
         // One tier on its own is nothing to compare.
         const compares = offered.length > 1;
         // The link to choose goes under the tiers, or under the total when they aren't printed.
@@ -1290,6 +1306,8 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
           const itemW = offered.length > 3 ? 22 : 28;
           const cols = `<colgroup><col style="width:${itemW}%">${offered.map(() => `<col style="width:${(100 - itemW) / offered.length}%">`).join("")}</colgroup>`;
           const chars = Math.floor((portrait ? 78 : 118) / offered.length);
+          // What the tiers are for goes under their names, and the table starts that much lower.
+          const aboutH = 3.8 * Math.max(0, ...offered.map((t) => (t.tier.description ? textLines(t.tier.description, ((W - 14) * (100 - itemW)) / 100 / offered.length - 4) : 0)));
           const baseTotal = offered.find((t) => t.tier.id === lead)?.sums?.total;
           const cells = (f: (t: ProposalTier) => string, ink = true) =>
             offered.map((t) => `<td class="${ink ? "ink" : ""}${t === best ? " best" : ""}">${f(t)}</td>`).join("");
@@ -1303,8 +1321,9 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
             intro: `The same design at ${offered.length} budgets. Only the items below change; everything else in this proposal is the same in each total${
               sum?.discount ? ", and the discount is taken off" : ""
             }.${best ? ` We recommend ${best.tier.name}.` : ""}`,
-            head: `${cols}<thead><tr><th>Item</th>${offered.map((t) => `<th class="${t === best ? "best" : ""}">${esc(t.tier.name)}${t === best ? `<span class="tag">Recommended</span>` : ""}</th>`).join("")}</tr></thead>`,
-            rows: tiered.items,
+            head: `${cols}<thead><tr><th>Item</th>${offered.map((t) => `<th class="${t === best ? "best" : ""}">${esc(t.tier.name)}${t === best ? `<span class="tag">Recommended</span>` : ""}${t.tier.description ? `<span class="about">${esc(t.tier.description)}</span>` : ""}</th>`).join("")}</tr></thead>`,
+            // A device that only differs in a tier left out is the same in every column.
+            rows: tiered.items.filter((i) => offered.some((t) => i.differs.includes(t.tier.id))),
             row: (i) =>
               `<tr><td class="ink">${esc(clip(i.item, 32))}${i.quantity > 1 ? ` × ${i.quantity}` : ""}<br>${esc(clip(i.where, 32))}</td>${cells((t) => esc(clip(i.products[t.tier.id] ?? "", chars)))}</tr>`,
             height: () => TABLE_ROW + 3.8,
@@ -1317,7 +1336,7 @@ export function renderProposal(source: ProposalDocInput): ProposalRender {
                   )}</tr>`
                 : ""
             }</tbody></table>${choice ? choiceBlock(choice) : ""}`,
-            afterH: 24 + (choice ? CHOICE_H : 0),
+            afterH: 24 + aboutH + (choice ? CHOICE_H : 0),
           });
         }
         break;
