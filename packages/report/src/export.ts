@@ -114,12 +114,14 @@ export interface DrawingSheetInput {
 export interface SheetLegend {
   head: string[];
   rows: string[][];
+  /** Column widths in percent, when the usual ones don't suit. */
+  widths?: number[];
   /** How to read the drawing, in a line under the list. */
   note?: string;
 }
 
 /** Rows of a legend before it takes a second column. */
-const LEGEND_ROWS = 8;
+export const LEGEND_ROWS = 8;
 /** Height a legend takes above the title block, in mm: its rows with a header, and its note. */
 function legendHeight(l: SheetLegend | undefined): number {
   if (!l) return 0;
@@ -174,9 +176,9 @@ function legendHtml(l: SheetLegend, narrow: boolean): string {
   const per = Math.ceil(l.rows.length / cols);
   const tables = Array.from({ length: cols }, (_, c) => {
     const rows = l.rows.slice(c * per, (c + 1) * per);
-    return `<table><tr>${l.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>`;
+    return `<table>${l.widths ? `<colgroup>${l.widths.map((w) => `<col style="width:${w}%">`).join("")}</colgroup>` : ""}<tr>${l.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>`;
   }).join("");
-  return `<div class="legend${narrow ? " narrow" : ""}"><div class="cols">${tables}</div>${l.note ? `<p>${esc(l.note)}</p>` : ""}</div>`;
+  return `<div class="legend${narrow ? " narrow" : ""}${l.widths ? " set" : ""}"><div class="cols">${tables}</div>${l.note ? `<p>${esc(l.note)}</p>` : ""}</div>`;
 }
 
 /** Drawing sheets as one printable document, a page each. They share a paper size: the first one's. */
@@ -213,8 +215,8 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
 .legend table + table { border-left: ${print.rule}pt solid ${P.ink}; }
 .legend th, .legend td { height: ${REV_ROW_MM}mm; padding: 0 ${print.space[5]}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .legend th { color: ${P.grey}; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; }
-.legend th:first-child { width: 18%; }
-.legend th:nth-child(2) { width: 38%; }
+.legend:not(.set) th:first-child { width: 18%; }
+.legend:not(.set) th:nth-child(2) { width: 38%; }
 .legend p { height: ${REV_ROW_MM}mm; line-height: ${REV_ROW_MM}mm; margin: 0; padding: 0 ${print.space[5]}mm; color: ${P.grey}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fig svg { width: 100%; height: 100%; }
 .fig.text { display: block; overflow: hidden; }
@@ -245,9 +247,9 @@ export function sketchSheetSvg(design: RoomDesign, paper: SheetSize = "A3"): str
 }
 
 /** The flowmap drawing for a sheet: wrapped to the sheet's drawing area. */
-export function flowSheetSvg(design: RoomDesign, lookup: ProductLookup, paper: SheetSize = "A3", bundling: FlowBundling = {}): string {
-  const { widthMm: w, heightMm: h } = SHEET_SIZES[paper];
-  return flowSvg(design, lookup, { aspect: (w - 24) / (h - 14 - 29), bundle: bundling.bundle });
+export function flowSheetSvg(design: RoomDesign, lookup: ProductLookup, paper: SheetSize = "A3", bundling: FlowBundling = {}, legend?: SheetLegend): string {
+  const { width, height } = sheetDrawingArea({ paper, legend });
+  return flowSvg(design, lookup, { aspect: width / height, bundle: bundling.bundle, numbers: bundling.numbers });
 }
 
 // ---------------------------------------------------------------------------

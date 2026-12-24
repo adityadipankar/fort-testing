@@ -1,4 +1,5 @@
 import {
+  cableIdRanges,
   deviceSchedule,
   formatLength,
   issuePurposeLabel,
@@ -8,6 +9,7 @@ import {
   sheetNumber,
   signalName,
   wallElevations,
+  type CableRow,
   type IssuePurpose,
   type PackageContent,
   type PackageFlowmap,
@@ -18,7 +20,7 @@ import {
 } from "@signal/core";
 import { fontWeight, palette, print } from "@signal/tokens";
 import { elevationSheets } from "./elevation";
-import { flowSheetSvg, sheetDrawingArea, sheetPage, sheetsDocument, sheetsHead, type DrawingSheetInput } from "./export";
+import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument, sheetsHead, type DrawingSheetInput, type SheetLegend } from "./export";
 import { rackSvg } from "./rack";
 import { formatDate, paginate } from "./report";
 import { esc } from "./svg";
@@ -87,8 +89,14 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
   switch (part.kind) {
     case "elevations":
       return elevationSheets({ ...ctx, walls: wallElevations(design, none, content.deviceTypes).walls, unit, name: f.name });
-    case "flowmap":
-      return design.objects.length ? [{ svg: flowSheetSvg(design, none, paper), kind: "Signal flow", name: f.name }] : [];
+    case "flowmap": {
+      if (!design.objects.length) return [];
+      // Installers pull from this sheet, so no cable hides in a bundle: each has its own line and number.
+      const cables = packageCables(design, content);
+      const legend = cables.length ? cableLegend(cables, paper, content.doc.parts.some((p) => p.kind === "cables" && p.optionId === part.optionId)) : undefined;
+      const numbers = new Map(cables.map((c) => [c.connectionId, c.id]));
+      return [{ svg: flowSheetSvg(design, none, paper, { bundle: false, numbers }, legend), kind: "Signal flow", name: f.name, legend }];
+    }
     case "racks":
       return design.racks.length ? [{ svg: rackSvg(design, none), kind: "Rack layout", name: f.name }] : [];
     case "devices":
@@ -129,6 +137,48 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
         ctx,
       ).map((svg) => ({ svg, text: true, kind: "Cable schedule", name: f.name }));
   }
+}
+
+// ---------------------------------------------------------------------------
+// Cable legend
+// ---------------------------------------------------------------------------
+
+const LEGEND_WIDTHS = [16, 28, 8, 48];
+
+/** What the cable numbers on a flow sheet stand for: every number, under its signal and cable type. */
+function cableLegend(cables: CableRow[], paper: DrawingSheetInput["paper"], scheduled: boolean): SheetLegend {
+  const kinds = new Map<string, { signal: string; type: string; ids: string[] }>();
+  for (const c of cables) {
+    const kind = { signal: signalName(c.signal), type: c.cableType || c.label || "Not chosen", ids: [] };
+    const key = `${kind.signal}|${kind.type}`;
+    if (!kinds.has(key)) kinds.set(key, kind);
+    kinds.get(key)!.ids.push(c.id);
+  }
+  const list = [...kinds.values()].sort((a, b) => a.signal.localeCompare(b.signal) || a.type.localeCompare(b.type));
+  // A long list of numbers goes on in the next row; rows in two columns are half as wide.
+  const rowsAt = (cols: number) => {
+    const widthMm = ((sheetDrawingArea({ paper }).width / cols) * LEGEND_WIDTHS[3]!) / 100 - 2 * print.space[5];
+    const max = Math.floor(widthMm / (print.type.caption * PT_MM * 0.62));
+    return list.flatMap((k) => wrapList(cableIdRanges(k.ids, Infinity), max).map((ids, i) => (i ? ["", "", "", ids] : [k.signal, k.type, String(k.ids.length), ids])));
+  };
+  const wide = rowsAt(1);
+  return {
+    head: ["Signal", "Cable type", "Qty", "Cables"],
+    rows: wide.length > LEGEND_ROWS ? rowsAt(2) : wide,
+    widths: LEGEND_WIDTHS,
+    note: [cables.some((c) => !c.productId) && "Dashed: cable not chosen yet.", scheduled && "Both ends of every cable are in the cable schedule."].filter(Boolean).join(" ") || undefined,
+  };
+}
+
+/** "a, b, c" over as many lines as it takes to keep each within `max` characters. */
+function wrapList(text: string, max: number): string[] {
+  const lines: string[] = [];
+  for (const item of text.split(", ")) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && last.length + item.length + 3 <= max) lines[lines.length - 1] = `${last}, ${item}`;
+    else lines.push(item);
+  }
+  return lines.map((l, i) => (i < lines.length - 1 ? `${l},` : l));
 }
 
 // ---------------------------------------------------------------------------

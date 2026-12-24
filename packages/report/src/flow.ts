@@ -33,6 +33,10 @@ const RADIUS = 6;
 /** Cable routing at drawing scale: lead out of a port, space from cards, space between parallel cables. */
 const ROUTING = { lead: space[5], clearance: space[3], lane: space[4], labelGap: space[2] };
 const LABEL_H = 10;
+/** Cable numbers print larger than cable names: they are short, and people look cables up by them. */
+const NUMBER_H = 14;
+/** Space between cables at a rack device when every cable has its own line. */
+const RACK_PORT_ROW = 10;
 
 interface Box {
   x: number;
@@ -72,14 +76,17 @@ const labelReach = (l: NonNullable<CableRoute["label"]>, half = 60): Point[] => 
 };
 
 /** A cable's label on the drawing, as printed on its pill. */
-const pillText = (c: Connection, lookup: ProductLookup) => clip(cableLabel(c, lookup).toUpperCase(), 22);
+const pillText = (c: Connection, lookup: ProductLookup, numbers?: Map<string, string>) => clip(numbers?.get(c.id) ?? cableLabel(c, lookup).toUpperCase(), 22);
 const pillW = (t: string) => t.length * 3.6 + 8;
+const numberW = (t: string) => t.length * 5.4 + 8;
 /** Cables between the same places share a trunk, as in the editor. */
 export interface FlowBundling {
   /** Default on. */
   bundle?: boolean;
   /** Label each trunk with a key (B1, B2…) in place of its cable IDs, for a drawing with a legend (`flowBundleLegend`). */
   keys?: boolean;
+  /** Name each cable by its number (by connection id) in place of its type, for a drawing with a cable legend. */
+  numbers?: Map<string, string>;
 }
 /** A trunk's label: how many cables, their type and their IDs. */
 const trunkLabel = (cables: Connection[], lookup: ProductLookup, ids = true) => trunkText(cables, (c) => clip(cableType(c, lookup), 22), { ids }).toUpperCase();
@@ -100,7 +107,7 @@ export function flowSize(design: RoomDesign, lookup: ProductLookup, aspect?: num
   return { w, h };
 }
 
-function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number, { bundle = true, keys = false }: FlowBundling = {}) {
+function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number, { bundle = true, keys = false, numbers }: FlowBundling = {}) {
   // Products kept in the design first, then the caller's lookup (the retired catalog, for older designs).
   const lookup = designLookup(design, fallback);
   const L = design.layout ?? {};
@@ -134,23 +141,40 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
   const loose = design.objects.filter((o) => o.placement.kind === "room" || (o.placement.kind === "area" && !areaIds.has(o.placement.areaId)));
   if (loose.length) column("room", "Room (no area)", loose);
 
-  const racks: { rack: Rack; box: Box; devices: { o: DeviceObject; box: Box }[] }[] = [];
+  // With a line for every cable, a rack device is as tall as its cables need, and its units stretch with it.
+  const cabled = new Set(numbers ? design.connections.flatMap((c) => [portKey(c.from.objectId, c.from.portId), portKey(c.to.objectId, c.to.portId)]) : []);
+  const rackPorts = (o: DeviceObject, ports: DeviceObject["ports"]) => (numbers ? ports.filter((p) => cabled.has(portKey(o.id, p.id))) : ports);
+
+  // `rows` holds the top of each unit from the rack's top down, and the bottom of the last.
+  const racks: { rack: Rack; box: Box; rows: number[]; devices: { o: DeviceObject; box: Box }[] }[] = [];
   let ry = 0;
   for (const rack of order(design.racks, "y")) {
-    const box = { x: 0, y: ry, w: RACK_W, h: RACK_HEAD + rack.sizeU * U_H + PAD };
-    const devices = design.objects
+    const mounted = design.objects
       .filter((o) => o.placement.kind === "rack" && o.placement.rackId === rack.id)
       .map((o) => {
         const pl = o.placement as { startU: number; bay?: "left" | "right" };
         const units = (o.productId && lookup(o.productId)?.rackUnits) || 1;
-        const topU = Math.min(rack.sizeU, pl.startU + units - 1);
+        return { o, pl, topU: Math.min(rack.sizeU, pl.startU + units - 1) };
+      });
+    const heights = Array.from({ length: rack.sizeU }, () => U_H);
+    if (numbers)
+      for (const { o, pl, topU } of mounted) {
+        const span = Math.max(1, topU - pl.startU + 1);
+        const need = (Math.max(rackPorts(o, portsIn(o)).length, rackPorts(o, portsOut(o)).length) * RACK_PORT_ROW + 2) / span;
+        for (let u = topU; u > topU - span; u--) if (heights[rack.sizeU - u] !== undefined) heights[rack.sizeU - u] = Math.max(heights[rack.sizeU - u]!, need);
+      }
+    const rows = heights.reduce((at, h) => [...at, at[at.length - 1]! + h], [ry + RACK_HEAD]);
+    const box = { x: 0, y: ry, w: RACK_W, h: rows[rows.length - 1]! - ry + PAD };
+    const devices = mounted
+      .map(({ o, pl, topU }) => {
         const inner = RACK_W - 2 * PAD - 18;
         const half = pl.bay ? inner / 2 : inner;
         const dx = PAD + 18 + (pl.bay === "right" ? inner / 2 : 0);
-        const dy = box.y + RACK_HEAD + (rack.sizeU - topU) * U_H;
-        return { o, box: { x: dx, y: dy + 1, w: half - (pl.bay ? 1 : 0), h: Math.max(1, topU - pl.startU + 1) * U_H - 2 } };
+        const dy = rows[rack.sizeU - topU] ?? rows[0]!;
+        const end = rows[rack.sizeU - topU + Math.max(1, topU - pl.startU + 1)] ?? dy + U_H;
+        return { o, box: { x: dx, y: dy + 1, w: half - (pl.bay ? 1 : 0), h: end - dy - 2 } };
       });
-    racks.push({ rack, box, devices });
+    racks.push({ rack, box, rows, devices });
     ry += box.h + GAP * 3;
   }
 
@@ -172,6 +196,7 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
       move: (dx, dy) => {
         for (const r of racks) {
           shift(r.box, dx, dy);
+          r.rows = r.rows.map((at) => at + dy);
           for (const d of r.devices) shift(d.box, dx, dy);
         }
       },
@@ -218,12 +243,12 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
     for (const { o, box } of r.devices) {
       const spread = (list: typeof o.ports, side: Side, ax: number) =>
         list.forEach((p, i) => {
-          const step = Math.min(4, (box.h - 6) / Math.max(1, list.length));
+          const step = numbers ? Math.min(RACK_PORT_ROW, box.h / Math.max(1, list.length)) : Math.min(4, (box.h - 6) / Math.max(1, list.length));
           const y = box.y + box.h / 2 + (i - (list.length - 1) / 2) * step;
           anchors.set(portKey(o.id, p.id), { x: ax, y, side, owner: o.id, within: [r.rack.id] });
         });
-      spread(portsIn(o), "l", box.x);
-      spread(portsOut(o), "r", box.x + box.w);
+      spread(rackPorts(o, portsIn(o)), "l", box.x);
+      spread(rackPorts(o, portsOut(o)), "r", box.x + box.w);
     }
   }
 
@@ -236,8 +261,8 @@ function layoutFlow(design: RoomDesign, fallback: ProductLookup, aspect?: number
   const wanted = design.connections.flatMap((c) => {
     const a = anchors.get(portKey(c.from.objectId, c.from.portId));
     const b = anchors.get(portKey(c.to.objectId, c.to.portId));
-    const t = pillText(c, lookup);
-    return a && b ? [{ id: c.id, a, b, label: t ? { w: pillW(t), h: LABEL_H } : undefined, bundle: bundles?.get(c.id) }] : [];
+    const t = pillText(c, lookup, numbers);
+    return a && b ? [{ id: c.id, a, b, label: t ? (numbers ? { w: numberW(t), h: NUMBER_H } : { w: pillW(t), h: LABEL_H }) : undefined, bundle: bundles?.get(c.id) }] : [];
   });
   const byId = new Map(design.connections.map((c) => [c.id, c]));
   // With a key, the label counts every cable the legend lists under it; without, the ones running right there.
@@ -403,10 +428,10 @@ export function flowSvg(
       text(b.x + 8, b.y + 22, clip(product ? `${productLabel(product)} · ${r.rack.sizeU}U` : `${r.rack.sizeU}U rack`, 40), { size: 6.5, fill: PANEL }),
     );
     for (let u = 0; u < r.rack.sizeU; u++) {
-      const y = b.y + RACK_HEAD + u * U_H;
+      const y = r.rows[u]!;
       parts.push(
         `<line x1="${b.x + PAD}" y1="${y}" x2="${b.x + b.w - PAD}" y2="${y}" stroke="${PANEL}" stroke-width=".7"/>`,
-        text(b.x + PAD + 2, y + U_H / 2 + 2.5, String(r.rack.sizeU - u), { size: 6, mono: true, fill: GREY }),
+        text(b.x + PAD + 2, (y + r.rows[u + 1]!) / 2 + 2.5, String(r.rack.sizeU - u), { size: 6, mono: true, fill: GREY }),
       );
     }
     for (const { o, box } of r.devices) {
@@ -421,11 +446,11 @@ export function flowSvg(
   const labels: string[] = [];
   const label = (t: string, mid: CableRoute["label"]) => {
     if (!t || !mid) return;
-    const w = pillW(t);
+    const [w, h, size] = opts.numbers ? [numberW(t), NUMBER_H, 9] : [pillW(t), LABEL_H, 6];
     labels.push(
       mid.turned ? `<g transform="rotate(-90 ${mid.x.toFixed(1)} ${mid.y.toFixed(1)})">` : "<g>",
-      `<rect x="${(mid.x - w / 2).toFixed(1)}" y="${(mid.y - 5).toFixed(1)}" width="${w.toFixed(1)}" height="10" rx="5" fill="${PAPER}" stroke="${INK}" stroke-width=".5"/>`,
-      text(mid.x, mid.y + 2.2, t, { size: 6, mono: true, anchor: "middle" }),
+      `<rect x="${(mid.x - w / 2).toFixed(1)}" y="${(mid.y - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="${h / 2}" fill="${PAPER}" stroke="${INK}" stroke-width=".5"/>`,
+      text(mid.x, mid.y + (opts.numbers ? 3.2 : 2.2), t, { size, mono: true, anchor: "middle" }),
       "</g>",
     );
   };
@@ -436,7 +461,7 @@ export function flowSvg(
     cables.push(
       `<path d="${roundedCablePath(route.points, RADIUS)}" fill="none" stroke="${INK}" stroke-width="${done ? 0.9 : 0.8}"${done ? "" : ` stroke-dasharray="3 2"`}/>`,
     );
-    if (!lay.inTrunk.has(c.id)) label(pillText(c, lookup), route.label);
+    if (!lay.inTrunk.has(c.id)) label(pillText(c, lookup, opts.numbers), route.label);
   });
   for (const t of lay.trunks) {
     for (const p of t.paths) cables.push(`<path d="${roundedCablePath(p, RADIUS)}" fill="none" stroke="${INK}" stroke-width="2.4"/>`);
@@ -507,9 +532,9 @@ export function drawFlow<P extends DrawingPen>(d: P, design: RoomDesign, fallbac
     d.text("RACKS", b.x + b.w - 8, b.y + 12, r.rack.ref, 5, { align: "right" });
     d.text("RACKS", b.x + 8, b.y + 22, product ? `${productLabel(product)} · ${r.rack.sizeU}U` : `${r.rack.sizeU}U rack`, 4.5);
     for (let u = 0; u < r.rack.sizeU; u++) {
-      const y = b.y + RACK_HEAD + u * U_H;
+      const y = r.rows[u]!;
       d.line("RACKS", b.x + PAD, y, b.x + b.w - PAD, y);
-      d.text("RACKS", b.x + PAD + 2, y + U_H / 2 + 2.5, String(r.rack.sizeU - u), 4);
+      d.text("RACKS", b.x + PAD + 2, (y + r.rows[u + 1]!) / 2 + 2.5, String(r.rack.sizeU - u), 4);
     }
     for (const { o, box } of r.devices) {
       d.rect("DEVICES", box.x, box.y, box.w, box.h);

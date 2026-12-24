@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, type PackageContent } from "@signal/core";
+import { packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, type PackageContent } from "@signal/core";
 import { changedSheets, renderPackage, type PackageIssueRow } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
@@ -77,5 +77,27 @@ describe("drawing package", () => {
     const { changed } = changedSheets(render(content()), render(content((d) => (d.objects[0]!.name = "Renamed device"))));
     expect(changed).toContain("AV-601");
     expect(changed).not.toContain("AV-001");
+  });
+
+  it("draws every cable on its own with its number, and lists them all in the legend", () => {
+    // Several cables between the same two places, which a proposal would draw as one bundle.
+    const c = content((d) => {
+      const first = d.connections[0]!;
+      const [from, to] = [first.from, first.to].map((r) => d.objects.find((o) => o.id === r.objectId)!);
+      for (let i = 0; i < 12; i++) {
+        from!.ports.push({ ...from!.ports.find((p) => p.id === first.from.portId)!, id: `out${i}` });
+        to!.ports.push({ ...to!.ports.find((p) => p.id === first.to.portId)!, id: `in${i}` });
+        d.connections.push({ ...first, id: `x${i}`, from: { ...first.from, portId: `out${i}` }, to: { ...first.to, portId: `in${i}` }, cable: { ...first.cable, tag: `X-${100 + i * 2}` } });
+      }
+    });
+    const flow = renderPackage({ content: c, name: "Drawings", issues: [], draft: true }).pages.find((p) => p.kind === "flowmap")!;
+    const [drawing, legend] = flow.html.split('<div class="legend');
+    const ids = packageCables(c.flowmaps.o0!.design, c).map((r) => r.id);
+    expect(ids.length).toBeGreaterThan(12);
+    for (const id of ids) {
+      expect(drawing).toContain(`>${id}</text>`);
+      expect(legend).toContain(id);
+    }
+    expect(drawing).not.toMatch(/\d+ (×|cables)/);
   });
 });
