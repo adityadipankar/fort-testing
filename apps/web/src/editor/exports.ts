@@ -1,9 +1,11 @@
-import { ADVANCED_EXPORT_FORMATS, bomTable, sheetBom, type BomSheetDoc, cableSchedule, cableScheduleTable, generateBom, latestRevision, productLookup, type Pricing, type ProductLookup, type RoomDesign, drawnDesign } from "@signal/core";
+import { ADVANCED_EXPORT_FORMATS, bomTable, type LengthUnit, type WallElevation, sheetBom, type BomSheetDoc, cableSchedule, cableScheduleTable, generateBom, latestRevision, productLookup, type Pricing, type ProductLookup, type RoomDesign, drawnDesign } from "@signal/core";
 import type { ItemKind } from "@signal/client";
 import {
   designXml,
   drawingHtml,
   drawingSheetHtml,
+  elevationsDxf,
+  elevationSheetsHtml,
   flowDrawingSvg,
   flowDxf,
   flowSheetSvg,
@@ -128,6 +130,17 @@ export async function exportFlowmap(
     );
   }
   if (!paid) logged("option", ctx.optionId, format, "flowmap");
+}
+
+/** Download the wall elevations: a PDF with a sheet for each wall, or all of them in one DXF at full size. */
+export async function exportElevations(format: "pdf" | "dxf", walls: WallElevation[], design: RoomDesign, ctx: DrawingContext & { optionId: string; unit: LengthUnit }) {
+  const paid = needsPaidPlan(format);
+  if (paid && !(await planAllows("option", ctx.optionId, format, "elevations"))) return;
+  ctx = withRevision(ctx, design);
+  const name = fileName([...base(ctx), "Elevations"], EXT[format]);
+  if (format === "dxf") downloadDxf(name, elevationsDxf(walls, ctx.unit));
+  else printHtml(elevationSheetsHtml({ walls, unit: ctx.unit, name: ctx.name, project: ctx.project, room: ctx.room?.name, revision: ctx.revision, revisions: design.revisions }), name.replace(/\.pdf$/, ""));
+  if (!paid) logged("option", ctx.optionId, format, "elevations");
 }
 
 /** Download a site sketch drawing. DXF and Visio are to scale, in millimetres. Passing `opts` makes it an Advanced… export. */

@@ -80,6 +80,7 @@ export function mergeDesigns(base: RoomDesign, local: RoomDesign, remote: RoomDe
       background: same(local.sketch.background, base.sketch.background) ? remote.sketch.background : local.sketch.background,
       unit: same(local.sketch.unit, base.sketch.unit) ? remote.sketch.unit : local.sketch.unit,
       ceilingHeightMm: same(local.sketch.ceilingHeightMm, base.sketch.ceilingHeightMm) ? remote.sketch.ceilingHeightMm : local.sketch.ceilingHeightMm,
+      wallLengthsMm: same(local.sketch.wallLengthsMm, base.sketch.wallLengthsMm) ? remote.sketch.wallLengthsMm : local.sketch.wallLengthsMm,
       guides:
         local.sketch.guides || remote.sketch.guides || base.sketch.guides
           ? mergeById(base.sketch.guides ?? [], local.sketch.guides ?? [], remote.sketch.guides ?? [])

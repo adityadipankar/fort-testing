@@ -206,6 +206,7 @@ const WHAT_WORD: Record<string, string> = {
   sketch: "drawing",
   cables: "cable schedule",
   "cable-labels": "cable labels",
+  elevations: "wall elevations",
 };
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 

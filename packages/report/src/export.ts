@@ -101,6 +101,38 @@ export interface DrawingSheetInput {
   paper?: "A3" | "A4";
   /** The drawing's revision table (design.revisions), oldest first: the newest rows print above the title block, and the last one is the Revision. */
   revisions?: Revision[];
+  /** The scale it is drawn to, for a drawing that has one: "1:25". */
+  scale?: string;
+  /** What the drawing shows, listed above the title block. */
+  legend?: SheetLegend;
+}
+
+export interface SheetLegend {
+  head: string[];
+  rows: string[][];
+  /** How to read the drawing, in a line under the list. */
+  note?: string;
+}
+
+/** Rows of a legend before it takes a second column. */
+const LEGEND_ROWS = 8;
+/** Height a legend takes above the title block, in mm: its rows with a header, and its note. */
+function legendHeight(l: SheetLegend | undefined): number {
+  if (!l) return 0;
+  const cols = l.rows.length > LEGEND_ROWS ? 2 : 1;
+  return (Math.ceil(l.rows.length / cols) + 1 + (l.note ? 1 : 0)) * REV_ROW_MM;
+}
+
+/** The space a sheet has for its drawing, in mm. */
+export function sheetDrawingArea(input: Pick<DrawingSheetInput, "paper" | "revisions" | "legend">): { width: number; height: number } {
+  const { w, h } = SHEETS[input.paper ?? "A3"];
+  return { width: w - 24, height: h - 14 - 5 - 24 - stripHeight(input) };
+}
+
+/** What stands above the title block: the revision table on the right, the legend on the left. */
+function stripHeight(input: Pick<DrawingSheetInput, "revisions" | "legend">): number {
+  const revs = revisionRows(input.revisions, SHEET_REVISION_ROWS);
+  return Math.max(revs.length ? (revs.length + 1) * REV_ROW_MM : 0, legendHeight(input.legend));
 }
 
 /** Revision rows a sheet has room for. */
@@ -112,7 +144,11 @@ const SHEETS = { A3: { w: 420, h: 297 }, A4: { w: 297, h: 210 } } as const;
 
 /** A single landscape drawing sheet with a title block along the bottom, as printable HTML. */
 export function drawingSheetHtml(input: DrawingSheetInput): string {
-  const { w: W, h: H } = SHEETS[input.paper ?? "A3"];
+  return drawingSheetsHtml([input], [input.room, input.name].filter(Boolean).join(" "));
+}
+
+/** One sheet: its page, with the title block, the revision table and the legend. */
+function sheetPage(input: DrawingSheetInput): string {
   const when = formatDate(input.date ?? new Date().toISOString(), input.locale ?? "en-US");
   const cells: [string, string][] = [
     ["Project", input.project || "—"],
@@ -120,19 +156,38 @@ export function drawingSheetHtml(input: DrawingSheetInput): string {
     ["Drawing", `${input.kind} · ${input.name}`],
     ["Revision", latestRevision(input.revisions)?.rev || input.revision || "—"],
     ["Date", when.date],
+    ...(input.scale ? [["Scale", input.scale] as [string, string]] : []),
     ["Sheet", input.sheet || "—"],
   ];
   const revs = revisionRows(input.revisions, SHEET_REVISION_ROWS);
-  // The revision table sits above the title block, on the right; the drawing gives up that height.
-  const revH = revs.length ? (revs.length + 1) * REV_ROW_MM : 0;
+  // The drawing gives up the height of what stands above the title block.
+  return `<div class="page"><div class="frame"><div class="fig" style="bottom:${24 + stripHeight(input)}mm">${input.svg}</div>${input.legend ? legendHtml(input.legend, revs.length > 0) : ""}${
+    revs.length ? revisionTableHtml(revs, input.locale ?? "en-US") : ""
+  }<div class="tb${input.scale ? " scaled" : ""}">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div></div>`;
+}
+
+function legendHtml(l: SheetLegend, narrow: boolean): string {
+  const cols = l.rows.length > LEGEND_ROWS ? 2 : 1;
+  const per = Math.ceil(l.rows.length / cols);
+  const tables = Array.from({ length: cols }, (_, c) => {
+    const rows = l.rows.slice(c * per, (c + 1) * per);
+    return `<table><tr>${l.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</table>`;
+  }).join("");
+  return `<div class="legend${narrow ? " narrow" : ""}"><div class="cols">${tables}</div>${l.note ? `<p>${esc(l.note)}</p>` : ""}</div>`;
+}
+
+/** Drawing sheets as one printable document, a page each. They share a paper size: the first one's. */
+export function drawingSheetsHtml(sheets: DrawingSheetInput[], title: string): string {
+  const { w: W, h: H } = SHEETS[sheets[0]?.paper ?? "A3"];
   const css = `
 @page { size: ${W}mm ${H}mm; margin: 0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: ${P.paper}; }
 body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: ${P.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .page { width: ${W}mm; height: ${H}mm; position: relative; overflow: hidden; background: ${P.paper}; }
+.page + .page { break-before: page; }
 .frame { position: absolute; left: 7mm; right: 7mm; top: 7mm; bottom: 7mm; border: ${print.rule}pt solid ${P.ink}; }
-.fig { position: absolute; left: 5mm; right: 5mm; top: 5mm; bottom: ${24 + revH}mm; display: flex; align-items: center; justify-content: center; }
+.fig { position: absolute; left: 5mm; right: 5mm; top: 5mm; display: flex; align-items: center; justify-content: center; }
 .revs { position: absolute; right: 0; bottom: 19mm; width: 45%; border-collapse: collapse; border-top: ${print.rule}pt solid ${P.ink}; border-left: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; table-layout: fixed; }
 .revs th, .revs td { height: ${REV_ROW_MM}mm; padding: 0 ${print.space[5]}mm; border-bottom: ${print.rule}pt solid ${P.ink}; border-left: ${print.rule}pt solid ${P.ink}; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .revs th:first-child, .revs td:first-child { border-left: none; }
@@ -140,17 +195,25 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
 .revs .rev { width: 12%; }
 .revs .date { width: 18%; }
 .revs .by { width: 22%; }
+.legend { position: absolute; left: 0; right: 0; bottom: 19mm; border-top: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; }
+.legend.narrow { right: 45%; }
+.legend .cols { display: flex; }
+.legend table { flex: 1; min-width: 0; border-collapse: collapse; table-layout: fixed; }
+.legend table + table { border-left: ${print.rule}pt solid ${P.ink}; }
+.legend th, .legend td { height: ${REV_ROW_MM}mm; padding: 0 ${print.space[5]}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.legend th { color: ${P.grey}; font-weight: ${fontWeight.regular}; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; }
+.legend th:first-child { width: 18%; }
+.legend th:nth-child(2) { width: 38%; }
+.legend p { height: ${REV_ROW_MM}mm; line-height: ${REV_ROW_MM}mm; margin: 0; padding: 0 ${print.space[5]}mm; color: ${P.grey}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fig svg { width: 100%; height: 100%; }
 .tb { position: absolute; left: 0; right: 0; bottom: 0; height: 19mm; border-top: ${print.rule}pt solid ${P.ink}; display: grid; grid-template-columns: 1.3fr 1fr 1.6fr .8fr .8fr .6fr; }
+.tb.scaled { grid-template-columns: 1.3fr 1fr 1.6fr .7fr .8fr .9fr .5fr; }
 .tb div { padding: ${print.space[4]}mm ${print.space[5]}mm; border-left: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; overflow: hidden; }
 .tb div:first-child { border-left: none; }
 .tb span { display: block; margin-top: ${print.space[3]}mm; font-size: ${print.type.emphasis}pt; text-transform: none; letter-spacing: 0; color: ${P.ink}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb div { color: ${P.grey}; }
 `;
-  const title = [input.room, input.name].filter(Boolean).join(" ");
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${FONT_FACE}${css}</style></head><body><div class="page"><div class="frame"><div class="fig">${
-    input.svg
-  }</div>${revs.length ? revisionTableHtml(revs, input.locale ?? "en-US") : ""}<div class="tb">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div></div></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${FONT_FACE}${css}</style></head><body>${sheets.map(sheetPage).join("")}</body></html>`;
 }
 
 /** The revision rows as a table (newest first): Rev, Date, Description, By. */
