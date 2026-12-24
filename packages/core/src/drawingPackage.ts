@@ -43,11 +43,11 @@ export const DEFAULT_SHEET_SIZE: SheetSize = "A3";
 /**
  * What a part of a package draws, in the order a new package has them. Each
  * kind has its own hundred, "AV-301" being the first elevation, so a sheet
- * number is never taken for a device tag. 0 is the cover; 2 is kept for
- * ceiling plans.
+ * number is never taken for a device tag. 0 is the cover.
  */
 export const PACKAGE_PARTS = [
   { kind: "floor", label: "Floor plan", hundred: 1 },
+  { kind: "ceiling", label: "Ceiling plan", hundred: 2 },
   { kind: "elevations", label: "Wall elevations", hundred: 3 },
   { kind: "flowmap", label: "Signal flow", hundred: 4 },
   { kind: "racks", label: "Rack layout", hundred: 5 },
@@ -58,8 +58,8 @@ export const PACKAGE_PARTS = [
 ] as const;
 export type PackagePartKind = (typeof PACKAGE_PARTS)[number]["kind"];
 const PART_KINDS = PACKAGE_PARTS.map((p) => p.kind) as [PackagePartKind, ...PackagePartKind[]];
-/** The parts a flowmap has by itself. A floor plan comes from a file instead. */
-export const FLOWMAP_PARTS = PACKAGE_PARTS.filter((p) => p.kind !== "floor");
+/** The parts a flowmap has by itself. A floor plan comes from a file instead, and the ceiling plan is drawn on it. */
+export const FLOWMAP_PARTS = PACKAGE_PARTS.filter((p) => p.kind !== "floor" && p.kind !== "ceiling");
 export const sheetNumber = (hundred: number, n: number): string => `AV-${hundred}${String(n).padStart(2, "0")}`;
 export const packagePart = (kind: PackagePartKind) => PACKAGE_PARTS.find((p) => p.kind === kind)!;
 
@@ -150,7 +150,7 @@ export const PackagePart = z.object({
   id,
   kind: z.enum(PART_KINDS),
   optionId: id,
-  /** On a floor plan part, once someone has added the plan. */
+  /** On a floor plan part, once someone has added the plan. On a ceiling plan, a page of its own in place of the room's floor plan (`planOfPart`). */
   plan: FloorPlan.optional(),
   /** On elevations: the dimensions put on the walls by hand. A floor plan's are with the plan. */
   dims: z.array(SheetDim).max(500).optional(),
@@ -166,6 +166,8 @@ export const PackageDoc = z.object({
   parts: z.array(PackagePart).max(500).default([]),
   /** Every room has been given its floor plan sheet, so one that is missing was taken out. */
   floors: z.boolean().optional(),
+  /** The same for its ceiling plan. */
+  ceilings: z.boolean().optional(),
 });
 export type PackageDoc = z.infer<typeof PackageDoc>;
 
@@ -216,6 +218,8 @@ export interface PackageContent {
   outlines?: boolean;
   /** What is outside the room fades on its floor plan. The same goes for packages issued before. */
   fades?: boolean;
+  /** Ceiling plans can be kept: an earlier server would turn a package with one away. */
+  ceilings?: boolean;
 }
 
 /**
@@ -269,6 +273,7 @@ export function packageContent(src: PackageSource): PackageContent {
     sizes: true,
     outlines: true,
     fades: true,
+    ceilings: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),
   };
@@ -301,6 +306,36 @@ export function insertParts(parts: readonly PackagePart[], added: readonly Packa
 /** The package with a floor plan sheet for each of these rooms, by flowmap: empty, asking for the plan, until it is there. */
 export function withFloorParts(doc: PackageDoc, optionIds: readonly string[], newId: (prefix: string) => string): PackageDoc {
   return { ...doc, floors: true, parts: insertParts(doc.parts, packageParts(optionIds, newId, ["floor"])) };
+}
+
+/** The package with a ceiling plan next to every floor plan. It only takes a sheet once the room has something on its ceiling. */
+export function withCeilingParts(doc: PackageDoc, newId: (prefix: string) => string): PackageDoc {
+  const has = new Set(doc.parts.filter((p) => p.kind === "ceiling").map((p) => p.optionId));
+  const lacking = doc.parts.filter((p) => p.kind === "floor" && !has.has(p.optionId)).map((p) => p.optionId);
+  return { ...doc, ceilings: true, parts: insertParts(doc.parts, packageParts(lacking, newId, ["ceiling"])) };
+}
+
+/** The floor plan part a ceiling plan is drawn on, while it has no page of its own. */
+const floorUnder = (doc: PackageDoc, part: PackagePart) => (part.kind === "ceiling" && !part.plan ? doc.parts.find((p) => p.kind === "floor" && p.optionId === part.optionId && p.plan) : undefined);
+
+/**
+ * The plan a part's sheet shows. A ceiling plan is drawn on its room's floor
+ * plan until it is given a page of its own: the same crop, scale and outline,
+ * and its devices and dimensions are kept with that plan's, so they go along
+ * when it is replaced. It is locked there, since it is changed on its own sheet.
+ */
+export function planOfPart(doc: PackageDoc, part: PackagePart): FloorPlan | undefined {
+  const floor = floorUnder(doc, part)?.plan;
+  if (!floor) return part.plan;
+  const { unlocked: _own, ...plan } = floor;
+  return plan;
+}
+
+/** The package with this as the plan of a part, put where `planOfPart` has it from. */
+export function withPlanOfPart(doc: PackageDoc, part: PackagePart, plan: FloorPlan): PackageDoc {
+  const floor = floorUnder(doc, part);
+  const [id, next] = floor ? [floor.id, { ...plan, unlocked: floor.plan!.unlocked }] : [part.id, plan];
+  return { ...doc, parts: doc.parts.map((p) => (p.id === id ? { ...p, plan: next } : p)) };
 }
 
 /** The flowmaps a new package starts with: each room's approved one, else the latest edited. */
@@ -441,6 +476,8 @@ export interface PackageWarning {
   toChoose: number;
   /** Devices and racks that aren't on the room's floor plan. */
   toPlace: number;
+  /** Devices on the ceiling that aren't on its plan. */
+  toHang: number;
   /** Devices drawn at the usual size for their type, because their product's own isn't in the catalog. */
   typical: number;
 }
@@ -456,8 +493,11 @@ export function packageWarnings(content: PackageContent): PackageWarning[] {
     const toChoose = design.objects.filter((o) => !o.productId && !isBlankPanel(o)).length;
     const lookup = designLookup(design);
     const toPlace = content.sizes && plan ? planDevices(plan, design, lookup, content.deviceTypes).items.reduce((n, i) => n + i.left.length, 0) : 0;
+    const ceiling = parts.find((p) => p.kind === "ceiling");
+    const above = ceiling && planOfPart(content.doc, ceiling);
+    const toHang = above ? planDevices(above, design, lookup, content.deviceTypes, "ceiling").items.reduce((n, i) => n + i.left.length, 0) : 0;
     const drawn = content.sizes && (plan || parts.some((p) => p.kind === "elevations"));
     const typical = drawn ? design.objects.filter((o) => o.placement.kind !== "rack" && o.productId && deviceSize(lookup(o.productId), o.objectType, content.deviceTypes).typical).length : 0;
-    return approved && !noPlan && !toChoose && !toPlace && !typical ? [] : [{ optionId, name: f.name, roomName: f.roomName, approved, noPlan, toChoose, toPlace, typical }];
+    return approved && !noPlan && !toChoose && !toPlace && !toHang && !typical ? [] : [{ optionId, name: f.name, roomName: f.roomName, approved, noPlan, toChoose, toPlace, toHang, typical }];
   });
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPlaces, carryPlan, FloorPlan, landing, mergePlaces, moveOnWall, placeOnPlan, placesPatch, planDevices, planRoom, RoomDesign, setPlanFront, takeOffPlan, takePlanLengths, turnOnPlan, wallClashes, wallElevations, type Placing } from "../src";
+import { applyPlaces, carryPlan, FloorPlan, landing, mergePlaces, moveOnWall, placeOnPlan, placesPatch, planDevices, planRoom, RoomDesign, setPlanFront, takeCeiling, takeOffPlan, takePlanLengths, turnOnPlan, wallClashes, wallElevations, type Placing } from "../src";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: id, objectType, placement: { kind: "room" as const }, ...x });
@@ -178,5 +178,32 @@ describe("saving positions alone", () => {
     expect(more).toEqual({ objects: { tv: { alongWallMm: null } } });
     expect(applyPlaces(design, mergePlaces(patch, more))).toEqual(off.design);
     expect(applyPlaces({ ...design, objects: [] }, patch).objects).toEqual([]);
+  });
+});
+
+describe("devices on a ceiling plan", () => {
+  const above = (now: Placing) => planDevices(now.plan, now.design, none, undefined, "ceiling");
+
+  it("lists only what is on the ceiling, a unit at a time", () => {
+    const { items, ceiling } = above(start);
+    expect(items.map((i) => [i.ref, i.left])).toEqual([["CS", ["cs", "cs#2", "cs#3", "cs#4"]]]);
+    expect(ceiling).toBe(0);
+  });
+
+  it("leaves a device right where it is put, also next to a wall, and off the floor plan", () => {
+    const now = put(start, "cs#2", 420, 104);
+    expect(above(now).placed).toMatchObject([{ key: "cs#2", x: 420, y: 104 }]);
+    expect(now.design).toBe(start.design);
+    expect(at(now, "cs#2")).toBeUndefined();
+    expect(above(takeOffPlan(now, "cs#2")).placed).toEqual([]);
+  });
+
+  it("takes the places over from another page, going by the room", () => {
+    const floor = put(start, "tv", 420, 110).plan;
+    // The same room at twice the size, 50 further.
+    const page = { ...put(start, "cs", 0, 0).plan, key: "k2", mmPerUnit: 5, room: plan().room.map((p) => ({ x: p.x * 2 + 50, y: p.y * 2 + 50 })), placed: [{ key: "cs", x: 850, y: 650, angle: 0 }] };
+    const now = takeCeiling(floor, page, design, none);
+    expect(now.placed!.map((p) => [p.key, p.x, p.y])).toEqual([["tv", 420, 103.8], ["cs", 400, 300]]);
+    expect(now.key).toBe("k");
   });
 });

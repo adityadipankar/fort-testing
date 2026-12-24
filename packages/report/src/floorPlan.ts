@@ -1,4 +1,4 @@
-import { DEFAULT_FADE, designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanSpot } from "@signal/core";
+import { DEFAULT_FADE, designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { dimsSvg, planDims } from "./dims";
 import { sheetDrawingArea, type SheetLegend } from "./export";
@@ -188,7 +188,7 @@ function devicesSvg(plan: FloorPlan, f: PlanFrame, space: { width: number; heigh
 const sizeText = (s: DeviceSize, unit: LengthUnit) => `${s.round ? `${formatSize(s.widthMm, unit)} round` : `${formatSize(s.widthMm, unit)} × ${formatSize(s.depthMm, unit)}`}${s.typical ? " (typical)" : ""}`;
 
 /** What is on the plan, by tag. It leaves space for everything that will be, so the plan stays put while devices are placed. */
-function planLegend({ items }: PlanDevices, unit: LengthUnit): SheetLegend | undefined {
+function planLegend({ items }: PlanDevices, unit: LengthUnit, most: number): SheetLegend | undefined {
   if (!items.length) return undefined;
   const on = items.filter((i) => i.left.length < i.quantity);
   const typical = on.some((i) => i.size.typical);
@@ -196,17 +196,21 @@ function planLegend({ items }: PlanDevices, unit: LengthUnit): SheetLegend | und
     head: ["Tag", "Device", "Qty", "Width × depth"],
     rows: on.map((i) => [i.ref, i.name, i.left.length ? `${i.quantity - i.left.length} of ${i.quantity}` : String(i.quantity), sizeText(i.size, unit)]),
     widths: [14, 42, 14, 30],
-    most: items.length,
+    most: Math.max(items.length, most),
     note: `Outlines are to scale, seen from above.${typical ? " Dashed: the typical size for its type." : ""}`,
   };
 }
 
-/** A room's floor plan sheet: how it is laid out, and what is on it. */
-export function planSheet(plan: FloorPlan, optionId: string, content: PackageContent) {
+/** A room's floor plan sheet, or its ceiling plan: how it is laid out, and what is on it. */
+export function planSheet(plan: FloorPlan, optionId: string, content: PackageContent, layer: PlanLayer = "floor") {
   const { unit, paper } = content.doc;
   const design = content.sizes ? content.flowmaps[optionId]?.design : undefined;
-  const devices = design ? planDevices(plan, design, designLookup(design), content.deviceTypes) : undefined;
-  const legend = devices && planLegend(devices, unit);
+  const devices = design ? planDevices(plan, design, designLookup(design), content.deviceTypes, layer) : undefined;
+  // A ceiling plan on its room's floor plan is a sheet to lay over it: with as much space for the legend, both are drawn to the same scale and in the same place.
+  const parts = content.doc.parts.filter((p) => p.optionId === optionId && (p.kind === "floor" || p.kind === "ceiling"));
+  const paired = design && parts.length > 1 && parts.every((p) => planOfPart(content.doc, p)?.key === plan.key);
+  const most = paired ? planDevices(plan, design, designLookup(design), content.deviceTypes, layer === "floor" ? "ceiling" : "floor").items.length : 0;
+  const legend = devices && planLegend(devices, unit, most);
   const space = sheetDrawingArea({ paper, legend });
   return { space, below: sheetDrawingArea({ paper }).height - space.height, legend, devices, frame: planFrame(plan, space, unit) };
 }
@@ -402,10 +406,10 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit): string {
 }
 
 /** The plan as it prints. `href` is a link to the stored drawing. One that was put somewhere runs on for `below` mm, under the legend, down to the title block. */
-export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades }: Pick<PackageContent, "outlines" | "fades"> = {}, below = 0): string {
+export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades }: Pick<PackageContent, "outlines" | "fades"> = {}, below = 0, layer: PlanLayer = "floor"): string {
   const f = planFrame(plan, space, unit);
-  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="Floor plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
-  const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed), unit) : "";
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
+  const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer), unit) : "";
   if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${wallLengths(plan, f, unit)}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
   const c = plan.crop;
   const n = (v: number) => +v.toFixed(3);

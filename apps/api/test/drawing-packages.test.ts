@@ -48,7 +48,7 @@ describe("drawing packages", () => {
     const { p, o } = await project(me);
     const first = await json("POST", `/projects/${p.id}/drawing-packages`, me, { unit: "ft-in" });
     expect([first.name, first.doc.paper, first.doc.unit]).toEqual(["Drawing package", "A3", "ft-in"]);
-    expect(first.doc.parts.map((x: { kind: string }) => x.kind)).toEqual(["floor", "elevations", "flowmap", "racks", "devices", "cables", "parties", "site"]);
+    expect(first.doc.parts.map((x: { kind: string }) => x.kind)).toEqual(["floor", "ceiling", "elevations", "flowmap", "racks", "devices", "cables", "parties", "site"]);
     expect(first.content.flowmaps[o.id].roomName).toBe("Hall");
     const prices = (Object.values(first.content.flowmaps[o.id].design.products) as { unitPrice: { amount: number }; unitCost?: unknown }[]).map((x) => [x.unitPrice.amount, x.unitCost]);
     expect(prices.length).toBeGreaterThan(0);
@@ -107,7 +107,7 @@ describe("drawing packages", () => {
     const [summary] = await json("GET", `/projects/${copy.id}/drawing-packages`, me);
     expect(summary.latestIssue).toBeNull();
     const full = await json("GET", `/drawing-packages/${summary.id}`, me);
-    expect(full.doc.parts).toHaveLength(8);
+    expect(full.doc.parts).toHaveLength(9);
     expect(Object.keys(full.content.flowmaps)).toHaveLength(1);
     expect(full.content.flowmaps[o.id]).toBeUndefined();
   });

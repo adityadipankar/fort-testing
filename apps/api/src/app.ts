@@ -17,6 +17,7 @@ import {
   defaultPackageFlowmaps,
   packageContent,
   packageParts,
+  withCeilingParts,
   withFloorParts,
   packagePlanKeys,
   LengthUnit,
@@ -3361,7 +3362,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     const [tree, team, existing] = await Promise.all([getProjectTree(db, projectId, productLookup(await listProducts(db))), teamOfProject(db, projectId), listDrawingPackages(db, projectId)]);
     const flowmaps = defaultPackageFlowmaps(tree.rooms.map((r) => ({ flowmaps: r.options.map((o) => ({ id: o.id, approved: o.status === "approved", updatedAt: new Date(o.updatedAt).toISOString() })) })));
     const start = PackageDoc.parse({ paper: (team && (await getTeamSettings(db, team)).drawingPaper) || DEFAULT_SHEET_SIZE, unit: input.unit, parts: packageParts(flowmaps, newId) });
-    const doc = withFloorParts(start, flowmaps, newId);
+    const doc = withCeilingParts(withFloorParts(start, flowmaps, newId), newId);
     const taken = existing.map((p) => p.name);
     const base = "Drawing package";
     const name = input.name ?? (taken.includes(base) ? nextName(base, [...taken, `${base} 1`]) : base);

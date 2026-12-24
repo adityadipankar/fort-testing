@@ -1,4 +1,4 @@
-import { formatLength, ON_WALL, openingsOnWalls, unitKey, type FloorPlan, type LengthUnit, type PlanDevice, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
+import { formatLength, ON_WALL, openingsOnWalls, unitKey, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import type { ElevationFrame } from "./elevation";
 import { outerCorners, paperToPlan, planToPaper, type PlanFrame } from "./floorPlan";
@@ -67,7 +67,7 @@ const handles = (on: string, spot: DimSheet["spot"], round = false) =>
   });
 
 /** A floor plan as dimensions see it: the room's corners and walls, its openings and its devices. */
-export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDevice[]): DimSheet {
+export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDevice[], layer: PlanLayer = "floor"): DimSheet {
   const free = (p: Pt) => paperToPlan(plan, f, p);
   const devices = new Map(placed.map((d) => [d.key, d]));
   const spot: DimSheet["spot"] = (e) => {
@@ -85,6 +85,7 @@ export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDev
     spot,
     free,
     perMm: f.perUnit / plan.mmPerUnit,
+    ...(layer === "ceiling" ? { wall: layer } : {}),
     points: [...[...inside, ...edges, ...outside].map((p) => ({ at: planToPaper(plan, f, p), end: { x: p.x, y: p.y } })), ...placed.flatMap((d) => handles(d.key, spot, d.size.round))],
     lines: [inside, outside].flatMap((ring) => ring.map((p, i) => ({ a: planToPaper(plan, f, p), b: planToPaper(plan, f, ring[(i + 1) % ring.length]!), end: free }))),
   };
@@ -179,5 +180,5 @@ function dimSvg(d: SheetDim, i: number, sheet: DimSheet, unit: LengthUnit): stri
   );
 }
 
-/** A sheet's dimensions, each with its place in the list. On an elevation, those of other walls are left out. */
+/** A sheet's dimensions, each with its place in the list. Those of other walls, or of the room's other plan, are left out. */
 export const dimsSvg = (dims: readonly SheetDim[], sheet: DimSheet, unit: LengthUnit): string => dims.map((d, i) => (d.wall === sheet.wall ? dimSvg(d, i, sheet, unit) : "")).join("");
