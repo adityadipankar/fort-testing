@@ -1,5 +1,6 @@
 import { DEFAULT_FADE, designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanSpot } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
+import { dimsSvg, planDims } from "./dims";
 import { sheetDrawingArea, type SheetLegend } from "./export";
 import { esc } from "./svg";
 
@@ -404,7 +405,8 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit): string {
 export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades }: Pick<PackageContent, "outlines" | "fades"> = {}, below = 0): string {
   const f = planFrame(plan, space, unit);
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="Floor plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
-  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${wallLengths(plan, f, unit)}</g>${devicesSvg(plan, f, space, placed)}</svg>`;
+  const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed), unit) : "";
+  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${wallLengths(plan, f, unit)}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
   const c = plan.crop;
   const n = (v: number) => +v.toFixed(3);
   // Walls outside the crop are cut off with the rest of the plan, a hair past its edge so one along it keeps its full line.
@@ -412,7 +414,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   return (
     open +
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
-    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planFade(plan, f) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, f)}</svg>` : ""}${planCut(plan, f)}${devicesSvg(plan, f, space, placed)}</svg>`
+    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planFade(plan, f) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, f)}</svg>` : ""}${planCut(plan, f)}${devicesSvg(plan, f, space, placed)}${dims}</svg>`
   );
 }
 

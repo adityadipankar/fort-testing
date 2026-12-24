@@ -11,6 +11,7 @@ import { isBlankPanel } from "./objectTypes";
 import { planDevices } from "./planPlaces";
 import { areaWalls, objectSurface, usualHeight } from "./roomPlaces";
 import { needsAnything, siteNeedsOf, usualRackNeeds, usualSiteNeeds } from "./siteWork";
+import { SheetDim } from "./sheetDims";
 import { deviceSize, withCatalogSizes } from "./sizes";
 import { LengthUnit } from "./units";
 
@@ -137,6 +138,8 @@ export const FloorPlan = z.object({
    * from where the flowmap says it is on that wall instead.
    */
   placed: z.array(z.object({ key: z.string().min(1).max(110), x: at, y: at, angle: z.number().finite().min(-360).max(360) })).max(2000).optional(),
+  /** Dimensions put on it by hand. */
+  dims: z.array(SheetDim).max(500).optional(),
 });
 export type FloorPlan = z.infer<typeof FloorPlan>;
 /** The rooms next door stay in sight, but clearly aren't the room the sheet is about. */
@@ -149,6 +152,8 @@ export const PackagePart = z.object({
   optionId: id,
   /** On a floor plan part, once someone has added the plan. */
   plan: FloorPlan.optional(),
+  /** On elevations: the dimensions put on the walls by hand. A floor plan's are with the plan. */
+  dims: z.array(SheetDim).max(500).optional(),
 });
 export type PackagePart = z.infer<typeof PackagePart>;
 

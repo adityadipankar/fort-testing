@@ -109,7 +109,7 @@ export function useWallPlacing({
     const { opts } = elevationLayout(wall, content.doc.unit, { paper: content.doc.paper });
     const shown = design ? packageWalls(design, content).find((w) => w.side === wall.side) : wall;
     if (!shown) return;
-    const next = new DOMParser().parseFromString(elevationSvg(shown, { ...opts, frame: elevationFrame(wall, opts) }), "image/svg+xml").documentElement;
+    const next = new DOMParser().parseFromString(elevationSvg(shown, { ...opts, frame: elevationFrame(wall, opts), dims: now.part.dims }), "image/svg+xml").documentElement;
     // Only what is inside is replaced: the drawing itself holds the pointer.
     svg.replaceChildren(...[...next.childNodes].map((n) => svg.ownerDocument.importNode(n, true)));
     mark();

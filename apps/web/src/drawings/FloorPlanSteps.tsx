@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { formatLength, gridStepMm, keepWalls, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, tiltOf, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
+import { carryDims, formatLength, gridStepMm, keepWalls, LENGTH_UNITS, lengthFieldValue, LengthUnit as Unit, parseLength, tiltOf, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
@@ -184,6 +184,7 @@ export function FloorPlanSteps({
   /** How far the drawing seems to be off. */
   const [tilt, setTilt] = useState<number | null>(null);
   const placed = useRef(stored?.placed);
+  const dims = useRef(stored?.dims);
   const cropNow = useRef(crop);
   cropNow.current = crop;
   const straighten = async (by: number) => {
@@ -223,6 +224,7 @@ export function FloorPlanSteps({
       setEnds(ends.map(to));
       openings.turn(to);
       placed.current = placed.current?.map((p) => ({ ...p, ...to(p), angle: ((((p.angle + by) % 360) + 540) % 360) - 180 }));
+      dims.current = carryDims(dims.current, to, by);
     } catch {
       if (live.current) setError("Couldn't straighten this drawing. Try again.");
     } finally {
@@ -265,6 +267,7 @@ export function FloorPlanSteps({
     setByHand(false);
     openings.put(c.openings ?? []);
     placed.current = c.placed;
+    dims.current = c.dims;
     sheet.current = c.sheet;
     setClean(!!was.plan.clean && !isCad(file?.name ?? ""));
     setEnds(c.measure ?? []);
@@ -292,6 +295,7 @@ export function FloorPlanSteps({
     setWalls([]);
     openings.put([]);
     placed.current = undefined;
+    dims.current = undefined;
     sheet.current = undefined;
     setEnds([]);
     setBase(null);
@@ -532,7 +536,7 @@ export function FloorPlanSteps({
     setError("");
     const shown = !stored && !cropped && closed ? cropAround(room, mmPerUnit, page) : crop;
     const thick = closed && traced ? await lookAtWalls() : undefined;
-    const rest = { ...(placed.current ? { placed: placed.current } : {}), ...(carried === "yes" ? { sheet: sheet.current, fade: old?.fade, unlocked: old?.unlocked } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, room: room.length >= 3 ? room : [], walls: thick, openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
+    const rest = { ...(placed.current ? { placed: placed.current } : {}), ...(dims.current ? { dims: dims.current } : {}), ...(carried === "yes" ? { sheet: sheet.current, fade: old?.fade, unlocked: old?.unlocked } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, room: room.length >= 3 ? room : [], walls: thick, openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
@@ -1079,6 +1083,7 @@ function Stage({
 }) {
   const outlining = step === "room" || shaping;
   const box = useRef<HTMLDivElement>(null);
+  const [desk, setDesk] = useState<Element | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<View | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
@@ -1089,6 +1094,7 @@ function Stage({
   const taps = useSnapTaps();
   useLayoutEffect(() => {
     const el = box.current!;
+    setDesk(el.closest(".fp-desk"));
     const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
     measure();
     const ro = new ResizeObserver(measure);
@@ -1319,6 +1325,51 @@ function Stage({
   const path = (pts: Point[]) => pts.map((p) => `${S(p).x},${S(p).y}`).join(" ");
   const back = walls.picked !== null && mmPerUnit ? wallBand({ room, walls: walls.all, mmPerUnit }, walls.picked) : null;
   const outlined = outlining && room.length >= 3 && !byHand;
+  /** The same toolbar as the sketch and the flowmap have, at the bottom of the stage and not on the sheet. */
+  const tools = (
+    <div className="toolbar" role="toolbar" aria-label="Floor plan tools" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {step === "lines" && lines.lines && (
+        <>
+          <div className="tool-grid">
+            <button type="button" className={`icon-btn${lines.erasing ? "" : " on"}`} aria-pressed={!lines.erasing} title="Select (V)" aria-label="Select" onClick={() => lines.erase(false)}>
+              <Icon name="select" size="lg" />
+            </button>
+            <button type="button" className={`icon-btn${lines.erasing ? " on" : ""}`} aria-pressed={lines.erasing} title="Eraser (E): click things to delete them" aria-label="Eraser" onClick={() => lines.erase(!lines.erasing)}>
+              <Icon name="eraser" size="lg" />
+            </button>
+            <button type="button" className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!lines.undo} onClick={lines.undo}>
+              <Icon name="undo" size="lg" />
+            </button>
+          </div>
+          <span className="sep" />
+        </>
+      )}
+      {grid && (
+        <>
+          <div className="tool-grid">
+            <button type="button" className={`icon-btn${prefs.showGrid ? " on" : ""}`} aria-pressed={prefs.showGrid} title={prefs.showGrid ? "Hide dot grid" : "Show dot grid"} aria-label="Dot grid" onClick={() => setPrefs({ showGrid: !prefs.showGrid })}>
+              <Icon name="gridDots" size="lg" />
+            </button>
+            <button type="button" className={`icon-btn${prefs.snapGrid ? " on" : ""}`} aria-pressed={prefs.snapGrid} title="Snap to grid" aria-label="Snap to grid" onClick={() => setPrefs({ snapGrid: !prefs.snapGrid })}>
+              <Icon name="magnet" size="lg" />
+            </button>
+          </div>
+          <span className="sep" />
+        </>
+      )}
+      <div className="tool-grid">
+        <button type="button" className="icon-btn" title="Zoom out" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
+          <Icon name="zoomOut" size="lg" />
+        </button>
+        <button type="button" className="icon-btn" title="Zoom to fit" aria-label="Zoom to fit" onClick={() => setView(fitted())}>
+          <Icon name="fit" size="lg" />
+        </button>
+        <button type="button" className="icon-btn" title="Zoom in" aria-label="Zoom in" onClick={() => zoom(1.5)}>
+          <Icon name="zoomIn" size="lg" />
+        </button>
+      </div>
+    </div>
+  );
   return (
     <div
       ref={box}
@@ -1445,40 +1496,7 @@ function Stage({
           )}
         </>
       )}
-      <div className="fp-zoom" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-        {step === "lines" && lines.lines && (
-          <>
-            <button type="button" className={`icon-btn${lines.erasing ? "" : " on"}`} aria-pressed={!lines.erasing} title="Select (V)" aria-label="Select" onClick={() => lines.erase(false)}>
-              <Icon name="select" size="sm" />
-            </button>
-            <button type="button" className={`icon-btn${lines.erasing ? " on" : ""}`} aria-pressed={lines.erasing} title="Eraser (E): click things to delete them" aria-label="Eraser" onClick={() => lines.erase(!lines.erasing)}>
-              <Icon name="eraser" size="sm" />
-            </button>
-            <button type="button" className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!lines.undo} onClick={lines.undo}>
-              <Icon name="undo" size="sm" />
-            </button>
-          </>
-        )}
-        {grid && (
-          <>
-            <button type="button" className={`icon-btn${prefs.showGrid ? " on" : ""}`} aria-pressed={prefs.showGrid} title={prefs.showGrid ? "Hide dot grid" : "Show dot grid"} aria-label="Dot grid" onClick={() => setPrefs({ showGrid: !prefs.showGrid })}>
-              <Icon name="gridDots" size="sm" />
-            </button>
-            <button type="button" className={`icon-btn${prefs.snapGrid ? " on" : ""}`} aria-pressed={prefs.snapGrid} title="Snap to grid" aria-label="Snap to grid" onClick={() => setPrefs({ snapGrid: !prefs.snapGrid })}>
-              <Icon name="magnet" size="sm" />
-            </button>
-          </>
-        )}
-        <button type="button" className="icon-btn" title="Zoom out" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
-          <Icon name="zoomOut" size="sm" />
-        </button>
-        <button type="button" className="icon-btn" title="Zoom to fit" aria-label="Zoom to fit" onClick={() => setView(fitted())}>
-          <Icon name="fit" size="sm" />
-        </button>
-        <button type="button" className="icon-btn" title="Zoom in" aria-label="Zoom in" onClick={() => zoom(1.5)}>
-          <Icon name="zoomIn" size="sm" />
-        </button>
-      </div>
+      {desk && createPortal(tools, desk)}
       {looking && (
         <div className="fp-looking">
           <Waiting>Finding the walls</Waiting>

@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, placesPatch, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
+import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, placesPatch, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
 import { changedSheets, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
@@ -32,14 +32,16 @@ import { PLAN_FILES } from "./planFile";
 import { SheetSizeSelect } from "./SheetSizeSelect";
 import { PLACING_CSS, usePlanPlacing } from "./usePlanPlacing";
 import { PlanTools } from "./PlanTools";
+import { SheetToolbar } from "./SheetToolbar";
 import { CROP_CSS, usePlanCrop } from "./usePlanCrop";
 import { MOVE_CSS, usePlanMove } from "./usePlanMove";
 import { DROP_CSS, usePlanDrop } from "./usePlanDrop";
 import { useWallPlacing } from "./useWallPlacing";
+import { TOOLS_CSS, useSheetTools } from "./useSheetTools";
 import { ExportElevations, WallSheets } from "./WallSheets";
 
 const partId = () => newId("dp");
-const SHEET_CSS = PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS;
+const SHEET_CSS = PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS;
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 /** The value already held when the new one says the same, so nothing is drawn again for it. */
 const unlessSame = <T,>(next: T) => (now: T) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
@@ -314,12 +316,26 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const fadePlan = (id: string, fade: number) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, fade } } : p)) }));
   const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onLock: lockPlan, onShape: (part) => editPlan(part, "crop") });
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping, onPlace });
+  // ── The toolbar ─────────────────────────────────────────────────────────
+  const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep } | null>(null);
+  const onDims = (id: string, change: (dims: SheetDim[]) => SheetDim[]) =>
+    update((d) => ({
+      ...d,
+      parts: d.parts.map((p) => {
+        if (p.id !== id) return p;
+        return p.plan ? { ...p, plan: { ...p.plan, dims: change(p.plan.dims ?? []) } } : { ...p, dims: change(p.dims ?? []) };
+      }),
+    }));
+  const measurable = !!doc?.parts.some((p) => p.plan || p.kind === "elevations");
+  const toolsOn = canEdit && measurable && !planning && !cropper.cropping;
+  const tools = useSheetTools({ content: drawnContent, on: toolsOn, placing, hanging, onDims, onPlace, onPickSheet: pickSheet, onCleanUp: (part) => editPlan(part, "lines") });
+  const onToolsDrawn = tools.onDraw;
   const [onPlansDrawn, onWallsDrawn, onCropDrawn, onMoveDrawn] = [placing.onDraw, hanging.onDraw, cropper.onDraw, mover.onDraw];
   const onDropDrawn = usePlanDrop({
     onFile: (id, file) => planFor(id, file),
     onUpload: (id) => void uploadFor(id),
   });
-  const onDraw = useCallback((el: HTMLIFrameElement) => (onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el)), [onPlansDrawn, onWallsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
+  const onDraw = useCallback((el: HTMLIFrameElement) => (onToolsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el)), [onToolsDrawn, onPlansDrawn, onWallsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
 
   // ── Parts ───────────────────────────────────────────────────────────────
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
@@ -354,7 +370,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       const t = e.target as HTMLElement;
       // A floor plan being added or changed has keys of its own.
       if (planning) return;
-      if (mover.onKey(e) || cropper.onKey(e) || placing.onKey(e) || hanging.onKey(e)) return;
+      if (tools.onKey(e) || mover.onKey(e) || cropper.onKey(e) || placing.onKey(e) || hanging.onKey(e)) return;
       if (t.closest("input, textarea, select, [role='dialog']") || !canEdit || !selected) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
@@ -376,7 +392,6 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const linked = flowmaps.filter((f) => doc?.parts.some((p) => p.optionId === f.id));
   // ── Floor plans ─────────────────────────────────────────────────────────
   // One for each room, kept on the flowmap the package shows for it.
-  const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep } | null>(null);
   /** Its steps' own part of the settings. */
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const planRooms = (tree?.rooms ?? []).flatMap((r) => {
@@ -620,6 +635,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
             </div>
           )}
           <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} css={SHEET_CSS} onDraw={onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
+          {toolsOn && <SheetToolbar tools={tools} />}
           {planning && (
             <OnSheet paper={doc.paper} head={render.head} html={render.pages.find((p) => p.blockId === planning.partId && planning.partId)?.html}>
               <FloorPlanSteps packageId={packageId} roomName={planning.roomName} unit={doc.unit} source={planning.source} start={planning.start} replacing={!!doc.parts.find((p) => p.id === planning.partId)?.plan} panel={panel} onClose={() => setPlanning(null)} onDone={planDone} />

@@ -1,5 +1,6 @@
-import { formatLength, formatSize, fromNearestCorner, isImperial, type ElevationDevice, type LengthUnit, type WallElevation } from "@signal/core";
+import { formatLength, formatSize, fromNearestCorner, isImperial, type ElevationDevice, type LengthUnit, type SheetDim, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
+import { dimsSvg, wallDims } from "./dims";
 import { Dxf, type DrawingPen } from "./dxf";
 import { drawingSheetsHtml, sheetDrawingArea, type DrawingSheetInput, type SheetLegend } from "./export";
 import { esc } from "./svg";
@@ -37,6 +38,8 @@ export interface ElevationOptions {
   toScale?: boolean;
   /** Laid out like this whatever the wall holds, so the drawing stays put while a device is dragged on it. */
   frame?: ElevationFrame;
+  /** The dimensions put on the room's walls by hand. Only this wall's are drawn. */
+  dims?: readonly SheetDim[];
 }
 
 /** Where a wall lands on the paper, so a point on the drawing can be read back as a place on the wall. */
@@ -271,6 +274,7 @@ export function elevationSvg(wall: WallElevation, opts: ElevationOptions): strin
     }
     out.push("</g>");
   }
+  if (opts.dims?.length) out.push(dimsSvg(opts.dims, wallDims(wall, f), opts.unit));
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(f.width)} ${n(f.height)}">${out.join("")}</svg>`;
 }
 
@@ -302,6 +306,7 @@ export interface ElevationSheetsInput extends Pick<DrawingSheetInput, "project" 
   unit: LengthUnit;
   /** The flowmap's name. */
   name: string;
+  dims?: readonly SheetDim[];
 }
 
 /** The walls as printable sheets, one each: to scale, with a legend and numbered EL-01 on. */
@@ -316,12 +321,12 @@ export function elevationLayout(wall: WallElevation, unit: LengthUnit, ctx: Pick
 }
 
 /** The same sheets before they are put in a document. */
-export function elevationSheets({ walls, unit, name: _name, ...ctx }: ElevationSheetsInput): DrawingSheetInput[] {
+export function elevationSheets({ walls, unit, name: _name, dims, ...ctx }: ElevationSheetsInput): DrawingSheetInput[] {
   return walls.map((wall, i): DrawingSheetInput => {
     const { legend, opts } = elevationLayout(wall, unit, ctx);
     return {
       ...ctx,
-      svg: elevationSvg(wall, opts),
+      svg: elevationSvg(wall, { ...opts, dims }),
       kind: "Elevation",
       name: wall.areaName ? `${wall.label} (${wall.areaName})` : wall.label,
       sheet: `EL-${String(i + 1).padStart(2, "0")}`,
