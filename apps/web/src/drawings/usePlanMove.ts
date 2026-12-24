@@ -3,6 +3,7 @@ import type { PackagePart, Placing } from "@signal/core";
 import { planFrame, planOnSheet, planScales } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { moveOnSheet, resizeOnSheet, type Corner } from "./planDrag";
+import { guideLines } from "./sheetSnap";
 import type { usePlanPlacing } from "./usePlanPlacing";
 
 /*
@@ -77,14 +78,24 @@ export function usePlanMove({
   const preview = (s: Sheet, d: Drag) => {
     const svg = svgOf(d.part);
     if (!svg) return;
-    svg.querySelectorAll(".fp-scale").forEach((g) => g.remove());
+    svg.querySelectorAll(".fp-scale, .fp-centered").forEach((g) => g.remove());
     const { width, height } = s.space;
     if (!d.to) return svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     const k = d.to.width / d.was.width;
     const at = { x: d.was.x - d.to.x / k, y: d.was.y - d.to.y / k };
     svg.setAttribute("viewBox", `${at.x} ${at.y} ${width / k} ${height / k}`);
     const b = drawingBox(s);
-    if (!d.corner || !b) return;
+    if (!b) return;
+    if (!d.corner) {
+      // In the middle of the sheet, a line shows it.
+      const mid = (from: number, long: number, room: number) => Math.abs(from + long / 2 - room / 2) < 0.01;
+      const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("class", "fp-centered");
+      g.setAttribute("transform", `translate(${at.x} ${at.y})`);
+      g.innerHTML = guideLines([...(mid(d.to.x, d.to.width, width) ? [{ axis: "x" as const, at: width / 2, from: 0, to: height }] : []), ...(mid(d.to.y, d.to.height, height) ? [{ axis: "y" as const, at: height / 2, from: 0, to: width }] : [])], 1 / b.px);
+      svg.append(g);
+      return;
+    }
     // What it would be drawn to, in the middle of it, or of what can be seen of it.
     const label = planScales(s.unit).find((x) => x.n === d.to!.scale)?.label ?? "";
     const mid = (from: number, long: number, room: number) => ((Math.max(0, from) + Math.min(room, from + long)) / 2) * b.px;

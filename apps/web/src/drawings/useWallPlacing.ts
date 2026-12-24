@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ASSUMED_WALL_MM, designLookup, moveOnWall, setObjectSurface, SHEET_SIZES, snapToWall, unitKey, unitOf, withUnitPlace, type DeviceIconKind, type PackageContent, type RoomDesign, type WallMove, type WallSide } from "@signal/core";
+import { ASSUMED_WALL_MM, designLookup, moveOnWall, setObjectSurface, SHEET_SIZES, snapToWall, unitKey, unitOf, withUnitPlace, type DeviceIconKind, type LengthUnit, type PackageContent, type RoomDesign, type SnapGuide, type WallElevation, type WallMove, type WallSide } from "@signal/core";
 import { elevationFrame, elevationLayout, elevationSvg, packageElevations, packageWalls } from "@signal/report";
 import { PX_PER_MM } from "../ui/PageView";
+import { snapKeys, useSnapTaps } from "../ui/snapTaps";
+import { guideLines, lineUp, SNAP_PX, type Ways } from "./sheetSnap";
 
 /*
  * Moving devices on the wall elevation sheets, the same way as on a floor plan
@@ -12,6 +14,8 @@ import { PX_PER_MM } from "../ui/PageView";
 
 /** A press that moves less than this is a click, and closer than this a drag keeps the height or distance it started from. */
 const HOLD_PX = 6;
+/** One with a place of its own can still be lined up with something nearer than that. */
+const NUDGE_PX = 2;
 /** A device let go this near to its usual height hangs at it. */
 const USUAL_PX = 12;
 
@@ -35,7 +39,21 @@ interface Hang {
   from: { x: number; y: number };
   moved: boolean;
   /** The sheet it is over, and the flowmap with it there. */
-  over?: { page: number; design: RoomDesign };
+  over?: { page: number; design: RoomDesign; guides: SnapGuide[] };
+}
+
+/** Where a device goes on a wall: in line with the others or with the wall's own ends and middle when it nearly is, else on a round distance. `near`: how near that is. `placed`: the wall with it at a spot, as devices without a distance of their own make room for it. */
+function alignedOnWall(wall: WallElevation, key: string, size: { w: number; h: number } | undefined, xAt: number, heightAt: number, unit: LengthUnit, near: number, ways: Ways, placed: (at: WallMove) => WallElevation | undefined): Required<Pick<WallMove, "alongWallMm" | "heightAffMm">> & { guides: SnapGuide[] } {
+  const [xMm, heightMm] = [Math.min(wall.lengthMm, Math.max(0, xAt)), Math.min(wall.heightMm, Math.max(0, heightAt))];
+  const round = snapToWall(wall, xMm, heightMm, unit);
+  // Heights go up and boxes go down, so a height is below nothing.
+  const box = (x: number, h: number, s = { w: 0, h: 0 }) => ({ x: x - s.w / 2, y: -h - s.h / 2, w: s.w, h: s.h });
+  const others = (placed({ alongWallMm: round.alongWallMm }) ?? wall).devices.filter((d) => unitKey(d.id, d.unit) !== key && d.height !== "none").map((d) => box(d.xMm, d.heightMm, d.size));
+  const { dx, dy, guides } = lineUp(box(xMm, heightMm, size), [...others, { x: 0, y: -wall.heightMm, w: wall.lengthMm, h: wall.heightMm }], near, ways);
+  const on = (axis: "x" | "y") => guides.some((g) => g.axis === axis);
+  const [x, h] = [Math.round(xMm + dx), Math.round(heightMm - dy)];
+  const fits = { x: x >= 0 && x <= wall.lengthMm, y: h >= 0 && h <= wall.heightMm };
+  return { alongWallMm: fits.x && on("x") ? x : round.alongWallMm, heightAffMm: fits.y && on("y") ? h : round.heightAffMm, guides: guides.filter((g) => fits[g.axis]) };
 }
 
 const keyOf = (g: SVGGElement) => unitKey(g.dataset.id ?? "", Number(g.dataset.unit ?? 1));
@@ -57,6 +75,7 @@ export function useWallPlacing({
   const heard = useRef<Document | null>(null);
   const dragging = useRef<Drag | null>(null);
   const hang = useRef<Hang | null>(null);
+  const taps = useSnapTaps();
   /** The tag that follows the pointer from the list until it is over a wall. */
   const [carried, setCarried] = useState<{ ref: string; icon: DeviceIconKind; x: number; y: number } | null>(null);
 
@@ -95,7 +114,21 @@ export function useWallPlacing({
     svg.replaceChildren(...[...next.childNodes].map((n) => svg.ownerDocument.importNode(n, true)));
     mark();
   };
+  /** Draw what a device lines up with, over its sheet. */
+  const showGuides = (d: Pick<Drag, "part" | "page">, guides: SnapGuide[]) => {
+    taps.hold(snapKeys(guides));
+    const wall = partOf(d.part)?.walls[d.page];
+    const svg = svgOf(d);
+    if (!wall || !svg || !content || !guides.length) return;
+    const f = elevationFrame(wall, elevationLayout(wall, content.doc.unit, { paper: content.doc.paper }).opts);
+    const zoom = Number(svg.ownerDocument.documentElement.style.zoom) || 1;
+    const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.setAttribute("transform", `translate(${f.x} ${f.floor}) scale(${f.scale})`);
+    g.innerHTML = guideLines(guides, 1 / (PX_PER_MM * zoom * f.scale));
+    svg.append(g);
+  };
   const end = (drop: boolean) => {
+    taps.reset();
     const d = dragging.current;
     dragging.current = null;
     const now = d?.to && partOf(d.part);
@@ -108,7 +141,7 @@ export function useWallPlacing({
   /** The device on a wall, at a spot on it or wherever it falls. */
   const hung = (design: RoomDesign, id: string, side: WallSide, at: WallMove = {}) => moveOnWall(setObjectSurface(design, id, side, designLookup(design)), unitKey(id, 1), at);
   /** The wall sheet under a point of the frame's window, with the device there. */
-  const over = (h: Hang, x: number, y: number): Hang["over"] => {
+  const over = (h: Hang, x: number, y: number, free: boolean): Hang["over"] => {
     const now = partOf(h.part);
     if (!now || !content) return undefined;
     const { paper, unit } = content.doc;
@@ -124,16 +157,19 @@ export function useWallPlacing({
       if (x < left || y < top || x > left + r.width * k || y > top + r.height * k) continue;
       const frame = elevationFrame(wall, elevationLayout(wall, unit, { paper }).opts);
       const px = PX_PER_MM * zoom;
-      const to = snapToWall(wall, ((x - left) / px - frame.x) / frame.scale, (frame.floor - (y - top) / px) / frame.scale, unit);
+      const [xMm, heightMm] = [((x - left) / px - frame.x) / frame.scale, (frame.floor - (y - top) / px) / frame.scale];
       const usual = packageWalls(hung(now.design, h.id, wall.side), content).find((w) => w.side === wall.side)?.devices.find((d) => d.id === h.id);
-      const keep = usual && usual.height !== "none" && Math.abs(usual.heightMm - to.heightAffMm) * frame.scale * px <= USUAL_PX;
-      return { page, design: hung(now.design, h.id, wall.side, keep ? { alongWallMm: to.alongWallMm } : to) };
+      const keep = usual && usual.height !== "none" && Math.abs(usual.heightMm - heightMm) * frame.scale * px <= USUAL_PX;
+      const near = free ? -1 : SNAP_PX / (frame.scale * px);
+      const { guides, ...to } = alignedOnWall(wall, unitKey(h.id, 1), usual?.size, xMm, keep ? usual.heightMm : heightMm, unit, near, { x: true, y: !keep }, (at) => packageWalls(hung(now.design, h.id, wall.side, at), content).find((w) => w.side === wall.side));
+      return { page, design: hung(now.design, h.id, wall.side, keep ? { alongWallMm: to.alongWallMm } : to), guides };
     }
     return undefined;
   };
   const endHang = (drop: boolean) => {
     const h = hang.current;
     hang.current = null;
+    taps.reset();
     setCarried(null);
     const now = h?.over && partOf(h.part);
     if (!h?.over || !now) return;
@@ -166,9 +202,12 @@ export function useWallPlacing({
       const box = frame.current?.getBoundingClientRect();
       const inside = !!box && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
       const was = h.over?.page;
-      h.over = inside ? over(h, e.clientX - box.left, e.clientY - box.top) : undefined;
+      h.over = inside ? over(h, e.clientX - box.left, e.clientY - box.top, e.metaKey || e.ctrlKey) : undefined;
       if (was !== undefined && was !== h.over?.page) draw({ part, page: was });
-      if (h.over) draw({ part, page: h.over.page }, h.over.design);
+      if (h.over) {
+        draw({ part, page: h.over.page }, h.over.design);
+        showGuides({ part, page: h.over.page }, h.over.guides);
+      }
       setCarried(h.over ? null : { ref: item.ref, icon: item.icon, x: e.clientX, y: e.clientY });
     },
     onPointerUp: () => hang.current?.moved && endHang(true),
@@ -227,10 +266,13 @@ export function useWallPlacing({
       const { opts } = elevationLayout(wall, unit, { paper });
       const zoom = Number(frame.current?.contentDocument?.documentElement.style.zoom) || 1;
       const mmPerPx = 1 / (PX_PER_MM * zoom * elevationFrame(wall, opts).scale);
-      const at = snapToWall(wall, device.xMm + dx * mmPerPx, device.heightMm - dy * mmPerPx, unit);
+      const near = e.metaKey || e.ctrlKey ? -1 : SNAP_PX * mmPerPx;
+      const at = alignedOnWall(wall, d.key, device.size, device.xMm + dx * mmPerPx, device.heightMm - dy * mmPerPx, unit, near, { x: Math.abs(dx) >= (device.xSet ? NUDGE_PX : HOLD_PX), y: Math.abs(dy) >= (device.height === "set" ? NUDGE_PX : HOLD_PX) }, (to) => (!device.xSet && Math.abs(dx) < HOLD_PX ? wall : packageWalls(moveOnWall(now.design, d.key, to), content).find((w) => w.side === wall.side)));
       // What it wasn't moved in stays as it was, so a usual height isn't written down as a chosen one.
-      d.to = { ...(Math.abs(dx) < HOLD_PX ? {} : { alongWallMm: at.alongWallMm }), ...(Math.abs(dy) < HOLD_PX ? {} : { heightAffMm: at.heightAffMm }) };
+      const kept = (axis: "x" | "y", px: number) => Math.abs(px) < HOLD_PX && !at.guides.some((g) => g.axis === axis);
+      d.to = { ...(kept("x", dx) ? {} : { alongWallMm: at.alongWallMm }), ...(kept("y", dy) ? {} : { heightAffMm: at.heightAffMm }) };
       draw(d, moveOnWall(now.design, d.key, d.to));
+      showGuides(d, at.guides);
     },
     end,
     onKey,
