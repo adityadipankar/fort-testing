@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FloorPlan, PackageDoc, packageContent, placeOnPlan, Product, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
-import { paperToPlan, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
+import { paperToPlan, planPart, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: `Name ${id}`, objectType, placement: { kind: "room" as const }, ...x });
@@ -19,6 +19,43 @@ function content(placed: [string, number, number][] = [], paper: "A3" | "A4" = "
   });
 }
 const sheet = (c: PackageContent) => renderPackage({ content: c, name: "D", issues: [], draft: true, plans: { [plan.key]: "https://x/a" } }).pages.find((p) => p.kind === "floor")!.html;
+
+describe("doors and windows on a clean plan", () => {
+  const at = (x: number, y: number) => ({ x, y });
+  const drawn = (openings: FloorPlan["openings"], room = plan.room) => {
+    const c = content();
+    c.doc.parts[0]!.plan = { ...c.doc.parts[0]!.plan!, room, clean: true, openings };
+    return sheet(c);
+  };
+  const count = (html: string, kind: string) => html.split(`data-kind="${kind}"`).length - 1;
+
+  it("draws each in the wall it was marked on, whichever way the room was outlined", () => {
+    const openings: FloorPlan["openings"] = [
+      { kind: "window", a: at(300, 103), b: at(420, 98) },
+      { kind: "door", a: at(700, 300), b: at(700, 390) },
+      { kind: "gap", a: at(100, 200), b: at(100, 300) },
+    ];
+    for (const room of [plan.room, [...plan.room].reverse()]) {
+      const html = drawn(openings, room);
+      expect(["window", "door", "gap"].map((k) => count(html, k))).toEqual([1, 1, 1]);
+      expect(html).toMatch(/data-kind="door".*?A[\d.]+ [\d.]+ 0 0 [01]/);
+    }
+    // The same door from either end swings about the same edge.
+    const door = (a: { x: number; y: number }, b: { x: number; y: number }, flipX?: boolean) => /data-kind="door">.*?<\/g>/.exec(drawn([{ kind: "door", a, b, flipX }]))![0];
+    expect(door(at(700, 300), at(700, 390))).toBe(door(at(700, 390), at(700, 300), true));
+  });
+
+  it("keeps the swing of a door that opens out on the sheet", () => {
+    const part = (flipY: boolean) => planPart({ ...plan, clean: true, openings: [{ kind: "door", a: at(700, 200), b: at(700, 290), flipY }] });
+    expect(part(true)).toEqual({ ...part(false), width: part(false).width + 90 });
+  });
+
+  it("leaves the wall open there, and nothing once its wall has moved away", () => {
+    const full = drawn(undefined);
+    expect(drawn([{ kind: "gap", a: at(300, 100), b: at(420, 100) }]).length).not.toBe(full.length);
+    expect(drawn([{ kind: "gap", a: at(300, 300), b: at(420, 300) }])).toBe(full);
+  });
+});
 
 describe("devices on a floor plan sheet", () => {
   it("draws each at its real size, turned with its wall, dashed while the size is a typical one", () => {
