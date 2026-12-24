@@ -2,6 +2,10 @@ import {
   CATEGORY_LABEL,
   DEVICE_TYPES,
   MAX_ADDED_SPECS,
+  SIZE_FIELDS,
+  formatSize,
+  setTypeSize,
+  shippedTypeSize,
   addSpec,
   changeSpec,
   deviceTypeOf,
@@ -31,6 +35,7 @@ import { useLengthUnit } from "../survey/unit";
 import { Icon } from "../ui/Icon";
 import { LengthField } from "../ui/LengthField";
 import { Select } from "../ui/Select";
+import { SizeInput } from "../ui/SizeInput";
 
 const PLACES: { id: SpecPlace; label: string; title: string }[] = [
   { id: "flowmap", label: "Set on the flowmap", title: "The room decides it. Every tier has to match it, like the size of a display." },
@@ -165,6 +170,16 @@ function TypeSpecs({ type, items, team, onChange }: { type: DeviceType; items: r
             title="From the finished floor to its center, when it is on a wall. A flowmap uses it until someone sets the device's own height."
             onCommit={(mm) => onChange(setTypeHeight(team, type.id, mm))}
           />
+        </Field>
+      )}
+      {type.category !== "mount" && (
+        <Field label="Usual size">
+          <div className="size-fields">
+            {SIZE_FIELDS.filter((f) => type.id !== "rack" || f !== "heightMm").map((f) => {
+              const shipped = shippedTypeSize(type.id)?.[f];
+              return <SizeInput key={f} field={f} value={team?.[type.id]?.size?.[f]} placeholder={shipped === undefined ? undefined : formatSize(shipped, unit)} onCommit={(mm) => onChange(setTypeSize(team, type.id, f, mm))} />;
+            })}
+          </div>
         </Field>
       )}
       {adding ? (

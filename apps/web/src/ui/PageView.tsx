@@ -174,6 +174,21 @@ export interface PreviewHandle {
   scrollTo(page: number): void;
 }
 
+/** Make `was` the same as `now`, touching only what differs: a picture that stays is not loaded again. */
+function redraw(was: Element, now: Element) {
+  if (was.isEqualNode(now)) return;
+  for (const { name } of [...was.attributes]) if (!now.hasAttribute(name)) was.removeAttribute(name);
+  for (const { name, value } of [...now.attributes]) if (was.getAttribute(name) !== value) was.setAttribute(name, value);
+  const [old, next] = [[...was.childNodes], [...now.childNodes]];
+  next.forEach((n, i) => {
+    const o = old[i];
+    if (!o) was.append(n);
+    else if (o instanceof (was.ownerDocument.defaultView ?? window).Element && n.nodeType === Node.ELEMENT_NODE && o.nodeName === n.nodeName) redraw(o, n as Element);
+    else if (!o.isEqualNode(n)) o.replaceWith(n);
+  });
+  for (const o of old.slice(next.length)) o.remove();
+}
+
 /** The pages as they print, on a desk, fitted to the width. Edits redraw in place, keeping the scroll. */
 export const Preview = function Preview({
   ref,
@@ -184,6 +199,8 @@ export const Preview = function Preview({
   onPick,
   onOpen,
   headRoom,
+  css = "",
+  onDraw,
 }: {
   ref: React.Ref<PreviewHandle>;
   head: string;
@@ -195,6 +212,10 @@ export const Preview = function Preview({
   onOpen?: (blockId: string) => void;
   /** Start the pages below the header's controls, which float over them when there is no settings pane. */
   headRoom: boolean;
+  /** Styles for the screen only. */
+  css?: string;
+  /** After the pages have been drawn, with their window. Must be stable (useCallback). */
+  onDraw?: (frame: HTMLIFrameElement) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
@@ -203,7 +224,7 @@ export const Preview = function Preview({
   picked.current = onPick;
   const opened = useRef(onOpen);
   opened.current = onOpen;
-  const desk = `${DESK_CSS}.page{cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}`;
+  const desk = `${DESK_CSS}.page{cursor:default;}.page.sel{outline:${print.rule * 2}pt solid ${palette.print.ink};}${css}`;
 
   useEffect(() => {
     const el = frame.current?.parentElement;
@@ -220,7 +241,9 @@ export const Preview = function Preview({
   useEffect(() => {
     const d = frame.current?.contentDocument;
     if (!ready || !d) return;
-    d.body.innerHTML = pages.map((p) => p.html).join("");
+    const next = d.body.cloneNode() as HTMLElement;
+    next.innerHTML = pages.map((p) => p.html).join("");
+    redraw(d.body, next);
   }, [pages, ready]);
   useEffect(() => {
     const d = frame.current?.contentDocument;
@@ -228,6 +251,9 @@ export const Preview = function Preview({
     const id = sel?.kind === "block" ? sel.id : null;
     d.querySelectorAll(".page").forEach((el, i) => el.classList.toggle("sel", sel?.kind === "cover" ? i === 0 : !!id && (el as HTMLElement).dataset.block === id));
   }, [sel, pages, ready]);
+  useEffect(() => {
+    if (ready && frame.current) onDraw?.(frame.current);
+  }, [pages, ready, onDraw]);
   useEffect(() => {
     const d = frame.current?.contentDocument;
     if (!ready || !d || !width) return;

@@ -24,6 +24,7 @@ import { libraryItemPath } from "../library/libraryNews";
 import { useLibrary } from "../library/useLibrary";
 import { linkProps, navigate } from "../router";
 import { useSession } from "../session";
+import { useLengthUnit } from "../survey/unit";
 import { useRiggCatalog } from "../ui/catalogFacts";
 import { confirmDialog } from "../ui/Dialog";
 import { Icon, type IconName } from "../ui/Icon";
@@ -58,6 +59,9 @@ const sortValue = (p: Product, f: LibraryField, text: (p: Product) => string): s
   : f === "cost" ? p.unitCost?.amount || null
   : f === "hours" ? p.labourHours || null
   : f === "margin" || f === "quantity" ? Number(text(p)) || null
+  : f === "width" ? (p.widthMm ?? null)
+  : f === "depth" ? (p.depthMm ?? null)
+  : f === "height" ? (p.heightMm ?? null)
   : f === "size" ? (guessScreenInches(p) ?? null)
   : text(p) || null;
 
@@ -106,6 +110,7 @@ export function LibraryView({ section: asked = "products" }: { section?: Library
       () => toast("Couldn't save that. Check the connection and try again."),
     );
 
+  const unit = useLengthUnit();
   const now = useMemo(() => new Date(), [loads]); // eslint-disable-line react-hooks/exhaustive-deps
   const named = useMemo(() => (items ?? []).filter((p) => p.name), [items]);
   const ready = useMemo(() => libraryReadiness(named, tiers, now, staleDays, deviceTypes), [named, tiers, now, staleDays, deviceTypes]);
@@ -142,7 +147,7 @@ export function LibraryView({ section: asked = "products" }: { section?: Library
     const order = (list: readonly Product[]) => {
       const kept = list.filter(hit).sort(byName);
       if (!sort) return kept;
-      const value = new Map(kept.map((p) => [p.id, sortValue(p, sort.field, (x) => libraryCellText(x, sort.field, tiers))]));
+      const value = new Map(kept.map((p) => [p.id, sortValue(p, sort.field, (x) => libraryCellText(x, sort.field, tiers, unit))]));
       return kept.sort((a, b) => {
         const [x, y] = [value.get(a.id)!, value.get(b.id)!];
         if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
@@ -203,7 +208,7 @@ export function LibraryView({ section: asked = "products" }: { section?: Library
         for (const p of (one ? [one] : tiers).flatMap((t) => g.order[t.id] ?? [])) if (!at.has(p.id)) at.set(p.id, at.size);
         list.sort((a, b) => (at.get(a.id) ?? at.size) - (at.get(b.id) ?? at.size));
       }
-      return [{ key, items: list, head: key ? g ? <GroupHead group={g} tiers={tiers} /> : <strong>{libraryCellText(list[0]!, "type", tiers)}</strong> : undefined }];
+      return [{ key, items: list, head: key ? g ? <GroupHead group={g} tiers={tiers} /> : <strong>{libraryCellText(list[0]!, "type", tiers, unit)}</strong> : undefined }];
     });
     const shown = new Set(layout.flatMap((g) => g.ids));
     const added = take(fresh.filter((id) => !shown.has(id)));
@@ -217,12 +222,12 @@ export function LibraryView({ section: asked = "products" }: { section?: Library
   const undoAction = { label: "Undo", run: () => void lib.undo() };
   const edit = useCallback(
     (edits: LibraryCellEdit[], base = latest.current, added: string[] = []) => {
-      const r = editLibrary(base, edits, tiers, deviceTypes);
+      const r = editLibrary(base, edits, tiers, deviceTypes, unit);
       lib.change(r.items, [...new Set([...added, ...r.changed])]);
       if (r.error) toast(r.error);
       return r;
     },
-    [tiers, deviceTypes, lib.change], // eslint-disable-line react-hooks/exhaustive-deps
+    [tiers, deviceTypes, unit, lib.change], // eslint-disable-line react-hooks/exhaustive-deps
   );
   /** Put an item at a place in a tier's order. */
   const place = (id: string, to: number, p = orderIn.get(id)) => {
@@ -431,6 +436,7 @@ export function LibraryView({ section: asked = "products" }: { section?: Library
       <LibraryGrid
         sections={rows}
         fields={fields}
+        deviceTypes={deviceTypes}
         tiers={tiers}
         staleDays={staleDays}
         readOnly={viewerSeat}

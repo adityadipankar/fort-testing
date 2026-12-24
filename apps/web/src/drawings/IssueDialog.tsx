@@ -13,6 +13,9 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
+const list = new Intl.ListFormat("en-US");
+const devices = (n: number) => `${n} ${n === 1 ? "device" : "devices"}`;
+
 /** Issue a package: its revision, what it is for, and what the revision table says about it. */
 export function IssueDialog({
   pkg,
@@ -116,7 +119,15 @@ export function IssueDialog({
                   <a className="link-btn" {...linkProps(`/options/${w.optionId}`)}>
                     {w.roomName} · {w.name}
                   </a>{" "}
-                  {[!w.approved && "isn't approved yet", w.toChoose > 0 && `has ${w.toChoose} ${w.toChoose === 1 ? "device" : "devices"} with no product`].filter(Boolean).join(" and ")}.
+                  {list.format(
+                    [
+                      !w.approved && "isn't approved yet",
+                      w.toChoose > 0 && `has ${devices(w.toChoose)} with no product`,
+                      w.toPlace > 0 && `has ${devices(w.toPlace)} not on the floor plan`,
+                      w.typical > 0 && `has ${devices(w.typical)} drawn at a typical size`,
+                    ].filter((x) => x !== false),
+                  )}
+                  .
                 </div>
               ))}
             </div>

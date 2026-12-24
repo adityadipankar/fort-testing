@@ -6,6 +6,8 @@ import { CABLE_TYPES, ITEM_TYPES } from "./itemTypes";
 import { itemTiers, libraryGroup, setItemTiers, withTierIds } from "./libraryTiers";
 import type { Product, ProductCategory } from "./model";
 import { guessField, parseCategoryText, type PriceListField } from "./priceList";
+import { formatSize, parseSize, type SizeField } from "./sizes";
+import type { LengthUnit } from "./units";
 import { marginPercent, priceForMargin, type TeamTier } from "./pricing";
 
 /**
@@ -14,9 +16,9 @@ import { marginPercent, priceForMargin, type TeamTier } from "./pricing";
  * grid itself is apps/web/src/library/LibraryGrid.tsx.
  */
 
-export type LibraryField = "name" | "brand" | "model" | "sku" | "type" | "size" | "tier" | "cost" | "price" | "unit" | "hours" | "margin" | "quantity" | "updated" | "source";
+export type LibraryField = "name" | "brand" | "model" | "sku" | "type" | "size" | "width" | "depth" | "height" | "tier" | "cost" | "price" | "unit" | "hours" | "margin" | "quantity" | "updated" | "source";
 
-export const LIBRARY_FIELDS: readonly LibraryField[] = ["name", "brand", "model", "type", "size", "tier", "price", "cost", "margin", "hours", "quantity", "unit", "sku", "updated", "source"];
+export const LIBRARY_FIELDS: readonly LibraryField[] = ["name", "brand", "model", "type", "size", "width", "depth", "height", "tier", "price", "cost", "margin", "hours", "quantity", "unit", "sku", "updated", "source"];
 
 export const LIBRARY_FIELD_LABEL: Record<LibraryField, string> = {
   name: "Item",
@@ -24,7 +26,10 @@ export const LIBRARY_FIELD_LABEL: Record<LibraryField, string> = {
   model: "Model",
   sku: "SKU",
   type: "Type",
-  size: "Size",
+  size: "Screen size",
+  width: "Width",
+  depth: "Depth",
+  height: "Height",
   tier: "Tiers",
   cost: "Cost",
   price: "Price",
@@ -35,6 +40,8 @@ export const LIBRARY_FIELD_LABEL: Record<LibraryField, string> = {
   updated: "Price updated",
   source: "Source",
 };
+
+const SIZES: Partial<Record<LibraryField, SizeField>> = { width: "widthMm", depth: "depthMm", height: "heightMm" };
 
 /** Filled in by Rigg when a price changes, so they can't be typed. */
 export const LIBRARY_COMPUTED = new Set<LibraryField>(["updated", "source"]);
@@ -75,13 +82,19 @@ export function parseTierNames(text: string, tiers: readonly TeamTier[]): string
   return out;
 }
 
-/** A cell as plain text: what is copied, and what editing it starts from. */
-export function libraryCellText(p: Product, f: LibraryField, tiers: readonly TeamTier[]): string {
+/** A cell as plain text: what is copied, and what editing it starts from. Its width, depth and height read in `unit`. */
+export function libraryCellText(p: Product, f: LibraryField, tiers: readonly TeamTier[], unit: LengthUnit = "mm"): string {
   switch (f) {
     case "type":
       return libraryType(p).text;
     case "size":
       return p.screenInches ? String(p.screenInches) : "";
+    case "width":
+    case "depth":
+    case "height": {
+      const mm = p[SIZES[f]!];
+      return mm ? formatSize(mm, unit) : "";
+    }
     case "tier":
       return tierNames(itemTiers(p, tiers));
     case "cost":
@@ -109,7 +122,7 @@ export function libraryCellText(p: Product, f: LibraryField, tiers: readonly Tea
 }
 
 /** An item with one cell set from text, or why the text can't go there. */
-export function setLibraryCell(p: Product, f: LibraryField, text: string, tiers: readonly TeamTier[]): Product | { error: string } {
+export function setLibraryCell(p: Product, f: LibraryField, text: string, tiers: readonly TeamTier[], unit: LengthUnit = "mm"): Product | { error: string } {
   const t = text.trim();
   switch (f) {
     case "name":
@@ -124,6 +137,12 @@ export function setLibraryCell(p: Product, f: LibraryField, text: string, tiers:
       if (!t) return { ...p, screenInches: undefined };
       const n = Number(t.replace(/(?:"|”|″|''|inch(?:es)?|in)\s*$/i, "").replace(",", ".").trim());
       return n > 0 && n <= 2000 ? { ...p, screenInches: Math.round(n * 10) / 10 } : { error: `"${t}" isn't a size in inches` };
+    }
+    case "width":
+    case "depth":
+    case "height": {
+      const mm = t ? parseSize(t, unit) : undefined;
+      return mm === null ? { error: `"${t}" isn't a length` } : { ...p, [SIZES[f]!]: mm };
     }
     case "tier": {
       const read = parseTierNames(t, tiers);
@@ -197,13 +216,13 @@ export interface LibraryEditResult {
  * tier; one that joins a tier, or moves into another kind, goes after the ones
  * already put in order there.
  */
-export function editLibrary(items: readonly Product[], edits: readonly LibraryCellEdit[], tiers: readonly TeamTier[], deviceTypes?: TeamDeviceTypes): LibraryEditResult {
+export function editLibrary(items: readonly Product[], edits: readonly LibraryCellEdit[], tiers: readonly TeamTier[], deviceTypes?: TeamDeviceTypes, unit?: LengthUnit): LibraryEditResult {
   const next = new Map(items.map((p) => [p.id, p]));
   let error: string | undefined;
   for (const e of edits) {
     const p = next.get(e.id);
-    if (!p || LIBRARY_COMPUTED.has(e.field) || libraryCellText(p, e.field, tiers) === e.text.trim()) continue;
-    const r = setLibraryCell(p, e.field, e.text, tiers);
+    if (!p || LIBRARY_COMPUTED.has(e.field) || libraryCellText(p, e.field, tiers, unit) === e.text.trim()) continue;
+    const r = setLibraryCell(p, e.field, e.text, tiers, unit);
     if ("error" in r) {
       error ??= r.error;
       continue;
@@ -230,6 +249,9 @@ const FROM_PRICE_LIST: Partial<Record<PriceListField, LibraryField>> = {
   labourHours: "hours",
   priceUnit: "unit",
   category: "type",
+  width: "width",
+  depth: "depth",
+  height: "height",
 };
 
 /** When a pasted row names two or more columns: which field each column fills. */

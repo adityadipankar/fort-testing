@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, defaultPackageFlowmaps, insertParts, issuePurposeLabel, packagePart, packageWarnings, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind } from "@signal/core";
+import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, placesPatch, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type Placing, type PlacesPatch } from "@signal/core";
 import { changedSheets, renderPackage, type PackageRenderInput } from "@signal/report";
 import { api, newId } from "../api";
 import { Field } from "../editor/PropertiesPanel";
@@ -24,8 +24,10 @@ import { useDocSave } from "../ui/useDocSave";
 import { deleteDrawings } from "./actions";
 import { FloorPlanDialog, type PlanSource } from "./FloorPlanDialog";
 import { IssueDialog } from "./IssueDialog";
+import { FloorDevices } from "./FloorDevices";
 import { PLAN_FILES } from "./planFile";
 import { SheetSizeSelect } from "./SheetSizeSelect";
+import { PLACING_CSS, usePlanPlacing } from "./usePlanPlacing";
 
 const partId = () => newId("dp");
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -63,6 +65,21 @@ function usePlanLinks() {
   }, []);
   return { links, add, own };
 }
+
+/** Devices moved on a floor plan, by flowmap. */
+type Places = { places: Record<string, PlacesPatch> };
+type Patch = { doc?: PackageDoc; name?: string } & Partial<Places>;
+/** Two saves as one. Positions are put together, since each save only has what moved. */
+const mergePatches = (was: Patch, then: Patch): Patch => {
+  const places = { ...was.places };
+  for (const [id, p] of Object.entries(then.places ?? {})) places[id] = mergePlaces(places[id], p);
+  return { ...was, ...then, ...(Object.keys(places).length ? { places } : {}) };
+};
+/** What the server has, with the moves it hasn't been told about yet. */
+const withMoves = (content: PackageContent, places: Record<string, PlacesPatch> | undefined): PackageContent => {
+  const moved = Object.entries(places ?? {}).flatMap(([id, p]) => (content.flowmaps[id] ? [[id, { ...content.flowmaps[id], design: applyPlaces(content.flowmaps[id].design, p) }]] : []));
+  return moved.length ? { ...content, flowmaps: { ...content.flowmaps, ...Object.fromEntries(moved) } } : content;
+};
 
 /** The computer's own file window. Null when nothing is picked. */
 const pickFile = (accept: string) =>
@@ -109,22 +126,25 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     ).catch(() => live && setError("This drawing package couldn't be opened. Check the connection and try again."));
     return () => void (live = false);
   }, [packageId, addLinks]);
-  const { saveState, queue, flush } = useDocSave<PackageDoc>(
+  const moves = useRef<() => Record<string, PlacesPatch> | undefined>(() => undefined);
+  const { saveState, queue, flush, waiting } = useDocSave<PackageDoc, Places>(
     useCallback(
       async (patch) => {
         const saved = await api.saveDrawingPackage(packageId, patch);
         addLinks(saved.plans);
-        setContent(saved.content);
+        setContent(withMoves(saved.content, moves.current()));
       },
       [packageId, addLinks],
     ),
+    mergePatches,
   );
+  moves.current = () => waiting().places;
   // Draw the flowmaps as they look now, leaving the edits here alone.
   const reload = useCallback(
     () =>
       api.drawingPackage(packageId).then(async (p) => {
         addLinks(p.plans);
-        setContent(unlessSame<PackageContent | null>(p.content));
+        setContent(unlessSame<PackageContent | null>(withMoves(p.content, moves.current())));
         // Its links differ each time; they are kept on their own.
         const { plans: _, ...same } = p;
         setPkg(unlessSame<DrawingPackage | null>(same));
@@ -238,6 +258,23 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const render = issue ? issueDrawn : draft;
   const canEdit = mayEdit && !issue;
 
+  // ── Devices on the floor plans ──────────────────────────────────────────
+  const drawnContent = useMemo(() => (content && doc ? { ...content, doc } : null), [content, doc]);
+  const onPlace = useCallback(
+    (part: PackagePart, next: Placing) => {
+      const before = content?.flowmaps[part.optionId]?.design;
+      if (!before) return;
+      const patch = placesPatch(before, next.design);
+      if (!isEmptyPatch(patch)) {
+        setContent((c) => (c ? withMoves(c, { [part.optionId]: patch }) : c));
+        queue({ places: { [part.optionId]: patch } });
+      }
+      update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? { ...p, plan: next.plan } : p)) }));
+    },
+    [content, queue, update],
+  );
+  const placing = usePlanPlacing({ content: drawnContent, canEdit, onPlace, onPickSheet: useCallback((id: string) => setSel({ kind: "block", id }), []) });
+
   // ── Parts ───────────────────────────────────────────────────────────────
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
   const insert = (added: PackagePart[]) => {
@@ -246,7 +283,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     setSel({ kind: "block", id: added[0]!.id });
   };
   const remove = async (id: string) => {
-    if (doc?.parts.find((p) => p.id === id)?.plan && !(await confirmDialog({ title: "Remove this floor plan?", body: "Its crop, scale and room outline go with it. To bring it back you add the file again.", action: "Remove floor plan", danger: true }))) return;
+    if (doc?.parts.find((p) => p.id === id)?.plan && !(await confirmDialog({ title: "Remove this floor plan?", body: "Its crop, scale, room outline and the devices' places on it go with it. To bring it back you add the file again.", action: "Remove floor plan", danger: true }))) return;
     update((d) => ({ ...d, parts: d.parts.filter((p) => p.id !== id) }));
     setSel(null);
   };
@@ -269,6 +306,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
+      if (placing.onKey(e)) return;
       if (t.closest("input, textarea, select, [role='dialog']") || !canEdit || !selected) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
@@ -313,9 +351,12 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     if (!planning) return;
     if (blob) ownLink(plan.key, blob);
     const id = planning.partId ?? partId();
+    const was = doc?.parts.find((p) => p.id === id);
+    const f = content?.flowmaps[planning.optionId];
     const part: PackagePart = { id, kind: "floor", optionId: planning.optionId, plan };
     // Always with the other floor plans, ahead of the elevations, whatever is selected.
-    update((d) => ({ ...d, parts: d.parts.some((p) => p.id === id) ? d.parts.map((p) => (p.id === id ? { ...p, plan } : p)) : insertParts(d.parts, [part]) }));
+    if (was?.plan && f) onPlace(was, carryPlan(was.plan, plan, f.design, designLookup(f.design), content.deviceTypes));
+    else update((d) => ({ ...d, parts: was ? d.parts.map((p) => (p.id === id ? { ...p, plan } : p)) : insertParts(d.parts, [part]) }));
     setPlanning(null);
     showNext.current = id;
     setSel({ kind: "block", id });
@@ -499,7 +540,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               </button>
             </div>
           )}
-          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
+          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} css={PLACING_CSS} onDraw={placing.onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
         </main>
 
         <aside className="panel right pp-inspector" aria-label="Settings">
@@ -539,6 +580,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   </a>
                 )}
               </div>
+              {canEdit && selected.kind === "floor" && <FloorDevices part={selected.id} unit={doc.unit} placing={placing} />}
               {canEdit && (
                 <div className="section">
                   <button className="btn" onClick={() => void remove(selected.id)}>
@@ -672,6 +714,11 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         </aside>
       </div>
 
+      {placing.carried && (
+        <span className="dp-carried mono" style={{ left: placing.carried.x, top: placing.carried.y }}>
+          {placing.carried.ref}
+        </span>
+      )}
       {addAt && <ContextMenu at={addAt} label="Add drawings" items={addItems} onClose={() => setAddAt(null)} />}
       {menu && sheetMenu(menu.id).length > 0 && (
         <ContextMenu

@@ -17,10 +17,14 @@ import {
   type LibraryField,
   type Product,
   type TeamTier,
+  formatSize,
+  usualProductSize,
+  type TeamDeviceTypes,
 } from "@signal/core";
 import { inset, size } from "@signal/tokens";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useLengthUnit } from "../survey/unit";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
 
@@ -61,6 +65,7 @@ interface Props {
   sections: GridSection[];
   fields: readonly LibraryField[];
   tiers: readonly TeamTier[];
+  deviceTypes?: TeamDeviceTypes;
   staleDays: number;
   readOnly: boolean;
   /** The places items have in each tier they share with others of their kind. */
@@ -103,7 +108,8 @@ interface Choice {
   checked?: boolean;
 }
 
-const NUMERIC = new Set<LibraryField>(["size", "cost", "price", "hours", "margin", "quantity"]);
+const NUMERIC = new Set<LibraryField>(["size", "width", "depth", "height", "cost", "price", "hours", "margin", "quantity"]);
+const SIZE_OF = { width: "widthMm", depth: "depthMm", height: "heightMm" } as const;
 /** Fields where the text has to be one of the choices, so Enter takes the first match. */
 const STRICT = new Set<LibraryField>(["type", "tier", "unit"]);
 
@@ -249,7 +255,7 @@ export function LibraryGrid(p: Props) {
     if (!current || !field) return;
     const why = blocked(field);
     if (why) return p.onMessage(why);
-    setEditing({ text: initial ?? libraryCellText(current, field, tiers), typed: initial !== undefined, pick: -1 });
+    setEditing({ text: initial ?? libraryCellText(current, field, tiers, unit), typed: initial !== undefined, pick: -1 });
   };
   const fillRange = (f: LibraryField, text: string): LibraryCellEdit[] => (range ? cells.slice(range.r0, range.r1 + 1).map((x) => ({ id: x.id, field: f, text })) : []);
   const commit = (then?: (pos: Pos) => void, value?: string, fill = false) => {
@@ -259,7 +265,7 @@ export function LibraryGrid(p: Props) {
     const text = value ?? (pick >= 0 ? choices[pick]!.value : editing.text);
     setEditing(null);
     if (fill) p.onEdit(fillRange(field, text));
-    else if (text !== libraryCellText(current, field, tiers)) p.onEdit([{ id: current.id, field, text }]);
+    else if (text !== libraryCellText(current, field, tiers, unit)) p.onEdit([{ id: current.id, field, text }]);
     focusGrid();
     then?.(active);
   };
@@ -306,7 +312,7 @@ export function LibraryGrid(p: Props) {
   const fillDown = () => {
     if (!range || range.r0 === range.r1) return p.onMessage("Pick the cell to copy and the ones below it first.");
     const edits: LibraryCellEdit[] = [];
-    for (let c = range.c0; c <= range.c1; c++) if (editable(c)) edits.push(...fillRange(F[c]!, libraryCellText(cells[range.r0]!, F[c]!, tiers)).slice(1));
+    for (let c = range.c0; c <= range.c1; c++) if (editable(c)) edits.push(...fillRange(F[c]!, libraryCellText(cells[range.r0]!, F[c]!, tiers, unit)).slice(1));
     if (edits.length) p.onEdit(edits);
   };
 
@@ -346,7 +352,7 @@ export function LibraryGrid(p: Props) {
     if (editing || !range) return;
     e.preventDefault();
     const cols = F.slice(range.c0, range.c1 + 1);
-    e.clipboardData.setData("text/plain", tableToClipboard(cells.slice(range.r0, range.r1 + 1).map((x) => cols.map((f) => libraryCellText(x, f, tiers)))));
+    e.clipboardData.setData("text/plain", tableToClipboard(cells.slice(range.r0, range.r1 + 1).map((x) => cols.map((f) => libraryCellText(x, f, tiers, unit)))));
     if (e.type === "cut" && !readOnly) clear();
   };
   const onPaste = (e: React.ClipboardEvent) => {
@@ -445,6 +451,7 @@ export function LibraryGrid(p: Props) {
     return () => window.removeEventListener("keydown", key);
   }, [moving]);
 
+  const unit = useLengthUnit();
   const now = useMemo(() => new Date(), [p.sections]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = (x: Product, f: LibraryField): ReactNode => {
     switch (f) {
@@ -463,6 +470,12 @@ export function LibraryGrid(p: Props) {
       case "size": {
         const guess = x.screenInches ?? guessScreenInches(x);
         return guess ? <span className={x.screenInches ? "" : "lib-guess"}>{guess}"</span> : "";
+      }
+      case "width":
+      case "depth":
+      case "height": {
+        const usual = x[SIZE_OF[f]] ? undefined : usualProductSize(x, p.deviceTypes)?.[SIZE_OF[f]];
+        return usual ? <span className="lib-guess">{formatSize(usual, unit)}</span> : libraryCellText(x, f, tiers, unit);
       }
       case "tier": {
         const places = p.places.get(x.id);
@@ -485,15 +498,16 @@ export function LibraryGrid(p: Props) {
         return age ? <span className={age.stale ? "lib-stale" : ""}>{age.stale && <Icon name="alert" size="xs" />}{priceAgeText(age.days)}</span> : "";
       }
       default:
-        return libraryCellText(x, f, tiers);
+        return libraryCellText(x, f, tiers, unit);
     }
   };
   const tip = (x: Product, f: LibraryField): string | undefined => {
     if (f === "name") return x.discontinued ? `${x.name} (discontinued)` : x.name;
     if (f === "tier" && p.places.has(x.id)) return p.places.get(x.id)!.map((q) => `Choice ${q.at + 1} of ${q.ids.length} in ${q.tier.name}`).join("\n");
+    if ((f === "width" || f === "depth" || f === "height") && !x[SIZE_OF[f]] && usualProductSize(x, p.deviceTypes)) return readOnly ? "The usual size for its type." : "The usual size for its type. Type the real one, and drawings use it.";
     if (f === "updated") return x.priceUpdatedAt && new Date(x.priceUpdatedAt).toLocaleString();
     if (f === "type" && !libraryType(x).sure) return x.itemType || readOnly ? undefined : "Worked out from the name and category. Pick a type to set it.";
-    return libraryCellText(x, f, tiers) || undefined;
+    return libraryCellText(x, f, tiers, unit) || undefined;
   };
 
   const renderCell = (x: Product, r: number, c: number) => {
@@ -515,7 +529,7 @@ export function LibraryGrid(p: Props) {
             onKeyDown={onEditorKey}
             onBlur={() => commit()}
           />
-          {choices.length > 0 && <Choices choices={choices} pick={pick} current={STRICT.has(f) ? libraryCellText(x, f, tiers) : undefined} cell={() => wrap.current?.querySelector(`[data-cell="${r}:${c}"]`) ?? null} onPick={(v) => (f === "tier" && !editing.typed ? setEditing({ ...editing, text: v }) : commit(undefined, v))} />}
+          {choices.length > 0 && <Choices choices={choices} pick={pick} current={STRICT.has(f) ? libraryCellText(x, f, tiers, unit) : undefined} cell={() => wrap.current?.querySelector(`[data-cell="${r}:${c}"]`) ?? null} onPick={(v) => (f === "tier" && !editing.typed ? setEditing({ ...editing, text: v }) : commit(undefined, v))} />}
         </td>
       );
     return (

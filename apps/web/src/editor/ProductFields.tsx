@@ -1,10 +1,12 @@
-import { formatMoney, libraryItemOf, marginPercent, percentText, priceForMargin, priceWithMarkup, productUseCount, type Pricing, type Product, type RoomDesign } from "@signal/core";
+import { formatMoney, libraryItemOf, marginPercent, percentText, priceForMargin, priceWithMarkup, productUseCount, formatSize, SIZE_FIELDS, usualProductSize, usualTypeSize, type Pricing, type Product, type RoomDesign, type TeamDeviceTypes } from "@signal/core";
 import { useMemo } from "react";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { linkProps } from "../router";
 import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
+import { useLengthUnit } from "../survey/unit";
 import { Select } from "../ui/Select";
+import { SizeInput } from "../ui/SizeInput";
 import { BrandField } from "./BrandField";
 import { hasStandardValues, standardValues } from "./libraryItem";
 import { Field, TextField } from "./PropertiesPanel";
@@ -276,7 +278,10 @@ export function ProductIdentity({ product, readOnly, brands, onChange }: Facts &
 }
 
 /** What its data sheet says: rack units, power, weight and the sheet itself. */
-export function ProductSpecs({ product, readOnly, rackUnits, loads, onChange }: Facts & { rackUnits?: boolean; loads?: ProductLoads }) {
+export function ProductSpecs({ product, readOnly, rackUnits, loads, deviceTypes, onChange }: Facts & { rackUnits?: boolean; loads?: ProductLoads; deviceTypes?: TeamDeviceTypes }) {
+  const unit = useLengthUnit();
+  const rack = product.category === "rack";
+  const usual = rack ? usualTypeSize("rack", deviceTypes) : usualProductSize(product, deviceTypes);
   return (
     <>
       {rackUnits && (
@@ -307,6 +312,15 @@ export function ProductSpecs({ product, readOnly, rackUnits, loads, onChange }: 
         <LoadField label="PoE budget" unit="W" value={product.poeBudgetW} readOnly={readOnly} max={10000} onChange={(poeBudgetW) => onChange({ poeBudgetW })} />
       )}
       {loads && <LoadField label="Weight" unit="kg" value={product.weightKg} readOnly={readOnly} max={2000} onChange={(weightKg) => onChange({ weightKg })} />}
+      {product.category !== "cable" && (
+        <Field label="Real size">
+          <div className="size-fields">
+            {SIZE_FIELDS.filter((f) => !rack || f !== "heightMm").map((f) => (
+              <SizeInput key={f} field={f} value={product[f]} disabled={readOnly} placeholder={usual?.[f] ? formatSize(usual[f], unit) : undefined} onCommit={(mm) => onChange({ [f]: mm })} />
+            ))}
+          </div>
+        </Field>
+      )}
       <Field label="Data sheet">
         <div className="row">
           <TextField

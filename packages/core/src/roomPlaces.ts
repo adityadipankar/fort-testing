@@ -41,7 +41,7 @@ const compassOf = (name: string) => only(COMPASS.flatMap((c, i) => (new RegExp(`
 const areaIdOf = (o: DeviceObject) => (o.placement.kind === "area" ? o.placement.areaId : undefined);
 
 /** Something people face: a display, or a screen to project on. */
-function isDisplay(o: DeviceObject, lookup: ProductLookup): boolean {
+export function isDisplay(o: DeviceObject, lookup: ProductLookup): boolean {
   const p = o.productId ? lookup(o.productId) : undefined;
   if (p) return p.category === "screen" || deviceTypeOf(p)?.id === "display";
   return o.objectType === "flat_panel_display" || o.objectType === "projection_screen";

@@ -155,6 +155,7 @@ function ItemForm({ items, tiers, deviceTypes, draft, busy, currency, pricing, o
           product={draft}
           readOnly={busy}
           rackUnits={!cable && !rack}
+          deviceTypes={deviceTypes}
           loads={cable ? undefined : rack ? "rack" : draft.poeBudgetW || draft.category === "network" ? "poe-supply" : draft.poeDrawW ? "poe-draw" : "device"}
           onChange={patch}
         />

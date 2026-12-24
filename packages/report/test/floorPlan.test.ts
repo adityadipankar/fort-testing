@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { FloorPlan, PackageDoc, packageContent, placeOnPlan, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
+import { paperToPlan, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
+
+const none = () => undefined;
+const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: `Name ${id}`, objectType, placement: { kind: "room" as const }, ...x });
+const plan = FloorPlan.parse({ key: "plans/p/a.svg", width: 1000, height: 800, crop: { x: 0, y: 0, width: 1000, height: 800 }, mmPerUnit: 10, room: [{ x: 100, y: 100 }, { x: 700, y: 100 }, { x: 700, y: 500 }, { x: 100, y: 500 }] });
+const design = RoomDesign.parse({ objects: [obj("tv", "flat_panel_display"), obj("sp", "wall_object", { bomQuantity: 3 }), obj("fb", "floor_box")] });
+
+function content(placed: [string, number, number][] = [], paper: "A3" | "A4" = "A3"): PackageContent {
+  const now = placed.reduce((n, [key, x, y]) => placeOnPlan(n, key, { x, y, angle: 0 }, 20, none), { plan, design });
+  return packageContent({
+    doc: PackageDoc.parse({ paper, unit: "mm", parts: [{ id: "a", kind: "floor", optionId: "o", plan: now.plan }] }),
+    project: { name: "HQ" },
+    companyName: "C",
+    rooms: [{ id: "r", name: "Room" }],
+    options: [{ id: "o", roomId: "r", name: "A", status: "approved", design: now.design }],
+    lookup: none,
+  });
+}
+const sheet = (c: PackageContent) => renderPackage({ content: c, name: "D", issues: [], draft: true, plans: { [plan.key]: "https://x/a" } }).pages.find((p) => p.kind === "floor")!.html;
+
+describe("devices on a floor plan sheet", () => {
+  it("draws each at its real size, turned with its wall, dashed while the size is a typical one", () => {
+    const c = content([["tv", 420, 105], ["sp", 695, 300]]);
+    const html = sheet(c);
+    const { frame, devices } = planSheet(c.doc.parts[0]!.plan!, "o", c);
+    const tv = devices!.placed.find((d) => d.key === "tv")!;
+    const perMm = frame.perUnit / plan.mmPerUnit;
+    expect(html).toContain(`data-key="tv"`);
+    expect(html).toContain(`width="${+(tv.size.widthMm * perMm).toFixed(2)}"`);
+    expect(html).toContain("rotate(90)");
+    expect(html).toContain("stroke-dasharray");
+  });
+
+  it("lists what is on it, and how many of several", () => {
+    const html = sheet(content([["tv", 420, 105], ["sp", 695, 300]]));
+    expect(html).toContain("<td>1 of 3</td>");
+    expect(html).toContain("(typical)");
+    expect(html).not.toContain("<td>FB</td>");
+  });
+
+  it("keeps the plan where it is while devices are placed", () => {
+    const at = (c: PackageContent) => planSheet(c.doc.parts[0]!.plan!, "o", c).frame;
+    expect(at(content([["tv", 420, 105]]))).toEqual(at(content()));
+    // The space for the drawing on the page is the one it was laid out in.
+    const c = content([["tv", 420, 105]]);
+    const { space } = planSheet(c.doc.parts[0]!.plan!, "o", c);
+    const bottom = Number(/class="fig" style="bottom:([\d.]+)mm/.exec(sheet(c))![1]);
+    expect(SHEET_SIZES.A3.heightMm - 14 - 5 - bottom).toBeCloseTo(space.height, 6);
+  });
+
+  it("leaves a package issued before devices were on plans as it was", () => {
+    const { sizes: _, ...before } = content([["tv", 420, 105]]);
+    const html = sheet(before);
+    expect(html).not.toContain("fp-device");
+    expect(html).not.toContain('class="legend');
+    expect(planSheet(before.doc.parts[0]!.plan!, "o", before).space).toEqual(sheetDrawingArea({ paper: "A3" }));
+  });
+
+  it("reads a spot on the paper back as a place on the plan", () => {
+    const { frame } = planSheet(plan, "o", content());
+    const p = paperToPlan(plan, frame, planToPaper(plan, frame, { x: 123, y: 456 }));
+    expect([p.x, p.y].map((v) => +v.toFixed(6))).toEqual([123, 456]);
+  });
+});

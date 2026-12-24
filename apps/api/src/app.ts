@@ -34,6 +34,9 @@ import {
   freezeSheetCosts,
   keepProducts,
   keepPlaces,
+  keepSizes,
+  applyPlaces,
+  PlacesPatch,
   keepSiteWork,
   keepTiers,
   lockBudget,
@@ -450,7 +453,9 @@ const KnowsPlaces = z.literal(true).optional();
 const KnowsSiteWork = z.literal(true).optional();
 /** The same for the connectors set on ports (core keepConnectors). */
 const KnowsConnectors = z.literal(true).optional();
-const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign, places: KnowsPlaces, siteWork: KnowsSiteWork, connectors: KnowsConnectors });
+/** The same for how big products are and where a device's other units go (core keepSizes). */
+const KnowsSizes = z.literal(true).optional();
+const SaveSurveyInput = z.object({ baseVersion: z.number().int().positive(), survey: RoomDesign, places: KnowsPlaces, siteWork: KnowsSiteWork, connectors: KnowsConnectors, sizes: KnowsSizes });
 const SurveyStatusInput = z.object({ status: SurveyStatus });
 /** templateId: start from a built-in starter ("starter:<id>") or a team template instead of the sketch. */
 const OptionInput = z.object({ id: ClientId, name: z.string().min(1), templateId: z.string().min(1).max(100).optional() });
@@ -459,7 +464,7 @@ const VersionLabelInput = z.object({ name: z.string().trim().max(120), descripti
 const SaveVersionInput = VersionLabelInput.extend({ name: z.string().trim().min(1).max(120) });
 const RestoreVersionInput = z.object({ liveId: z.string().max(40).optional() });
 const CopyVersionInput = z.object({ name: z.string().trim().max(200).optional() });
-const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional(), places: KnowsPlaces, siteWork: KnowsSiteWork, connectors: KnowsConnectors });
+const SaveDesignInput = z.object({ baseVersion: z.number().int().positive(), design: RoomDesign, liveId: z.string().max(40).optional(), places: KnowsPlaces, siteWork: KnowsSiteWork, connectors: KnowsConnectors, sizes: KnowsSizes });
 const OptionStatusInput = z.object({ status: OptionStatus });
 const ReviewedInput = z.object({ rev: z.number().int().positive().optional() });
 const ApprovalLinkInput = z.object({
@@ -3190,18 +3195,19 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await renameRoom(db, c.req.param("id"), { name, sketchName, type }));
   });
   app.put("/rooms/:id/survey", async (c) => {
-    const { baseVersion, survey: incoming, places, siteWork, connectors } = await body(c, SaveSurveyInput);
+    const { baseVersion, survey: incoming, places, siteWork, connectors, sizes } = await body(c, SaveSurveyInput);
     let survey = incoming;
     // The mobile app from before revision tables drops them on save: keep the stored ones.
     if (survey.revisions === undefined) {
       const stored = (await getRoom(db, c.req.param("id"))).survey.revisions;
       if (stored) survey = { ...survey, revisions: stored };
     }
-    if (!places || !siteWork || !connectors) {
+    if (!places || !siteWork || !connectors || !sizes) {
       const { survey: stored } = await getRoom(db, c.req.param("id"));
       if (!places) survey = keepPlaces(stored, survey);
       if (!siteWork) survey = keepSiteWork(stored, survey);
       if (!connectors) survey = keepConnectors(stored, survey);
+      if (!sizes) survey = keepSizes(stored, survey);
     }
     const saved = await saveSurvey(db, c.req.param("id"), baseVersion, survey);
     await emit("sketch", saved.id, "sketch.changed", c.var.session.user);
@@ -3328,10 +3334,10 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   const packageContentOf = async (projectId: string, doc: PackageDoc) => {
     const products = productLookup(await listProducts(db));
     const [tree, team, brand] = await Promise.all([getProjectTree(db, projectId, products), teamOfProject(db, projectId), teamBrandOfProject(db, projectId)]);
-    const settings = team ? await getTeamSettings(db, team) : undefined;
+    const [settings, library] = team ? await Promise.all([getTeamSettings(db, team), listLibrary(db, team)]) : [];
     const ids = new Set(doc.parts.map((p) => p.optionId));
     const options = await Promise.all(tree.rooms.flatMap((r) => r.options.filter((o) => ids.has(o.id)).map((o) => getOption(db, o.id))));
-    return packageContent({ doc, project: tree, companyName: brand.name, rooms: tree.rooms, options, lookup: products, pricing: tree.resolvedPricing, cableIdPattern: settings?.cableIdPattern });
+    return packageContent({ doc, project: tree, companyName: brand.name, rooms: tree.rooms, options, lookup: products, pricing: tree.resolvedPricing, cableIdPattern: settings?.cableIdPattern, library });
   };
   // Short-lived links to the floor plans a package's sheets show. Only a plan the saved package
   // names is signed; packages in a copied project keep pointing at the same file.
@@ -3360,7 +3366,36 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await drawingsOut(c, await createDrawingPackage(db, { id: newId("dp"), projectId, name, doc, userId: c.var.session.user.id })), 201);
   });
   app.get("/drawing-packages/:id", async (c) => c.json(await drawingsOut(c, await getDrawingPackage(db, c.req.param("id")))));
-  app.patch("/drawing-packages/:id", async (c) => c.json(await drawingsOut(c, await updateDrawingPackage(db, c.req.param("id"), await body(c, DrawingsInput)))));
+  // Where devices go is the flowmap's, also once it is approved: a second site visit may measure it again.
+  // Someone else may be editing the flowmap, so only the positions are put in, over what it holds by then.
+  const savePlaces = async (c: Context<Env>, optionId: string, places: PlacesPatch) => {
+    const { user } = c.var.session;
+    for (let tries = 1; ; tries++) {
+      const current = await getOption(db, optionId);
+      const design = applyPlaces(current.design, places);
+      if (sameJson(current.design, design)) return;
+      try {
+        const saved = await saveDesign(db, optionId, current.version, design, user.name || user.email);
+        await autoKeepFlowmapVersion(db, current).catch((e) => (console.error("versions", e), reportError(e, { job: "versions" })));
+        opts.live?.broadcast(saved.id, { version: saved.version, design: saved.design, status: saved.status }, null);
+        await emit("flowmap", saved.id, "flowmap.changed", user);
+        return;
+      } catch (e) {
+        if (!(e instanceof ConflictError) || tries >= 4) throw e;
+      }
+    }
+  };
+  app.patch("/drawing-packages/:id", async (c) => {
+    const { places, ...input } = await body(c, DrawingsInput.extend({ places: z.record(z.string(), PlacesPatch).optional() }));
+    const { projectId } = c.var.access;
+    if (places) {
+      const tree = await getProjectTree(db, projectId, productLookup(await listProducts(db)));
+      const own = new Set(tree.rooms.flatMap((r) => r.options.map((o) => o.id)));
+      // A flowmap deleted in the meantime has nothing left to move.
+      for (const [optionId, patch] of Object.entries(places)) if (own.has(optionId)) await savePlaces(c, optionId, patch);
+    }
+    return c.json(await drawingsOut(c, await updateDrawingPackage(db, c.req.param("id"), input)));
+  });
   // A floor plan goes straight from the browser to storage, then its key is saved in the package.
   app.post("/drawing-packages/:id/plan/upload", async (c) => {
     if (!media) throw new HTTPException(503, { message: "File uploads aren't available yet." });
@@ -3431,6 +3466,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     if (!input.places) design = keepPlaces(current.design, design);
     if (!input.siteWork) design = keepSiteWork(current.design, design);
     if (!input.connectors) design = keepConnectors(current.design, design);
+    if (!input.sizes) design = keepSizes(current.design, design);
     design = keepTiers(current.design, design);
     if (design.budgetLock === undefined && current.design.budgetLock) design = { ...design, budgetLock: current.design.budgetLock };
     if (design.revisions === undefined && current.design.revisions) design = { ...design, revisions: current.design.revisions };

@@ -44,6 +44,8 @@ export type SiteNeeds = z.infer<typeof SiteNeeds>;
 /** How many specs of its own a team can add to one type. */
 export const MAX_ADDED_SPECS = 20;
 
+const TypeLength = z.number().positive().max(100_000).optional();
+
 /** A team's changes to one device type. Anything left out is as Rigg ships it. */
 export const DeviceTypeSettings = z.object({
   /** Built-in specs switched the other way, or hidden, by spec id. */
@@ -56,6 +58,8 @@ export const DeviceTypeSettings = z.object({
     .optional(),
   /** The usual height of its center above the floor on a wall, where it differs from Rigg's (roomPlaces.ts). */
   heightMm: z.number().positive().max(50_000).optional(),
+  /** Its usual size, where that differs from Rigg's (sizes.ts). */
+  size: z.object({ widthMm: TypeLength, depthMm: TypeLength, heightMm: TypeLength }).optional(),
   /** What it usually needs on site, where that differs from Rigg's (siteWork.ts). */
   needs: SiteNeeds.optional(),
   /** The connector its ports usually have, by signal and direction ("usb:in"), where that differs from Rigg's (connectors.ts). */

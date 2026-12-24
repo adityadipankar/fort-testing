@@ -3,6 +3,7 @@ import {
   PRICE_LIST_FIELDS,
   PRICE_LIST_FIELD_LABEL,
   ProductCategory,
+  SIZE_LABEL,
   brandLogoCoverage,
   findHeaderRow,
   formatMoney,
@@ -13,10 +14,12 @@ import {
   type PriceListMapping,
   type PriceListPlanItem,
   type Product,
+  type SizeField,
 } from "@signal/core";
 import { readTableFile, type ReadTable } from "@signal/report";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { api, ApiError, newId } from "../api";
+import { useLengthUnit } from "../survey/unit";
 import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
@@ -34,7 +37,7 @@ const money = (p: Product) => (p.unitPrice.amount ? formatMoney(p.unitPrice) : "
 /** At least one way to find the item, and at least one thing to update. */
 function mappingProblem(m: PriceListMapping): string | null {
   if (m.model === undefined && m.sku === undefined) return "Pick the column with the model or the SKU, so items can be matched.";
-  if (m.price === undefined && m.cost === undefined && m.labourHours === undefined) return "Pick the column with the price (or the cost).";
+  if (m.price === undefined && m.cost === undefined && m.labourHours === undefined && m.width === undefined && m.depth === undefined && m.height === undefined) return "Pick the column with the price, the cost or a size.";
   return null;
 }
 
@@ -132,17 +135,18 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
       return next;
     });
   const problem = mappingProblem(mapping);
+  const unit = useLengthUnit();
 
   const read = useMemo(
-    () => (step === "review" ? readPriceList(rows, headerRow, mapping, { currency, category }) : null),
-    [step, rows, headerRow, mapping, currency, category],
+    () => (step === "review" ? readPriceList(rows, headerRow, mapping, { currency, category, unit }) : null),
+    [step, rows, headerRow, mapping, currency, category, unit],
   );
   const plan = useMemo(
     () =>
       read
-        ? planPriceListImport(library, read.entries, { source: source.trim() || fileName, at: new Date().toISOString(), addNew: true, newId, defaults: { currency, category }, markupPercent: markup })
+        ? planPriceListImport(library, read.entries, { source: source.trim() || fileName, at: new Date().toISOString(), addNew: true, newId, defaults: { currency, category, unit }, markupPercent: markup })
         : null,
-    [read, library, source, fileName, currency, category, markup],
+    [read, library, source, fileName, currency, category, unit, markup],
   );
   const skipped = useMemo(() => [...(read?.skipped ?? []), ...(plan?.skipped ?? [])].sort((a, b) => a.row - b.row), [read, plan]);
   const toSave = plan ? plan.items.filter((i) => i.kind !== "new" || addNew) : [];
@@ -387,7 +391,7 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
                                 {show === "new" && i.item.name !== title(i.item) && <div className="faint text-caption ellipsis">{i.item.name}</div>}
                                 {others.length > 0 && (
                                   <div className="faint text-caption ellipsis">
-                                    {others.map((c) => `${c.field === "labourHours" ? "Labor" : c.field === "priceUnit" ? "Unit" : c.field === "sku" ? "SKU" : c.field[0]!.toUpperCase() + c.field.slice(1)} ${c.from === "none" ? "" : `${c.from} → `}${c.to}`).join(" · ")}
+                                    {others.map((c) => `${c.field === "labourHours" ? "Labor" : c.field === "priceUnit" ? "Unit" : c.field === "sku" ? "SKU" : c.field in SIZE_LABEL ? SIZE_LABEL[c.field as SizeField] : c.field[0]!.toUpperCase() + c.field.slice(1)} ${c.from === "none" ? "" : `${c.from} → `}${c.to}`).join(" · ")}
                                   </div>
                                 )}
                               </div>

@@ -30,7 +30,7 @@ import {
 import { fontWeight, palette, print } from "@signal/tokens";
 import { elevationSheets } from "./elevation";
 import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument, sheetsHead, type DrawingSheetInput, type SheetLegend } from "./export";
-import { floorPlanSvg, planFrame } from "./floorPlan";
+import { floorPlanSvg, planSheet } from "./floorPlan";
 import { flowSize, type FlowBundling } from "./flow";
 import { rackSvg } from "./rack";
 import { formatDate, paginate } from "./report";
@@ -110,11 +110,11 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
   switch (part.kind) {
     case "floor": {
       if (!part.plan) return [];
-      const space = sheetDrawingArea(ctx);
-      return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key), kind: "Floor plan", name: "", scale: planFrame(part.plan, space, unit).scaleLabel, file: part.plan.key }];
+      const { space, legend, devices, frame } = planSheet(part.plan, part.optionId, content);
+      return [{ svg: floorPlanSvg(part.plan, space, unit, part.plan.key, devices?.placed), kind: "Floor plan", name: "", scale: frame.scaleLabel, legend, file: part.plan.key }];
     }
     case "elevations":
-      return elevationSheets({ ...ctx, walls: wallElevations(design, none, content.deviceTypes).walls, unit, name: f.name });
+      return elevationSheets({ ...ctx, walls: wallElevations(design, none, content.deviceTypes, { sizes: !!content.sizes }).walls, unit, name: f.name });
     case "flowmap": {
       if (!design.objects.length) return [];
       // Installers pull from this sheet, so no cable hides in a bundle: each has its own line and number.

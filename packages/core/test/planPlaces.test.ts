@@ -1,0 +1,167 @@
+import { describe, expect, it } from "vitest";
+import { applyPlaces, carryPlan, FloorPlan, landing, mergePlaces, placeOnPlan, placesPatch, planDevices, planRoom, RoomDesign, setPlanFront, takeOffPlan, takePlanLengths, turnOnPlan, wallClashes, wallElevations, type Placing } from "../src";
+
+const none = () => undefined;
+const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: id, objectType, placement: { kind: "room" as const }, ...x });
+/** 6 m × 4 m, at 10 mm to a unit, with its corner at 100, 100. */
+const plan = (x: Partial<FloorPlan> = {}): FloorPlan => FloorPlan.parse({ key: "k", width: 1000, height: 800, crop: { x: 0, y: 0, width: 1000, height: 800 }, mmPerUnit: 10, room: [{ x: 100, y: 100 }, { x: 700, y: 100 }, { x: 700, y: 500 }, { x: 100, y: 500 }], ...x });
+const design = RoomDesign.parse({
+  objects: [obj("tv", "flat_panel_display"), obj("cam", "ptz_camera"), obj("sp", "wall_object", { bomQuantity: 3 }), obj("fb", "floor_box"), obj("cs", "ceiling_speaker", { bomQuantity: 4 }), obj("amp", "amplifier", { placement: { kind: "rack", rackId: "rk", startU: 1 } })],
+  racks: [{ id: "rk", ref: "RK-01", name: "Rack", sizeU: 12 }],
+});
+const start: Placing = { plan: plan(), design };
+const put = (now: Placing, key: string, x: number, y: number) => placeOnPlan(now, key, { x, y, angle: 0 }, 30, none);
+const at = (now: Placing, key: string) => planDevices(now.plan, now.design, none).placed.find((p) => p.key === key);
+
+describe("devices on a floor plan", () => {
+  it("lists what belongs on it: a rack is one item, and the ceiling has a plan of its own", () => {
+    const { items, placed, ceiling } = planDevices(start.plan, design, none);
+    expect(items.map((i) => [i.ref, i.left])).toEqual([["CAM", ["cam"]], ["FB", ["fb"]], ["RK-01", ["rk"]], ["SP", ["sp", "sp#2", "sp#3"]], ["TV", ["tv"]]]);
+    expect([placed.length, ceiling]).toEqual([0, 4]);
+  });
+
+  it("puts a display against the wall it is near, which becomes the front, and on its elevation", () => {
+    const now = put(start, "tv", 420, 110);
+    expect(now.plan.front).toBe(0);
+    expect(at(now, "tv")).toMatchObject({ x: 420, y: 103.8, angle: 0, side: "front", alongMm: 3200 });
+    expect(now.design.sketch.wallLengthsMm).toEqual({ front: 6000, right: 4000, back: 6000, left: 4000 });
+    const [wall] = wallElevations(now.design, none).walls;
+    expect([wall!.side, wall!.lengthMm, wall!.devices[0]!.xMm, wall!.devices[0]!.xSet]).toEqual(["front", 6000, 3200, true]);
+  });
+
+  it("follows the elevation when a device is moved there", () => {
+    const now = put(start, "tv", 420, 110);
+    const moved = { ...now, design: { ...now.design, objects: now.design.objects.map((o) => (o.id === "tv" ? { ...o, alongWallMm: 1500 } : o)) } };
+    expect(at(moved, "tv")!.x).toBe(250);
+  });
+
+  it("measures each wall from its left corner as you face it", () => {
+    let now = put(start, "tv", 420, 110);
+    now = put(now, "cam", 690, 200);
+    expect(at(now, "cam")).toMatchObject({ side: "right", alongMm: 1000, angle: 90 });
+    now = put(now, "cam", 200, 490);
+    expect(at(now, "cam")).toMatchObject({ side: "back", alongMm: 5000, angle: 180 });
+    now = put(now, "cam", 110, 200);
+    expect(at(now, "cam")).toMatchObject({ side: "left", alongMm: 3000, angle: 270 });
+  });
+
+  it("leaves a device away from the walls where it was dropped", () => {
+    const now = put(put(start, "tv", 420, 110), "tv", 400, 300);
+    expect(at(now, "tv")).toMatchObject({ x: 400, y: 300 });
+    expect(at(now, "tv")!.side).toBeUndefined();
+    expect(now.design.objects[0]!.alongWallMm).toBeUndefined();
+  });
+
+  it("only stands a rack or floor box against a wall", () => {
+    const now = put(put(start, "rk", 150, 480), "fb", 300, 105);
+    expect(at(now, "rk")).toMatchObject({ angle: 180, x: 150 });
+    expect(now.plan.front).toBeUndefined();
+    expect(now.design).toBe(design);
+  });
+
+  it("places units one by one, apart on the elevation", () => {
+    let now = put(start, "tv", 420, 110);
+    now = put(now, "sp", 200, 105);
+    now = put(now, "sp#2", 695, 300);
+    expect(planDevices(now.plan, now.design, none).items.find((i) => i.id === "sp")!.left).toEqual(["sp#3"]);
+    expect(at(now, "sp#2")).toMatchObject({ side: "right", alongMm: 2000 });
+    const { walls } = wallElevations(now.design, none);
+    expect(walls.flatMap((w) => w.devices.filter((d) => d.id === "sp").map((d) => [w.side, d.unit, d.quantity, d.xMm]))).toEqual([["front", 1, 2, 1000], ["right", 2, 1, 2000]]);
+    now = takeOffPlan(now, "sp#2");
+    expect(planDevices(now.plan, now.design, none).items.find((i) => i.id === "sp")!.left).toEqual(["sp#2", "sp#3"]);
+    expect(now.design.objects.find((o) => o.id === "sp")!.moreUnits).toBeUndefined();
+  });
+
+  it("keeps a device where it is when another way is the front", () => {
+    let now = put(put(start, "tv", 420, 110), "cam", 690, 200);
+    now = setPlanFront(now, 1, none);
+    expect(at(now, "tv")).toMatchObject({ x: 420, y: 103.8, side: "left" });
+    expect(at(now, "cam")).toMatchObject({ side: "front", alongMm: 1000 });
+    expect(now.design.sketch.wallLengthsMm).toEqual({ front: 4000, right: 6000, back: 4000, left: 6000 });
+  });
+
+  it("waits for the front wall with a device nobody can tell the side of", () => {
+    let now = put(start, "cam", 690, 200);
+    expect(at(now, "cam")!.side).toBeUndefined();
+    now = put(now, "tv", 420, 110);
+    expect(at(now, "cam")).toMatchObject({ side: "right", alongMm: 1000 });
+  });
+
+  it("reads the front wall from a side the flowmap already has", () => {
+    const d = { ...design, objects: design.objects.map((o) => (o.id === "tv" ? { ...o, wall: "left" as const, mount: "wall" as const } : o)) };
+    expect(put({ plan: plan(), design: d }, "tv", 420, 110).plan.front).toBe(1);
+  });
+
+  it("keeps a wall length someone measured, and the place along it", () => {
+    const d = { ...design, sketch: { ...design.sketch, wallLengthsMm: { front: 6100 } } };
+    const now = put({ plan: plan(), design: d }, "tv", 400, 110);
+    expect(now.design.sketch.wallLengthsMm!.front).toBe(6100);
+    expect(now.design.objects[0]!.alongWallMm).toBe(3050);
+    expect(at(now, "tv")!.x).toBeCloseTo(400, 5);
+  });
+
+  it("says when the flowmap has another length for a wall, and can take the plan's without moving anything", () => {
+    const d = { ...design, sketch: { ...design.sketch, wallLengthsMm: { front: 9000, right: 4010 } } };
+    const now = put({ plan: plan(), design: d }, "tv", 250, 110);
+    expect(now.design.objects[0]!.alongWallMm).toBe(2250);
+    expect(wallClashes(now.plan, now.design)).toEqual([{ side: "front", planMm: 6000, flowmapMm: 9000 }]);
+    const agreed = takePlanLengths(now, none);
+    expect(wallClashes(agreed.plan, agreed.design)).toEqual([]);
+    expect(agreed.design.objects[0]!.alongWallMm).toBe(1500);
+    expect(at(agreed, "tv")!.x).toBeCloseTo(250, 5);
+  });
+
+  it("copes with a turned room, and one with a corner", () => {
+    const turn = (x: number, y: number) => ({ x: x * Math.cos(0.3) - y * Math.sin(0.3) + 300, y: x * Math.sin(0.3) + y * Math.cos(0.3) + 100 });
+    const turned = plan({ room: [turn(0, 0), turn(600, 0), turn(600, 400), turn(0, 400)] });
+    expect(planRoom(turned)!.edges.map((e) => e.way)).toEqual([0, 1, 2, 3]);
+    const p = turn(300, 5);
+    const now = put({ plan: turned, design }, "tv", p.x, p.y);
+    expect(at(now, "tv")).toMatchObject({ side: "front", alongMm: 3000 });
+    expect(at(now, "tv")!.angle).toBeCloseTo(17.19, 1);
+    // An L: two walls face down. The device stays on the one it was put on.
+    const l = plan({ room: [{ x: 100, y: 100 }, { x: 700, y: 100 }, { x: 700, y: 500 }, { x: 400, y: 500 }, { x: 400, y: 300 }, { x: 100, y: 300 }] });
+    const both = put(put({ plan: l, design }, "tv", 420, 110), "cam", 200, 295);
+    expect(at(both, "cam")).toMatchObject({ side: "back", alongMm: 5000, x: 200 });
+    expect(at(both, "cam")!.y).toBeLessThan(300);
+  });
+
+  it("keeps an outline inside the room's corners", () => {
+    const to = landing(start.plan, { widthMm: 1000, depthMm: 100, heightMm: 100, typical: false }, { x: 105, y: 101, angle: 0 }, 30);
+    expect([to.x, to.y]).toEqual([150, 105]);
+  });
+
+  it("takes devices along when the plan's scale or file changes", () => {
+    const now = put(put(start, "tv", 400, 110), "fb", 300, 300);
+    const rescaled = carryPlan(now.plan, { ...plan(), mmPerUnit: 20 }, now.design, none);
+    expect(planDevices(rescaled.plan, rescaled.design, none).placed.map((p) => [p.key, p.x])).toEqual([["tv", 400], ["fb", 300]]);
+    expect(rescaled.design.sketch.wallLengthsMm!.front).toBe(12000);
+    const other = plan({ key: "k2", mmPerUnit: 5, room: [{ x: 0, y: 0 }, { x: 1200, y: 0 }, { x: 1200, y: 800 }, { x: 0, y: 800 }] });
+    const swapped = carryPlan(now.plan, other, now.design, none);
+    expect(planDevices(swapped.plan, swapped.design, none).placed.map((p) => [p.key, p.x, p.y].slice(0, 2))).toEqual([["tv", 600], ["fb", 400]]);
+  });
+
+  it("turns one that stands free", () => {
+    expect(at(turnOnPlan(put(start, "fb", 300, 300), "fb"), "fb")!.angle).toBe(90);
+  });
+
+  it("works on a plan nobody has outlined", () => {
+    const now = put({ plan: plan({ room: [] }), design }, "tv", 420, 110);
+    expect(at(now, "tv")).toMatchObject({ x: 420, y: 110 });
+    expect(now.design).toBe(design);
+  });
+});
+
+describe("saving positions alone", () => {
+  it("sends only what moved, and says what was cleared", () => {
+    const now = put(start, "tv", 420, 110);
+    const patch = placesPatch(design, now.design);
+    expect(Object.keys(patch.objects!)).toEqual(["tv"]);
+    expect(applyPlaces(design, patch)).toEqual(now.design);
+    const off = takeOffPlan(now, "tv");
+    const more = placesPatch(now.design, off.design);
+    expect(more).toEqual({ objects: { tv: { alongWallMm: null } } });
+    expect(applyPlaces(design, mergePlaces(patch, more))).toEqual(off.design);
+    expect(applyPlaces({ ...design, objects: [] }, patch).objects).toEqual([]);
+  });
+});

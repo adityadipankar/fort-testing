@@ -26,7 +26,7 @@ export function libraryItemOf(product: Product, library: readonly Product[]): Pr
 }
 
 /** What an edit to a library item can change where the item is used. */
-export const LIBRARY_ATTRIBUTES = ["name", "brand", "model", "sku", "type", "size", "rackUnits", "power", "poeDraw", "poeBudget", "weight", "ports", "source", "price", "cost", "hours", "rate", "quantity"] as const;
+export const LIBRARY_ATTRIBUTES = ["name", "brand", "model", "sku", "type", "size", "dimensions", "rackUnits", "power", "poeDraw", "poeBudget", "weight", "ports", "source", "price", "cost", "hours", "rate", "quantity"] as const;
 export type LibraryAttribute = (typeof LIBRARY_ATTRIBUTES)[number];
 
 type Rates = readonly { id: string; name: string }[];
@@ -40,6 +40,11 @@ interface Attribute {
 }
 const number = (n: number | undefined, unit: string) => (n ? `${n} ${unit}` : "");
 const priced = (m: Product["unitCost"], p: Product) => (m?.amount ? formatMoney(m) + (p.priceUnit === "meter" ? " per m" : "") : "");
+/** "910 W × 130 D × 165 H mm", with only what is known. */
+const dimensionsText = (p: Product) => {
+  const known = ([["W", p.widthMm], ["D", p.depthMm], ["H", p.heightMm]] as const).flatMap(([k, v]) => (v ? [`${Math.round(v)} ${k}`] : []));
+  return known.length ? `${known.join(" × ")} mm` : "";
+};
 const ATTRIBUTES: Record<LibraryAttribute, Attribute> = {
   name: { label: "Item", fields: ["name"], text: (p) => p.name },
   brand: { label: "Brand", fields: ["brand"], text: (p) => p.brand },
@@ -47,6 +52,7 @@ const ATTRIBUTES: Record<LibraryAttribute, Attribute> = {
   sku: { label: "Part no.", fields: ["sku"], text: (p) => p.sku },
   type: { label: "Type", fields: ["category", "itemType", "cableSignal"], text: (p) => libraryCellText(p, "type", []) },
   size: { label: "Size", fields: ["screenInches"], text: (p) => number(p.screenInches, "in") },
+  dimensions: { label: "Dimensions", fields: ["widthMm", "depthMm", "heightMm"], text: dimensionsText },
   rackUnits: { label: "Rack units", fields: ["rackUnits"], text: (p) => number(p.rackUnits, "U") },
   power: { label: "Power", fields: ["powerW"], text: (p) => number(p.powerW, "W") },
   poeDraw: { label: "PoE draw", fields: ["poeDrawW"], text: (p) => number(p.poeDrawW, "W") },

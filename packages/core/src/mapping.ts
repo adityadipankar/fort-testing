@@ -514,7 +514,7 @@ export function moveObjectToArea(design: RoomDesign, objectId: string, areaId: s
       if (!area) return { ...o, placement: { kind: "room", position } };
       if (o.placement.kind === "area" && o.placement.areaId === area.id) return { ...o, mount: area.kind };
       // On another wall now: the one it was on, and how far along it, no longer hold.
-      const { wall: _wall, alongWallMm: _along, ...rest } = o;
+      const { wall: _wall, alongWallMm: _along, moreUnits: _more, ...rest } = o;
       return { ...rest, placement: { kind: "area", areaId: area.id, position }, mount: area.kind };
     }),
   };

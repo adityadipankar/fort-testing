@@ -3,6 +3,7 @@ import { edgeLength, shapeBounds, shapeEdges, type Bounds } from "./geometry";
 import type { Area, DeviceObject, Point, RoomDesign, WallSide } from "./model";
 import { guessScreenInches } from "./itemTypeGuess";
 import type { ProductLookup } from "./ops";
+import { deviceSize } from "./sizes";
 import { areaWalls, objectSurface, usualHeight, WALL_SIDES } from "./roomPlaces";
 import { isImperial, type LengthUnit } from "./units";
 
@@ -27,6 +28,8 @@ const OPPOSITE: Readonly<Record<WallSide, WallSide>> = { front: "back", back: "f
 
 export interface ElevationDevice {
   id: string;
+  /** Which of its units this is. One id has several here once they are placed apart. */
+  unit: number;
   ref: string;
   name: string;
   /** How many the BOM counts for this one device. */
@@ -39,8 +42,10 @@ export interface ElevationDevice {
   heightMm: number;
   /** "set" on the device, the "usual" height of its type, or "none": nothing says how high. */
   height: "set" | "usual" | "none";
-  /** Its real size, for a screen. Others are drawn as a symbol. */
+  /** Its real size. Without one it is drawn as a symbol. */
   size?: { w: number; h: number };
+  /** That size is the usual one for its type: the catalog doesn't say. */
+  typicalSize?: boolean;
 }
 
 export interface WallElevation {
@@ -112,16 +117,28 @@ function sketchedAlong(design: RoomDesign, o: DeviceObject, face: Face, lengthMm
   return Math.round((flipped ? 1 - t : t) * lengthMm);
 }
 
-/** Every wall with a device on it, front first, and the wall devices nobody has put on one. */
-export function wallElevations(design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceTypes): Elevations {
+/**
+ * Every wall with a device on it, front first, and the wall devices nobody has
+ * put on one. `sizes`: every device at its real size; without it only screens
+ * are, as in packages issued before products had sizes.
+ */
+export function wallElevations(design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceTypes, { sizes = true }: { sizes?: boolean } = {}): Elevations {
   const sides = areaWalls(design, lookup);
-  const on = new Map<WallSide, DeviceObject[]>();
+  const on = new Map<WallSide, { o: DeviceObject; unit: number; quantity: number }[]>();
+  const put = (side: WallSide, x: { o: DeviceObject; unit: number; quantity: number }) => on.set(side, [...(on.get(side) ?? []), x]);
   const unplaced: DeviceObject[] = [];
   for (const o of design.objects) {
     const surface = objectSurface(design, o, lookup, sides);
     if (surface?.kind !== "wall") continue;
+    // Its other units, once they have a place of their own; the first one stands for the rest.
+    const apart = (o.moreUnits ?? []).slice(0, o.bomQuantity - 1).flatMap((u, i) => {
+      const side = u.wall ?? surface.side;
+      return side && u.alongWallMm !== undefined ? [{ side, o: { ...o, alongWallMm: u.alongWallMm }, unit: i + 2, quantity: 1 }] : [];
+    });
+    for (const { side, ...x } of apart) put(side, x);
+    const quantity = o.bomQuantity - apart.length;
     if (!surface.side) unplaced.push(o);
-    else on.set(surface.side, [...(on.get(surface.side) ?? []), o]);
+    else if (quantity > 0) put(surface.side, { o, unit: 1, quantity });
   }
   const areas = new Map<WallSide, Area>();
   for (const a of design.areas) {
@@ -147,23 +164,25 @@ export function wallElevations(design: RoomDesign, lookup: ProductLookup, team?:
     const { lengthMm, length } = lengthOf(side);
     const face = faces.get(side);
     const area = areas.get(side);
-    const along = objects.map((o) => o.alongWallMm ?? (face && o.placement.kind === "area" && o.placement.areaId === area?.id ? sketchedAlong(design, o, face, lengthMm) : undefined));
+    const along = objects.map(({ o }) => o.alongWallMm ?? (face && o.placement.kind === "area" && o.placement.areaId === area?.id ? sketchedAlong(design, o, face, lengthMm) : undefined));
     const nowhere = along.filter((x) => x === undefined).length;
     let n = 0;
-    const devices = objects.map((o, i): ElevationDevice => {
+    const devices = objects.map(({ o, unit, quantity }, i): ElevationDevice => {
       const product = o.productId ? lookup(o.productId) : undefined;
       const usual = o.heightAffMm === undefined ? usualHeight(design, o, product, { kind: "wall", side }, team) : undefined;
       const inches = product && guessScreenInches(product);
+      const real = sizes ? deviceSize(product, o.objectType, team) : undefined;
       return {
         id: o.id,
+        unit,
         ref: o.ref,
         name: o.name,
-        quantity: o.bomQuantity,
+        quantity,
         xMm: along[i] ?? Math.round((lengthMm * ++n) / (nowhere + 1)),
         xSet: o.alongWallMm !== undefined,
         heightMm: o.heightAffMm ?? usual ?? ASSUMED_DEVICE_MM,
         height: o.heightAffMm !== undefined ? "set" : usual !== undefined ? "usual" : "none",
-        ...(inches ? { size: { w: Math.round(inches * 25.4 * SCREEN.w), h: Math.round(inches * 25.4 * SCREEN.h) } } : {}),
+        ...(real ? { size: { w: real.widthMm, h: real.heightMm }, ...(real.typical ? { typicalSize: true } : {}) } : inches ? { size: { w: Math.round(inches * 25.4 * SCREEN.w), h: Math.round(inches * 25.4 * SCREEN.h) } } : {}),
       };
     });
     const ceiling = design.sketch.ceilingHeightMm ?? undefined;
