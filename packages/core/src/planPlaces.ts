@@ -7,6 +7,8 @@ import type { ProductLookup } from "./ops";
 import { areaWalls, isDisplay, objectSurface, setObjectSurface, usualHeight } from "./roomPlaces";
 import { deviceSize, rackSize, type DeviceSize } from "./sizes";
 import type { FloorPlan } from "./drawingPackage";
+import type { ElevationOpening } from "./elevations";
+import { openingsOnWalls } from "./planOpenings";
 
 /**
  * Devices on a room's floor plan (Aditya, 2026-12-24): dragged onto it, drawn
@@ -323,6 +325,30 @@ function takeLengths(design: RoomDesign, plan: Drawn, before?: Drawn): RoomDesig
   const lengths = { ...design.sketch.wallLengthsMm };
   for (const [side, mm] of Object.entries(now) as [WallSide, number][]) if (lengths[side] === undefined || lengths[side] === was[side]) lengths[side] = mm;
   return Object.keys(lengths).length ? { ...design, sketch: { ...design.sketch, wallLengthsMm: lengths } } : design;
+}
+
+/**
+ * The doors and windows in the plan's walls, by the side of the room each is
+ * in and where it is along that wall as you face it, as the elevations draw
+ * them (Aditya, 2026-12-25). Nothing until the plan has a scale and a front.
+ */
+export function planWallOpenings(plan: Drawn, design: RoomDesign): Partial<Record<WallSide, ElevationOpening[]>> {
+  const room = planRoom(plan);
+  if (!room || plan.front === undefined || plan.unscaled) return {};
+  const out: Partial<Record<WallSide, ElevationOpening[]>> = {};
+  for (const o of openingsOnWalls(plan)) {
+    const [a, b] = [plan.room[o.wall]!, plan.room[(o.wall + 1) % plan.room.length]!];
+    const edge = room.edges.find((e) => e.a === a && e.b === b);
+    if (!edge) continue;
+    const side = sideAt(edge.way, plan.front);
+    const w = room.ways[edge.way];
+    const by = wallLength(design, side, w, plan.mmPerUnit) / (w.to - w.from || 1);
+    const at = (p: Point) => Math.round((dot(p, w.along) - w.from) * by);
+    const [from, to] = [at(o.from), at(o.to)];
+    (out[side] ??= []).push({ kind: o.opening.kind, fromMm: Math.min(from, to), toMm: Math.max(from, to) });
+  }
+  for (const list of Object.values(out)) list.sort((p, q) => p.fromMm - q.fromMm);
+  return out;
 }
 
 /** Walls the flowmap has another length for than the plan does, by more than a tape measure would. */

@@ -1,4 +1,4 @@
-import { formatLength, formatSize, fromNearestCorner, isImperial, type ElevationDevice, type LengthUnit, type SheetDim, type WallElevation } from "@signal/core";
+import { formatLength, formatSize, fromNearestCorner, isImperial, type ElevationDevice, type ElevationOpening, type LengthUnit, type SheetDim, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { dimsSvg, wallDims } from "./dims";
 import { Dxf, type DrawingPen } from "./dxf";
@@ -197,6 +197,16 @@ function tagSpots(wall: WallElevation, f: ElevationFrame): Map<string, { x: numb
 }
 
 /** One wall as an SVG. Each part has an `el-*` class (the web app draws it in the theme's colors) and each device its id. */
+/** How high a door or window is drawn when nobody has measured it: a door from the floor, a window from its sill. */
+const DOOR_MM = 2100;
+const SILL_MM = 900;
+const HEAD_MM = 2100;
+/** Likely heights for an opening, under the ceiling. */
+export function openingHeights(o: ElevationOpening, ceilingMm: number): { fromMm: number; toMm: number } {
+  const top = Math.min(o.kind === "window" ? HEAD_MM : DOOR_MM, ceilingMm - 100);
+  return { fromMm: o.kind === "window" ? Math.min(SILL_MM, top - 300) : 0, toMm: top };
+}
+
 export function elevationSvg(wall: WallElevation, opts: ElevationOptions): string {
   const f = opts.frame ?? elevationFrame(wall, opts);
   const { list } = spans(wall, opts.unit, f.scale);
@@ -222,6 +232,19 @@ export function elevationSvg(wall: WallElevation, opts: ElevationOptions): strin
   out.push(line("el-edge", x0, top, x1, top, P.ink, 0.25, wall.heightKnown ? undefined : guess));
   for (const x of [x0, x1]) out.push(line("el-edge", x, top, x, f.floor, P.ink, 0.25, wall.length === "none" ? guess : undefined));
   out.push(line("el-edge", x0 - 3, f.floor, x1 + 3, f.floor, P.ink, 0.6));
+
+  // Its doors and windows, where the floor plan has them; how high they are is a guess, so they are dashed.
+  for (const o of wall.openings ?? []) {
+    const { fromMm, toMm } = openingHeights(o, wall.heightMm);
+    const [l, r, t, b] = [X(o.fromMm), X(o.toMm), Y(toMm), Y(fromMm)];
+    const look = `fill="${P.white}" stroke="${P.ink}" stroke-width="0.25" stroke-dasharray="${guess}"`;
+    const name = o.kind === "gap" ? "Opening" : o.kind === "door" ? "Door" : "Window";
+    out.push(`<g class="el-opening" data-kind="${o.kind}"><title>${esc(`${name}, ${len(o.toMm - o.fromMm)} wide. Height not set`)}</title><rect x="${n(l)}" y="${n(t)}" width="${n(r - l)}" height="${n(b - t)}" ${look}/>`);
+    const inset = Math.min(50 * f.scale, (r - l) / 4);
+    if (o.kind === "window") out.push(`<rect x="${n(l + inset)}" y="${n(t + inset)}" width="${n(r - l - 2 * inset)}" height="${n(b - t - 2 * inset)}" fill="none" stroke="${P.ink}" stroke-width="0.15"/>`);
+    if (o.kind === "door") out.push(line("el-opening-leaf", l + inset, b, l + inset, t + inset, P.ink, 0.15), line("el-opening-leaf", l + inset, t + inset, r - inset, t + inset, P.ink, 0.15), line("el-opening-leaf", r - inset, t + inset, r - inset, b, P.ink, 0.15));
+    out.push("</g>");
+  }
 
   // Heights, on the left.
   const lv = levels(wall);
@@ -353,6 +376,10 @@ export function drawElevations<Pen extends DrawingPen>(d: Pen, walls: WallElevat
   let x0 = 0;
   for (const wall of walls) {
     d.rect("WALLS", x0, -wall.heightMm, wall.lengthMm, wall.heightMm, { dashed: wall.length === "none" || !wall.heightKnown });
+    for (const o of wall.openings ?? []) {
+      const { fromMm, toMm } = openingHeights(o, wall.heightMm);
+      d.rect("WALLS", x0 + o.fromMm, -toMm, o.toMm - o.fromMm, toMm - fromMm, { dashed: true });
+    }
     d.text("WALL-NAMES", x0, -wall.heightMm - 150, (wall.areaName ? `${wall.label} (${wall.areaName})` : wall.label).toUpperCase(), 120);
     d.text("DIMENSIONS", x0 + wall.lengthMm / 2, 250, wall.length === "none" ? "Length not set" : formatLength(wall.lengthMm, unit), 80, { align: "center" });
     for (const v of wall.devices) {

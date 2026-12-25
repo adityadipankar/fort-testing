@@ -43,6 +43,15 @@ describe("elevation drawings", () => {
     expect(html).toContain("1500 mm from right");
   });
 
+  it("draws the floor plan's doors and windows on the wall, dashed, since their heights are a guess", () => {
+    const svg = elevationSvg({ ...wall, openings: [{ kind: "door", fromMm: 1000, toMm: 1900 }, { kind: "window", fromMm: 3000, toMm: 4500 }] }, { ...box, unit: "mm" });
+    expect(svg.match(/class="el-opening"/g)).toHaveLength(2);
+    expect(svg).toContain("Door, 900 mm wide. Height not set");
+    expect(svg).toContain("Window, 1500 mm wide. Height not set");
+    expect(svg).not.toContain("NaN");
+    expect(elevationSvg(wall, { ...box, unit: "mm" })).not.toContain("el-opening");
+  });
+
   it("goes to CAD at full size", () => {
     const dxf = elevationsDxf(walls, "mm");
     expect(dxf).toContain("DEVICES");

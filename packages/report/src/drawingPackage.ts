@@ -11,6 +11,7 @@ import {
   packagePart,
   partLabel,
   planOfPart,
+  planWallOpenings,
   SHEET_SIZES,
   sheetNumber,
   SIGNAL_SYSTEMS,
@@ -111,8 +112,16 @@ type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend
 const FLOW_MIN_MM = 0.17;
 
 /** The walls a package draws for one of its flowmaps, a sheet each, and the wall devices nobody has put on one. */
-export const packageElevations = (design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes">) => wallElevations(design, content.sizes ? designLookup(design) : none, content.deviceTypes, { sizes: !!content.sizes });
-export const packageWalls = (design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes">) => packageElevations(design, content).walls;
+export function packageElevations(design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes"> & Partial<Pick<PackageContent, "doc">>, optionId?: string) {
+  const all = wallElevations(design, content.sizes ? designLookup(design) : none, content.deviceTypes, { sizes: !!content.sizes });
+  // The doors and windows of the room's floor plan, on its walls (Aditya, 2026-12-25).
+  const floor = optionId && content.doc ? content.doc.parts.find((p) => p.kind === "floor" && p.optionId === optionId) : undefined;
+  const plan = floor && content.doc ? planOfPart(content.doc, floor) : undefined;
+  if (!plan) return all;
+  const openings = planWallOpenings(plan, design);
+  return { ...all, walls: all.walls.map((w) => (openings[w.side]?.length ? { ...w, openings: openings[w.side] } : w)) };
+}
+export const packageWalls = (design: RoomDesign, content: Parameters<typeof packageElevations>[1], optionId?: string) => packageElevations(design, content, optionId).walls;
 
 /** The sheets of one part, without their numbers. `ctx` is what takes space on every sheet. */
 function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent, ctx: Pick<DrawingSheetInput, "paper" | "revisions">): Drawn[] {
@@ -130,7 +139,7 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
       return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind === "ceiling" ? "ceiling" : "floor"), kind: partLabel(part), name: "", scale: frame.scaleLabel, legend, full: content.fills, file: isClean(plan) ? undefined : plan.key }];
     }
     case "elevations":
-      return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name, dims: part.dims });
+      return elevationSheets({ ...ctx, walls: packageWalls(design, content, part.optionId), unit, name: f.name, dims: part.dims });
     case "flowmap": {
       if (!design.objects.length) return [];
       // Installers pull from this sheet, so no cable hides in a bundle: each has its own line and number.
