@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { linkProps } from "../router";
 import { useSession } from "../session";
-import { CatalogStatusChip, factsText, factsType } from "../ui/catalogFacts";
+import { CatalogCurrency, factsText, productKind } from "../ui/catalogFacts";
 import { FilterChip } from "../ui/FilterChip";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
@@ -12,7 +12,8 @@ import { toast } from "../ui/Toast";
 const CATEGORIES = (Object.entries(CATEGORY_LABEL) as [ProductCategory, string][]).map(([value, label]) => ({ value, label }));
 
 /**
- * The Rigg catalog: product facts that teams chose to share (core
+ * The Rigg catalog: the products that come with Rigg (core baseCatalog.ts)
+ * and, where sharing is on, the ones teams chose to share (core
  * sharedCatalog.ts). Adding one puts it in the team's own library without a
  * price; for an item the team already has, only its blanks are filled.
  */
@@ -88,7 +89,7 @@ export function RiggCatalog() {
   return (
     <div className="lib">
       <p className="muted text-caption rc-note">
-        Product facts shared by teams on Rigg, without prices. Add a product to your team catalog, then set your own price. Check the facts with the manufacturer before you order.
+        Real products with facts from their manufacturers, without prices. Each one shows the day it was last checked. Add a product to your team catalog, then set your own price. Check the facts with the manufacturer before you order.
       </p>
       <div className="lib-tools">
         <a className="btn" {...linkProps("/library")}>
@@ -115,7 +116,7 @@ export function RiggCatalog() {
       ) : !items ? (
         <div className="empty">Loading…</div>
       ) : !items.length ? (
-        <div className="empty">{q || category ? "Nothing matches." : "No products yet. They appear here as teams choose to share theirs."}</div>
+        <div className="empty">Nothing matches.</div>
       ) : (
         <div className="admin-table-wrap">
           <table className="admin-table lib-table">
@@ -124,8 +125,8 @@ export function RiggCatalog() {
                 <th>Product</th>
                 <th>Category</th>
                 <th>Details</th>
-                <th>Data sheet</th>
-                <th>Facts</th>
+                <th>Source</th>
+                <th>Checked</th>
                 {!viewerSeat && <th aria-label="Actions" />}
               </tr>
             </thead>
@@ -139,7 +140,7 @@ export function RiggCatalog() {
                         <div className="lib-model ellipsis">
                           {c.facts.brand} {c.facts.model}
                         </div>
-                        {factsType(c.facts) && <div className="faint text-caption ellipsis">{factsType(c.facts)}</div>}
+                        {productKind(c) && <div className="faint text-caption ellipsis">{productKind(c)}</div>}
                       </div>
                     </div>
                   </td>
@@ -148,14 +149,14 @@ export function RiggCatalog() {
                   <td>
                     {c.facts.source ? (
                       <a className="link-btn" href={c.facts.source.url} target="_blank" rel="noreferrer noopener">
-                        Open
+                        {c.base ? "Manufacturer" : "Open"}
                       </a>
                     ) : (
                       <span className="faint">–</span>
                     )}
                   </td>
                   <td>
-                    <CatalogStatusChip product={c} />
+                    <CatalogCurrency product={c} />
                   </td>
                   {!viewerSeat && <td className="rc-action">{action(c)}</td>}
                 </tr>

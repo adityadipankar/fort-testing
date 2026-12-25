@@ -1196,7 +1196,7 @@ export const ARTICLES: Article[] = [
       { h2: "Can my client see my costs?" },
       { p: "No. Costs and margins are only shown to your team, never on client links or proposals." },
       { h2: "Does Rigg come with a product catalog?" },
-      { p: "No. You add the products you use, with your own brands, models, ports and prices, and your team reuses them from its own catalog. On Pro and Team you can [import supplier price lists](/help/import-a-price-list)." },
+      { p: "Yes. The Rigg catalog has real products with facts from their manufacturers, such as ports, power, weight and size. Each one shows the day it was last checked. It has no prices. Add a product to your team catalog and set your own price, or type in products of your own. On Pro and Team you can [import supplier price lists](/help/import-a-price-list)." },
       { h2: "What happens to my files if I stop paying?" },
       { p: "Nothing is deleted. Your team moves to the Free plan and can still open everything." },
       { h2: "Can I use Rigg on a Mac?" },

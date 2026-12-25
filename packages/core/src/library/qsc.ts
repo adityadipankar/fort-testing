@@ -49,7 +49,7 @@ export const QSC: BrandLibrary = {
       ports: [port("LAN (PoE)", "poe", "bidirectional"), port("HDMI OUT", "hdmi", "out"), port("3G-SDI OUT", "sdi", "out"), port("Power 12 V DC", "power", "in")],
       source: "https://www.qsys.com/resource-files/productresources/dn/av_to_usb_bridging/ptz-ip_cameras/q_dn_qsys_ptz_ip_12x72camera_archengspecs.txt" },
     ...([[50, 1500], [70, 2000], [101, 2800]] as const).map(([inch, price]) => ({
-      model: `TSC-${inch}-G3`, name: `Q-SYS ${inch === 101 ? "10.1" : inch}" touch screen controller, PoE`, category: "control" as const, price,
+      model: `TSC-${inch}-G3`, name: `Q-SYS ${(inch / 10).toFixed(inch % 10 ? 1 : 0)}" touch screen controller, PoE`, category: "control" as const, price,
       ports: [port("LAN (PoE)", "poe" as const, "in" as const)],
       source: "https://www.qsys.com/resource-files/productresources/dn/touchscreen_controller_peripherals/q_dn_qsys_tsc-g3_specs.pdf",
     })),

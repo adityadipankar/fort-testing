@@ -8,7 +8,8 @@ import { PortSpec, PriceUnit, Product, ProductCategory, ProductSource, SignalTyp
 
 /**
  * The Rigg catalog: product facts that teams choose to share, for every team
- * to use (decided by Aditya, 2026-12-23).
+ * to use (decided by Aditya, 2026-12-23). It starts with the products that
+ * come with Rigg (baseCatalog.ts), which every team has, sharing or not.
  *
  *  - Sharing is off until a team's owner or admin turns it on.
  *  - Only the fields in `CatalogFacts` leave a team. It is an allow-list: a
@@ -48,6 +49,10 @@ export const CatalogFacts = z
     poeDrawW: Product.shape.poeDrawW,
     poeBudgetW: Product.shape.poeBudgetW,
     weightKg: Product.shape.weightKg,
+    /** From the base catalog only (baseCatalog.ts). `catalogFacts` doesn't pass on a team's own: the sharing terms don't name them yet. */
+    widthMm: Product.shape.widthMm,
+    depthMm: Product.shape.depthMm,
+    heightMm: Product.shape.heightMm,
     /** The maker's data sheet or product page. */
     source: ProductSource.optional(),
   })
@@ -68,6 +73,9 @@ export const CATALOG_FACT_FIELDS = [
   "poeDrawW",
   "poeBudgetW",
   "weightKg",
+  "widthMm",
+  "depthMm",
+  "heightMm",
   "source",
 ] as const satisfies readonly Exclude<keyof CatalogFacts, "brand" | "model">[];
 export type CatalogFactField = (typeof CATALOG_FACT_FIELDS)[number];
@@ -85,6 +93,9 @@ export const CATALOG_FACT_LABEL: Record<CatalogFactField, string> = {
   poeDrawW: "PoE draw",
   poeBudgetW: "PoE budget",
   weightKg: "weight",
+  widthMm: "width",
+  depthMm: "depth",
+  heightMm: "height",
   source: "data sheet",
 };
 
@@ -301,6 +312,10 @@ export function mergeCatalogFacts(contributions: readonly CatalogContribution[])
 export interface CatalogProduct extends MergedFacts {
   id: string;
   updatedAt: string;
+  /** Comes with Rigg, read from the maker's own pages (baseCatalog.ts), not shared by teams. */
+  base?: true;
+  /** What it is, in Rigg's words. Base products only. */
+  name?: string;
 }
 
 /**
@@ -320,8 +335,8 @@ export function catalogItemName(f: CatalogFacts): string {
 }
 
 /** A library item started from a catalog product: the facts, no price. The team adds its own. */
-export function productFromCatalog(f: CatalogFacts, id: string): Product {
-  return Product.parse({ ...f, id, name: catalogItemName(f), category: f.category ?? "accessory" });
+export function productFromCatalog(f: CatalogFacts, id: string, name = catalogItemName(f)): Product {
+  return Product.parse({ ...f, id, name, category: f.category ?? "accessory" });
 }
 
 /** The facts an item lacks that the catalog has. */

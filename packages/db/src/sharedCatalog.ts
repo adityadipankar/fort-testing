@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, count, eq, inArray, like, notExists, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, like, notExists, notInArray, sql } from "drizzle-orm";
 import {
+  BASE_KEYS,
   CATALOG_TERMS_VERSION,
+  baseCatalogProduct,
   catalogFacts,
   catalogKey,
   catalogSearchText,
@@ -10,6 +12,7 @@ import {
   missingFacts,
   ownCatalogFacts,
   productFromCatalog,
+  searchBaseCatalog,
   type CatalogFacts,
   type CatalogProduct,
   type Product,
@@ -200,33 +203,51 @@ export async function catalogSharingInfo(db: Db, teamId: string) {
 
 export const CATALOG_PAGE = 50;
 
-/** Products in the Rigg catalog whose brand, model or type has every word of `q`. */
-export async function searchCatalog(db: Db, opts: { q?: string; category?: ProductCategory; offset?: number; limit?: number } = {}): Promise<{ items: CatalogProduct[]; total: number }> {
+/**
+ * Products in the Rigg catalog whose brand, model or type has every word of
+ * `q`: the ones that come with Rigg first, then, with `shared`, the ones only
+ * teams have given facts for.
+ */
+export async function searchCatalog(
+  db: Db,
+  opts: { q?: string; category?: ProductCategory; offset?: number; limit?: number; shared?: boolean } = {},
+): Promise<{ items: CatalogProduct[]; total: number }> {
   const words = (opts.q ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  const limit = Math.min(opts.limit ?? CATALOG_PAGE, CATALOG_PAGE);
+  const offset = opts.offset ?? 0;
+  const base = searchBaseCatalog(words, opts.category);
+  // The note is for whoever checks the product next, not for teams.
+  const items: CatalogProduct[] = base.slice(offset, offset + limit).map(({ note: _, ...p }) => p);
+  if (!opts.shared) return { total: base.length, items };
   const where = and(
+    notInArray(catalogProducts.key, [...BASE_KEYS]),
     ...words.map((w) => like(catalogProducts.search, `%${w.replace(/[\\%_]/g, "\\$&")}%`)),
     ...(opts.category ? [eq(catalogProducts.category, opts.category)] : []),
   );
   const [n] = await db.select({ n: count() }).from(catalogProducts).where(where);
+  const total = base.length + (n?.n ?? 0);
+  if (items.length === limit) return { total, items };
   const rows = await db
     .select()
     .from(catalogProducts)
     .where(where)
     .orderBy(asc(sql`lower(${catalogProducts.brand})`), asc(catalogProducts.model), asc(catalogProducts.id))
-    .limit(Math.min(opts.limit ?? CATALOG_PAGE, CATALOG_PAGE))
-    .offset(opts.offset ?? 0);
-  return { total: n?.n ?? 0, items: rows.map(({ id, facts, status, unconfirmed, differs, updatedAt }) => ({ id, facts, status, unconfirmed, differs, updatedAt: updatedAt.toISOString() })) };
+    .limit(limit - items.length)
+    .offset(Math.max(0, offset - base.length));
+  return { total, items: [...items, ...rows.map(({ id, facts, status, unconfirmed, differs, updatedAt }) => ({ id, facts, status, unconfirmed, differs, updatedAt: updatedAt.toISOString() }))] };
 }
 
 /**
  * Put a catalog product in the team's library: a new item with the facts and
  * no price or, when the team already has it, its blanks filled in.
  */
-export async function takeFromCatalog(db: Db, teamId: string, id: string, userId: string): Promise<{ item: Product; added: boolean }> {
+export async function takeFromCatalog(db: Db, teamId: string, id: string, userId: string, opts: { shared?: boolean } = {}): Promise<{ item: Product; added: boolean }> {
   return db.transaction(async (tx) => {
-    const [product] = await tx.select().from(catalogProducts).where(eq(catalogProducts.id, id));
-    if (!product) throw new NotFoundError("That product is no longer in the Rigg catalog");
-    const { key, facts } = product;
+    const base = baseCatalogProduct(id);
+    const [shared] = base || !opts.shared ? [] : await tx.select().from(catalogProducts).where(eq(catalogProducts.id, id));
+    const facts = base?.facts ?? shared?.facts;
+    if (!facts) throw new NotFoundError("That product is no longer in the Rigg catalog");
+    const key = shared?.key ?? catalogKey(facts.brand, facts.model);
     const library = await tx.select({ id: libraryItems.id, data: libraryItems.data }).from(libraryItems).where(eq(libraryItems.teamId, teamId)).orderBy(asc(libraryItems.createdAt));
     const held = library.find((i) => i.data.model && catalogKey(i.data.brand, i.data.model) === key);
     const took = held ? missingFacts(held.data, facts) : null;
@@ -240,7 +261,7 @@ export async function takeFromCatalog(db: Db, teamId: string, id: string, userId
       .insert(catalogTakes)
       .values({ teamId, key, facts: taken })
       .onConflictDoUpdate({ target: [catalogTakes.teamId, catalogTakes.key], set: { facts: sql`${catalogTakes.facts} || excluded.facts`, updatedAt: new Date() } });
-    const item = held ? fillFromCatalog(held.data, facts) : productFromCatalog(facts, `lib_${randomUUID().replace(/-/g, "").slice(0, 16)}`);
+    const item = held ? fillFromCatalog(held.data, facts) : productFromCatalog(facts, `lib_${randomUUID().replace(/-/g, "").slice(0, 16)}`, base?.name);
     if (held) {
       await tx.update(libraryItems).set({ data: item, updatedAt: new Date() }).where(eq(libraryItems.id, held.id));
       await noteLibraryEdits(tx, teamId, [{ before: held.data, after: item }]);
