@@ -212,7 +212,9 @@ html, body { margin: 0; padding: 0; background: ${P.paper}; }
 body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: ${P.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .page { width: ${W}mm; height: ${H}mm; position: relative; overflow: hidden; background: ${P.paper}; }
 .page + .page { break-before: page; }
-.frame { position: absolute; left: 7mm; right: 7mm; top: 7mm; bottom: 7mm; border: ${print.rule}pt solid ${P.ink}; }
+.frame { position: absolute; left: 7mm; right: 7mm; top: 7mm; bottom: 7mm; }
+/* Drawn over what is in it: a border would take space, and on a screen more than on paper, so drawings would come out smaller. */
+.frame::after { content: ""; position: absolute; inset: 0; border: ${print.rule}pt solid ${P.ink}; pointer-events: none; }
 .fig { position: absolute; left: 5mm; right: 5mm; top: 5mm; display: flex; align-items: center; justify-content: center; }
 .revs { position: absolute; right: 0; bottom: 19mm; width: 45%; border-collapse: collapse; border-top: ${print.rule}pt solid ${P.ink}; border-left: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; table-layout: fixed; }
 .revs th, .revs td { height: ${REV_ROW_MM}mm; padding: 0 ${print.space[5]}mm; border-bottom: ${print.rule}pt solid ${P.ink}; border-left: ${print.rule}pt solid ${P.ink}; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

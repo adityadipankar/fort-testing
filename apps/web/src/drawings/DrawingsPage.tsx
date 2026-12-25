@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
 import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withPlanOfPart, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
-import { changedSheets, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
+import { changedSheets, planSheet, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
 import { Field } from "../editor/PropertiesPanel";
@@ -34,6 +34,7 @@ import { isPdf, PLAN_FILES } from "./planFile";
 import { SheetSizeSelect } from "./SheetSizeSelect";
 import { PLACING_CSS, usePlanPlacing } from "./usePlanPlacing";
 import { PlanTools } from "./PlanTools";
+import { useSketchView } from "../survey/viewPrefs";
 import { SheetToolbar } from "./SheetToolbar";
 import { CROP_CSS, usePlanCrop } from "./usePlanCrop";
 import { MOVE_CSS, usePlanMove } from "./usePlanMove";
@@ -340,7 +341,13 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     onFile: (id, file) => planFor(id, file),
     onUpload: (id) => void uploadFor(id),
   });
-  const onDraw = useCallback((el: HTMLIFrameElement) => (onToolsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el)), [onToolsDrawn, onPlansDrawn, onWallsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
+  const preview = useRef<PreviewHandle>(null);
+  const [{ showGrid }] = useSketchView();
+  const dots = canEdit && !issue && showGrid;
+  const dotted = useRef(dots);
+  dotted.current = dots;
+  useEffect(() => void preview.current?.frame()?.contentDocument?.documentElement.classList.toggle("dots", dots), [dots]);
+  const onDraw = useCallback((el: HTMLIFrameElement) => (el.contentDocument?.documentElement.classList.toggle("dots", dotted.current), onToolsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el)), [onToolsDrawn, onPlansDrawn, onWallsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
 
   // ── Parts ───────────────────────────────────────────────────────────────
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
@@ -575,7 +582,6 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     );
   };
 
-  const preview = useRef<PreviewHandle>(null);
   // A sheet just added is brought into view once it is drawn.
   const showNext = useRef<string | null>(null);
   useEffect(() => {
@@ -709,6 +715,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   start={planning.tool}
                   noun={planningPart?.kind === "ceiling" ? "ceiling plan" : undefined}
                   panel={panel}
+                  sheetOf={(plan) => planSheet(plan, planning.optionId, content, planningPart?.kind === "ceiling" ? "ceiling" : "floor")}
                   onSave={putPlan}
                   onStraighten={() => planningPart && editPlan(planningPart, "crop")}
                   onReplace={() => void addPlan({ optionId: planning.optionId, name: planning.roomName }, planning.partId)}

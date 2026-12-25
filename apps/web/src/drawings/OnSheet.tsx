@@ -4,9 +4,11 @@ import { PX_PER_MM, Thumb } from "../ui/PageView";
 
 /** Clear space around a sheet that isn't among the pages yet, in screen pixels. */
 const MARGIN = 32;
-/** From the edges of the paper to just inside the sheet's frame, and just above its title block. */
-const INSET_MM = 7.2;
-const TITLE_MM = 26.2;
+/** What is worked on stays this far inside the sheet's frame, so that its line shows. */
+export const INSIDE_MM = 0.2;
+/** From the edges of the paper to there, and to just above its title block. */
+const INSET_MM = 7 + INSIDE_MM;
+const TITLE_MM = 7 + 19 + INSIDE_MM;
 /** A wheel that counts in lines moves this much for each. */
 const LINE_PX = 16;
 

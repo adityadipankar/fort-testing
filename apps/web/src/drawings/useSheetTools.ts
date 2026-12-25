@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { planOfPart, SHEET_SIZES, type PackageContent, type PackagePart, type SheetDim, type SheetDimEnd } from "@signal/core";
 import { dimsSvg, elevationFrame, elevationLayout, planDims, wallDims, type DimSheet, type Pt } from "@signal/report";
-import { palette } from "@signal/tokens";
+import { colors, palette } from "@signal/tokens";
 import { PX_PER_MM } from "../ui/PageView";
 import { toast } from "../ui/Toast";
 import { dimEnd, placeDim, type Snapped } from "./dimSnap";
@@ -20,7 +20,13 @@ export type SheetTool = "select" | "dim";
 const HOLD_PX = 4;
 const AZURE = palette.azure[600];
 
+/** How far apart the dots of a sheet's grid are, on paper. */
+export const DOTS_MM = 10;
 export const TOOLS_CSS =
+  // The dot grid: over the drawings, but darkening nothing that is drawn already.
+  // A plan's space above the title block has them too while it waits for the legend.
+  `.dots .fig:not(.text)::after{inset:0;}.dots .frame:has(>.fig.full):not(:has(>.legend))::before{inset:0 0 19mm;}.dots .frame:has(>.fig.full):not(:has(>.legend))>.fig::after{display:none;}` +
+  `.dots .fig:not(.text)::after,.dots .frame:has(>.fig.full):not(:has(>.legend))::before{content:"";position:absolute;z-index:1;pointer-events:none;mix-blend-mode:multiply;background:radial-gradient(${colors("light")["map-grid"]} 0.7mm,transparent 0.8mm) 0 0/${DOTS_MM}mm ${DOTS_MM}mm;}` +
   `.selecting .sh-dim{cursor:move;}.selecting .sh-dim:hover :is(.sh-line),.sh-dim.on .sh-line,.sh-ghost .sh-line{stroke:${AZURE};}.sh-dim.on text,.sh-ghost text{fill:${AZURE};}` +
   `.sh-dim.lifted{visibility:hidden;}.sh-ghost{pointer-events:none;}.sh-ghost :is(.sh-spot,.sh-along){fill:none;stroke:${AZURE};}.sh-ghost .sh-spot.exact{fill:${AZURE};}` +
   `.dimming .fig>svg,.dimming .fig>svg *{cursor:crosshair !important;}`;

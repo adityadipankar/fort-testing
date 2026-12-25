@@ -2668,6 +2668,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-image { position: absolute; max-width: none; background: var(--bg-page); pointer-events: none; }
 .fp-over { overflow: visible; position: absolute; inset: 0; }
 .fp-grid { position: absolute; inset: 0; background-image: radial-gradient(var(--map-grid) 1px, transparent 1px); pointer-events: none; }
+/* As the sheets have it (TOOLS_CSS). */
+.fp-grid.paper { mix-blend-mode: multiply; }
 .fp-outside { fill: var(--bg-page); opacity: var(--opacity-soft); pointer-events: none; }
 /* Outside the crop: nothing, as on the sheet. */
 .fp-outside.gone { opacity: 1; }

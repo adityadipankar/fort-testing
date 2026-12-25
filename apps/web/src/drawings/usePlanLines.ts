@@ -46,16 +46,6 @@ export function usePlanLines(active: boolean, onChange: (svg: string, gone: Read
     return alike ? shapesLike(lines!, gone, thing) : thing;
   };
   const together = useMemo(() => (lines && picked.size ? [...wholeGroups(lines, gone, picked)].filter((g) => !apart.has(g)) : []), [lines, gone, picked, apart]);
-  /** Two corners of what is picked, on the page. */
-  const over = useMemo((): Point[] | null => {
-    if (!lines || !picked.size) return null;
-    let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const i of picked) {
-      const b = lines.shapes[i]!.box;
-      [x1, y1, x2, y2] = [Math.min(x1, b[0]), Math.min(y1, b[1]), Math.max(x2, b[2]), Math.max(y2, b[3])];
-    }
-    return [{ x: x1 / lines.steps, y: y1 / lines.steps }, { x: x2 / lines.steps, y: y2 / lines.steps }];
-  }, [lines, picked]);
   const ungroup = () => together.length && (setApart(new Set([...apart, ...together])), setAimed(NONE), setPicked(NONE));
   const pick = (these: Iterable<number>, more: boolean) =>
     setPicked((was) => {
@@ -95,7 +85,6 @@ export function usePlanLines(active: boolean, onChange: (svg: string, gone: Read
     lines,
     gone,
     picked,
-    over,
     lit,
     light: setLit,
     aimed,

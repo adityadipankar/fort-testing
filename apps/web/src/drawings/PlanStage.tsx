@@ -11,6 +11,9 @@ import { CROP_SIDES, handleAt, isShown, pullCrop, type Crop, type CropSide } fro
 import { OpeningMarks, wallBand, type PlanWalls } from "./OpeningTools";
 import type { PlanFile, PlanPage } from "./planFile";
 import { layerOutline, outlineOf } from "./planShapes";
+import { INSIDE_MM } from "./OnSheet";
+import { DOTS_MM } from "./useSheetTools";
+import { DotGridSwitch } from "./SheetToolbar";
 import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
 import type { Openings } from "./useOpenings";
 import type { PlanLines } from "./usePlanLines";
@@ -113,6 +116,7 @@ export function Stage({
   unscaled,
   marks,
   kept,
+  placed,
   offers,
   above,
   toolbar,
@@ -150,6 +154,8 @@ export function Stage({
   marks?: { mmPerUnit: number; pick: (opening: PlanOpening) => void };
   /** Show only what the sheet will: nothing outside the crop, and what is around the rooms as faded as it is there. */
   kept?: FloorPlan;
+  /** Where the page is on the sheet, in millimeters of paper from the sheet's frame, and how many a page unit takes. It is worked on right there. */
+  placed?: { x: number; y: number; perUnit: number; /** How wide the space in the frame is. */ width: number };
   /** Rooms to pick from, on the "lines" step. */
   offers?: { rooms: Point[][]; picked: readonly number[]; /** Adds a room, or takes it out again. */ pick: (i: number) => void };
   /** Something to press right above a part of the drawing. */
@@ -171,7 +177,10 @@ export function Stage({
   useLayoutEffect(() => {
     const el = box.current!;
     setDesk(el.closest(".fp-desk"));
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setSize({ w: r.width, h: r.height });
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -185,17 +194,23 @@ export function Stage({
   const at = kept && !whole ? [crop.x, crop.y, crop.width, crop.height].join() : "";
   const fitted = useCallback((): View | null => {
     if (!size.w || !size.h) return null;
+    if (placed && !whole) {
+      const px = size.w / placed.width;
+      return { k: placed.perUnit * px, x: placed.x * px, y: placed.y * px };
+    }
     const on = whole ? { x: 0, y: 0, width: page.width, height: page.height } : cropNow.current;
     // A plan on its sheet fills it, as it will be printed.
     const margin = kept ? (step === "crop" ? CROP_MARGIN : 0) : MARGIN;
     const k = Math.min((size.w - 2 * margin) / on.width, (size.h - 2 * margin) / on.height);
     return { k, x: (size.w - on.width * k) / 2 - on.x * k, y: (size.h - on.height * k) / 2 - on.y * k };
-  }, [size, whole, at, !kept, page.width, page.height]);
+  }, [size, whole, at, !kept, page.width, page.height, placed?.x, placed?.y, placed?.perUnit, placed?.width]);
   useLayoutEffect(() => {
     const v = fitted();
     if (v) setView(v);
   }, [fitted]);
 
+  /** Screen pixels for a millimeter of the sheet. */
+  const paperPx = placed ? size.w / placed.width : 0;
   const viewNow = useRef(view);
   viewNow.current = view;
   const still = !!kept;
@@ -450,15 +465,15 @@ export function Stage({
           <span className="sep" />
         </>
       )}
-      {grid && (
+      {(grid || kept) && (
         <>
           <div className="tool-grid">
-            <button type="button" className={`icon-btn${prefs.showGrid ? " on" : ""}`} aria-pressed={prefs.showGrid} title={prefs.showGrid ? "Hide dot grid" : "Show dot grid"} aria-label="Dot grid" onClick={() => setPrefs({ showGrid: !prefs.showGrid })}>
-              <Icon name="gridDots" size="lg" />
-            </button>
-            <button type="button" className={`icon-btn${prefs.snapGrid ? " on" : ""}`} aria-pressed={prefs.snapGrid} title="Snap to grid" aria-label="Snap to grid" onClick={() => setPrefs({ snapGrid: !prefs.snapGrid })}>
-              <Icon name="magnet" size="lg" />
-            </button>
+            <DotGridSwitch />
+            {grid && (
+              <button type="button" className={`icon-btn${prefs.snapGrid ? " on" : ""}`} aria-pressed={prefs.snapGrid} title="Snap to grid" aria-label="Snap to grid" onClick={() => setPrefs({ snapGrid: !prefs.snapGrid })}>
+                <Icon name="magnet" size="lg" />
+              </button>
+            )}
           </div>
           <span className="sep" />
         </>
@@ -598,6 +613,7 @@ export function Stage({
               </>
             )}
           </svg>
+          {!grid && placed && prefs.showGrid && <div className="fp-grid paper" style={{ backgroundSize: `${DOTS_MM * paperPx}px ${DOTS_MM * paperPx}px`, backgroundPosition: `${-INSIDE_MM * paperPx}px ${-INSIDE_MM * paperPx}px` }} />}
           {step === "openings" && walls.picked !== null && mmPerUnit && back && (
             <LengthBox key={walls.picked} a={S(back[3])} b={S(back[2])} size={size}>
               {children}

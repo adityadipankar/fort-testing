@@ -1,3 +1,4 @@
+import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
 import type { SheetTool, useSheetTools } from "./useSheetTools";
 
@@ -5,6 +6,16 @@ const TOOLS: { id: SheetTool; icon: "select" | "ruler"; label: string; title: st
   { id: "select", icon: "select", label: "Select", title: "Select (V)" },
   { id: "dim", icon: "ruler", label: "Dimension", title: "Dimension (D): click two points, then where the line goes" },
 ];
+
+/** Dots on the sheets to line things up by. On the screen only, never in the PDF. */
+export function DotGridSwitch() {
+  const [{ showGrid }, set] = useSketchView();
+  return (
+    <button type="button" className={`icon-btn${showGrid ? " on" : ""}`} aria-pressed={showGrid} title={showGrid ? "Hide dot grid" : "Show dot grid"} aria-label="Dot grid" onClick={() => set({ showGrid: !showGrid })}>
+      <Icon name="gridDots" size="lg" />
+    </button>
+  );
+}
 
 /** The tools for the sheets, at the bottom of them. */
 export function SheetToolbar({ tools }: { tools: ReturnType<typeof useSheetTools> }) {
@@ -21,6 +32,8 @@ export function SheetToolbar({ tools }: { tools: ReturnType<typeof useSheetTools
             <Icon name={t.icon} size="lg" />
           </button>
         ))}
+        <span className="sep" />
+        <DotGridSwitch />
       </div>
     </>
   );

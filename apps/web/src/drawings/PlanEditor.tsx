@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { doorsInWalls, formatLength, keepWalls, LENGTH_UNITS, lengthFieldValue, parseLength, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point } from "@signal/core";
-import { wallThick } from "@signal/report";
+import { planToPaper, wallThick, type planSheet } from "@signal/report";
 import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
@@ -12,6 +12,7 @@ import { findRoom, findRooms, linesPage, measureWalls, openStoredPlan, uploadPac
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
 import { closedShapes, goneFrom, quarterCircles, readPlanShapes } from "./planShapes";
+import { INSIDE_MM } from "./OnSheet";
 import { distance, Stage, Waiting, type StageStep } from "./PlanStage";
 import { useOpenings, type OpeningKind } from "./useOpenings";
 import { usePlanLines } from "./usePlanLines";
@@ -57,6 +58,7 @@ export function PlanEditor({
   start = "select",
   noun = "floor plan",
   panel,
+  sheetOf,
   onSave,
   onStraighten,
   onReplace,
@@ -70,6 +72,8 @@ export function PlanEditor({
   noun?: "floor plan" | "ceiling plan";
   /** Where what can be done goes: the settings beside the sheet. */
   panel: HTMLElement | null;
+  /** How a plan is laid out on its sheet. */
+  sheetOf: (plan: FloorPlan) => ReturnType<typeof planSheet>;
   /** `blob`: what was stored under a new key, to show before there is a link to it. */
   onSave: (plan: FloorPlan, blob?: Blob) => void;
   onStraighten: () => void;
@@ -375,6 +379,14 @@ export function PlanEditor({
   /** Rooms are picked from the page as it is, not from what an earlier one left of it. */
   const again = choosing && tool === "select" && plan.room.length > 0;
   const shown = useMemo(() => ({ ...plan, ...(again || tool === "trace" ? { room: [], moreRooms: undefined } : {}), ...(again ? { cropShape: undefined } : {}) }), [plan, again, tool]);
+  /** Where the page is on the sheet, so that it stays there when it is opened. The page to pick a room from fills it. */
+  const placed = useMemo(() => {
+    if (again) return undefined;
+    const { frame, space } = sheetOf(plan);
+    // The drawing area starts at the frame, and what is worked on just inside it.
+    const at = planToPaper(plan, frame, { x: 0, y: 0 });
+    return { x: at.x - INSIDE_MM, y: at.y - INSIDE_MM, perUnit: frame.perUnit, width: space.width - 2 * INSIDE_MM };
+  }, [again, plan, sheetOf]);
   const step: StageStep = tool === "select" ? "lines" : tool === "trace" ? (marking === "room" ? "room" : "openings") : tool;
   const above =
     picked.length && offers
@@ -383,16 +395,7 @@ export function PlanEditor({
         ? { over: room, children: <Go busy={busy} onClick={() => void finishTrace()}>Done</Go> }
         : tool === "crop" && crop
           ? { over: [{ x: crop.x, y: crop.y }, { x: crop.x + crop.width, y: crop.y + crop.height }], children: <Go onClick={() => choose("select")}>Done</Go> }
-          : tool === "select" && lines.over
-            ? {
-                over: lines.over,
-                children: (
-                  <button type="button" className="btn" title="Delete (⌫)" onClick={lines.removePicked}>
-                    <Icon name="trash" size="sm" /> Delete
-                  </button>
-                ),
-              }
-            : undefined;
+          : undefined;
   /** Beside the sheet there are gaps and walls to pick too. */
   const marked = marking === "room" ? marking : onWalls ? null : openings.kind;
   const toolbar = (
@@ -595,6 +598,7 @@ export function PlanEditor({
             unscaled={plan.unscaled}
             marks={closed ? { mmPerUnit: mm, pick: (o) => (mark(o.kind), openings.pick(o)) } : undefined}
             kept={shown}
+            placed={placed}
             offers={offers}
             above={above}
             toolbar={toolbar}
