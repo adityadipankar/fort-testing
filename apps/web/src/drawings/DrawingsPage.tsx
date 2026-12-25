@@ -612,8 +612,10 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   };
   const editPlan = (part: PackagePart, start?: PlanStep, tool?: PlanTool, rooms?: boolean) => {
     const source = stored(part);
-    if (source) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source, partId: part.id, start, tool, rooms });
-    else toast("The floor plan is still loading. Try again in a moment.");
+    if (!source) return toast("The floor plan is still loading. Try again in a moment.");
+    setPlanning({ optionId: part.optionId, roomName: roomOf(part), source, partId: part.id, start, tool, rooms });
+    // The sheet shows through until the tool has read the page, so the drawing's handles go now rather than a moment later; closing selects it again.
+    setSel(null);
   };
   /** An architect's PDF is worked on with tools, right on its sheet. A CAD drawing or a picture still goes step by step. */
   const workOn = (part: PackagePart, tool: PlanTool = "select") => (part.plan?.page ? editPlan(part, undefined, tool) : editPlan(part));
