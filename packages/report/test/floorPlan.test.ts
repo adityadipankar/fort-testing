@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FloorPlan, PackageDoc, packageContent, placeOnPlan, Product, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
-import { outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
+import { floorPlanSvg, planInPlace, roomSize, outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: `Name ${id}`, objectType, placement: { kind: "room" as const }, ...x });
@@ -279,5 +279,39 @@ describe("several rooms as one drawing, and one without a scale", () => {
     const { html, plan } = drawn({ unscaled: true, clean: true });
     expect(planFrame(plan, { width: 380, height: 240 }, "mm").scaleLabel).toBe("Not to scale");
     expect(html).toContain('<g class="fp-lengths" pointer-events="none"></g>');
+  });
+});
+
+describe("a room that stays where it is", () => {
+  const plan = FloorPlan.parse({ key: "k", width: 1000, height: 800, crop: { x: 180, y: 80, width: 640, height: 440 }, mmPerUnit: 10, unscaled: true, room: [{ x: 200, y: 100 }, { x: 800, y: 100 }, { x: 800, y: 500 }, { x: 200, y: 500 }] });
+  const of = (p: FloorPlan) => {
+    const doc = PackageDoc.parse({ unit: "m", parts: [{ id: "f", kind: "floor", optionId: "o", plan: p }] });
+    return { doc, project: { name: "", client: "", site: "" }, companyName: "", flowmaps: {}, sizes: true, outlines: true, fades: true, fills: true, lengths: true };
+  };
+  const corner = (p: FloorPlan) => planToPaper(p, planSheet(p, "o", of(p)).frame, { x: 200, y: 100 });
+  const far = (p: FloorPlan) => planToPaper(p, planSheet(p, "o", of(p)).frame, { x: 800, y: 500 });
+  const svg = (p: FloorPlan) => floorPlanSvg(p, planSheet(p, "o", of(p)).space, "m", "k", [], of(p));
+
+  it("has its trace and its scale exactly where it was drawn", () => {
+    for (const was of [plan, { ...plan, sheet: { scale: 73.4, x: 12, y: -8 } }]) {
+      const s = planSheet(was, "o", of(was));
+      for (const now of [{ ...was, clean: true, sheet: planInPlace(was, s) }, { ...was, unscaled: undefined, mmPerUnit: 13.7, sheet: planInPlace(was, s, 13.7) }]) {
+        for (const at of [corner, far]) {
+          expect(at(now).x).toBeCloseTo(at(was).x, 6);
+          expect(at(now).y).toBeCloseTo(at(was).y, 6);
+        }
+      }
+    }
+  });
+  it("tells its walls' lengths and its size once it has a scale", () => {
+    const scaled = { ...plan, unscaled: undefined };
+    expect(roomSize(plan)).toBeNull();
+    expect(roomSize(scaled)).toEqual({ widthMm: 6000, depthMm: 4000 });
+    const count = (p: FloorPlan) => svg(p).split("fp-lengths")[1]?.split("</g>")[0]!.match(/<text/g)?.length ?? 0;
+    expect(count(scaled)).toBe(4);
+    expect(count({ ...scaled, clean: true })).toBe(4);
+    expect(count(plan)).toBe(0);
+    expect(count({ ...scaled, lengths: false })).toBe(0);
+    expect(count({ ...scaled, clean: true, lengths: false })).toBe(0);
   });
 });

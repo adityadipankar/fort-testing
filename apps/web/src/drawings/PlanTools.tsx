@@ -1,7 +1,7 @@
 import { DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
 import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
-import { isClean, planScales } from "@signal/report";
+import { isClean, planScales, roomSize } from "@signal/report";
 import { isCad, type PlanStep } from "./FloorPlanSteps";
 import type { PlanTool } from "./PlanEditor";
 import { Select } from "../ui/Select";
@@ -10,7 +10,7 @@ import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, onLock, onEdit, onTool, onReplace, onClean, onFade, onSpace }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onTool: (tool: PlanTool) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void; onSpace: (change: Partial<FloorPlan>) => void }) {
+export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, onLock, onEdit, onTool, onReplace, onClean, onFade, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onTool: (tool: PlanTool) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
@@ -44,6 +44,21 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       </button>
     </div>
   );
+  const size = roomSize(plan);
+  const sizes = size ? (
+    <>
+      <Field label={plan.moreRooms?.length ? "Rooms, overall" : "Room size"}>
+        <p title="Inside the walls, from its farthest points">
+          {formatLength(size.widthMm, unit)} × {formatLength(size.depthMm, unit)}
+        </p>
+      </Field>
+      <label className="check-label">
+        <input type="checkbox" role="switch" checked={plan.lengths !== false} onChange={(e) => onLengths(e.target.checked)} /> Wall lengths
+      </label>
+    </>
+  ) : (
+    !plan.unscaled && <p className="faint">Pick or trace the room to see its size and wall lengths.</p>
+  );
   const fade = plan.fade ?? DEFAULT_FADE;
   const around = plan.room.length >= 3 && !clean && (
     <>
@@ -57,6 +72,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
     return (
       <>
         {drawnAs}
+        {sizes}
         {around}
         <button className="btn" onClick={() => onLock(false)}>
           <Icon name="unlock" size="sm" /> Unlock {noun}
@@ -71,6 +87,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
   return (
     <>
       {drawnAs}
+      {sizes}
       {around}
       <p className="faint">Drag the drawing to move it, or a corner to resize it, with Alt from its middle.{tools ? " Double-click it to change it." : clean ? "" : " Double-click it to crop."}</p>
       {plan.unscaled && <p className="faint">Not to scale yet: use Scale to say how long something on it is.</p>}

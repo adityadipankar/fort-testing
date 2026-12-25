@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
 import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withPlanOfPart, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
-import { changedSheets, planSheet, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
+import { changedSheets, isClean, planInPlace, planSheet, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
 import { Field } from "../editor/PropertiesPanel";
@@ -352,9 +352,12 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       }),
     }));
   };
-  const cleanPlan = (id: string, clean: boolean) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, clean: clean || undefined } } : p)) }));
+  const cleanPlan = (id: string, clean: boolean) => {
+    const s = placing.sheetOf(id);
+    update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, clean: clean || undefined, sheet: p.plan.sheet ?? (s ? planInPlace(s.plan, s) : undefined) } } : p)) }));
+  };
   const changePlan = (id: string, change: Partial<FloorPlan>) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, ...change } } : p)) }));
-  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onPickSheet: pickSheet, onLock: lockPlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false) });
+  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onPickSheet: pickSheet, onLock: lockPlan, onScale: (part) => (part.plan?.page ? workOn(part, "scale") : editPlan(part, "scale")), onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false) });
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool } | null>(null);
@@ -538,8 +541,9 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const id = planning.partId ?? partId();
     const was = doc?.parts.find((p) => p.id === id);
     const old = was && doc ? planOfPart(doc, was) : undefined;
-    // Of another size, it no longer belongs where it was put on the sheet.
-    const plan = old && (old.mmPerUnit === made.mmPerUnit || old.key !== made.key) ? made : { ...made, sheet: undefined };
+    // With another scale, or drawn afresh, it stays where it was and as big.
+    const at = old && was && content && old.key === made.key && JSON.stringify(made.sheet) === JSON.stringify(old.sheet) && (old.mmPerUnit !== made.mmPerUnit || (isClean(made) && !isClean(old) && !made.sheet)) ? planInPlace(old, planSheet(old, was.optionId, content, was.kind === "ceiling" || was.kind === "page" ? was.kind : "floor"), made.mmPerUnit) : made.sheet;
+    const plan = at === made.sheet ? made : { ...made, sheet: at };
     const f = content?.flowmaps[planning.optionId];
     const part: PackagePart = { id, kind: "floor", optionId: planning.optionId, plan };
     // A room added now has its ceiling plan from here on too.
@@ -896,6 +900,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     onEdit={(step) => editPlan(selected, step)}
                     onTool={(tool) => workOn(selected, tool)}
                     onFade={(fade) => changePlan(selected.id, { fade })}
+                    onLengths={(lengths) => changePlan(selected.id, { lengths: lengths ? undefined : false })}
                     onSpace={(change) => changePlan(selected.id, change)}
                     onClean={(clean) => cleanPlan(selected.id, clean)}
                     onReplace={() => void addPlan({ optionId: selected.optionId, name: roomOf(selected) }, selected.id)}

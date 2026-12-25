@@ -137,6 +137,8 @@ export const FloorPlan = z.object({
   fade: z.number().min(0).max(100).optional(),
   /** Draw the room afresh from its corners, in place of the architect's drawing, which is kept. */
   clean: z.boolean().optional(),
+  /** Each wall's length is beside it, once there is a scale. False hides them. */
+  lengths: z.boolean().optional(),
   /** Which way of the drawing the front wall is: 0 up, 1 right, 2 down, 3 left. Absent until a device tells, or someone does (planPlaces.ts). */
   front: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
   /**
@@ -229,6 +231,8 @@ export interface PackageContent {
   fades?: boolean;
   /** Floor plans fill their sheet, up to its frame and the title block. The same goes for packages issued before. */
   fills?: boolean;
+  /** Each wall's length is on the architect's drawing too. The same goes for packages issued before. */
+  lengths?: boolean;
   /** Ceiling plans can be kept: an earlier server would turn a package with one away. */
   ceilings?: boolean;
   /** Drawing pages can be added. The same goes for an earlier server. */
@@ -287,6 +291,7 @@ export function packageContent(src: PackageSource): PackageContent {
     outlines: true,
     fades: true,
     fills: true,
+    lengths: true,
     ceilings: true,
     pages: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),

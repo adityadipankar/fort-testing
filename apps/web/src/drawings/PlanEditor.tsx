@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { doorsInWalls, formatLength, keepWalls, LENGTH_UNITS, lengthFieldValue, parseLength, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point } from "@signal/core";
-import { planToPaper, wallThick, type planSheet } from "@signal/report";
+import { planInPlace, planToPaper, wallThick, type planSheet } from "@signal/report";
 import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
@@ -257,7 +257,7 @@ export function PlanEditor({
     if (!closed || busy) return;
     setBusy(true);
     const thick = await lookAtWalls();
-    save({ room, walls: thick, moreRooms: undefined, openings: openings.kept, clean: true, sheet: undefined });
+    save({ room, walls: thick, moreRooms: undefined, openings: openings.kept, clean: true, sheet: planInPlace(plan, sheetOf(plan)) });
     await leave();
   };
   const removeCorner = () => {
@@ -285,9 +285,11 @@ export function PlanEditor({
   const canScale = ends.length === 2 && distance(ends) > 0 && lengthMm > 0;
   const setScale = () => {
     if (!canScale) return;
-    if (told || !known) save({ mmPerUnit: lengthMm / distance(ends), measure: ends, unscaled: undefined, sheet: undefined });
+    const to = lengthMm / distance(ends);
+    if (told || !known) save({ mmPerUnit: to, measure: ends, unscaled: undefined, sheet: planInPlace(plan, sheetOf(plan), to) });
     setTold(false);
-    choose("select");
+    if (cameFor.current === "scale") void leave();
+    else choose("select");
   };
   const pickUnit = (u: LengthUnit) => {
     setPickedUnit(u);
@@ -297,16 +299,19 @@ export function PlanEditor({
   };
 
   // ── Going from one to the next ──────────────────────────────────────────
-  const choose = (to: PlanTool) => {
+  /** The tool it was opened for, until another is picked: done with that one, it goes back to the sheet. */
+  const cameFor = useRef<PlanTool | null>(start);
+  const choose = (to: PlanTool, keep = true) => {
     if (to === tool) return;
-    if (tool === "crop") keepCrop();
+    cameFor.current = null;
+    if (tool === "crop" && keep) keepCrop();
     openings.letGo();
     setCorner(null);
     setPicked([]);
     setTool(to);
   };
-  const leave = async () => {
-    if (tool === "crop") keepCrop();
+  const leave = async (keep = true) => {
+    if (tool === "crop" && keep) keepCrop();
     setBusy(true);
     try {
       await store();
@@ -316,7 +321,7 @@ export function PlanEditor({
     }
   };
   const letGo = (): boolean => {
-    if (tool === "crop") return crop ? (setCrop(null), true) : false;
+    if (tool === "crop") return false;
     if (tool === "scale") {
       if (!ends.length || (ends.length === 2 && !told && plan.measure === ends)) return false;
       setTold(false);
@@ -338,8 +343,14 @@ export function PlanEditor({
       if ((e.target as Element).closest?.("input, select, [role='dialog']")) return;
       const key = e.key.toLowerCase();
       if (key === "escape") {
-        // It takes back the last thing only; then the tool; then the sheet is as it was.
+        // It takes back the last thing only; then the tool; then the sheet is as it was. A crop is called off at once, back to where it was begun.
         if (letGo()) return e.preventDefault();
+        if (tool === "crop") {
+          e.preventDefault();
+          if (cameFor.current === "crop") return void leave(false);
+          setCrop(null);
+          return choose("select", false);
+        }
         if (tool !== "select") choose("select");
         else if (choosing && plan.room.length) setChoosing(false);
         else void leave();

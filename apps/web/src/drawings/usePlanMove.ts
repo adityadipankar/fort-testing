@@ -133,7 +133,7 @@ export function usePlanMove({
       const t = e.target as Element;
       const part = t.closest<HTMLElement>(".page")?.dataset.block;
       const s = part && part === selected && canEdit ? sheetOf(part) : null;
-      if (!s?.plan.unlocked || e.button !== 0 || t.closest(".fp-device, .fp-turn, .fp-lock")) return;
+      if (!s?.plan.unlocked || e.button !== 0 || t.closest(".fp-device, .fp-turn, .fp-lock, .fp-set")) return;
       const b = drawingBox(s);
       if (!b || !svgOf(s.part.id)?.contains(t)) return;
       const corner = (t.closest<SVGGElement>("[data-size]")?.dataset.size as Corner | undefined) ?? null;

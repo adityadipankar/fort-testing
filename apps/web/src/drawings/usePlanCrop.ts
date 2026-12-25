@@ -23,6 +23,7 @@ const AZURE = palette.azure[600];
 
 export const CROP_CSS =
   `.fp-lock{cursor:pointer;}.fp-lock circle{fill:${palette.print.paper};stroke:${AZURE};}.fp-lock path,.fp-lock rect{fill:none;stroke:${AZURE};stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;}` +
+  `.fp-set{cursor:pointer;}.fp-set rect{fill:${AZURE};}.fp-set text{fill:${palette.print.paper};font-size:13px;font-weight:600;text-anchor:middle;dominant-baseline:central;}.fp-set:hover rect{fill:${palette.azure[500]};}` +
   `.fp-open{fill:none;stroke:${AZURE};stroke-dasharray:6 4;pointer-events:none;}` +
   `.fp-crop-hit{fill:transparent;}.fp-crop-frame{fill:transparent;stroke:${AZURE};stroke-width:2;cursor:grab;}.fp-crop-frame:active{cursor:grabbing;}.fp-crop-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;}` +
   `[data-side=n],[data-side=s]{cursor:ns-resize;}[data-side=e],[data-side=w]{cursor:ew-resize;}[data-side=nw],[data-side=se]{cursor:nwse-resize;}[data-side=ne],[data-side=sw]{cursor:nesw-resize;}`;
@@ -55,6 +56,7 @@ export function usePlanCrop({
   canEdit,
   onPlace,
   onLock,
+  onScale,
   onShape,
   onOpen,
   onPickSheet,
@@ -65,6 +67,8 @@ export function usePlanCrop({
   canEdit: boolean;
   onPlace: (part: PackagePart, next: Placing) => void;
   onLock: (part: string, locked: boolean) => void;
+  /** Say how long something on a plan without a scale is. */
+  onScale: (part: PackagePart) => void;
   /** Crop a plan that isn't cropped to a rectangle. */
   onShape: (part: PackagePart) => void;
   /** Double-clicked. False when it is cropped right here. */
@@ -202,6 +206,10 @@ export function usePlanCrop({
       const beside = (f.x + f.width) * b.px + r + 16 <= x;
       // A corner right on the sheet's frame has its handle just inside, where all of it shows.
       const inside = (at: number, long: number) => (at < -1 || at > long + 1 ? at : Math.min(Math.max(at, CORNER_HANDLE_R + 1), long - CORNER_HANDLE_R - 1));
+      // In the middle of what can be seen of it.
+      const mid = (from: number, long: number, room: number) => ((Math.max(0, from) + Math.min(room, from + long)) / 2) * b.px;
+      const [mx, my] = [mid(f.x, f.width, s.space.width), mid(f.y, f.height, s.space.height)];
+      const set = s.plan.unscaled ? `<g class="fp-set"><title>Say how long something on it is</title><rect x="${mx - 46}" y="${my - 16}" width="92" height="32" rx="6"/><text x="${mx}" y="${my}">Set scale</text></g>` : "";
       const y = Math.max(f.y * b.px + r + (beside || !open ? 0 : 16), r + 1);
       html =
         `<g transform="scale(${px})">${open ? `<rect class="fp-open" x="${f.x * b.px}" y="${f.y * b.px}" width="${f.width * b.px}" height="${f.height * b.px}"/>${CORNERS.map((side) => {
@@ -210,7 +218,7 @@ export function usePlanCrop({
           return `<g data-size="${side}"><title>Resize</title><circle class="fp-crop-hit" cx="${p.x}" cy="${p.y}" r="${NEAR_PX}"/><circle class="fp-crop-knob" cx="${p.x}" cy="${p.y}" r="${CORNER_HANDLE_R}"/></g>`;
         }).join("")}` : ""}` +
         `<g class="fp-lock"><title>${open ? "Lock the floor plan" : "Unlock the floor plan to move or crop it"}</title><circle cx="${x}" cy="${y}" r="${r}"/>` +
-        `<rect x="${x - 5}" y="${y - 1}" width="10" height="7" rx="1"/><path d="M${open ? x + 2 : x - 3},${y - 1} v-2.5 a3,3 0 0 1 6,0${open ? "" : " v2.5"}"/></g></g>`;
+        `<rect x="${x - 5}" y="${y - 1}" width="10" height="7" rx="1"/><path d="M${open ? x + 2 : x - 3},${y - 1} v-2.5 a3,3 0 0 1 6,0${open ? "" : " v2.5"}"/></g>${set}</g>`;
     }
     const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
     g.setAttribute("class", "fp-tools");
@@ -332,7 +340,9 @@ export function usePlanCrop({
       const t = e.target as Element;
       const part = t.closest<HTMLElement>(".page")?.dataset.block;
       if (!part || ended.current || cropping || !canEdit) return;
-      if (t.closest(".fp-lock")) onLock(part, !!sheetOf(part)?.plan.unlocked);
+      const s = t.closest(".fp-set") ? sheetOf(part) : null;
+      if (s) onScale(s.part);
+      else if (t.closest(".fp-lock")) onLock(part, !!sheetOf(part)?.plan.unlocked);
     },
     twice: (e) => {
       const t = e.target as Element;
