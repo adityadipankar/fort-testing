@@ -10,7 +10,7 @@ import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, onTool, onReplace, onClean, onFade, onSpace }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onTool: (tool: PlanTool) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void; onSpace: (change: Partial<FloorPlan>) => void }) {
+export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, onLock, onEdit, onTool, onReplace, onClean, onFade, onSpace }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onTool: (tool: PlanTool) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void; onSpace: (change: Partial<FloorPlan>) => void }) {
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
@@ -35,7 +35,7 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
   const clean = isClean(plan);
   // An architect's own lines have nothing to trace.
   const drawnAs = plan.room.length >= 3 && !plan.moreRooms?.length && (clean || !isCad(plan.name)) && (
-    <div className="seg fp-look" role="group" aria-label="Draw the floor plan as">
+    <div className="seg fp-look" role="group" aria-label={`Draw the ${noun} as`}>
       <button type="button" className={clean ? "" : "on"} aria-pressed={!clean} title="The architect's drawing, in light gray" onClick={() => clean && onClean(false)}>
         Original
       </button>
@@ -59,9 +59,9 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
         {drawnAs}
         {around}
         <button className="btn" onClick={() => onLock(false)}>
-          <Icon name="unlock" size="sm" /> Unlock floor plan
+          <Icon name="unlock" size="sm" /> Unlock {noun}
         </button>
-        <p className="faint">Locked, so only devices move. Unlock it to move or resize it, or to change {clean ? "its outline, doors and windows" : "its crop or its length"}.</p>
+        <p className="faint">{noun === "drawing" ? "Locked." : "Locked, so only devices move."} Unlock it to move or resize it, or to change {clean ? "its outline, doors and windows" : "its crop or its length"}.</p>
       </>
     );
   // A page of a PDF has tools of its own on the sheet.

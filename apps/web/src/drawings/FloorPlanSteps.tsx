@@ -76,7 +76,7 @@ export function FloorPlanSteps({
   /** The room has a floor plan and this file takes its place. */
   replacing?: boolean;
   /** What the sheet is called: a ceiling plan can have a page of its own too. */
-  noun?: "floor plan" | "ceiling plan";
+  noun?: "floor plan" | "ceiling plan" | "drawing";
   /** Where what to do next goes: the settings beside the sheet. */
   panel: HTMLElement | null;
   onClose: () => void;

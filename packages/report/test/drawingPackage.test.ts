@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fillRack, packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, withFloorParts, type PackageContent } from "@signal/core";
-import { changedSheets, rackSvg, renderPackage, type PackageIssueRow } from "../src/index";
+import { changedSheets, planSheet, rackSvg, renderPackage, type PackageIssueRow } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -194,5 +194,21 @@ describe("drawing package", () => {
     // A new link to the same file is not a change; a new crop is.
     expect(changedSheets(r, at("https://files.test/2")).changed).toEqual([]);
     expect(changedSheets(r, at("https://files.test/2", "mm", { ...plan, crop: { ...plan.crop, x: 0 } })).changed).toEqual(["AV-101"]);
+  });
+
+  it("has added pages with a name of their own, numbered with the floor plans, that print empty until something is on them", () => {
+    const c = content();
+    const plan = { key: "plans/p/1.svg", name: "Level 2.pdf", page: 3, width: 1684, height: 1191, crop: { x: 100, y: 50, width: 1200, height: 600 }, mmPerUnit: 20, room: [] };
+    const draw = (parts: PackageContent["doc"]["parts"], waiting: boolean) => renderPackage({ content: { ...c, doc: { ...c.doc, parts } }, name: "D", issues: [], draft: true, waiting, plans: {} });
+    const page = { id: "p", kind: "page" as const, optionId: "o0", name: "Furniture plan" };
+    const parts = [{ id: "f", kind: "floor" as const, optionId: "o0", plan }, page, { ...page, id: "q", name: " ", plan }];
+    const [editing, printed] = [draw(parts, true), draw(parts, false)];
+    expect(printed.pages.map((p) => [p.number, p.title])).toEqual([["AV-001", "Cover and sheet index"], ["AV-101", "Floor plan"], ["AV-102", "Furniture plan"], ["AV-103", "Drawing page"]]);
+    expect(editing.pages[2]!.html).toContain("Drag and drop a drawing here");
+    expect(printed.pages[2]!.html).not.toContain("plan-drop");
+    expect(printed.pages[2]!.label).toBe("Furniture plan · Room 0");
+    expect(changedSheets(printed, editing)).toEqual({ changed: [], removed: [] });
+    // They are the room's floor plan's only by name: its devices stay on that.
+    expect(planSheet(plan, "o0", { ...c, sizes: true }, "page").devices).toBeUndefined();
   });
 });

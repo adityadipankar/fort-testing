@@ -204,11 +204,11 @@ function planLegend({ items }: PlanDevices, unit: LengthUnit, most: number, unsc
   };
 }
 
-/** A room's floor plan sheet, or its ceiling plan: how it is laid out, and what is on it. */
-export function planSheet(plan: FloorPlan, optionId: string, content: PackageContent, layer: PlanLayer = "floor") {
+/** A room's floor plan sheet, its ceiling plan or a page added to it: how it is laid out, and what is on it. An added page has no devices. */
+export function planSheet(plan: FloorPlan, optionId: string, content: PackageContent, layer: PlanLayer | "page" = "floor") {
   const { unit, paper } = content.doc;
-  const design = content.sizes ? content.flowmaps[optionId]?.design : undefined;
-  const devices = design ? planDevices(plan, design, designLookup(design), content.deviceTypes, layer) : undefined;
+  const design = content.sizes && layer !== "page" ? content.flowmaps[optionId]?.design : undefined;
+  const devices = design && layer !== "page" ? planDevices(plan, design, designLookup(design), content.deviceTypes, layer) : undefined;
   // A ceiling plan on its room's floor plan is a sheet to lay over it: with as much space for the legend, both are drawn to the same scale and in the same place.
   const parts = content.doc.parts.filter((p) => p.optionId === optionId && (p.kind === "floor" || p.kind === "ceiling"));
   const paired = design && parts.length > 1 && parts.every((p) => planOfPart(content.doc, p)?.key === plan.key);

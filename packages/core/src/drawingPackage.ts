@@ -42,11 +42,12 @@ export const DEFAULT_SHEET_SIZE: SheetSize = "A3";
 
 /**
  * What a part of a package draws, in the order a new package has them. Each
- * kind has its own hundred, "AV-301" being the first elevation, so a sheet
+ * kind has its own hundred (added drawing pages count on from the floor plans), "AV-301" being the first elevation, so a sheet
  * number is never taken for a device tag. 0 is the cover.
  */
 export const PACKAGE_PARTS = [
   { kind: "floor", label: "Floor plan", hundred: 1 },
+  { kind: "page", label: "Drawing page", hundred: 1 },
   { kind: "ceiling", label: "Ceiling plan", hundred: 2 },
   { kind: "elevations", label: "Wall elevations", hundred: 3 },
   { kind: "flowmap", label: "Signal flow", hundred: 4 },
@@ -58,8 +59,8 @@ export const PACKAGE_PARTS = [
 ] as const;
 export type PackagePartKind = (typeof PACKAGE_PARTS)[number]["kind"];
 const PART_KINDS = PACKAGE_PARTS.map((p) => p.kind) as [PackagePartKind, ...PackagePartKind[]];
-/** The parts a flowmap has by itself. A floor plan comes from a file instead, and the ceiling plan is drawn on it. */
-export const FLOWMAP_PARTS = PACKAGE_PARTS.filter((p) => p.kind !== "floor" && p.kind !== "ceiling");
+/** The parts a flowmap has by itself. A floor plan and an added page come from a file instead, and the ceiling plan is drawn on the floor plan. */
+export const FLOWMAP_PARTS = PACKAGE_PARTS.filter((p) => p.kind !== "floor" && p.kind !== "page" && p.kind !== "ceiling");
 export const sheetNumber = (hundred: number, n: number): string => `AV-${hundred}${String(n).padStart(2, "0")}`;
 export const packagePart = (kind: PackagePartKind) => PACKAGE_PARTS.find((p) => p.kind === kind)!;
 
@@ -156,7 +157,9 @@ export const PackagePart = z.object({
   id,
   kind: z.enum(PART_KINDS),
   optionId: id,
-  /** On a floor plan part, once someone has added the plan. On a ceiling plan, a page of its own in place of the room's floor plan (`planOfPart`). */
+  /** On an added page: what its drawing is called, for the title block. A room can have any number of these. */
+  name: z.string().max(120).optional(),
+  /** On a floor plan or an added page, once someone has put a file on it. On a ceiling plan, a page of its own in place of the room's floor plan (`planOfPart`). */
   plan: FloorPlan.optional(),
   /** On elevations: the dimensions put on the walls by hand. A floor plan's are with the plan. */
   dims: z.array(SheetDim).max(500).optional(),
@@ -228,6 +231,8 @@ export interface PackageContent {
   fills?: boolean;
   /** Ceiling plans can be kept: an earlier server would turn a package with one away. */
   ceilings?: boolean;
+  /** Drawing pages can be added. The same goes for an earlier server. */
+  pages?: boolean;
 }
 
 /**
@@ -283,6 +288,7 @@ export function packageContent(src: PackageSource): PackageContent {
     fades: true,
     fills: true,
     ceilings: true,
+    pages: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),
   };
@@ -323,6 +329,9 @@ export function withCeilingParts(doc: PackageDoc, newId: (prefix: string) => str
   const lacking = doc.parts.filter((p) => p.kind === "floor" && !has.has(p.optionId)).map((p) => p.optionId);
   return { ...doc, ceilings: true, parts: insertParts(doc.parts, packageParts(lacking, newId, ["ceiling"])) };
 }
+
+/** What a part's drawing is called: an added page goes by the name it was given. */
+export const partLabel = (part: Pick<PackagePart, "kind" | "name">): string => (part.kind === "page" && part.name?.trim()) || packagePart(part.kind).label;
 
 /** The floor plan part a ceiling plan is drawn on, while it has no page of its own. */
 const floorUnder = (doc: PackageDoc, part: PackagePart) => (part.kind === "ceiling" && !part.plan ? doc.parts.find((p) => p.kind === "floor" && p.optionId === part.optionId && p.plan) : undefined);

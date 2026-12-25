@@ -18,7 +18,7 @@ export function DotGridSwitch() {
 }
 
 /** The tools for the sheets, at the bottom of them. */
-export function SheetToolbar({ tools }: { tools: ReturnType<typeof useSheetTools> }) {
+export function SheetToolbar({ tools, measurable, undo, redo }: { tools: ReturnType<typeof useSheetTools>; /** Whether any sheet can take a dimension. */ measurable: boolean; undo?: () => void; redo?: () => void }) {
   return (
     <>
       {tools.hint && (
@@ -27,13 +27,20 @@ export function SheetToolbar({ tools }: { tools: ReturnType<typeof useSheetTools
         </div>
       )}
       <div className="toolbar" role="toolbar" aria-label="Sheet tools">
-        {TOOLS.map((t) => (
+        {TOOLS.filter((t) => measurable || t.id === "select").map((t) => (
           <button key={t.id} type="button" className={`icon-btn${tools.tool === t.id ? " on" : ""}`} aria-pressed={tools.tool === t.id} title={t.title} aria-label={t.label} onClick={() => tools.choose(t.id)}>
             <Icon name={t.icon} size="lg" />
           </button>
         ))}
         <span className="sep" />
         <DotGridSwitch />
+        <span className="sep" />
+        <button type="button" className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!undo} onClick={undo}>
+          <Icon name="undo" size="lg" />
+        </button>
+        <button type="button" className="icon-btn" title="Redo (⌘⇧Z)" aria-label="Redo" disabled={!redo} onClick={redo}>
+          <Icon name="redo" size="lg" />
+        </button>
       </div>
     </>
   );

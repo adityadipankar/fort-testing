@@ -9,6 +9,7 @@ import {
   issuePurposeLabel,
   packageCables,
   packagePart,
+  partLabel,
   planOfPart,
   SHEET_SIZES,
   sheetNumber,
@@ -61,7 +62,7 @@ export interface PackageRenderInput {
   locale?: string;
   /** For a draft: its date in the title block. */
   date?: string;
-  /** Show the floor plan sheets that still wait for a plan, for someone who can add it. They never print. */
+  /** Show the floor plan sheets that still wait for a plan, for someone who can add it. They never print. An added page always does, empty or not. */
   waiting?: boolean;
   /** Links to the stored floor plans, by key. */
   plans?: Record<string, string>;
@@ -118,13 +119,14 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
   const { unit, paper } = content.doc;
   switch (part.kind) {
     case "floor":
+    case "page":
     case "ceiling": {
       const plan = planOfPart(content.doc, part);
       if (!plan) return [];
       const { space, below, legend, devices, frame } = planSheet(plan, part.optionId, content, part.kind);
       // Without anything on its ceiling, a room has no use for a drawing of it.
       if (part.kind === "ceiling" && !devices?.items.length) return [];
-      return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind), kind: packagePart(part.kind).label, name: "", scale: frame.scaleLabel, legend, full: content.fills, file: isClean(plan) ? undefined : plan.key }];
+      return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind === "ceiling" ? "ceiling" : "floor"), kind: partLabel(part), name: "", scale: frame.scaleLabel, legend, full: content.fills, file: isClean(plan) ? undefined : plan.key }];
     }
     case "elevations":
       return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name, dims: part.dims });
@@ -388,12 +390,13 @@ const issuesTable = (issues: PackageIssueRow[], locale: string) =>
 const COVER_ISSUES = 8;
 
 /** An empty floor plan sheet stays an empty sheet, with one quiet line on it (Aditya, 2026-12-24): the whole of it takes the file. Only ever on screen, so on any paper the line is as big as it is on A3. */
-const planDrop = (room: string, widthMm: number) =>
-  `<div class="plan-drop"><p style="zoom:${+(widthMm / SHEET_SIZES.A3.widthMm).toFixed(3)}">Drag and drop the ${esc(room)} floor plan here, or <button type="button" title="A PDF, a DWG or DXF drawing, or a picture" aria-label="Upload the ${esc(room)} floor plan">upload it</button></p></div>`;
+const planDrop = (what: string, widthMm: number) =>
+  `<div class="plan-drop"><p style="zoom:${+(widthMm / SHEET_SIZES.A3.widthMm).toFixed(3)}">Drag and drop ${esc(what)} here, or <button type="button" title="A PDF, a DWG or DXF drawing, or a picture" aria-label="Upload ${esc(what)}">upload it</button></p></div>`;
 
 const css = `
 .plan-drop { height: 100%; display: flex; align-items: center; justify-content: center; padding: ${print.space[13]}mm; text-align: center; }
 .plan-drop p { margin: 0; color: ${P.grey}; font-size: ${print.type.subtitle}pt; line-height: ${print.line.normal}; overflow-wrap: anywhere; }
+@media print { .plan-drop { visibility: hidden; } }
 .plan-drop button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
 .sched { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type.body}pt; line-height: ${print.line.normal}; }
 .sched th, .sched td { padding: ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
@@ -438,7 +441,7 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     locale,
   };
 
-  const count = new Map<PackagePartKind, number>();
+  const count = new Map<number, number>();
   const sheets: PackageSheet[] = [];
   const empty: PackagePart[] = [];
   for (const part of doc.parts) {
@@ -447,15 +450,17 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     if (part.kind === "floor" && !part.plan) {
       if (!input.waiting) continue;
       const room = f.roomCode ? `${f.roomName} (${f.roomCode})` : f.roomName;
-      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(f.roomName, size.widthMm), text: true, kind: "Floor plan", name: "", room }, part.id), drawing: "", waiting: true });
+      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(`the ${f.roomName} floor plan`, size.widthMm), text: true, kind: "Floor plan", name: "", room }, part.id), drawing: "", waiting: true });
       continue;
     }
-    const drawn = drawPart(part, f, content, { paper: doc.paper });
+    // An added page is a sheet of its own from the start, with room to draw on when it is printed.
+    const drawn = part.kind === "page" && !part.plan ? [{ svg: input.waiting ? planDrop("a drawing", size.widthMm) : "", text: true, kind: partLabel(part), name: "" }] : drawPart(part, f, content, { paper: doc.paper });
     if (!drawn.length) empty.push(part);
     drawn.forEach((d, i) => {
-      const n = (count.get(part.kind) ?? 0) + 1;
-      count.set(part.kind, n);
-      const number = sheetNumber(packagePart(part.kind).hundred, n);
+      const { hundred } = packagePart(part.kind);
+      const n = (count.get(hundred) ?? 0) + 1;
+      count.set(hundred, n);
+      const number = sheetNumber(hundred, n);
       const room = f.roomCode ? `${f.roomName} (${f.roomCode})` : f.roomName;
       // A schedule that runs over says which of its sheets this is.
       const name = d.text && drawn.length > 1 ? `${d.name} (${i + 1} of ${drawn.length})` : d.name;
@@ -466,9 +471,9 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
         number,
         title,
         room,
-        label: `${part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [packagePart(part.kind).label, d.part?.toLowerCase()].filter(Boolean).join(", ")} · ${f.roomName}`,
+        label: `${part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [partLabel(part), d.part?.toLowerCase()].filter(Boolean).join(", ")} · ${f.roomName}`,
         html: sheetPage({ ...base, ...d, svg: d.file ? d.svg.replace(`href="${esc(d.file)}"`, () => `href="${esc(input.plans?.[d.file!] ?? "")}"`) : d.svg, name, room, sheet: number }, part.id),
-        drawing: [f.roomName, d.kind, d.name, d.scale ?? "", d.legend ? JSON.stringify(d.legend) : "", d.svg].join("\n"),
+        drawing: [f.roomName, d.kind, d.name, d.scale ?? "", d.legend ? JSON.stringify(d.legend) : "", part.kind === "page" && !part.plan ? "" : d.svg].join("\n"),
       });
     });
   }

@@ -101,7 +101,7 @@ export function usePlanPlacing({
       const plan = content && part && planOfPart(content.doc, part);
       if (!content || !plan || !f) return null;
       const layer: PlanLayer = part.kind === "ceiling" ? "ceiling" : "floor";
-      return { part, plan, layer, design: f.design, team: content.deviceTypes, unit: content.doc.unit, ...planSheet(plan, part.optionId, content, layer) };
+      return { part, plan, layer, design: f.design, team: content.deviceTypes, unit: content.doc.unit, ...planSheet(plan, part.optionId, content, part.kind === "page" ? "page" : layer) };
     },
     [content],
   );

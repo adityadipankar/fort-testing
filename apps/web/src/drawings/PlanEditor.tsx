@@ -69,7 +69,7 @@ export function PlanEditor({
   unit: LengthUnit;
   source: StoredPlan;
   start?: PlanTool;
-  noun?: "floor plan" | "ceiling plan";
+  noun?: "floor plan" | "ceiling plan" | "drawing";
   /** Where what can be done goes: the settings beside the sheet. */
   panel: HTMLElement | null;
   /** How a plan is laid out on its sheet. */
@@ -472,7 +472,7 @@ export function PlanEditor({
     <div className="fp-settings" role="group" aria-labelledby="fp-title">
       <div className="panel-head">
         <span id="fp-title" className="grow ellipsis">
-          {noun === "ceiling plan" ? "Ceiling plan" : "Floor plan"}
+          {noun[0]!.toUpperCase() + noun.slice(1)}
         </span>
         <button type="button" className="icon-btn" onClick={() => void leave()} disabled={busy} title="Close (Esc)" aria-label="Close">
           <Icon name="close" size="sm" />
