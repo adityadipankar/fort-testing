@@ -31,7 +31,9 @@ describe("the toolbar above a room", () => {
     expect(barPlace({ room: { x: 300, y: 60, width: 200 }, sheet }, { w: 100, h: 40 }).top).toBe(72);
   });
   it("offers a locked room its scale only", () => {
-    expect(barButtons({ open: false, unscaled: true, crops: true, rooms: true }).map((b) => b.tool)).toEqual(["scale"]);
-    expect(barButtons({ open: true, unscaled: false, crops: true, rooms: true }).map((b) => b.tool)).toEqual(["crop", "trace", "scale", "rooms"]);
+    expect(barButtons({ open: false, unscaled: true, crops: true, cropped: true, rooms: true }).map((b) => b.tool)).toEqual(["scale"]);
+    expect(barButtons({ open: true, unscaled: false, crops: true, cropped: true, rooms: true }).map((b) => b.tool)).toEqual(["crop", "trace", "scale", "rooms"]);
+    const crop = (cropped: boolean) => barButtons({ open: true, unscaled: false, crops: true, cropped, rooms: false })[0]!.label;
+    expect([crop(false), crop(true)]).toEqual(["Crop", "Recrop"]);
   });
 });

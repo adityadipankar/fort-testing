@@ -26,9 +26,9 @@ const OFF = 22;
 const INSIDE = 12;
 
 /** What a room can have done to it from there. A locked one only gets its scale. */
-export function barButtons({ open, unscaled, crops, rooms }: { open: boolean; unscaled: boolean; crops: boolean; /** It was picked from a drawing with more of them. */ rooms: boolean }): BarButton[] {
+export function barButtons({ open, unscaled, crops, cropped, rooms }: { open: boolean; unscaled: boolean; crops: boolean; /** Part of the page is chosen already, as a room or by a crop. */ cropped: boolean; /** It was picked from a drawing with more of them. */ rooms: boolean }): BarButton[] {
   return [
-    ...(open && crops ? [{ tool: "crop" as const, label: "Crop", title: "Choose what the sheet shows" }] : []),
+    ...(open && crops ? [{ tool: "crop" as const, label: cropped ? "Recrop" : "Crop", title: "Choose what the sheet shows" }] : []),
     ...(open ? [{ tool: "trace" as const, label: "Trace", title: "Draw the room afresh, over the original" }] : []),
     ...(unscaled ? [{ tool: "scale" as const, label: "Set scale", title: "Say how long something on it is", main: true }] : open ? [{ tool: "scale" as const, label: "Scale", title: "Check or change the scale" }] : []),
     ...(open && rooms ? [{ tool: "rooms" as const, label: "View other rooms", title: "Go back to the whole plan and pick a different room" }] : []),
