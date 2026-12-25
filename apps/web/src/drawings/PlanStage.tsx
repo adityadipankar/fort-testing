@@ -294,8 +294,10 @@ export function Stage({
   const snapped = (e: Keys, raw: Point, by: (g: PlanGrid | null) => CornerSnap, prev?: Point): CornerSnap => {
     const free = e.metaKey || e.ctrlKey;
     const s = free ? { point: raw, guides: [], closes: false } : by(prefs.snapGrid ? grid : null);
-    setGuides(s.guides);
-    const square = free || !prev || near(prev, s.point) ? [] : (["x", "y"] as const).filter((k) => s.point[k] === prev[k]).map((k) => `square-${k}`);
+    const squareOn = free || !prev || near(prev, s.point) ? [] : (["x", "y"] as const).filter((k) => s.point[k] === prev[k]);
+    // A wall held level or plumb shows its line too, as the lined-up corners do.
+    setGuides([...s.guides, ...squareOn.map((k): SnapGuide => ({ axis: k, at: prev![k], from: Math.min(prev![k === "x" ? "y" : "x"], s.point[k === "x" ? "y" : "x"]), to: Math.max(prev![k === "x" ? "y" : "x"], s.point[k === "x" ? "y" : "x"]) }))]);
+    const square = squareOn.map((k) => `square-${k}`);
     taps.hold(s.closes ? ["close"] : [...square, ...snapKeys(s.guides, prefs.snapGrid && !free ? s.point : null)]);
     return s;
   };
@@ -615,8 +617,9 @@ export function Stage({
               <>
                 {outlined ? <polygon className="fp-room" points={path(room)} /> : <polyline className="fp-line" points={path(to ? [...room, to] : room)} />}
                 {guides.map((l, i) => {
-                  const [a, b] = l.axis === "x" ? [S({ x: l.at, y: l.from }), S({ x: l.at, y: l.to })] : [S({ x: l.from, y: l.at }), S({ x: l.to, y: l.at })];
-                  return <line key={`g${i}`} className="sk-guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
+                  // Across the whole drawing area, so it shows beyond the wall that lies on it.
+                  const [a, b] = l.axis === "x" ? [{ ...S({ x: l.at, y: 0 }), y: 0 }, { ...S({ x: l.at, y: 0 }), y: size.h }] : [{ ...S({ x: 0, y: l.at }), x: 0 }, { ...S({ x: 0, y: l.at }), x: size.w }];
+                  return <line key={`g${i}`} className="sk-guide fp-guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
                 })}
                 {!looking &&
                   room.map((p, i) => {

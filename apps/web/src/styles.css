@@ -2739,6 +2739,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-edge.set { fill: var(--border-canvas); }
 .input.fp-width { width: var(--size-num-field-w); min-width: calc(var(--size-control-lg) * 3); }
 .fp-line { fill: none; stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
+/* Where the next corner is held: level or plumb with the last one, or in line with an earlier one. Dashed, so it tells apart from the wall it may lie along. */
+.fp-guide { stroke-dasharray: var(--space-2) var(--space-2); }
 .fp-room { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
 .fp-len { fill: var(--border-canvas); stroke: var(--bg-page); stroke-width: 3; paint-order: stroke; font-family: var(--font-mono); font-size: var(--text-caption-size); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .fp-looking { position: absolute; top: var(--gap-md); left: 50%; transform: translateX(-50%); padding: var(--inset-sm) var(--inset-md); border-radius: var(--radius-md); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); }
