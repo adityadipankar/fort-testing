@@ -416,7 +416,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const toolNow = useRef<SheetTool>("select");
   const tracingNow = useRef<string | null>(null);
   tracingNow.current = tracing;
-  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, tracing, hovering: () => toolNow.current === "select" && !tracingNow.current, onPlace: (part, next, land) => onPlace(part, { ...next, plan: land ? landed(part, next.plan) : cropped(part, next.plan) }), landedFrame: (part, plan) => (content ? planSheet(landed(part, plan), part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor").frame : undefined), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page && !part.plan.picture ? (workOn(part), true) : false), messy });
+  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, tracing, hovering: () => toolNow.current === "select" && !tracingNow.current, onPlace: (part, next, land) => onPlace(part, { ...next, plan: land ? landed(part, next.plan) : cropped(part, next.plan) }), landedFrame: (part, plan) => (content ? planSheet(landed(part, plan), part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor").frame : undefined), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page && !part.plan.picture && !hasWalls(part.plan) ? (workOn(part), true) : false), messy });
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping && !tracing, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean } | null>(null);
@@ -438,7 +438,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const changePlanOf = (id: string, plan: FloorPlan) => (update((d) => (d.parts.some((p) => p.id === id) ? withPlanOfPart(d, d.parts.find((p) => p.id === id)!, plan) : d)), setDropped(docNow.current));
   const openings = useSheetOpenings({ placing, tracing, canEdit: canEdit && !cropper.cropping, tool: tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" ? tools.tool : null, onPickSheet: pickSheet, onChange: changePlanOf });
   const onOpeningsDrawn = openings.onDraw;
-  const rooms = useSheetRooms({ placing, tracing, canEdit: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onPickSheet: pickSheet, onChange: changePlanOf, onDone: () => tools.choose("select") });
+  const rooms = useSheetRooms({ placing, tracing, canEdit: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onPickSheet: pickSheet, onChange: changePlanOf, onDone: () => tools.choose("select"), peek: openings.peek });
   const onRoomsDrawn = rooms.onDraw;
   /** Into trace mode on a picture: the picture shows under whatever room it has, held still, and the toolbar above it has the trace tools. */
   const startTrace = (part: PackagePart) => {
@@ -744,7 +744,13 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   };
   const openPart = (id: string) => {
     const part = issue ? undefined : doc?.parts.find((p) => p.id === id);
-    if (isPlan(part)) return void (canEdit && part?.plan?.unlocked && workOn(part));
+    if (isPlan(part)) {
+      if (!canEdit || !part?.plan?.unlocked) return;
+      // A traced room opens its trace to change, with the picture back under it (Aditya, 2026-12-25); a picture is cropped on its sheet instead.
+      if (part.plan.page && hasWalls(part.plan) && !part.plan.moreRooms?.length) return startTrace(part);
+      if (part.plan.picture) return;
+      return workOn(part);
+    }
     if (part && flowmaps.some((f) => f.id === part.optionId)) openFile(partLink(part).to);
   };
   /** Whether a flowmap's room has a floor plan, and devices on its ceiling. */

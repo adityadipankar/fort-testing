@@ -83,6 +83,17 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
   const [first, setFirst] = useState<SpotOn | null>(null);
   const [hover, setHover] = useState<SpotOn | null>(null);
   const adding: Adding | null = tool && canEdit ? { part: first?.part ?? hover?.part ?? null, kind: tool, first, hover } : null;
+  /** Where the pointer is on a wall while an opening is added, with the wall and the opening so far, for the zoomed-in view (Aditya, 2026-12-25). */
+  const peek = ((): { part: string; at: Point; lines: Point[][] } | null => {
+    const spot = adding?.hover ?? adding?.first;
+    const s = spot && sheetOf(spot.part);
+    const r = s && roomsOf(s.plan)[spot.room];
+    const l = r && wallLine(r.room, spot.wall);
+    if (!s || !l) return null;
+    const lines = [[onWall(l, 0), onWall(l, l.long)]];
+    if (adding?.first && adding.hover && adding.first.wall === adding.hover.wall && adding.first.room === adding.hover.room) lines.push([onWall(l, adding.first.along), onWall(l, adding.hover.along)]);
+    return { part: s.part.id, at: onWall(l, spot.along), lines };
+  })();
   const drag = useRef<Drag | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
   const heard = useRef<Document | null>(null);
@@ -363,6 +374,7 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
     /** The opening that is picked, where it is, and the sheet it is on. */
     picked: now && picked ? { ...picked, opening: now.o, on: now.on, unit: now.s.unit } : null,
     adding,
+    peek,
     hint,
     widthMm,
     setWidth,

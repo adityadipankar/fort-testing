@@ -61,7 +61,11 @@ interface Drag {
 interface Pull {
   part: string;
   wall: number;
+  /** Which face is held: the inner face moves the wall's corners along the walls beside it, the outer face stays (Aditya, 2026-12-25). */
+  side: "out" | "in";
   was: number;
+  /** The room with the inner face moved, once it has. */
+  room?: Point[];
   /** The thickness now, in the plan's units, once it has moved. */
   now?: number;
   /** Where along the wall it is held. */
@@ -85,7 +89,7 @@ export const ROOMS_CSS =
   `.fp-rm-line{fill:none;stroke:${AZURE};}.fp-rm-guide{fill:none;stroke:${AZURE};stroke-dasharray:4 3;opacity:0.7;}` +
   `.fp-rm-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;cursor:move;}.fp-rm-knob.on{fill:${AZURE};}.fp-rm-hit{fill:transparent;}` +
   // A wall being drawn shows as the wall will look, at the width measured in the picture (Aditya, 2026-12-25).
-  `.fp-rm-edge{fill:none;stroke:transparent;}.fp-rm-edge-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none;}.fp-rm-w:has(.fp-rm-edge:hover) .fp-rm-edge-line{stroke-width:3;}.fp-rm-band{fill:${palette.print.ink};opacity:0.6;stroke:none;}` +
+  `.fp-rm-edge{fill:none;stroke:transparent;}.fp-rm-edge-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none;}.fp-rm-w:has(.fp-rm-edge[data-side=out]:hover) .fp-rm-edge-line[data-side=out],.fp-rm-w:has(.fp-rm-edge[data-side=in]:hover) .fp-rm-edge-line[data-side=in]{stroke-width:4;}[data-corner="-1"]{pointer-events:none;}.fp-rm-w:has(.fp-rm-edge:hover) .fp-rm-wall,.fp-rm-w:has(.fp-rm-edge:hover) .fp-rm-band{fill:${AZURE};fill-opacity:0.3;opacity:1;}.fp-rm-band{fill:${palette.print.ink};opacity:0.6;stroke:none;}` +
   // What a click would pick lights up under the pointer (Aditya, 2026-12-25): a corner, a wall, a door or window, or the whole drawing.
   `.fp-rm-wall{fill:transparent;cursor:pointer;}.fp-rm-wall:hover{fill:${AZURE};fill-opacity:0.3;}.fp-rm-wall.on{fill:${AZURE};fill-opacity:0.2;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}` +
   `[data-corner]:hover .fp-rm-knob{stroke-width:3;}body:not(.drawing) .fp-found-one:hover path{stroke-width:0.8;}` +
@@ -94,7 +98,7 @@ export const ROOMS_CSS =
 
 const ARROWS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 
-export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, onChange, onPickSheet, onDone }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose room the tools draw and change. */ tracing: string | null; canEdit: boolean; /** The sheet tool in hand. */ tool: SheetTool; /** Where a stored drawing can be read from, by its key. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Auto draw is done: back to Select. */ onDone: () => void }) {
+export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, onChange, onPickSheet, onDone, peek }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose room the tools draw and change. */ tracing: string | null; canEdit: boolean; /** The sheet tool in hand. */ tool: SheetTool; /** Where a stored drawing can be read from, by its key. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Auto draw is done: back to Select. */ onDone: () => void; /** Where a door, window or gap is being put, for the zoomed-in view (Aditya, 2026-12-25). */ peek?: { part: string; at: Point; lines: Point[][] } | null }) {
   const { sheetOf, svgOf, drawingBox } = placing;
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -327,7 +331,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     const d = frame.current?.contentDocument;
     d?.querySelectorAll(".fp-room-tools, .fp-lens").forEach((g) => g.remove());
     const t = drag.current;
-    const part = draft?.part ?? t?.part ?? corners?.part ?? wallOn?.part;
+    const part = draft?.part ?? t?.part ?? pull.current?.part ?? corners?.part ?? wallOn?.part ?? peek?.part ?? (tool === "room" ? held : null);
     const s = part && canEdit ? sheetOf(part) : null;
     const svg = s && svgOf(s.part.id);
     const b = s && drawingBox(s);
@@ -351,6 +355,17 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       return `<line class="${cls}" x1="${(p.x - dx * far).toFixed(2)}" y1="${(p.y - dy * far).toFixed(2)}" x2="${(p.x + dx * far).toFixed(2)}" y2="${(p.y + dy * far).toFixed(2)}" stroke-width="${w(1.5)}"/>`;
     };
     const guides = (all: SnapGuide[], caught: PictureLine | null) => all.map((g) => (g.axis === "x" ? across({ x: g.at, y: g.from }, { x: g.at, y: g.from + 1 }, "fp-rm-guide") : across({ x: g.from, y: g.at }, { x: g.from + 1, y: g.at }, "fp-rm-guide"))).join("") + (caught ? across(caught.a, caught.b, "fp-rm-guide") : "");
+    /** Both faces of a wall, each to be taken hold of: `a` to `b` inside, `e0` to `e1` outside, with the cursor across the wall. */
+    const faces = (a: Point, c: Point, e0: Point, e1: Point, data: string) => {
+      const [p, q] = [at(a), at(e0)];
+      const cursor = resizeCursor((Math.atan2(-(q.x - p.x), q.y - p.y) * 180) / Math.PI);
+      const reach = Math.max(4, Math.min(10, Math.hypot(q.x - p.x, q.y - p.y) * b.px));
+      const face = (f: Point, g: Point, side: "out" | "in") => {
+        const coords = `x1="${at(f).x.toFixed(2)}" y1="${at(f).y.toFixed(2)}" x2="${at(g).x.toFixed(2)}" y2="${at(g).y.toFixed(2)}"`;
+        return `<line class="fp-rm-edge-line" data-side="${side}" ${coords}/><line class="fp-rm-edge" data-side="${side}" ${data} ${coords} stroke-width="${w(reach)}" style="cursor:${cursor}"/>`;
+      };
+      return face(a, c, "in") + face(e0, e1, "out");
+    };
     const pulled = pull.current;
     /** The outer edge of wall `i`, at `thick`. */
     const edge = (room: Point[], i: number, thick: number): [Point, Point] | null => {
@@ -372,7 +387,10 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
           const l = m?.thick ? wallLine([points[i]!, b], 0) : null;
           if (!l || !m?.thick) return "";
           const off = m.across ? -m.thick : m.thick;
-          return `<polygon class="fp-rm-band" points="${[points[i]!, b, onWall(l, l.long, off), onWall(l, 0, off)].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>`;
+          const [e0, e1] = [onWall(l, 0, off), onWall(l, l.long, off)];
+          const band = `<polygon class="fp-rm-band" points="${[points[i]!, b, e1, e0].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>`;
+          // Either face can be pulled without leaving the Wall tool (Aditya, 2026-12-25): the stroke ends, and the wall is pulled.
+          return `<g class="fp-rm-w">${band}${faces(points[i]!, b, e0, e1, `data-draft-edge="${i}"`)}</g>`;
         })
         .join("");
       html += points.map((p, i) => knob(p, i, i === 0 && draft.closes)).join("");
@@ -384,14 +402,20 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       html += pts.slice(1).map((p, i) => line(pts[i]!, p, "fp-rm-line")).join("") + (open || pts.length < 3 ? "" : line(pts[pts.length - 1]!, pts[0]!, "fp-rm-line")) + guides(t.guides, t.caught);
       html += pts.map((p, i) => knob(p, i, t.group.includes(i))).join("");
       spot = { at: pts[t.i]!, lines: [open ? pts : [...pts, pts[0]!]] };
-    } else if (pulled?.now !== undefined && pulled.part === s.part.id) {
-      const e = edge(s.plan.room, pulled.wall, pulled.now);
-      const l = wallLine(s.plan.room, pulled.wall);
+    } else if (pulled && pulled.part === s.part.id) {
+      const thick = pulled.now ?? pulled.was;
+      const room = pulled.room ?? s.plan.room;
+      const e = edge(room, pulled.wall, thick);
+      const l = wallLine(room, pulled.wall);
       if (e && l) {
-        html += line(e[0], e[1], "fp-rm-guide");
-        spot = { at: onWall(l, pulled.along, pulled.now), lines: [e, [onWall(l, 0), onWall(l, l.long)]] };
+        const [a, b] = [room[pulled.wall]!, room[(pulled.wall + 1) % room.length]!];
+        const held = pulled.side === "out" ? e : [a, b];
+        html += `<polygon class="fp-rm-wall on" points="${[a, b, e[1], e[0]].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>` + line(held[0]!, held[1]!, "fp-rm-guide");
+        spot = { at: onWall(l, pulled.along, pulled.side === "out" ? thick : 0), lines: [e, [a, b]] };
       }
-    } else if (corners && ownRoom(s)) {
+    }
+    // Once a stroke has ended, each wall can be picked and either face taken hold of, with the Select or the Wall tool (Aditya, 2026-12-25).
+    if (!draft?.points.length && !t?.now && !pulled && (corners || (tool === "room" && held === s.part.id)) && ownRoom(s)) {
       // Each wall can be picked, and its outer edge taken hold of, to pull the wall to its thickness.
       const open = isOpen(s.plan);
       html += s.plan.room
@@ -400,21 +424,19 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
           if (!e) return "";
           const b = s.plan.room[(i + 1) % s.plan.room.length]!;
           const band = `<polygon class="fp-rm-wall${wallOn?.wall === i ? " on" : ""}" data-wall="${i}" data-band="1" points="${[a, b, e[1], e[0]].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>`;
-          // The outer edge is pulled straight out of the wall: the pointer says which way, on the sheet as it is turned.
-          const l = wallLine(s.plan.room, i)!;
-          const [o0, o1] = [at(onWall(l, 0, 0)), at(onWall(l, 0, 1))];
-          const cursor = resizeCursor((Math.atan2(-(o1.x - o0.x), o1.y - o0.y) * 180) / Math.PI);
-          const coords = `x1="${at(e[0]).x.toFixed(2)}" y1="${at(e[0]).y.toFixed(2)}" x2="${at(e[1]).x.toFixed(2)}" y2="${at(e[1]).y.toFixed(2)}"`;
-          return `<g class="fp-rm-w">${band}<line class="fp-rm-edge-line" ${coords}/><line class="fp-rm-edge" data-wall="${i}" ${coords} stroke-width="${w(10)}" style="cursor:${cursor}"/></g>`;
+          // Either face is pulled straight across the wall: the pointer says which way, on the sheet as it is turned.
+          return `<g class="fp-rm-w">${band}${faces(a, b, e[0], e[1], `data-wall="${i}"`)}</g>`;
         })
         .join("");
-      html += s.plan.room.map((p, i) => knob(p, i, corners.corners.includes(i))).join("");
+      if (corners) html += s.plan.room.map((p, i) => knob(p, i, corners.corners.includes(i))).join("");
     }
-    if (!html) return;
-    const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
-    g.setAttribute("class", "fp-room-tools");
-    g.innerHTML = html;
-    svg.append(g);
+    if (html) {
+      const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("class", "fp-room-tools");
+      g.innerHTML = html;
+      svg.append(g);
+    }
+    if (!spot && peek && peek.part === s.part.id) spot = { at: peek.at, lines: peek.lines };
     if (spot) lens(s, b, spot.at, spot.lines);
   };
   /** The picture seen closer, beside the pointer, where a corner or a wall's edge is put (Aditya, 2026-12-25). In the window's pixels; the sheet may be zoomed, so what is laid out is divided by that. */
@@ -428,7 +450,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     };
     const at = win(spotAt);
     const z = Number(d.documentElement.style.zoom) || 1;
-    const room = { w: (d.defaultView?.innerWidth ?? 0) * z, h: (d.defaultView?.innerHeight ?? 0) * z };
+    const room = { w: d.defaultView?.innerWidth ?? 0, h: d.defaultView?.innerHeight ?? 0 };
     const beside = (v: number, long: number, first: 1 | -1) => {
       const [after, before] = [v + LENS_OFF, v - LENS_OFF - LENS_WIDE];
       const [one, other] = first > 0 ? [after, before] : [before, after];
@@ -481,6 +503,43 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     e.preventDefault();
     return true;
   };
+  /** The room with wall `i`'s inner face moved `by` out of the room: its corners slide along the walls beside it, or straight across where there is none. */
+  const innerFaceMoved = (room: readonly Point[], i: number, by: number, open: boolean): Point[] => {
+    const l = wallLine(room, i);
+    if (!l) return [...room];
+    const moved = { p: onWall(l, 0, by), u: l.u };
+    const n = room.length;
+    const meet = (k: number): Point | null => {
+      // Where the moved line meets the wall before (`k` = i) or after (`k` = i + 1) the corner.
+      const j = k === i ? (i - 1 + n) % n : (i + 1) % n;
+      if (open && (k === i ? i === 0 : k === n - 1)) return null;
+      const m = wallLine(room, j);
+      if (!m) return null;
+      const cross = moved.u.x * m.u.y - moved.u.y * m.u.x;
+      if (Math.abs(cross) < 1e-6) return null;
+      const t = ((m.p.x - moved.p.x) * m.u.y - (m.p.y - moved.p.y) * m.u.x) / cross;
+      return { x: moved.p.x + moved.u.x * t, y: moved.p.y + moved.u.y * t };
+    };
+    return room.map((c, k) => (k === i || k === (i + 1) % n ? (meet(k) ?? { x: c.x + l.out.x * by, y: c.y + l.out.y * by }) : c));
+  };
+  /** A wall's face of the picked drawing under the pointer is taken hold of, to pull the wall to its thickness. */
+  const grabEdge = (e: PointerEvent, t: Element): boolean => {
+    const w = t.closest<SVGLineElement>(".fp-rm-edge[data-wall]");
+    const wallAt = Number(w?.dataset.wall);
+    const wallPart = partOf(e);
+    const ws = w && wallPart && wallPart === held && wallAt >= 0 ? sheetOf(wallPart) : null;
+    const l = ws && wallLine(ws.plan.room, wallAt);
+    const held0 = ws && spotAt(ws, e);
+    if (!w || !ws || !l || !held0 || !w.closest(".fp-room-tools")) return false;
+    e.preventDefault();
+    t.ownerDocument.defaultView?.focus();
+    svgOf(wallPart!)?.setPointerCapture(e.pointerId);
+    pull.current = { part: wallPart!, wall: wallAt, side: w.dataset.side === "in" ? "in" : "out", was: wallThick(ws.plan, wallAt), along: (held0.x - l.p.x) * l.u.x + (held0.y - l.p.y) * l.u.y };
+    behindOf(ws);
+    pageSeen(ws);
+    paint.current();
+    return true;
+  };
   const act = useRef({ down: (_: PointerEvent) => {}, move: (_: PointerEvent) => {}, up: (_: PointerEvent | null) => {}, onKey });
   act.current = {
     down: (e) => {
@@ -496,6 +555,21 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
         if (tool === "auto") return void (busy || autoDraw(s.part.id));
         const p = spotAt(s, e);
         if (!p) return;
+        // An outer edge under the pointer is pulled, without leaving the Wall tool (Aditya, 2026-12-25).
+        const de = t.closest<SVGLineElement>("[data-draft-edge]");
+        const di = Number(de?.dataset.draftEdge);
+        const dm = de && draft?.part === s.part.id ? draft.walls[di] : null;
+        if (de && dm?.thick && draft) {
+          const l = wallLine([draft.points[di]!, draft.points[di + 1]!], 0);
+          if (!l) return;
+          finish(false);
+          svgOf(s.part.id)?.setPointerCapture(e.pointerId);
+          pull.current = { part: s.part.id, wall: di, side: de.dataset.side === "in" ? "in" : "out", was: dm.thick, along: (p.x - l.p.x) * l.u.x + (p.y - l.p.y) * l.u.y };
+          behindOf(s);
+          pageSeen(s);
+          return;
+        }
+        if (!draft?.points.length && grabEdge(e, t)) return;
         const points = draft?.part === s.part.id ? draft.points : [];
         const next = nextAt(s, points, p, e);
         if (next.closes && points.length >= 3) return finish(true);
@@ -516,21 +590,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
         return;
       }
       if (wallOn && !t.closest("[data-wall], [data-corner]")) setPickedWall(null);
-      // A wall's outer edge of the picked drawing: pulled to the wall's thickness.
-      const w = t.closest<SVGLineElement>("[data-wall]");
-      const wallAt = Number(w?.dataset.wall);
-      const wallPart = partOf(e);
-      const ws = w && wallPart && wallPart === held && wallAt >= 0 ? sheetOf(wallPart) : null;
-      const l = ws && wallLine(ws.plan.room, wallAt);
-      const held0 = ws && spotAt(ws, e);
-      if (w && ws && l && held0 && w.closest(".fp-room-tools")) {
-        e.preventDefault();
-        t.ownerDocument.defaultView?.focus();
-        svgOf(wallPart!)?.setPointerCapture(e.pointerId);
-        pull.current = { part: wallPart!, wall: wallAt, was: wallThick(ws.plan, wallAt), along: (held0.x - l.p.x) * l.u.x + (held0.y - l.p.y) * l.u.y };
-        behindOf(ws);
-        return;
-      }
+      if (grabEdge(e, t)) return;
       // A corner of the picked drawing: dragged, or picked, with Shift for more than one.
       const g = t.closest<SVGGElement>("[data-corner]");
       const i = Number(g?.dataset.corner);
@@ -571,6 +631,15 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
         const l = s && wallLine(s.plan.room, pl.wall);
         if (!s || !p || !l) return;
         const px = pxOf(s);
+        if (pl.side === "in") {
+          // The outer face stays; the inner face goes to the pointer, no nearer than the least thickness.
+          const moved = Math.min(pl.was - LEAST_WALL_PX / px, (p.x - l.p.x) * l.out.x + (p.y - l.p.y) * l.out.y);
+          if (pl.now === undefined && Math.abs(moved) * px < HOLD_PX) return;
+          pl.now = pl.was - moved;
+          pl.room = innerFaceMoved(s.plan.room, pl.wall, moved, isOpen(s.plan));
+          pl.along = Math.min(l.long, Math.max(0, (p.x - l.p.x) * l.u.x + (p.y - l.p.y) * l.u.y));
+          return paint.current();
+        }
         const raw = Math.max(LEAST_WALL_PX / px, (p.x - l.p.x) * l.out.x + (p.y - l.p.y) * l.out.y);
         if (pl.now === undefined && Math.abs(raw - pl.was) * px < HOLD_PX) return;
         // The back of the wall catches on the line the picture has there.
@@ -583,7 +652,8 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       // Before the first corner, the pointer can go from sheet to sheet; the zoomed-in view follows it.
       const s = draft?.points.length ? sheetOf(draft.part) : sheetUnder(e);
       const p = s && spotAt(s, e);
-      if (!s || !p) return draft?.hover && setDraft({ ...draft, hover: null, guides: [], caught: null, closes: false });
+      const onFace = !!(e.target as Element).closest?.(".fp-rm-edge");
+      if (!s || !p || onFace) return draft?.hover && setDraft({ ...draft, hover: null, guides: [], caught: null, closes: false });
       pictureOf(s);
       pageSeen(s);
       const points = draft?.part === s.part.id ? draft.points : [];
@@ -597,7 +667,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       pull.current = null;
       if (pl) {
         const s = sheetOf(pl.part);
-        if (s && pl.now !== undefined) onChange(pl.part, { ...s.plan, walls: s.plan.room.map((_, i) => (i === pl.wall ? pl.now! : (s.plan.walls?.[i] ?? null))) });
+        if (s && pl.now !== undefined) onChange(pl.part, { ...s.plan, room: pl.room ?? s.plan.room, walls: s.plan.room.map((_, i) => (i === pl.wall ? pl.now! : (s.plan.walls?.[i] ?? null))) });
         // A click on the edge, without a pull, picks the wall as a click on it does.
         else if (s) setPickedWall({ part: pl.part, wall: pl.wall });
         return paint.current();
