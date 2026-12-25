@@ -340,7 +340,16 @@ export function roomSize(plan: Pick<FloorPlan, "room" | "moreRooms" | "unscaled"
 
 /** The room's walls as they were outlined, drawn firmly over the architect's lines. */
 export const planRoom = (plan: Shown, f: PlanFrame) =>
-  !hasWalls(plan) ? "" : `<path class="fp-walls" d="${[plan, ...(plan.moreRooms ?? [])].map((r) => outlined(r.room.map((p) => planToPaper(plan, f, p)), [], isOpen(r))).join("")}" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
+  !hasWalls(plan)
+    ? ""
+    : `<path class="fp-walls" d="${[plan, ...(plan.moreRooms ?? [])]
+        .map((r) => {
+          const at = (p: Pt) => planToPaper(plan, f, p);
+          // It stops at each door, window and gap (Aditya, 2026-12-25).
+          const gaps = openingsOnWalls({ room: r.room, walls: r.walls, openings: r.openings, mmPerUnit: plan.mmPerUnit }).map((o) => [at(o.from), at(o.to)] as [Pt, Pt]);
+          return outlined(r.room.map(at), gaps, isOpen(r));
+        })
+        .join("")}" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
 
 /**
  * The doors, windows and gaps found in a picked room's walls, marked over the

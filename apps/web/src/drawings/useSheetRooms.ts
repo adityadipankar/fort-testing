@@ -98,7 +98,7 @@ export const ROOMS_CSS =
 
 const ARROWS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 
-export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, onChange, onPickSheet, onDone, peek }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose room the tools draw and change. */ tracing: string | null; canEdit: boolean; /** The sheet tool in hand. */ tool: SheetTool; /** Where a stored drawing can be read from, by its key. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Auto draw is done: back to Select. */ onDone: () => void; /** Where a door, window or gap is being put, for the zoomed-in view (Aditya, 2026-12-25). */ peek?: { part: string; at: Point; lines: Point[][] } | null }) {
+export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, onChange, onPickSheet, onDone, peek, cut }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose room the tools draw and change. */ tracing: string | null; canEdit: boolean; /** The sheet tool in hand. */ tool: SheetTool; /** Where a stored drawing can be read from, by its key. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Auto draw is done: back to Select. */ onDone: () => void; /** Where a door, window or gap is being put, for the zoomed-in view (Aditya, 2026-12-25). */ peek?: { part: string; at: Point; lines: Point[][] } | null; /** Where a wall is being cut for an opening not saved yet (Aditya, 2026-12-25). */ cut?: { part: string; room: number; wall: number; from: Point; to: Point } | null }) {
   const { sheetOf, svgOf, drawingBox } = placing;
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -331,9 +331,10 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
   const paint = useRef(() => {});
   paint.current = () => {
     const d = frame.current?.contentDocument;
-    d?.querySelectorAll(".fp-room-tools, .fp-lens").forEach((g) => g.remove());
+    d?.querySelectorAll(".fp-room-tools, .fp-lens, .fp-cut-mask").forEach((g) => g.remove());
+    d?.querySelectorAll("[data-cut-masked]").forEach((g) => (g.removeAttribute("mask"), g.removeAttribute("data-cut-masked")));
     const t = drag.current;
-    const part = draft?.part ?? t?.part ?? pull.current?.part ?? corners?.part ?? wallOn?.part ?? peek?.part ?? over.current?.part ?? (tool === "room" ? held : null);
+    const part = draft?.part ?? t?.part ?? pull.current?.part ?? corners?.part ?? wallOn?.part ?? peek?.part ?? cut?.part ?? over.current?.part ?? (tool === "room" ? held : null);
     const s = part && canEdit ? sheetOf(part) : null;
     const svg = s && svgOf(s.part.id);
     const b = s && drawingBox(s);
@@ -358,17 +359,20 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     };
     const guides = (all: SnapGuide[], caught: PictureLine | null) => all.map((g) => (g.axis === "x" ? across({ x: g.at, y: g.from }, { x: g.at, y: g.from + 1 }, "fp-rm-guide") : across({ x: g.from, y: g.at }, { x: g.from + 1, y: g.at }, "fp-rm-guide"))).join("") + (caught ? across(caught.a, caught.b, "fp-rm-guide") : "");
     /** Both faces of a wall, each to be taken hold of: `a` to `b` inside, `e0` to `e1` outside, with the cursor across the wall. */
-    const faces = (a: Point, c: Point, e0: Point, e1: Point, data: string) => {
+    const faces = (a: Point, c: Point, e0: Point, e1: Point, data: string, opening = false) => {
       const [p, q] = [at(a), at(e0)];
-      const cursor = resizeCursor((Math.atan2(-(q.x - p.x), q.y - p.y) * 180) / Math.PI);
+      const cursor = opening ? "pointer" : resizeCursor((Math.atan2(-(q.x - p.x), q.y - p.y) * 180) / Math.PI);
       const reach = Math.max(4, Math.min(10, Math.hypot(q.x - p.x, q.y - p.y) * b.px));
       const face = (f: Point, g: Point, side: "out" | "in") => {
         const coords = `x1="${at(f).x.toFixed(2)}" y1="${at(f).y.toFixed(2)}" x2="${at(g).x.toFixed(2)}" y2="${at(g).y.toFixed(2)}"`;
-        return `<line class="fp-rm-edge-line" data-side="${side}" ${coords}/><line class="fp-rm-edge" data-side="${side}" ${data} ${coords} stroke-width="${w(reach)}" style="cursor:${cursor}"/>`;
+        // Across an opening nothing is drawn, but it can still be taken hold of there, as the opening (useSheetOpenings).
+        return `${opening ? "" : `<line class="fp-rm-edge-line" data-side="${side}" ${coords}/>`}<line class="fp-rm-edge" data-side="${side}" ${data} ${coords} stroke-width="${w(reach)}" style="cursor:${cursor}"/>`;
       };
       return face(a, c, "in") + face(e0, e1, "out");
     };
     const pulled = pull.current;
+    /** The wall being cut for an opening not saved yet, on this sheet's own room. */
+    const cutting = cut && cut.part === s.part.id && cut.room === 0 ? cut : null;
     /** The outer edge of wall `i`, at `thick`. */
     const edge = (room: Point[], i: number, thick: number): [Point, Point] | null => {
       const l = wallLine(room, i);
@@ -420,17 +424,53 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     if (!draft?.points.length && !t?.now && !pulled && (corners || (tool === "room" && held === s.part.id)) && ownRoom(s)) {
       // Each wall can be picked, and its outer edge taken hold of, to pull the wall to its thickness.
       const open = isOpen(s.plan);
+      // The openings cut the wall (Aditya, 2026-12-25): each wall is in pieces, between its doors, windows and gaps, and the one being placed or moved.
+      const found = openingsOnWalls(s.plan);
       html += s.plan.room
-        .map((a, i) => {
-          const e = open && i === s.plan.room.length - 1 ? null : edge(s.plan.room, i, wallThick(s.plan, i));
-          if (!e) return "";
-          const b = s.plan.room[(i + 1) % s.plan.room.length]!;
-          const band = `<polygon class="fp-rm-wall${wallOn?.wall === i ? " on" : ""}" data-wall="${i}" data-band="1" points="${[a, b, e[1], e[0]].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>`;
-          // Either face is pulled straight across the wall: the pointer says which way, on the sheet as it is turned.
-          return `<g class="fp-rm-w">${band}${faces(a, b, e[0], e[1], `data-wall="${i}"`)}</g>`;
+        .map((_, i) => {
+          const l = open && i === s.plan.room.length - 1 ? null : wallLine(s.plan.room, i);
+          if (!l) return "";
+          const thick = wallThick(s.plan, i);
+          const gaps = [...found.filter((o) => o.wall === i).map((o) => [alongWall(l, o.from), alongWall(l, o.to)]), ...(cutting?.wall === i ? [[alongWall(l, cutting.from), alongWall(l, cutting.to)]] : [])]
+            .map(([p, q]) => [Math.min(p!, q!), Math.max(p!, q!)] as [number, number])
+            .sort((p, q) => p[0] - q[0]);
+          const pieces: [number, number][] = [];
+          let from = 0;
+          for (const [p, q] of gaps) {
+            if (p > from) pieces.push([from, p]);
+            from = Math.max(from, q);
+          }
+          if (l.long > from) pieces.push([from, l.long]);
+          return (
+            pieces
+              .map(([p, q]) => {
+                const [a, b, e0, e1] = [onWall(l, p), onWall(l, q), onWall(l, p, thick), onWall(l, q, thick)];
+                const band = `<polygon class="fp-rm-wall${wallOn?.wall === i ? " on" : ""}" data-wall="${i}" data-band="1" points="${[a, b, e1, e0].map((v) => `${at(v).x.toFixed(2)},${at(v).y.toFixed(2)}`).join(" ")}"/>`;
+                // Either face is pulled straight across the wall: the pointer says which way, on the sheet as it is turned.
+                return `<g class="fp-rm-w">${band}${faces(a, b, e0, e1, `data-wall="${i}"`)}</g>`;
+              })
+              .join("") + gaps.map(([p, q]) => `<g class="fp-rm-w">${faces(onWall(l, p), onWall(l, q), onWall(l, p, thick), onWall(l, q, thick), `data-wall="${i}"`, true)}</g>`).join("")
+          );
         })
         .join("");
-      if (corners) html += s.plan.room.map((p, i) => knob(p, i, corners.corners.includes(i))).join("");
+    if (corners) html += s.plan.room.map((p, i) => knob(p, i, corners.corners.includes(i))).join("");
+  }
+    // The sheet's own hatch and lines open up where the cut is being made, so the picture shows through before the opening is saved.
+    if (cutting) {
+      const l = wallLine(s.plan.room, cutting.wall);
+      if (l) {
+        const thick = wallThick(s.plan, cutting.wall);
+        const hole = [cutting.from, cutting.to, onWall({ ...l, p: cutting.to }, 0, thick), onWall({ ...l, p: cutting.from }, 0, thick)].map((v) => `${at(v).x.toFixed(2)},${at(v).y.toFixed(2)}`).join(" ");
+        svg.ownerDocument.querySelectorAll<SVGGraphicsElement>(`.page[data-block="${s.part.id}"] .fp-clean, .page[data-block="${s.part.id}"] .fp-walls`).forEach((g, k) => {
+          const own = g.ownerSVGElement;
+          if (!own) return;
+          const id = `fp-cut-${s.part.id}-${k}`;
+          const box = own.viewBox.baseVal;
+          own.insertAdjacentHTML("afterbegin", `<defs class="fp-cut-mask"><mask id="${id}" maskUnits="userSpaceOnUse" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"><rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" fill="white"/><polygon points="${hole}" fill="black"/></mask></defs>`);
+          g.setAttribute("mask", `url(#${id})`);
+          g.setAttribute("data-cut-masked", "1");
+        });
+      }
     }
     if (html) {
       const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");

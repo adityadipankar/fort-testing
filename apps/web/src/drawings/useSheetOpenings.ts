@@ -98,6 +98,20 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
     return { part: s.part.id, at: onWall(l, spot.along), lines };
   })();
   const drag = useRef<Drag | null>(null);
+  /** The opening being dragged, where it is now, so the wall is cut there meanwhile (Aditya, 2026-12-25). */
+  const [dragged, setDragged] = useState<{ part: string; room: RoomAt; wall: number; from: Point; to: Point } | null>(null);
+  /** Where the wall is being cut for an opening that is not saved yet: the one being placed, or the one being dragged (Aditya, 2026-12-25). */
+  const cut = ((): { part: string; room: RoomAt; wall: number; from: Point; to: Point } | null => {
+    if (dragged) return dragged;
+    const f = adding?.first;
+    const h = adding?.hover;
+    if (!f || !h || h.part !== f.part || h.room !== f.room || h.wall !== f.wall) return null;
+    const s = sheetOf(f.part);
+    const r = s && roomsOf(s.plan)[f.room];
+    const l = r && wallLine(r.room, f.wall);
+    if (!s || !l || Math.abs(h.along - f.along) * s.plan.mmPerUnit < LEAST_MM) return null;
+    return { part: f.part, room: f.room, wall: f.wall, from: onWall(l, Math.min(f.along, h.along)), to: onWall(l, Math.max(f.along, h.along)) };
+  })();
   const frame = useRef<HTMLIFrameElement | null>(null);
   const heard = useRef<Document | null>(null);
 
@@ -376,11 +390,13 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
       else next = [from, Math.max(along, from + least)];
       const [a, b] = [onWall(line, next[0]), onWall(line, next[1])];
       t.now = t.on.turned ? { ...t.was, a: b, b: a } : { ...t.was, a, b };
+      setDragged({ part: t.picked.part, room: t.picked.room, wall: t.on.wall, from: a, to: b });
       paint.current();
     },
     up: () => {
       const t = drag.current;
       drag.current = null;
+      setDragged(null);
       if (!t) return;
       if (t.now) change(t.picked, t.now);
       else paint.current();
@@ -408,6 +424,7 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
     picked: now && picked ? { ...picked, opening: now.o, on: now.on, unit: now.s.unit } : null,
     adding,
     peek,
+    cut,
     hint,
     widthMm,
     setWidth,

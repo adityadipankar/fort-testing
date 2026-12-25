@@ -439,7 +439,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const changePlanOf = (id: string, plan: FloorPlan) => (update((d) => (d.parts.some((p) => p.id === id) ? withPlanOfPart(d, d.parts.find((p) => p.id === id)!, plan) : d)), setDropped(docNow.current));
   const openings = useSheetOpenings({ placing, tracing, canEdit: canEdit && !cropper.cropping, tool: tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" ? tools.tool : null, onPickSheet: pickSheet, onChange: changePlanOf });
   const onOpeningsDrawn = openings.onDraw;
-  const rooms = useSheetRooms({ placing, tracing, canEdit: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onPickSheet: pickSheet, onChange: changePlanOf, onDone: () => tools.choose("select"), peek: openings.peek ?? tools.peek });
+  const rooms = useSheetRooms({ placing, tracing, canEdit: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onPickSheet: pickSheet, onChange: changePlanOf, onDone: () => tools.choose("select"), peek: openings.peek ?? tools.peek, cut: openings.cut });
   const onRoomsDrawn = rooms.onDraw;
   /** Into trace mode on a picture: the picture shows under whatever room it has, held still, and the toolbar above it has the trace tools. */
   const startTrace = (part: PackagePart) => {
