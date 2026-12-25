@@ -1,0 +1,70 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { ToolButton, Toolbar } from "../ui/Toolbar";
+import type { PlanTool } from "./PlanEditor";
+
+/** What a button opens: one of the plan's tools, or the whole plan to pick another room from. */
+export type BarTool = Exclude<PlanTool, "select"> | "rooms";
+export interface BarButton {
+  tool: BarTool;
+  label: string;
+  title: string;
+  /** The one to do next. */
+  main?: boolean;
+}
+/** Where the toolbar goes, in pixels: above what can be seen of the room, within the sheet. */
+export interface PlanBarAt {
+  part: string;
+  buttons: BarButton[];
+  room: { x: number; y: number; width: number };
+  sheet: { x: number; y: number; width: number };
+}
+
+const ICONS = { crop: "crop", trace: "pen", scale: "ruler", rooms: "rooms" } as const;
+/** How far it is from the room, past the length written along its wall. */
+const OFF = 22;
+/** From the room's top edge, where the sheet has no space above it. */
+const INSIDE = 12;
+
+/** What a room can have done to it from there. A locked one only gets its scale. */
+export function barButtons({ open, unscaled, crops, rooms }: { open: boolean; unscaled: boolean; crops: boolean; /** It was picked from a drawing with more of them. */ rooms: boolean }): BarButton[] {
+  return [
+    ...(open && crops ? [{ tool: "crop" as const, label: "Crop", title: "Choose what the sheet shows" }] : []),
+    ...(open ? [{ tool: "trace" as const, label: "Trace", title: "Draw the room afresh, over the original" }] : []),
+    ...(unscaled ? [{ tool: "scale" as const, label: "Set scale", title: "Say how long something on it is", main: true }] : open ? [{ tool: "scale" as const, label: "Scale", title: "Check or change the scale" }] : []),
+    ...(open && rooms ? [{ tool: "rooms" as const, label: "View other rooms", title: "Go back to the whole plan and pick a different room" }] : []),
+  ];
+}
+
+/** Over the middle of the room, or just inside its top edge where the sheet ends. */
+export function barPlace({ room, sheet }: Pick<PlanBarAt, "room" | "sheet">, box: { w: number; h: number }): { left: number; top: number } {
+  const above = room.y - OFF - box.h;
+  return {
+    left: Math.min(Math.max(room.x + room.width / 2 - box.w / 2, sheet.x + 1), Math.max(sheet.x + 1, sheet.x + sheet.width - box.w - 1)),
+    top: above >= sheet.y + 1 ? above : room.y + INSIDE,
+  };
+}
+
+/**
+ * The small toolbar just above a selected room (Aditya, 2026-12-25): what is
+ * done to it most, right where it is. It lies over the sheets and goes along
+ * when they scroll.
+ */
+export function PlanBar({ at, onTool, onScroll }: { at: PlanBarAt; onTool: (tool: BarTool) => void; /** A wheel over it scrolls the sheets under it. */ onScroll: (by: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+    const { offsetWidth: w, offsetHeight: h } = ref.current;
+    if (w !== box.w || h !== box.h) setBox({ w, h });
+  });
+  if (!at.buttons.length) return null;
+  return (
+    <div className="fp-bar-layer">
+      <Toolbar ref={ref} over label="Selected room" style={barPlace(at, box)} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
+        {at.buttons.map((b) => (
+          <ToolButton key={b.tool} data-tool={b.tool} icon={ICONS[b.tool]} text={b.label} title={b.title} className={b.main ? "main" : undefined} onClick={() => onTool(b.tool)} />
+        ))}
+      </Toolbar>
+    </div>
+  );
+}

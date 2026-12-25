@@ -58,6 +58,7 @@ import { Icon } from "../ui/Icon";
 import { resizeCursor, vertexCursor, type ResizeCursor } from "../ui/resizeCursor";
 import { anglePill, bearing, CORNER_HANDLE_R, HANDLE_DEG, menuPosition, OBJECT_HANDLE_GAP, polar, ROTATE_HANDLE_GAP, ROTATE_HANDLE_R, ROTATE_HIT_PX, selectionRing, shapeHandle } from "../ui/selectionStyle";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
+import { Toolbar } from "../ui/Toolbar";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "./typedLength";
 import { useChipLength, useLengthUnit } from "./unit";
 
@@ -1537,11 +1538,11 @@ function SelectionMenu({ at, canvas, hidden, onEnter, children }: { at: { x: num
   const pos = menuPosition(at, box, canvas);
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
-    <div
+    <Toolbar
       ref={el}
-      className={`sk-menu${hidden ? " hidden" : ""}`}
-      role="toolbar"
-      aria-label="Selected item"
+      over
+      label="Selected item"
+      className={hidden ? "hidden" : undefined}
       style={{ left: pos.x, top: pos.y }}
       onPointerDown={stop}
       onPointerMove={stop}
@@ -1550,7 +1551,7 @@ function SelectionMenu({ at, canvas, hidden, onEnter, children }: { at: { x: num
       onPointerEnter={onEnter}
     >
       {children}
-    </div>
+    </Toolbar>
   );
 }
 

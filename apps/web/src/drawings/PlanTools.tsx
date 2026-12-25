@@ -1,16 +1,16 @@
-import { DEFAULT_AROUND_FADE, DEFAULT_FADE, formatLength, formatRotation, type FloorPlan, type LengthUnit } from "@signal/core";
-import { Field, TextField } from "../editor/PropertiesPanel";
+import { DEFAULT_AROUND_FADE, DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
+import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
 import { isClean, planScales, roomSize } from "@signal/report";
 import { isCad, type PlanStep } from "./FloorPlanSteps";
-import type { PlanTool } from "./PlanEditor";
 import { Select } from "../ui/Select";
+import { AngleField } from "./AngleField";
 import { RoomSpace } from "./RoomSpace";
 import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, onLock, onEdit, onTool, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onTool: (tool: PlanTool) => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
+export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, onLock, onEdit, onSelect, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onSelect: () => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
@@ -90,8 +90,8 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       {drawnAs}
       {sizes}
       {around}
-      <p className="faint">Drag the drawing to move it, or a corner to resize it, with Alt from its middle. Drag from just outside a corner to turn it.{tools ? " Double-click it to change it." : clean ? "" : " Double-click it to crop."}</p>
-      {plan.unscaled && <p className="faint">Not to scale yet: use Scale to say how long something on it is.</p>}
+      <p className="faint">Drag the drawing to move it, or a corner to resize it, with Alt from its middle. Drag from just outside a corner to turn it. Click it for Crop, Trace and Scale.{tools ? " Double-click it to change it." : clean ? "" : " Double-click it to crop."}</p>
+      {plan.unscaled && <p className="faint">Not to scale yet: click the drawing, then Set scale, to say how long something on it is.</p>}
       <Field label="Scale">
         <Select value={plan.sheet ? String(plan.sheet.scale) : ""} aria-label="Scale on the sheet" onChange={(e) => mover.scaleTo(part, e.target.value ? Number(e.target.value) : null)}>
           <option value="">Fit to sheet{fits ? ` (${fits})` : ""}</option>
@@ -103,68 +103,22 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
           ))}
         </Select>
       </Field>
-      <Field label="Angle">
-        <div className="fp-angle">
-          <TextField
-            key={plan.angle ?? 0}
-            value={formatRotation(plan.angle ?? 0)}
-            title="How far it is turned, clockwise"
-            mono
-            onCommit={(v) => {
-              const deg = parseFloat(v.replace(",", "."));
-              if (Number.isFinite(deg)) mover.turnTo(part, deg);
-            }}
-          />
-          {!!plan.angle && (
-            <button className="btn" title="Back to how it was drawn" onClick={() => mover.turnTo(part, 0)}>
-              Back to 0°
-            </button>
-          )}
-        </div>
-      </Field>
-      {tools ? (
-        <div className="btn-row">
-          {!plan.picture && (
-            <button className="btn" title="Pick a room, or lines to delete" onClick={() => onTool("select")}>
-              <Icon name="select" size="sm" /> Select
-            </button>
-          )}
-          <button className="btn" onClick={() => onTool("crop")}>
-            <Icon name="crop" size="sm" /> Crop
-          </button>
-          <button className="btn" title="Draw the room afresh, over the original" onClick={() => onTool("trace")}>
-            <Icon name="pen" size="sm" /> Trace
-          </button>
-          <button className="btn" title="Give the length of something on the plan" onClick={() => onTool("scale")}>
-            <Icon name="ruler" size="sm" /> Scale
-          </button>
-        </div>
-      ) : (
-        <div className="btn-row">
-          {!clean && !plan.picture && (
-            <button className="btn" title={isCad(plan.name) ? "Switch layers on or off, or hide what this sheet doesn't need" : "Hide what this sheet doesn't need"} onClick={() => onEdit("lines")}>
-              <Icon name="select" size="sm" /> {isCad(plan.name) ? "Layers" : "Clean up"}
-            </button>
-          )}
-          {!clean && (
-            <button className="btn" onClick={() => cropper.start(part)}>
-              <Icon name="crop" size="sm" /> Crop
-            </button>
-          )}
-          <button className="btn" title="Measure something to check the scale, or type its length to change it" onClick={() => onEdit("scale")}>
-            <Icon name="ruler" size="sm" /> Measure
-          </button>
-          {clean && (
-            <button className="btn" title="Mark the doors and windows in the walls" onClick={() => onEdit("openings")}>
-              <Icon name="door" size="sm" /> Walls, doors, windows
-            </button>
-          )}
-        </div>
-      )}
+      <AngleField id={part} value={plan.angle ?? 0} title="How far it is turned, clockwise" back="Back to how it was drawn" onTurn={(deg) => mover.turnTo(part, deg)} />
+      {/* Crop, Trace and Scale are in the toolbar above the drawing (Aditya, 2026-12-25). */}
       <div className="btn-row">
-        {!tools && (
-          <button className="btn" title="Move, add or remove the room's corners" onClick={() => onEdit("room")}>
-            <Icon name="pencil" size="sm" /> Room outline
+        {tools && !plan.picture && (
+          <button className="btn" title="Pick a room, or lines to delete" onClick={onSelect}>
+            <Icon name="select" size="sm" /> Select
+          </button>
+        )}
+        {!tools && !clean && !plan.picture && (
+          <button className="btn" title={isCad(plan.name) ? "Switch layers on or off, or hide what this sheet doesn't need" : "Hide what this sheet doesn't need"} onClick={() => onEdit("lines")}>
+            <Icon name="select" size="sm" /> {isCad(plan.name) ? "Layers" : "Clean up"}
+          </button>
+        )}
+        {!tools && clean && (
+          <button className="btn" title="Mark the doors and windows in the walls" onClick={() => onEdit("openings")}>
+            <Icon name="door" size="sm" /> Walls, doors, windows
           </button>
         )}
         <button className="btn" onClick={onReplace}>

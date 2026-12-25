@@ -77,6 +77,7 @@ import {
   CaretUp,
   ChatCircle,
   Circuitry,
+  SquaresFour,
   Columns,
   Check,
   ClockCounterClockwise,
@@ -217,6 +218,7 @@ const ICONS = {
   join: ArrowsMerge,
   rect: Rectangle,
   polygon: Polygon,
+  rooms: SquaresFour,
   /** The pen (polygon) drawing tool, like its cursor. */
   pen: PenNib,
   flipH: FlipHorizontal,

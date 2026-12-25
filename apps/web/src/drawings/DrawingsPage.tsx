@@ -24,6 +24,7 @@ import { Select } from "../ui/Select";
 import { toast } from "../ui/Toast";
 import { useDocSave } from "../ui/useDocSave";
 import { deleteDrawings } from "./actions";
+import { PlanBar, type BarTool } from "./PlanBar";
 import { PlanEditor, type PlanTool } from "./PlanEditor";
 import { PlanLanding } from "./PlanLanding";
 import { FloorPlanSteps, type PlanSource, type PlanStep } from "./FloorPlanSteps";
@@ -358,7 +359,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, clean: clean || undefined, sheet: p.plan.sheet ?? (s ? planInPlace(s.plan, s) : undefined) } } : p)) }));
   };
   const changePlan = (id: string, change: Partial<FloorPlan>) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, ...change } } : p)) }));
-  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onPickSheet: pickSheet, onLock: lockPlan, onTool: (part, tool) => (tool === "rooms" ? editPlan(part, undefined, "select", true) : part.plan?.page ? workOn(part, tool) : tool === "crop" ? cropper.start(part.id) : editPlan(part, tool === "scale" ? "scale" : "room")), onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false) });
+  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onPickSheet: pickSheet, onLock: lockPlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false) });
+  const planTool = (part: PackagePart, tool: BarTool) => tool === "rooms" ? editPlan(part, undefined, "select", true) : part.plan?.page ? workOn(part, tool) : tool === "crop" ? cropper.start(part.id) : editPlan(part, tool === "scale" ? "scale" : "room");
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean } | null>(null);
@@ -815,6 +817,16 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
             </div>
           )}
           <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} css={SHEET_CSS} onDraw={onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
+          {toolsOn && cropper.bar && (
+            <PlanBar
+              at={cropper.bar}
+              onTool={(tool) => {
+                const part = doc.parts.find((p) => p.id === cropper.bar!.part);
+                if (part) planTool(part, tool);
+              }}
+              onScroll={(by) => preview.current?.frame()?.contentWindow?.scrollBy({ top: by, behavior: "instant" })}
+            />
+          )}
           {toolsOn && <SheetToolbar tools={tools} measurable={measurable} notable={!!content.notes} undo={undo} redo={redo} />}
           {planning && (
             <OnSheet over={() => preview.current?.frame() ?? null} partId={planning.partId} fresh={"file" in planning.source} paper={doc.paper} head={render.head} html={render.pages.find((p) => p.blockId === planning.partId && planning.partId)?.html}>
@@ -918,7 +930,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     mover={mover}
                     onLock={(locked) => lockPlan(selected.id, locked)}
                     onEdit={(step) => editPlan(selected, step)}
-                    onTool={(tool) => workOn(selected, tool)}
+                    onSelect={() => workOn(selected)}
                     onLengths={(lengths) => changePlan(selected.id, { lengths: lengths ? undefined : false })}
                     onSpace={(change) => changePlan(selected.id, change)}
                     onClean={(clean) => cleanPlan(selected.id, clean)}

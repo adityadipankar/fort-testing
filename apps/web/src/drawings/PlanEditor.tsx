@@ -5,31 +5,26 @@ import { planInPlace, planToPaper, wallThick, type planSheet } from "@signal/rep
 import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
+import { ToolButton, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { cropToRooms, type Crop } from "./crop";
 import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
-import { LengthField, OpeningTools, type PlanWalls } from "./OpeningTools";
+import { LengthField, type PlanWalls } from "./OpeningTools";
 import { findRoom, findRooms, linesPage, measureWalls, openStoredPlan, uploadPackagePlan, type PlanPage } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
 import { closedShapes, goneFrom, quarterCircles, readPlanShapes } from "./planShapes";
 import { INSIDE_MM } from "./OnSheet";
 import { distance, Stage, Waiting, type StageStep } from "./PlanStage";
-import { useOpenings, type OpeningKind } from "./useOpenings";
+import { TraceBar, type Marking } from "./TraceBar";
+import { useOpenings } from "./useOpenings";
 import { usePlanLines } from "./usePlanLines";
 
 export type PlanTool = "select" | "crop" | "trace" | "scale";
-/** What Trace marks: the room first, as the rest goes in its walls. */
-type Marking = "room" | OpeningKind;
 const TOOLS: { id: PlanTool; icon: "select" | "crop" | "pen" | "ruler"; label: string; title: string; key: string }[] = [
   { id: "select", icon: "select", label: "Select", title: "Select (V): pick a room, or lines to delete", key: "v" },
   { id: "crop", icon: "crop", label: "Crop", title: "Crop (C): keep a part of the page", key: "c" },
   { id: "trace", icon: "pen", label: "Trace", title: "Trace (T): draw the room afresh, over the original", key: "t" },
   { id: "scale", icon: "ruler", label: "Scale", title: "Scale (S): give the length of something on the plan", key: "s" },
-];
-const MARKS: { id: Marking; icon: "polygon" | "window" | "door"; label: string; title: string }[] = [
-  { id: "room", icon: "polygon", label: "Room", title: "Room (R): click inside the room" },
-  { id: "window", icon: "window", label: "Window", title: "Window (W): click both its edges on a wall" },
-  { id: "door", icon: "door", label: "Door", title: "Door (D): click both its edges on a wall" },
 ];
 const MARK_KEYS: Record<string, Marking> = { r: "room", w: "window", d: "door" };
 const ALT = IS_MAC ? "⌥" : "Alt";
@@ -306,6 +301,8 @@ export function PlanEditor({
   /** The tool it was opened for, until another is picked: done with that one, it goes back to the sheet. */
   const cameFor = useRef<PlanTool | null>(start);
   const choose = (to: PlanTool, keep = true) => {
+    // Enter is for the tool from here on, not for the button that was clicked.
+    if (document.activeElement?.closest(".toolbar")) (document.activeElement as HTMLElement).blur();
     if (to === tool) return;
     cameFor.current = null;
     if (tool === "crop" && keep) keepCrop();
@@ -335,6 +332,7 @@ export function PlanEditor({
     }
     if (tool === "trace") {
       if (wall !== null) return setWall(null), true;
+      if (onWalls) return setOnWalls(false), true;
       if (marking !== "room" && openings.letGo()) return true;
       if (corner !== null) return setCorner(null), true;
       if (marking === "room" && byHand) return room.length ? setRoom(room.slice(0, -1)) : setByHand(false), true;
@@ -406,41 +404,43 @@ export function PlanEditor({
   const above =
     picked.length && offers
       ? { over: picked.flatMap((i) => offers.rooms[i]!), children: <Go busy={busy} onClick={() => void useRooms()}>Done</Go> }
-      : tool === "trace" && closed && !looking
-        ? { over: room, children: <Go busy={busy} onClick={() => void finishTrace()}>Done</Go> }
+      : tool === "trace"
+        ? {
+            // Above what the sheet shows, until there is an outline.
+            over: closed ? room : cornersOf(plan.crop),
+            bar: true,
+            children: (
+              <TraceBar
+                now={{ marking, closed, byHand, looking, notFound, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, walls: planWalls, unscaled: plan.unscaled }}
+                openings={openings}
+                unit={unit}
+                busy={busy}
+                onMark={mark}
+                onByHand={() => (mark("room"), setNotFound(false), setByHand(!byHand), byHand || (newOutline(), putRoom([]), setWalls([])))}
+                onWalls={() => (mark("window"), setOnWalls(true))}
+                onEveryWall={() => wall !== null && setWalls(room.map(() => wallThick({ walls: planWalls.all, mmPerUnit: mm }, wall)))}
+                onRemoveCorner={removeCorner}
+                canRemoveCorner={!closed || room.length > 3}
+                onBack={letGo}
+                onDone={() => void finishTrace()}
+              />
+            ),
+          }
         : tool === "crop" && crop
-          ? { over: [{ x: crop.x, y: crop.y }, { x: crop.x + crop.width, y: crop.y + crop.height }], children: <Go onClick={() => choose("select")}>Done</Go> }
+          ? { over: cornersOf(crop), children: <Go onClick={() => choose("select")}>Done</Go> }
           : undefined;
-  /** Beside the sheet there are gaps and walls to pick too. */
-  const marked = marking === "room" ? marking : onWalls ? null : openings.kind;
   const toolbar = (
     <>
-      <div className="tool-grid">
+      <ToolGroup>
         {TOOLS.map((t) => (
-          <button key={t.id} type="button" className={`icon-btn${tool === t.id ? " on" : ""}`} aria-pressed={tool === t.id} title={t.title} aria-label={t.label} onClick={() => choose(t.id)}>
-            <Icon name={t.icon} size="lg" />
-          </button>
+          <ToolButton key={t.id} icon={t.icon} on={tool === t.id} title={t.title} aria-label={t.label} onClick={() => choose(t.id)} />
         ))}
-      </div>
-      <span className="sep" />
-      {tool === "trace" && (
-        <>
-          <div className="tool-grid" role="group" aria-label="What to trace">
-            {MARKS.map((m) => (
-              <button key={m.id} type="button" className={`icon-btn${marked === m.id ? " on" : ""}`} aria-pressed={marked === m.id} disabled={m.id !== "room" && !closed} title={m.id !== "room" && !closed ? `${m.label}: outline the room first` : m.title} aria-label={m.label} onClick={() => mark(m.id)}>
-                <Icon name={m.icon} size="lg" />
-              </button>
-            ))}
-          </div>
-          <span className="sep" />
-        </>
-      )}
+      </ToolGroup>
+      <ToolSep />
       {tool === "select" && lines.lines && (
         <>
-          <button type="button" className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!lines.undo} onClick={lines.undo}>
-            <Icon name="undo" size="lg" />
-          </button>
-          <span className="sep" />
+          <ToolButton icon="undo" title="Undo (⌘Z)" aria-label="Undo" disabled={!lines.undo} onClick={lines.undo} />
+          <ToolSep />
         </>
       )}
     </>
@@ -459,15 +459,7 @@ export function PlanEditor({
               : "That's how long it is at this scale. If it's wrong, type the right length."
             : `${known ? "To check the scale, click" : "Click"} both ends of something whose length you know, such as a wall or a door.`
         : tool === "trace"
-          ? looking
-            ? "Finding the walls…"
-            : marking !== "room"
-              ? null
-              : byHand
-                ? `${notFound ? "Rigg couldn't find walls all the way round. " : ""}Click each corner of the room, then the first one again.`
-                : closed
-                  ? `${doors && openings.placed.length ? `Rigg marked ${doors === 1 ? "a door" : `${doors} doors`}. Click ${doors === 1 ? "it" : "one"} to change or remove it. ` : ""}Drag a corner to move it, or click a wall to add one. Click Window or Door in the toolbar to mark ${doors ? "more" : "those"}, or Done when it looks right.`
-                  : "Click inside the room, and Rigg outlines its walls."
+          ? null
           : !lines.lines
             ? plan.picture
               ? "This page is a scan. Crop it to the room, then use Trace to draw the room afresh."
@@ -495,47 +487,36 @@ export function PlanEditor({
       </div>
       <div className="section fp-now">
         <p>{roomName}</p>
-        <div className="fp-ask" aria-live="polite">
-          {hint && <p>{hint}</p>}
-          {tool === "select" && lines.picked.size > 0 && (
-            <>
-              <button type="button" className="btn" title="Delete (⌫)" onClick={lines.removePicked}>
-                <Icon name="trash" size="sm" /> Delete
-              </button>
-              <button type="button" className="btn" title="Pick everything drawn the same way: all words, or all lines of this kind" onClick={lines.similar}>
-                Select similar
-              </button>
-            </>
-          )}
-          {tool === "select" && !lines.picked.size && lines.gone.size > 0 && (
-            <button type="button" className="btn" title="Bring back everything that was deleted" onClick={lines.showAll}>
-              Show everything
-            </button>
-          )}
-          {tool === "select" && !choosing && lines.lines && (
-            <button type="button" className="btn" title="Show the rooms on this page to pick from" onClick={() => setChoosing(true)}>
-              Pick another room
-            </button>
-          )}
-          {tool === "crop" && all && (
-            <button type="button" className="btn" onClick={() => setCrop(all)}>
-              Whole page
-            </button>
-          )}
-          {tool === "trace" && marking === "room" && !looking && (
-            <>
-              {corner !== null && (
-                <button type="button" className="btn" disabled={closed && room.length <= 3} title="Remove this corner (⌫)" onClick={removeCorner}>
-                  <Icon name="trash" size="sm" /> Remove corner
+        {tool !== "trace" && (
+          <div className="fp-ask" aria-live="polite">
+            {hint && <p>{hint}</p>}
+            {tool === "select" && lines.picked.size > 0 && (
+              <>
+                <button type="button" className="btn" title="Delete (⌫)" onClick={lines.removePicked}>
+                  <Icon name="trash" size="sm" /> Delete
                 </button>
-              )}
-              <button type="button" className="btn" onClick={() => (setNotFound(false), setByHand(!byHand), byHand || (newOutline(), putRoom([]), setWalls([])))}>
-                {byHand ? "Find the walls" : "Click the corners instead"}
+                <button type="button" className="btn" title="Pick everything drawn the same way: all words, or all lines of this kind" onClick={lines.similar}>
+                  Select similar
+                </button>
+              </>
+            )}
+            {tool === "select" && !lines.picked.size && lines.gone.size > 0 && (
+              <button type="button" className="btn" title="Bring back everything that was deleted" onClick={lines.showAll}>
+                Show everything
               </button>
-            </>
-          )}
-          {tool === "trace" && marking !== "room" && <OpeningTools openings={openings} walls={planWalls} onWalls={(on) => (openings.letGo(), setOnWalls(on), setWall(null))} onAll={() => wall !== null && setWalls(room.map(() => wallThick({ walls: planWalls.all, mmPerUnit: mm }, wall)))} unit={unit} unscaled={plan.unscaled} />}
-        </div>
+            )}
+            {tool === "select" && !choosing && lines.lines && (
+              <button type="button" className="btn" title="Show the rooms on this page to pick from" onClick={() => setChoosing(true)}>
+                Pick another room
+              </button>
+            )}
+            {tool === "crop" && all && (
+              <button type="button" className="btn" onClick={() => setCrop(all)}>
+                Whole page
+              </button>
+            )}
+          </div>
+        )}
         {tool === "select" && !choosing && plan.room.length >= 3 && <RoomSpace plan={plan} unit={unit} onChange={save} />}
         {plan.unscaled ? (
           tool !== "scale" && (
@@ -663,3 +644,5 @@ const Go = ({ busy, onClick, children }: { busy?: boolean; onClick: () => void; 
     {children}
   </button>
 );
+
+const cornersOf = (c: Crop): Point[] => [c, { x: c.x + c.width, y: c.y }, { x: c.x + c.width, y: c.y + c.height }, { x: c.x, y: c.y + c.height }];

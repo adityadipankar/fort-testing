@@ -178,6 +178,7 @@ import { PAID_HINT, featureLocked } from "../billing/plan";
 import { advancedExport } from "../ui/ExportDialog";
 import { revisionsDialog } from "../ui/RevisionsDialog";
 import { useSession } from "../session";
+import { ToolButton, Toolbar, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { TechIcon, techContext, type TechContext, type TechMark } from "../ui/TechIcon";
 
 type Popup =
@@ -2030,15 +2031,15 @@ function MapToolbar({
   };
   const noAreas = design.areas.length === 0;
   const objectBtn = (ctx: TechContext) => (
-    <button data-key={ctx === "wall" ? "object" : undefined} className="icon-btn" title={`${techLabel(ctx, "object")}${ctx === "wall" ? " (P)" : ""}`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
+    <ToolButton data-key={ctx === "wall" ? "object" : undefined} title={`${techLabel(ctx, "object")}${ctx === "wall" ? " (P)" : ""}`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, GENERIC_OBJECT[ctx]!, above(e))}>
       <TechIcon context={ctx} mark="object" size="lg" />
-    </button>
+    </ToolButton>
   );
   const outletBtn = (ctx: TechContext, mark: TechMark) => (
     <span className="tool-caret">
-      <button className="icon-btn" title={techLabel(ctx, mark)} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
+      <ToolButton title={techLabel(ctx, mark)} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
         <TechIcon context={ctx} mark={mark} size="lg" />
-      </button>
+      </ToolButton>
       <button className="caret-btn" title={`More ${ctx} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
         <Icon name="caretUp" size="xs" weight="bold" />
       </button>
@@ -2046,28 +2047,28 @@ function MapToolbar({
   );
   return (
     // Two rows while editing; the few viewing tools that stay on an approved map sit in one.
-    <div className={`toolbar maptools ${readOnly ? "" : "two-row"}`}>
-      <div className="tool-grid">
-        <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select (V)" onClick={() => setTool("select")}>
+    <Toolbar label="Flowmap tools" className="maptools" twoRow={!readOnly}>
+      <ToolGroup>
+        <ToolButton on={tool === "select"} title="Select (V)" onClick={() => setTool("select")}>
           <Icon name="select" size="lg" />
-        </button>
-        <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan (H)" onClick={() => setTool("hand")}>
+        </ToolButton>
+        <ToolButton on={tool === "hand"} title="Pan (H)" onClick={() => setTool("hand")}>
           <Icon name="hand" size="lg" />
-        </button>
-        <button className={`icon-btn ${tool === "comment" ? "on" : ""}`} title="Comment (C)" onClick={onComment}>
+        </ToolButton>
+        <ToolButton on={tool === "comment"} title="Comment (C)" onClick={onComment}>
           <Icon name="comment" size="lg" />
-        </button>
+        </ToolButton>
         {!readOnly && (
-          <button className="icon-btn" data-key="tidy" title={`Tidy cables ${hint("Shift", "T")}`} disabled={!design.connections.length} onClick={onTidy}>
+          <ToolButton data-key="tidy" title={`Tidy cables ${hint("Shift", "T")}`} disabled={!design.connections.length} onClick={onTidy}>
             <Icon name="tidy" size="lg" />
-          </button>
+          </ToolButton>
         )}
-      </div>
+      </ToolGroup>
       {readOnly ? (
         // Approved: only the viewing tools stay, plus the way back to editing.
         onReopen && (
           <>
-            <span className="sep" />
+            <ToolSep />
             <button className="btn primary dock-cta" title="Reopen this option for editing (back to BOM review)" onClick={onReopen}>
               Reopen
             </button>
@@ -2075,8 +2076,8 @@ function MapToolbar({
         )
       ) : (
         <>
-          <span className="sep" />
-          <div className="tool-grid" data-tour="flowmap-add">
+          <ToolSep />
+          <ToolGroup data-tour="flowmap-add">
             {/* One column per surface: its object, and its outlet below. */}
             {(["wall", "ceiling", "floor"] as const).map((ctx) => (
               <Fragment key={ctx}>
@@ -2084,19 +2085,19 @@ function MapToolbar({
                 {outletBtn(ctx, "clock")}
               </Fragment>
             ))}
-          </div>
-          <span className="sep" />
-          <div className="tool-grid">
-            <button className="icon-btn" data-key="area" title="Area (A)" onClick={(e) => onAddArea(above(e))}>
+          </ToolGroup>
+          <ToolSep />
+          <ToolGroup>
+            <ToolButton data-key="area" title="Area (A)" onClick={(e) => onAddArea(above(e))}>
               <Icon name="areaPlus" size="lg" />
-            </button>
-            <button className="icon-btn" title="Rack (R)" onClick={onAddRack}>
+            </ToolButton>
+            <ToolButton title="Rack (R)" onClick={onAddRack}>
               <Icon name="rack" size="lg" />
-            </button>
-          </div>
+            </ToolButton>
+          </ToolGroup>
         </>
       )}
-    </div>
+    </Toolbar>
   );
 }
 

@@ -7,6 +7,7 @@ import { PX_PER_MM } from "../ui/PageView";
 import { rotateCursor } from "../ui/rotateCursor";
 import { bearing } from "../ui/selectionStyle";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
+import { deviceAngleId, showAngle } from "./AngleField";
 import { BOTH, guideLines, lineUp, SNAP_PX, turnedBox } from "./sheetSnap";
 
 /*
@@ -179,6 +180,7 @@ export function usePlanPlacing({
     if (!s || !d || !svg) return;
     const raw = t.from + bearing(t.centre, { x, y }) - t.grab;
     t.to = normaliseDeg(steps ? Math.round(raw / STEP_DEG) * STEP_DEG : Math.round(raw));
+    showAngle({ id: deviceAngleId(t), deg: t.to });
     // The drawing holds the pointer, so it says what that looks like.
     svg.style.cursor = rotateCursor(bearing(t.centre, { x, y }));
     lifted(t.part, t.key, true);
@@ -266,7 +268,10 @@ export function usePlanPlacing({
     for (const g of svgOf(part)?.querySelectorAll<SVGGElement>(".fp-device") ?? []) if (g.dataset.key === key) g.classList.toggle("lifted", on);
   };
   const end = (drop: boolean) => {
-    if (spin.current) return endSpin(drop);
+    if (spin.current) {
+      endSpin(drop);
+      return showAngle(null);
+    }
     const l = lift.current;
     lift.current = null;
     setCarried(null);
@@ -331,9 +336,10 @@ export function usePlanPlacing({
     if (s) commit(s, takeOffPlan(s, d.key));
     setDevice(null);
   };
-  const turn = (d: PickedDevice) => {
+  /** To this many degrees, or a quarter on. */
+  const turn = (d: PickedDevice, to?: number) => {
     const s = sheetOf(d.part);
-    if (s) commit(s, turnOnPlan(s, d.key));
+    if (s) commit(s, turnOnPlan(s, d.key, to === undefined ? undefined : normaliseDeg(to)));
   };
   /** Whether the key was for a device. */
   const onKey = (e: KeyboardEvent): boolean => {

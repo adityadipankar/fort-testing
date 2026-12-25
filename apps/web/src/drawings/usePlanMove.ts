@@ -5,6 +5,7 @@ import { middleOf, paperToPlan, planOnSheet, planPart, planScales, planTurned, t
 import { palette } from "@signal/tokens";
 import { rotateCursor } from "../ui/rotateCursor";
 import { bearing } from "../ui/selectionStyle";
+import { showAngle } from "./AngleField";
 import { moveOnSheet, resizeTurned, spunTo, type Corner } from "./planDrag";
 import { guideLines } from "./sheetSnap";
 import type { usePlanPlacing } from "./usePlanPlacing";
@@ -176,7 +177,10 @@ export function usePlanMove({
     pill(svg, label, mid(d.to.x, d.to.width, width), mid(d.to.y, d.to.height, height), `translate(${at.x} ${at.y}) scale(${1 / (k * b.px)})`);
   };
   const end = (drop: boolean) => {
-    if (spin.current) return endSpin(drop);
+    if (spin.current) {
+      endSpin(drop);
+      return showAngle(null);
+    }
     const d = drag.current;
     drag.current = null;
     const s = d && sheetOf(d.part);
@@ -204,7 +208,7 @@ export function usePlanMove({
       const t = e.target as Element;
       const part = t.closest<HTMLElement>(".page")?.dataset.block;
       const s = part && part === selected && canEdit ? sheetOf(part) : null;
-      if (!s?.plan.unlocked || e.button !== 0 || t.closest(".fp-device, .fp-turn, .fp-lock, .fp-bar")) return;
+      if (!s?.plan.unlocked || e.button !== 0 || t.closest(".fp-device, .fp-turn, .fp-lock")) return;
       const b = drawingBox(s);
       if (!b || !svgOf(s.part.id)?.contains(t)) return;
       const corner = (t.closest<SVGGElement>("[data-size]")?.dataset.size as Corner | undefined) ?? null;
@@ -235,6 +239,7 @@ export function usePlanMove({
         }
         const now = bearing(t.centre, { x: e.clientX, y: e.clientY });
         t.to = spunTo(t.from, now - t.grab, e.shiftKey);
+        showAngle({ id: t.part, deg: t.to });
         // The sheet holds the pointer, so it says what that looks like.
         svgOf(t.part)!.style.cursor = rotateCursor(now);
         return showTurned(turning, t);

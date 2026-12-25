@@ -3,7 +3,7 @@ import type { FloorPlan, PackagePart, Placing } from "@signal/core";
 import { frameBox, isClean, paperToPlan, planOutline, planPart, planRoom, turnedWith, turnOf, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R, ROTATE_HANDLE_R } from "../ui/selectionStyle";
-import { BAR_CSS, barButtons, planBar, type BarTool } from "./planBar";
+import { barButtons, type PlanBarAt } from "./PlanBar";
 import { CORNERS, resizeCursor, TURN_PX } from "./planDrag";
 import { rotateCursor } from "../ui/rotateCursor";
 import { CROP_SIDES, handleAt, leastView, moveCrop, pullCrop, viewOf, type Crop, type CropSide, type CropView } from "./crop";
@@ -25,9 +25,8 @@ const AZURE = palette.azure[600];
 
 export const CROP_CSS =
   `.fp-lock{cursor:pointer;}.fp-lock circle{fill:${palette.print.paper};stroke:${AZURE};}.fp-lock path,.fp-lock rect{fill:none;stroke:${AZURE};stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;}` +
-  BAR_CSS +
   `.fp-open{fill:none;stroke:${AZURE};stroke-dasharray:6 4;pointer-events:none;}` +
-  `.fp-spin{fill:none;pointer-events:all;}.spinning :is(.fp-lock,.fp-bar){display:none;}` +
+  `.fp-spin{fill:none;pointer-events:all;}.spinning .fp-lock{display:none;}` +
   `.fp-crop-hit{fill:transparent;}.fp-crop-frame{fill:transparent;stroke:${AZURE};stroke-width:2;cursor:grab;}.fp-crop-frame:active{cursor:grabbing;}.fp-crop-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;}` +
   `[data-side=n],[data-side=s]{cursor:ns-resize;}[data-side=e],[data-side=w]{cursor:ew-resize;}[data-side=nw],[data-side=se]{cursor:nwse-resize;}[data-side=ne],[data-side=sw]{cursor:nesw-resize;}`;
 
@@ -59,7 +58,6 @@ export function usePlanCrop({
   canEdit,
   onPlace,
   onLock,
-  onTool,
   onShape,
   onOpen,
   onPickSheet,
@@ -70,8 +68,6 @@ export function usePlanCrop({
   canEdit: boolean;
   onPlace: (part: PackagePart, next: Placing) => void;
   onLock: (part: string, locked: boolean) => void;
-  /** Asked for from the toolbar above a plan. */
-  onTool: (part: PackagePart, tool: BarTool) => void;
   /** Crop a plan that isn't cropped to a rectangle. */
   onShape: (part: PackagePart) => void;
   /** Double-clicked. False when it is cropped right here. */
@@ -87,6 +83,8 @@ export function usePlanCrop({
   };
   /** The part whose drawing is picked, not only its sheet. */
   const [held, hold] = useState<string | null>(null);
+  /** Where the toolbar above it goes, in pixels of the window the sheets are in. */
+  const [bar, setBar] = useState<PlanBarAt | null>(null);
   const timer = useRef(0);
   const settling = useRef(0);
   const frame = useRef<HTMLIFrameElement | null>(null);
@@ -150,6 +148,25 @@ export function usePlanCrop({
     settle();
   };
 
+  // ── The toolbar above it ────────────────────────────────────────────────
+  const putBar = useRef(() => {});
+  putBar.current = () => {
+    const s = canEdit && !cropping && held && held === selected ? sheetOf(held) : null;
+    const b = s && drawingBox(s);
+    // Out of the way while the drawing is moved, resized or turned.
+    const busy = s && svgOf(s.part.id)?.matches(".moving, .spinning");
+    let next: PlanBarAt | null = null;
+    if (s?.part.plan && b && !busy) {
+      const f = frameBox(s.frame);
+      // As much of it as can be seen.
+      const [left, right] = [Math.max(0, f.x), Math.min(s.space.width, f.x + f.width)];
+      const buttons = barButtons({ open: !!s.plan.unlocked, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") });
+      next = { part: s.part.id, buttons, room: { x: b.left + left * b.px, y: b.top + Math.max(0, f.y) * b.px, width: (right - left) * b.px }, sheet: { x: b.left, y: b.top, width: s.space.width * b.px } };
+    }
+    setBar((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+  };
+  useEffect(() => putBar.current());
+
   // ── Drawn over the sheet, never part of it ──────────────────────────────
   const paint = useRef(() => {});
   paint.current = () => {
@@ -212,9 +229,6 @@ export function usePlanCrop({
       const beside = (f.x + f.width) * b.px + off <= x;
       // A corner right on the sheet's frame has its handle just inside, where all of it shows.
       const inside = (at: number, long: number) => (at < -1 || at > long + 1 ? at : Math.min(Math.max(at, CORNER_HANDLE_R + 1), long - CORNER_HANDLE_R - 1));
-      // As much of it as can be seen.
-      const left = Math.max(0, f.x) * b.px;
-      const bar = planBar(barButtons({ open, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") }), { x: left, y: Math.max(0, f.y) * b.px, width: Math.min(s.space.width, f.x + f.width) * b.px - left }, { width: s.space.width * b.px });
       const y = Math.max(f.y * b.px + r + (beside || !open ? 0 : 16), r + 1);
       const turned: PlanFrame = { ...s.frame, x: s.frame.x * b.px, y: s.frame.y * b.px, width: s.frame.width * b.px, height: s.frame.height * b.px };
       const corners = CORNERS.map((side) => {
@@ -232,7 +246,7 @@ export function usePlanCrop({
           return `<g data-size="${side}" style="cursor:${resizeCursor(deg)}"><title>Resize</title><circle class="fp-crop-hit" cx="${p.x}" cy="${p.y}" r="${NEAR_PX}"/><circle class="fp-crop-knob" cx="${p.x}" cy="${p.y}" r="${CORNER_HANDLE_R}"/></g>`;
         }).join("")}` : ""}` +
         `<g class="fp-lock"><title>${open ? "Lock the floor plan" : "Unlock the floor plan to move or crop it"}</title><circle cx="${x}" cy="${y}" r="${r}"/>` +
-        `<rect x="${x - 5}" y="${y - 1}" width="10" height="7" rx="1"/><path d="M${open ? x + 2 : x - 3},${y - 1} v-2.5 a3,3 0 0 1 6,0${open ? "" : " v2.5"}"/></g>${bar}</g>`;
+        `<rect x="${x - 5}" y="${y - 1}" width="10" height="7" rx="1"/><path d="M${open ? x + 2 : x - 3},${y - 1} v-2.5 a3,3 0 0 1 6,0${open ? "" : " v2.5"}"/></g></g>`;
     }
     const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
     g.setAttribute("class", "fp-tools");
@@ -355,10 +369,7 @@ export function usePlanCrop({
       const t = e.target as Element;
       const part = t.closest<HTMLElement>(".page")?.dataset.block;
       if (!part || ended.current || cropping || !canEdit) return;
-      const tool = t.closest<SVGGElement>(".fp-bar [data-tool]")?.dataset.tool as BarTool | undefined;
-      const s = tool && sheetOf(part);
-      if (s && tool) onTool(s.part, tool);
-      else if (t.closest(".fp-lock")) onLock(part, !!sheetOf(part)?.plan.unlocked);
+      if (t.closest(".fp-lock")) onLock(part, !!sheetOf(part)?.plan.unlocked);
     },
     twice: (e) => {
       const t = e.target as Element;
@@ -384,11 +395,14 @@ export function usePlanCrop({
       d.addEventListener("click", (e) => act.current.click(e), true);
       d.addEventListener("keydown", (e) => void act.current.onKey(e));
       // The handles keep their size on screen when the sheets are drawn bigger or smaller.
-      d.defaultView?.addEventListener("resize", () => setTimeout(() => paint.current(), 60));
+      d.defaultView?.addEventListener("resize", () => setTimeout(() => (paint.current(), putBar.current()), 60));
+      d.defaultView?.addEventListener("scroll", () => putBar.current());
+      new MutationObserver(() => putBar.current()).observe(d, { subtree: true, attributeFilter: ["class"] });
       d.addEventListener("dblclick", (e) => act.current.twice(e), true);
     }
     paint.current();
+    putBar.current();
   }, []);
 
-  return { cropping, hold, start, finish, wholePage, onKey, onDraw };
+  return { cropping, bar, hold, start, finish, wholePage, onKey, onDraw };
 }

@@ -87,6 +87,7 @@ import { AccountMenu } from "../ui/AccountMenu";
 import { NewUpdates } from "../ui/RemoteUpdates";
 import { SaveStatus } from "../ui/SaveStatus";
 import { Icon, type IconName } from "../ui/Icon";
+import { ToolButton, Toolbar, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { TechIcon, type TechContext, type TechMark } from "../ui/TechIcon";
 import { confirmDialog, confirmDeleteArea, formDialog, promptDialog } from "../ui/Dialog";
 
@@ -801,9 +802,7 @@ export function SurveyPage({ roomId }: { roomId: string }) {
 
 function MenuButton({ icon, label, on, onClick }: { icon: IconName; label: string; on?: boolean; onClick: () => void }) {
   return (
-    <button className={`icon-btn${on ? " on" : ""}`} title={label} onClick={onClick}>
-      <Icon name={icon} size="md" />
-    </button>
+    <ToolButton icon={icon} on={on} title={label} onClick={onClick} />
   );
 }
 
@@ -1021,71 +1020,71 @@ function SurveyToolbar({
   const pickProps = (pl: Placing) => ({ onClick: () => onPick(pl), onPointerDown: (e: React.PointerEvent) => onDragPick(e, pl) });
   const placingType = placing?.kind === "object" ? placing.objectType : placing?.kind === "fixture" ? placing.fixture : placing?.kind === "annotation" ? placing.annotation : null;
   return (
-    <div className="toolbar two-row maptools">
-      <div className="tool-grid">
-        <button className={`icon-btn ${tool === "select" ? "on" : ""}`} title="Select (V)" onClick={() => onTool("select")}>
+    <Toolbar label="Sketch tools" className="maptools" twoRow>
+      <ToolGroup>
+        <ToolButton on={tool === "select"} title="Select (V)" onClick={() => onTool("select")}>
           <Icon name="select" size="lg" />
-        </button>
-        <button className={`icon-btn ${tool === "hand" ? "on" : ""}`} title="Pan (H)" onClick={() => onTool("hand")}>
+        </ToolButton>
+        <ToolButton on={tool === "hand"} title="Pan (H)" onClick={() => onTool("hand")}>
           <Icon name="hand" size="lg" />
-        </button>
-      </div>
-      <span className="sep" />
-      <div className="tool-grid" data-tour="sketch-draw">
+        </ToolButton>
+      </ToolGroup>
+      <ToolSep />
+      <ToolGroup data-tour="sketch-draw">
         {DRAW.map((d) => (
-          <button key={d.kind} className={`icon-btn ${tool === "draw" && drawTool === d.kind ? "on" : ""}`} title={d.label} onClick={() => onDraw(d.kind)}>
+          <ToolButton key={d.kind} on={tool === "draw" && drawTool === d.kind} title={d.label} onClick={() => onDraw(d.kind)}>
             <Icon name={d.icon} size="lg" />
-          </button>
+          </ToolButton>
         ))}
-      </div>
-      <span className="sep" />
-      <div className="tool-grid" data-tour="sketch-objects">
+      </ToolGroup>
+      <ToolSep />
+      <ToolGroup data-tour="sketch-objects">
         {OBJECTS.map((o) => (
-          <button
+          <ToolButton
             key={o.objectType}
-            className={`icon-btn ${placingType === o.objectType ? "on" : ""}`}
+            on={placingType === o.objectType}
             title={getObjectType(o.objectType)!.label}
             disabled={noAreas}
             {...pickProps({ kind: "object", objectType: o.objectType, label: o.label })}
           >
             <TechIcon context={o.context} mark={o.mark} size="lg" />
-          </button>
+          </ToolButton>
         ))}
-      </div>
-      <span className="sep" />
-      <div className="tool-grid">
-        <button className={`icon-btn ${placingType === "door" ? "on" : ""}`} title="Door" {...pickProps({ kind: "fixture", fixture: "door", label: "door" })}>
+      </ToolGroup>
+      <ToolSep />
+      <ToolGroup>
+        <ToolButton on={placingType === "door"} title="Door" {...pickProps({ kind: "fixture", fixture: "door", label: "door" })}>
           <Icon name="door" size="lg" />
-        </button>
-        <button className={`icon-btn ${placingType === "window" ? "on" : ""}`} title="Window" {...pickProps({ kind: "fixture", fixture: "window", label: "window" })}>
+        </ToolButton>
+        <ToolButton on={placingType === "window"} title="Window" {...pickProps({ kind: "fixture", fixture: "window", label: "window" })}>
           <Icon name="window" size="lg" />
-        </button>
-      </div>
-      <span className="sep" />
-      <div className="tool-grid">
-        <button className={`icon-btn ${placingType === "text" ? "on" : ""}`} title="Text" {...pickProps({ kind: "annotation", annotation: "text", label: "text note" })}>
+        </ToolButton>
+      </ToolGroup>
+      <ToolSep />
+      <ToolGroup>
+        <ToolButton on={placingType === "text"} title="Text" {...pickProps({ kind: "annotation", annotation: "text", label: "text note" })}>
           <Icon name="text" size="lg" />
-        </button>
-        <button className={`icon-btn ${placingType === "info" ? "on" : ""}`} title="Info" {...pickProps({ kind: "annotation", annotation: "info", label: "info marker" })}>
+        </ToolButton>
+        <ToolButton on={placingType === "info"} title="Info" {...pickProps({ kind: "annotation", annotation: "info", label: "info marker" })}>
           <Icon name="info" size="lg" />
-        </button>
-        <button className="icon-btn" data-tour="sketch-plan" title="Plan" disabled={importing || ed.viewOnly} onClick={onImport}>
+        </ToolButton>
+        <ToolButton data-tour="sketch-plan" title="Plan" disabled={importing || ed.viewOnly} onClick={onImport}>
           <Icon name="plan" size="lg" />
-        </button>
-        <button className={`icon-btn ${tool === "scale" ? "on" : ""}`} title="Scale" disabled={!hasPlan || ed.viewOnly} onClick={onScale}>
+        </ToolButton>
+        <ToolButton on={tool === "scale"} title="Scale" disabled={!hasPlan || ed.viewOnly} onClick={onScale}>
           <Icon name="ruler" size="lg" />
-        </button>
-      </div>
-      <span className="sep" />
-      <div className="tool-grid">
-        <button className={`icon-btn ${showCoverage ? "on" : ""}`} title="Coverage (C)" onClick={onCoverage}>
+        </ToolButton>
+      </ToolGroup>
+      <ToolSep />
+      <ToolGroup>
+        <ToolButton on={showCoverage} title="Coverage (C)" onClick={onCoverage}>
           <Icon name="coverage" size="lg" />
-        </button>
-        <button className="icon-btn" title="Fit (⇧1)" onClick={onFit}>
+        </ToolButton>
+        <ToolButton title="Fit (⇧1)" onClick={onFit}>
           <Icon name="fit" size="lg" />
-        </button>
-      </div>
-    </div>
+        </ToolButton>
+      </ToolGroup>
+    </Toolbar>
   );
 }
 
