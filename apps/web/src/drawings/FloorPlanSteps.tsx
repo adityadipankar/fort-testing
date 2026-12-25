@@ -262,6 +262,7 @@ export function FloorPlanSteps({
     placed.current = c.placed;
     dims.current = c.dims;
     sheet.current = c.sheet;
+    angle.current = c.angle;
     setClean(!!was.plan.clean && !isCad(file?.name ?? ""));
     setEnds(c.measure ?? []);
     setMeasured(false);
@@ -290,6 +291,7 @@ export function FloorPlanSteps({
     placed.current = undefined;
     dims.current = undefined;
     sheet.current = undefined;
+    angle.current = undefined;
     setEnds([]);
     setBase(null);
     setMeasured(false);
@@ -311,6 +313,7 @@ export function FloorPlanSteps({
   }, [carried]);
   const saysMm = useRef<number | undefined>(undefined);
   const sheet = useRef<FloorPlan["sheet"]>(undefined);
+  const angle = useRef<number | undefined>(undefined);
   /** Start on a page from its own lines, or from the picture of it. */
   const readPage = useCallback(async (p: PlanPage, kept: PageFile | null, asLines: boolean) => {
     const blob = !kept || !asLines ? null : kept.picture ? kept.lines : kept.blob;
@@ -537,7 +540,7 @@ export function FloorPlanSteps({
     setError("");
     const shown = !stored && !cropped && closed ? cropAround(room, mmPerUnit, page) : crop;
     const thick = closed && traced ? await lookAtWalls() : undefined;
-    const rest = { ...(placed.current ? { placed: placed.current } : {}), ...(dims.current ? { dims: dims.current } : {}), ...(carried === "yes" ? { sheet: sheet.current, fade: old?.fade, unlocked: old?.unlocked } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, ...(measured && ends.length === 2 ? { unscaled: undefined } : {}), room: room.length >= 3 ? room : [], walls: thick, openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
+    const rest = { ...(placed.current ? { placed: placed.current } : {}), ...(dims.current ? { dims: dims.current } : {}), ...(carried === "yes" ? { sheet: sheet.current, angle: angle.current, fade: old?.fade, unlocked: old?.unlocked } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, ...(measured && ends.length === 2 ? { unscaled: undefined } : {}), room: room.length >= 3 ? room : [], walls: thick, openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());

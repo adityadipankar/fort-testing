@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FloorPlan, PackageDoc, packageContent, placeOnPlan, Product, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
-import { floorPlanSvg, planInPlace, roomSize, outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
+import { floorPlanSvg, frameBox, planInPlace, planTurned, roomSize, outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: `Name ${id}`, objectType, placement: { kind: "room" as const }, ...x });
@@ -336,5 +336,45 @@ describe("a room that stays where it is", () => {
     expect(count(plan)).toBe(0);
     expect(count({ ...scaled, lengths: false })).toBe(0);
     expect(count({ ...scaled, clean: true, lengths: false })).toBe(0);
+  });
+});
+
+describe("a floor plan turned on its sheet", () => {
+  const space = { width: 380, height: 240 };
+  const sheetOf = (p: FloorPlan) => ({ frame: planFrame(p, space, "mm"), kept: space });
+  const put = planOnSheet(plan, space, { x: 100, y: 60 }, 100);
+  const turned = planTurned(put, sheetOf(put), 30);
+  const [was, now] = [planFrame(put, space, "mm"), planFrame(turned, space, "mm")];
+  const near = (a: { x: number; y: number }, b: { x: number; y: number }) => (expect(a.x).toBeCloseTo(b.x, 6), expect(a.y).toBeCloseTo(b.y, 6));
+
+  it("turns around the middle of what is shown, to the same scale", () => {
+    expect(now).toMatchObject({ angle: 30, perUnit: was.perUnit, scaleLabel: was.scaleLabel });
+    near(planToPaper(turned, now, { x: 500, y: 400 }), planToPaper(put, was, { x: 500, y: 400 }));
+    // Clockwise: what was to the right goes down.
+    near(planToPaper(turned, now, { x: 1000, y: 400 }), { x: 150 + 50 * Math.cos(Math.PI / 6), y: 100 + 25 });
+    near(paperToPlan(turned, now, planToPaper(turned, now, { x: 123, y: 456 })), { x: 123, y: 456 });
+  });
+  it("comes back to where it was, with nothing left of the turn", () => {
+    const back = planTurned(turned, sheetOf(turned), 0);
+    expect(back).not.toHaveProperty("angle");
+    near(planFrame(back, space, "mm"), was);
+  });
+  it("stays where it is with a new crop, or drawn afresh", () => {
+    const at = planToPaper(turned, now, { x: 300, y: 200 });
+    for (const next of [{ ...turned, crop: { x: 50, y: 50, width: 700, height: 500 } }, { ...turned, clean: true }]) near(planToPaper(next, planFrame(next, space, "mm"), { x: 300, y: 200 }), at);
+  });
+  it("fits the sheet as it is turned", () => {
+    const upright = planFrame({ ...plan, angle: 90 }, space, "mm");
+    const box = frameBox(upright);
+    expect(box.height).toBeCloseTo(upright.width);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(space.height);
+  });
+  it("turns the drawing as a whole, and keeps what is written on it readable", () => {
+    const svg = floorPlanSvg(planTurned(put, sheetOf(put), 180), space, "mm", "x.svg", [], { outlines: true, lengths: true });
+    expect(svg).toContain('<g class="fp-drawing" transform="rotate(180 150 100)">');
+    const angles = [...svg.matchAll(/<text transform="[^"]*rotate\(([-\d.]+)\)/g)].map((m) => Number(m[1]));
+    expect(angles).toHaveLength(4);
+    expect(angles.every((a) => a >= -90.1 && a < 90)).toBe(true);
   });
 });

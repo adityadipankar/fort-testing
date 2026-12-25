@@ -115,6 +115,8 @@ export const FloorPlan = z.object({
    * leaves the lines where they are. Absent, it fits the sheet, in the middle.
    */
   sheet: z.object({ scale: z.number().min(1).max(100_000), x: at, y: at }).optional(),
+  /** How far it is turned on its sheet (Aditya, 2026-12-25), in degrees clockwise. Everything on it is still kept as it is on the page, so the elevations don't change. */
+  angle: z.number().min(0).lt(360).optional(),
   /** Real millimetres to one unit. */
   mmPerUnit: size,
   /** Nobody has said how long anything on it is: `mmPerUnit` is a guess, so no length may be taken from it. */

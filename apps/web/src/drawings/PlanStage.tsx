@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { areaOf, formatLength, gridStepMm, inOutline, roomMiddle, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
-import { planOutside } from "@signal/report";
+import { planOutside, swing, type PlanFrame } from "@signal/report";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
@@ -155,7 +155,7 @@ export function Stage({
   /** Show only what the sheet will: nothing outside the crop, and what is around the rooms as faded as it is there. */
   kept?: FloorPlan;
   /** Where the page is on the sheet, in millimeters of paper from the sheet's frame, and how many a page unit takes. It is worked on right there. */
-  placed?: { x: number; y: number; perUnit: number; /** How wide the space in the frame is. */ width: number };
+  placed?: { x: number; y: number; perUnit: number; /** How wide the space in the frame is. */ width: number; /** How far the page is turned around its corner, in degrees clockwise. */ angle?: number };
   /** Rooms to pick from, on the "lines" step. */
   offers?: { rooms: Point[][]; picked: readonly number[]; /** Adds a room, or takes it out again. */ pick: (i: number) => void };
   /** Something to press right above a part of the drawing. */
@@ -209,6 +209,8 @@ export function Stage({
     if (v) setView(v);
   }, [fitted]);
 
+  /** The page is turned as its sheet has it, and level where all of it is shown. */
+  const deg = placed && !whole ? (placed.angle ?? 0) : 0;
   /** Screen pixels for a millimeter of the sheet. */
   const paperPx = placed ? size.w / placed.width : 0;
   const viewNow = useRef(view);
@@ -242,9 +244,14 @@ export function Stage({
 
   const toPage = (e: { clientX: number; clientY: number }): Point => {
     const r = box.current!.getBoundingClientRect();
-    return { x: (e.clientX - r.left - view!.x) / view!.k, y: (e.clientY - r.top - view!.y) / view!.k };
+    return swing({ x: (e.clientX - r.left - view!.x) / view!.k, y: (e.clientY - r.top - view!.y) / view!.k }, -deg);
   };
-  const S = (p: Point) => ({ x: p.x * view!.k + view!.x, y: p.y * view!.k + view!.y });
+  const S = (p: Point) => {
+    const v = swing(p, deg);
+    return { x: v.x * view!.k + view!.x, y: v.y * view!.k + view!.y };
+  };
+  /** From the page's units, or `steps` of them, to the screen. */
+  const onScreen = (steps = 1) => `translate(${view!.x} ${view!.y}) rotate(${deg}) scale(${view!.k / steps})`;
   /** Follow a press until it ends. `click` runs when it never went anywhere. */
   const follow = (e: ReactPointerEvent, move: (e: PointerEvent, from: Point) => void, click?: (p: Point) => void, end?: () => void) => {
     if (e.button !== 0) return;
@@ -444,10 +451,33 @@ export function Stage({
     follow(e, moveCorner(next, i + 1), undefined, letGo);
   };
 
+  /** What the sheet shows of the page, as it is on the screen. */
+  const cropFrame = (c: Crop, k: number): PlanFrame => {
+    const [mid, width, height] = [S({ x: c.x + c.width / 2, y: c.y + c.height / 2 }), c.width * k, c.height * k];
+    return { x: mid.x - width / 2, y: mid.y - height / 2, width, height, perUnit: k, scaleLabel: "", ...(deg ? { angle: deg } : {}) };
+  };
+  const cropRing = (c: Crop, by: number): Point[] => [
+    { x: c.x + by, y: c.y + by },
+    { x: c.x + c.width - by, y: c.y + by },
+    { x: c.x + c.width - by, y: c.y + c.height - by },
+    { x: c.x + by, y: c.y + c.height - by },
+  ];
   const drawing = (step === "scale" && ends.length === 1) || (outlining && byHand && room.length > 0);
   const path = (pts: Point[]) => pts.map((p) => `${S(p).x},${S(p).y}`).join(" ");
   const back = walls.picked !== null && mmPerUnit ? wallBand({ room, walls: walls.all, mmPerUnit }, walls.picked) : null;
   const outlined = outlining && room.length >= 3 && !byHand;
+  /** A dot on every crossing. On a turned page the dots are turned with it, from a square large enough to still cover the stage. */
+  const gridStyle = ({ step, origin }: PlanGrid): CSSProperties => {
+    const by = step * view!.k;
+    const o = S(origin);
+    const dots = { backgroundSize: `${by}px ${by}px` };
+    if (!deg) return { ...dots, backgroundPosition: `${o.x - by / 2}px ${o.y - by / 2}px` };
+    const far = Math.ceil((size.w + size.h) / by) * by;
+    // The crossing nearest to the middle of the stage.
+    const v = swing({ x: size.w / 2 - o.x, y: size.h / 2 - o.y }, -deg);
+    const mid = swing({ x: Math.round(v.x / by) * by, y: Math.round(v.y / by) * by }, deg);
+    return { ...dots, inset: "auto", left: o.x + mid.x - far, top: o.y + mid.y - far, width: 2 * far, height: 2 * far, backgroundPosition: `${by / 2}px ${by / 2}px`, transform: `rotate(${deg}deg)` };
+  };
   /** The same toolbar as the sketch and the flowmap have, at the bottom of the stage and not on the sheet. */
   const tools = (
     <div className="toolbar" role="toolbar" aria-label="Floor plan tools" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
@@ -519,15 +549,15 @@ export function Stage({
     >
       {view && (
         <>
-          <img className="fp-image" src={page.url} alt="" draggable={false} style={{ left: view.x, top: view.y, width: page.width * view.k, height: page.height * view.k }} />
-          {grid && prefs.showGrid && <div className="fp-grid" style={{ backgroundSize: `${grid.step * view.k}px ${grid.step * view.k}px`, backgroundPosition: `${S(grid.origin).x - (grid.step * view.k) / 2}px ${S(grid.origin).y - (grid.step * view.k) / 2}px` }} />}
+          <img className="fp-image" src={page.url} alt="" draggable={false} style={{ left: view.x, top: view.y, width: page.width * view.k, height: page.height * view.k, ...(deg ? { transform: `rotate(${deg}deg)`, transformOrigin: "0 0" } : {}) }} />
+          {grid && prefs.showGrid && <div className="fp-grid" style={gridStyle(grid)} />}
           <svg className="fp-over" width={size.w} height={size.h} aria-hidden="true">
             {/* As the sheet shows it: this veil is the sheet's own. */}
-            {kept && !whole && <g dangerouslySetInnerHTML={{ __html: planOutside({ ...kept, clean: undefined }, { ...S(crop), width: crop.width * view.k, height: crop.height * view.k, perUnit: view.k, scaleLabel: "" }) }} />}
+            {kept && !whole && <g dangerouslySetInnerHTML={{ __html: planOutside({ ...kept, clean: undefined }, cropFrame(crop, view.k)) }} />}
             {(step !== "lines" || kept) && <path
               className={kept && !whole ? "fp-outside gone" : "fp-outside"}
               fillRule="evenodd"
-              d={`M-2 -2H${size.w + 2}V${size.h + 2}H-2z${cut ? `M${path(cut).replace(/ /g, "L")}z` : shaping ? `M0 0H${size.w}V${size.h}H0z` : `M${S(crop).x + lap} ${S(crop).y + lap}h${crop.width * view.k - 2 * lap}v${crop.height * view.k - 2 * lap}h${2 * lap - crop.width * view.k}z`}`}
+              d={`M-2 -2H${size.w + 2}V${size.h + 2}H-2z${cut ? `M${path(cut).replace(/ /g, "L")}z` : shaping ? `M0 0H${size.w}V${size.h}H0z` : `M${path(cropRing(crop, lap / view.k)).replace(/ /g, "L")}z`}`}
             />}
             {step === "lines" && lines.lines && (
               <>
@@ -536,18 +566,18 @@ export function Stage({
                     {/* The rest steps back; the layer's words stay as they are, on a tint. */}
                     <mask id="fp-lit-words">
                       <rect width={size.w} height={size.h} fill="white" />
-                      <path transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={lit.words} fill="black" />
+                      <path transform={onScreen(lines.lines.steps)} d={lit.words} fill="black" />
                     </mask>
                     <rect className="fp-outside" width={size.w} height={size.h} mask="url(#fp-lit-words)" />
-                    <g className="fp-lit" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`}>
+                    <g className="fp-lit" transform={onScreen(lines.lines.steps)}>
                       <path className="fp-lit-words" d={lit.words} />
                       <path className="fp-picked" d={lit.lines} />
                     </g>
                   </>
                 )}
-                {aimedPath && <path className="fp-picked" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={aimedPath} />}
-                {pickedPath && <path className="fp-picked" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={pickedPath} />}
-                {boxed && <rect className="fp-box" x={Math.min(S(boxed[0]).x, S(boxed[1]).x)} y={Math.min(S(boxed[0]).y, S(boxed[1]).y)} width={Math.abs(boxed[1].x - boxed[0].x) * view.k} height={Math.abs(boxed[1].y - boxed[0].y) * view.k} />}
+                {aimedPath && <path className="fp-picked" transform={onScreen(lines.lines.steps)} d={aimedPath} />}
+                {pickedPath && <path className="fp-picked" transform={onScreen(lines.lines.steps)} d={pickedPath} />}
+                {boxed && <polygon className="fp-box" points={path([boxed[0], { x: boxed[1].x, y: boxed[0].y }, boxed[1], { x: boxed[0].x, y: boxed[1].y }])} />}
               </>
             )}
             {step === "lines" && offers?.rooms.map((r, i) => <polygon key={`o${i}`} className={`fp-offer${offers.picked.includes(i) ? " on" : i === hoverRoom ? " over" : ""}`} points={path(r)} />)}
@@ -608,7 +638,7 @@ export function Stage({
                 {room.map((p, i) => (
                   <Knob key={i} at={S(p)} on={i === corner} first={byHand && i === 0 && room.length >= 3} onPointerDown={dragCorner(i)} />
                 ))}
-                {typedWall && typed && <TypedBox draft={typedWall} typed={typed} v={{ scale: view.k / mm, tx: view.x, ty: view.y }} />}
+                {typedWall && typed && to && <TypedBox draft={typedWall} typed={typed} v={{ scale: view.k / mm, tx: S(to).x - to.x * view.k, ty: S(to).y - to.y * view.k }} />}
                 {mmPerUnit && <Lengths room={outlined || !to ? room : [...room, to]} open={!outlined} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}
               </>
             )}

@@ -1,5 +1,5 @@
 import type { SheetDim, SheetDimEnd } from "@signal/core";
-import { dimNormal, type DimSheet, type Pt } from "@signal/report";
+import { dimNormal, dimTurn, type DimSheet, type Pt } from "@signal/report";
 
 /*
  * Where a dimension's points and its line land. A point takes hold of a corner,
@@ -72,17 +72,20 @@ export function dimEnd(sheet: DimSheet, p: Pt, px: number, { from, free, straigh
 }
 
 /** Where the line goes, and what it measures: above or below two points, across; beside them, up; between them, straight from one to the other. `way` keeps to what it measures now. */
-export function placeDim(sheet: DimSheet, a: SheetDimEnd, b: SheetDimEnd, p: Pt, others: readonly SheetDim[] = [], keep?: { way: SheetDim["way"] }): Pick<SheetDim, "way" | "off"> | null {
+export function placeDim(sheet: DimSheet, a: SheetDimEnd, b: SheetDimEnd, p: Pt, others: readonly SheetDim[] = [], keep?: Pick<SheetDim, "way" | "turn">): Pick<SheetDim, "way" | "turn" | "off"> | null {
   const [from, to] = [sheet.spot(a), sheet.spot(b)];
   if (!from || !to) return null;
   const [wide, high] = [Math.abs(to.x - from.x), Math.abs(to.y - from.y)];
   const within = (v: number, u: number, w: number) => v >= Math.min(u, w) && v <= Math.max(u, w);
   const [inX, inY] = [within(p.x, from.x, to.x), within(p.y, from.y, to.y)];
   const way = keep ? keep.way : high < LEVEL_MM ? "x" : wide < LEVEL_MM ? "y" : inX && !inY ? "x" : inY && !inX ? "y" : undefined;
-  const n = dimNormal(from, to, way);
+  // A new one is level or upright on the sheet, however the plan is turned.
+  const deg = keep ? dimTurn(keep, sheet) : 0;
+  const turn = keep ? keep.turn : way && sheet.angle ? -sheet.angle : undefined;
+  const n = dimNormal(from, to, way, deg);
   const off = (q: Pt) => (q.x - from.x) * n.x + (q.y - from.y) * n.y;
   const at = off(p);
-  const lines = way ? others.flatMap((o) => (o.way === way ? [sheet.spot(o.a)].flatMap((s) => (s ? [off(s) + o.off] : [])) : [])) : [];
+  const lines = way ? others.flatMap((o) => (o.way === way && Math.abs(dimTurn(o, sheet) - deg) < 0.01 ? [sheet.spot(o.a)].flatMap((s) => (s ? [off(s) + o.off] : [])) : [])) : [];
   const near = [0, ...lines].map((v) => ({ v, d: Math.abs(v - at) })).reduce((x, y) => (y.d < x.d ? y : x));
-  return { ...(way ? { way } : {}), off: Math.max(-2000, Math.min(2000, +(near.d <= LINE_MM ? near.v : at).toFixed(3))) };
+  return { ...(way ? { way } : {}), ...(turn ? { turn } : {}), off: Math.max(-2000, Math.min(2000, +(near.d <= LINE_MM ? near.v : at).toFixed(3))) };
 }

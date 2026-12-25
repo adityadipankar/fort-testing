@@ -24,6 +24,8 @@ export const SheetDim = z.object({
   b: SheetDimEnd,
   /** Only the distance across the sheet, or up it, is measured. Absent, it is the straight line between the two. */
   way: z.enum(["x", "y"]).optional(),
+  /** Put on a plan that was turned: how many degrees on from the plan its "across the sheet" is. It turns with the plan from there. */
+  turn: z.number().finite().min(-360).max(360).optional(),
   /** From `a` to the line, in millimetres of paper. */
   off: z.number().finite().min(-2000).max(2000),
   /** On an elevation: which wall's sheet it is on. On a plan, that it is on the ceiling plan and not on the floor plan. */

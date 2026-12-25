@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FloorPlan, PackagePart, Placing } from "@signal/core";
-import { isClean, planOutline, planRoom, type PlanFrame } from "@signal/report";
+import { frameBox, isClean, paperToPlan, planOutline, planPart, planRoom, turnedWith, turnOf, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R, ROTATE_HANDLE_R } from "../ui/selectionStyle";
 import { BAR_CSS, barButtons, planBar, type BarTool } from "./planBar";
-import { CORNERS } from "./planDrag";
+import { CORNERS, resizeCursor, TURN_PX } from "./planDrag";
+import { rotateCursor } from "../ui/rotateCursor";
 import { CROP_SIDES, handleAt, leastView, moveCrop, pullCrop, viewOf, type Crop, type CropSide, type CropView } from "./crop";
 import type { usePlanPlacing } from "./usePlanPlacing";
 
@@ -26,6 +27,7 @@ export const CROP_CSS =
   `.fp-lock{cursor:pointer;}.fp-lock circle{fill:${palette.print.paper};stroke:${AZURE};}.fp-lock path,.fp-lock rect{fill:none;stroke:${AZURE};stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;}` +
   BAR_CSS +
   `.fp-open{fill:none;stroke:${AZURE};stroke-dasharray:6 4;pointer-events:none;}` +
+  `.fp-spin{fill:none;pointer-events:all;}.spinning :is(.fp-lock,.fp-bar){display:none;}` +
   `.fp-crop-hit{fill:transparent;}.fp-crop-frame{fill:transparent;stroke:${AZURE};stroke-width:2;cursor:grab;}.fp-crop-frame:active{cursor:grabbing;}.fp-crop-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;}` +
   `[data-side=n],[data-side=s]{cursor:ns-resize;}[data-side=e],[data-side=w]{cursor:ew-resize;}[data-side=nw],[data-side=se]{cursor:nwse-resize;}[data-side=ne],[data-side=sw]{cursor:nesw-resize;}`;
 
@@ -197,25 +199,37 @@ export function usePlanCrop({
     } else {
       // On its room's floor plan, a ceiling plan is changed there.
       if (!s.part.plan) return;
-      const f = s.frame;
+      // The upright box around it, which is all of it unless it is turned.
+      const f = frameBox(s.frame);
       const open = !!s.plan.unlocked;
       svg.closest(".page")?.classList.toggle("unlocked", open);
       if (held !== s.part.id) return;
       // Beside the drawing's top corner, or in it where the drawing fills the sheet.
       const r = ROTATE_HANDLE_R;
-      const x = Math.min((f.x + f.width) * b.px + r + 16, s.space.width * b.px - r - 1);
-      const beside = (f.x + f.width) * b.px + r + 16 <= x;
+      // Clear of where the corner turns the drawing.
+      const off = r + (open ? TURN_PX + 2 : 16);
+      const x = Math.min((f.x + f.width) * b.px + off, s.space.width * b.px - r - 1);
+      const beside = (f.x + f.width) * b.px + off <= x;
       // A corner right on the sheet's frame has its handle just inside, where all of it shows.
       const inside = (at: number, long: number) => (at < -1 || at > long + 1 ? at : Math.min(Math.max(at, CORNER_HANDLE_R + 1), long - CORNER_HANDLE_R - 1));
       // As much of it as can be seen.
       const left = Math.max(0, f.x) * b.px;
       const bar = planBar(barButtons({ open, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") }), { x: left, y: Math.max(0, f.y) * b.px, width: Math.min(s.space.width, f.x + f.width) * b.px - left }, { width: s.space.width * b.px });
       const y = Math.max(f.y * b.px + r + (beside || !open ? 0 : 16), r + 1);
+      const turned: PlanFrame = { ...s.frame, x: s.frame.x * b.px, y: s.frame.y * b.px, width: s.frame.width * b.px, height: s.frame.height * b.px };
+      const corners = CORNERS.map((side) => {
+        const c = turnedWith(turned, handleAt(side, turned));
+        const p = { x: inside(c.x, s.space.width * b.px), y: inside(c.y, s.space.height * b.px) };
+        return { side, p, cut: p.x !== c.x || p.y !== c.y, deg: { ne: 45, se: 135, sw: 225, nw: 315 }[side] + (turned.angle ?? 0) };
+      });
       html =
-        `<g transform="scale(${px})">${open ? `<rect class="fp-open" x="${f.x * b.px}" y="${f.y * b.px}" width="${f.width * b.px}" height="${f.height * b.px}"/>${CORNERS.map((side) => {
-          const c = handleAt(side, { x: f.x * b.px, y: f.y * b.px, width: f.width * b.px, height: f.height * b.px });
-          const p = { x: inside(c.x, s.space.width * b.px), y: inside(c.y, s.space.height * b.px) };
-          return `<g data-size="${side}"><title>Resize</title><circle class="fp-crop-hit" cx="${p.x}" cy="${p.y}" r="${NEAR_PX}"/><circle class="fp-crop-knob" cx="${p.x}" cy="${p.y}" r="${CORNER_HANDLE_R}"/></g>`;
+        `<g transform="scale(${px})">${open ? `<rect class="fp-open"${turned.angle ? ` transform="${turnOf(turned)}"` : ""} x="${turned.x}" y="${turned.y}" width="${turned.width}" height="${turned.height}"/>${corners.map(({ p, deg, cut }) => {
+          // All around the corner except inside the drawing, where a press moves it. At the edge of the sheet, inside it too.
+          const [q, w] = [deg - 45, TURN_PX];
+          const around = cut ? `<circle r="${w}"/>` : `<path transform="rotate(${q})" d="M0 0H${-w}A${w} ${w} 0 1 1 0 ${w}z"/>`;
+          return `<g class="fp-spin" data-spin="" transform="translate(${p.x} ${p.y})" style="${`cursor:${rotateCursor(deg)}`.replace(/"/g, "&quot;")}"><title>Drag to turn. Shift turns in 15° steps</title>${around}</g>`;
+        }).join("")}${corners.map(({ side, p, deg }) => {
+          return `<g data-size="${side}" style="cursor:${resizeCursor(deg)}"><title>Resize</title><circle class="fp-crop-hit" cx="${p.x}" cy="${p.y}" r="${NEAR_PX}"/><circle class="fp-crop-knob" cx="${p.x}" cy="${p.y}" r="${CORNER_HANDLE_R}"/></g>`;
         }).join("")}` : ""}` +
         `<g class="fp-lock"><title>${open ? "Lock the floor plan" : "Unlock the floor plan to move or crop it"}</title><circle cx="${x}" cy="${y}" r="${r}"/>` +
         `<rect x="${x - 5}" y="${y - 1}" width="10" height="7" rx="1"/><path d="M${open ? x + 2 : x - 3},${y - 1} v-2.5 a3,3 0 0 1 6,0${open ? "" : " v2.5"}"/></g>${bar}</g>`;
@@ -258,8 +272,9 @@ export function usePlanCrop({
     const b = s && drawingBox(s);
     if (!s || !b || !svgOf(s.part.id)?.contains(t) || t.closest(".fp-device, .fp-turn")) return null;
     if (t.closest(".fp-tools")) return s.part.id;
-    const [x, y, f] = [(e.clientX - b.left) / b.px, (e.clientY - b.top) / b.px, s.frame];
-    return x >= f.x && y >= f.y && x <= f.x + f.width && y <= f.y + f.height ? s.part.id : null;
+    const p = paperToPlan(s.plan, s.frame, { x: (e.clientX - b.left) / b.px, y: (e.clientY - b.top) / b.px });
+    const at = planPart(s.plan);
+    return p.x >= at.x && p.y >= at.y && p.x <= at.x + at.width && p.y <= at.y + at.height ? s.part.id : null;
   };
   /** Where the pointer is on the page, as it is in view now. */
   const pageAt = (s: Sheet, v: CropView, x: number, y: number) => {

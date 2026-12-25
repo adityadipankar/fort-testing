@@ -219,7 +219,7 @@ export function useSheetTools({
         if (!s || !was) return;
         const p = s.at(e);
         if (d.off === undefined && Math.hypot(p.x - d.from.x, p.y - d.from.y) * s.px < HOLD_PX) return;
-        const to = placeDim(s.dims, was.a, was.b, p, e.metaKey || e.ctrlKey ? [] : dimsOf(s.part).filter((x, i) => i !== d.i && x.wall === s.dims.wall), { way: was.way });
+        const to = placeDim(s.dims, was.a, was.b, p, e.metaKey || e.ctrlKey ? [] : dimsOf(s.part).filter((x, i) => i !== d.i && x.wall === s.dims.wall), was);
         if (!to) return;
         d.off = to.off;
         lifted(d, true);

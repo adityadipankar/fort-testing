@@ -400,7 +400,7 @@ export function PlanEditor({
     const { frame, space } = sheetOf(plan);
     // The drawing area starts at the frame, and what is worked on just inside it.
     const at = planToPaper(plan, frame, { x: 0, y: 0 });
-    return { x: at.x - INSIDE_MM, y: at.y - INSIDE_MM, perUnit: frame.perUnit, width: space.width - 2 * INSIDE_MM };
+    return { x: at.x - INSIDE_MM, y: at.y - INSIDE_MM, perUnit: frame.perUnit, width: space.width - 2 * INSIDE_MM, angle: frame.angle };
   }, [again, plan, sheetOf]);
   const step: StageStep = tool === "select" ? "lines" : tool === "trace" ? (marking === "room" ? "room" : "openings") : tool;
   const above =

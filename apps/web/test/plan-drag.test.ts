@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveOnSheet, resizeOnSheet } from "../src/drawings/planDrag";
+import { moveOnSheet, resizeCursor, resizeOnSheet, resizeTurned, spunTo } from "../src/drawings/planDrag";
 
 const space = { width: 400, height: 240 };
 const was = { x: 100, y: 50, width: 100, height: 80 };
@@ -30,5 +30,24 @@ describe("a floor plan dragged on its sheet", () => {
   });
   it("never turns over when pulled past its other corner", () => {
     expect(resizeOnSheet(was, 100, "se", -500, -500, scales).scale).toBe(5000);
+  });
+});
+
+describe("a turned floor plan", () => {
+  it("is resized along its own sides, with the opposite corner staying put", () => {
+    // On its side, its right is down: the corner at the bottom right of the page is at the bottom left.
+    const to = resizeTurned(was, 100, "se", -20, 25, scales, true, false, 90);
+    expect(to.width).toBeCloseTo(125);
+    const corner = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2 + b.height / 2, y: b.y + b.height / 2 - b.width / 2 });
+    expect(corner(to).x).toBeCloseTo(corner(was).x);
+    expect(corner(to).y).toBeCloseTo(corner(was).y);
+  });
+  it("turns a degree at a time, or in steps of 15", () => {
+    expect(spunTo(350, 12.4, false)).toBe(2);
+    expect(spunTo(0, -8, true)).toBe(345);
+    expect(spunTo(20, 20, true)).toBe(45);
+  });
+  it("has arrows that point the way a corner goes", () => {
+    expect([315, 45, 90, 180, 360 + 20].map(resizeCursor)).toEqual(["nwse-resize", "nesw-resize", "ew-resize", "ns-resize", "ns-resize"]);
   });
 });

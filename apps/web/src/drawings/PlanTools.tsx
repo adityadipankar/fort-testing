@@ -1,5 +1,5 @@
-import { DEFAULT_AROUND_FADE, DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
-import { Field } from "../editor/PropertiesPanel";
+import { DEFAULT_AROUND_FADE, DEFAULT_FADE, formatLength, formatRotation, type FloorPlan, type LengthUnit } from "@signal/core";
+import { Field, TextField } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
 import { isClean, planScales, roomSize } from "@signal/report";
 import { isCad, type PlanStep } from "./FloorPlanSteps";
@@ -90,7 +90,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       {drawnAs}
       {sizes}
       {around}
-      <p className="faint">Drag the drawing to move it, or a corner to resize it, with Alt from its middle.{tools ? " Double-click it to change it." : clean ? "" : " Double-click it to crop."}</p>
+      <p className="faint">Drag the drawing to move it, or a corner to resize it, with Alt from its middle. Drag from just outside a corner to turn it.{tools ? " Double-click it to change it." : clean ? "" : " Double-click it to crop."}</p>
       {plan.unscaled && <p className="faint">Not to scale yet: use Scale to say how long something on it is.</p>}
       <Field label="Scale">
         <Select value={plan.sheet ? String(plan.sheet.scale) : ""} aria-label="Scale on the sheet" onChange={(e) => mover.scaleTo(part, e.target.value ? Number(e.target.value) : null)}>
@@ -102,6 +102,25 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
             </option>
           ))}
         </Select>
+      </Field>
+      <Field label="Angle">
+        <div className="fp-angle">
+          <TextField
+            key={plan.angle ?? 0}
+            value={formatRotation(plan.angle ?? 0)}
+            title="How far it is turned, clockwise"
+            mono
+            onCommit={(v) => {
+              const deg = parseFloat(v.replace(",", "."));
+              if (Number.isFinite(deg)) mover.turnTo(part, deg);
+            }}
+          />
+          {!!plan.angle && (
+            <button className="btn" title="Back to how it was drawn" onClick={() => mover.turnTo(part, 0)}>
+              Back to 0°
+            </button>
+          )}
+        </div>
       </Field>
       {tools ? (
         <div className="btn-row">
