@@ -1,7 +1,7 @@
 import { formatLength, ON_WALL, openingsOnWalls, unitKey, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import type { ElevationFrame } from "./elevation";
-import { outerCorners, paperToPlan, planToPaper, type PlanFrame } from "./floorPlan";
+import { outerCorners, paperToPlan, planToPaper, swing, type PlanFrame } from "./floorPlan";
 import { esc } from "./svg";
 
 /*
@@ -39,6 +39,8 @@ export interface DimSheet {
   spot: (end: SheetDimEnd) => DimSpot | null;
   /** Millimetres of paper to a real one. */
   perMm: number;
+  /** A plan that is turned: how far. Its dimensions turn with it. */
+  angle?: number;
   wall?: SheetDim["wall"];
   points: { at: Pt; end: SheetDimEnd }[];
   /** `end` for a place on the line, given on the paper. */
@@ -86,6 +88,7 @@ export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDev
     spot,
     free,
     perMm: f.perUnit / plan.mmPerUnit,
+    ...(f.angle ? { angle: f.angle } : {}),
     ...(layer === "ceiling" ? { wall: layer } : {}),
     points: [...[...inside, ...edges, ...outside].map((p) => ({ at: planToPaper(plan, f, p), end: { x: p.x, y: p.y } })), ...placed.flatMap((d) => handles(d.key, spot, d.size.round))],
     lines: [inside, outside].flatMap((ring) => ring.map((p, i) => ({ a: planToPaper(plan, f, p), b: planToPaper(plan, f, ring[(i + 1) % ring.length]!), end: free }))),
@@ -121,18 +124,21 @@ export function wallDims(wall: WallElevation, f: ElevationFrame): DimSheet {
   };
 }
 
+/** How far a dimension's "across the sheet" is turned from the sheet's. */
+export const dimTurn = (d: Pick<SheetDim, "turn">, sheet: Pick<DimSheet, "angle">) => (d.turn ?? 0) + (sheet.angle ?? 0);
+
 /** Which way a dimension's line is moved away from what it measures. */
-export function dimNormal(a: Pt, b: Pt, way: SheetDim["way"]): Pt {
-  if (way) return way === "x" ? { x: 0, y: 1 } : { x: 1, y: 0 };
+export function dimNormal(a: Pt, b: Pt, way: SheetDim["way"], deg = 0): Pt {
+  if (way) return swing(way === "x" ? { x: 0, y: 1 } : { x: 1, y: 0 }, deg);
   const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
 }
 
 /** A dimension on the paper: both points, the ends of its line, and how long that is. Null when an end isn't on the sheet, or there is nothing to measure. */
-export function dimLine(d: Pick<SheetDim, "a" | "b" | "way" | "off">, sheet: Pick<DimSheet, "spot">) {
+export function dimLine(d: Pick<SheetDim, "a" | "b" | "way" | "turn" | "off">, sheet: Pick<DimSheet, "spot" | "angle">) {
   const [a, b] = [sheet.spot(d.a), sheet.spot(d.b)];
   if (!a || !b) return null;
-  const n = dimNormal(a, b, d.way);
+  const n = dimNormal(a, b, d.way, dimTurn(d, sheet));
   const on = (p: Pt) => {
     const by = d.off + (a.x - p.x) * n.x + (a.y - p.y) * n.y;
     return { x: p.x + n.x * by, y: p.y + n.y * by };
@@ -143,7 +149,7 @@ export function dimLine(d: Pick<SheetDim, "a" | "b" | "way" | "off">, sheet: Pic
 }
 
 /** What a dimension says. A place nobody has set gives no number. */
-export function dimText(d: Pick<SheetDim, "a" | "b" | "way" | "off">, sheet: Pick<DimSheet, "spot" | "perMm">, unit: LengthUnit): string {
+export function dimText(d: Pick<SheetDim, "a" | "b" | "way" | "turn" | "off">, sheet: Pick<DimSheet, "spot" | "perMm" | "angle">, unit: LengthUnit): string {
   const l = dimLine(d, sheet);
   if (!l) return "";
   const across = Math.abs(l.q.x - l.p.x) > 1e-3;

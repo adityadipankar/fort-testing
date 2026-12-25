@@ -1541,6 +1541,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .plan-steps li.done { color: var(--text-tertiary); text-decoration: line-through; }
 .plan-steps li.now { color: var(--text-primary); font-weight: var(--weight-medium); }
 .plan-range { width: 100%; accent-color: var(--bg-action-primary); }
+.fp-space, .fp-angle { display: flex; align-items: center; gap: var(--gap-sm); }
 .plan-warn { display: flex; align-items: flex-start; gap: var(--gap-xs); color: var(--text-warning); margin-bottom: var(--gap-md); }
 .plan-check { margin-top: var(--gap-md); }
 .plan-actions { margin-top: var(--gap-md); }
@@ -2625,8 +2626,11 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .size-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--gap-xs); }
 .size-field .input { min-width: 0; padding-inline: var(--inset-xs); }
 /* A floor plan being added or changed, on its own sheet. */
-.fp-desk { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg-desk); }
-.fp-sheet { position: relative; box-shadow: var(--elevation-2); }
+.fp-desk { position: absolute; inset: 0; overflow: hidden; background: var(--bg-desk); }
+.fp-sheet { position: absolute; box-shadow: var(--elevation-2); }
+/* Right on its page in the preview, which stays in view around it. */
+.fp-desk.over { background: none; }
+.fp-desk.over > .fp-sheet { box-shadow: none; }
 .fp-sheet > .pp-thumb { border-radius: 0; background: var(--bg-page); }
 .fp-paper { position: absolute; display: flex; flex-direction: column; background: var(--bg-page); }
 .fp-sheet.bare > .fp-paper { box-shadow: 0 0 0 1px var(--border-default); }
@@ -2662,15 +2666,21 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-box { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); stroke: var(--border-canvas); pointer-events: none; }
 .fp-stage.busy { cursor: progress; }
 .fp-image { position: absolute; max-width: none; background: var(--bg-page); pointer-events: none; }
-.fp-over { position: absolute; inset: 0; }
-.fp-grid { position: absolute; inset: 0; background-image: radial-gradient(var(--map-grid) 1px, transparent 1px); pointer-events: none; }
+.fp-over { overflow: visible; position: absolute; inset: 0; }
+.fp-grid { position: absolute; inset: 0; background-image: radial-gradient(var(--site-dot) 1px, transparent 1px); pointer-events: none; }
+/* As the sheets have it (TOOLS_CSS). */
+.fp-grid.paper { mix-blend-mode: multiply; }
 .fp-outside { fill: var(--bg-page); opacity: var(--opacity-soft); pointer-events: none; }
 /* Outside the crop: nothing, as on the sheet. */
 .fp-outside.gone { opacity: 1; }
 /* A room Rigg found, to pick. */
-.fp-offer { fill: transparent; stroke: var(--border-canvas); stroke-width: 1.5; stroke-opacity: 0.45; pointer-events: none; }
-.fp-offer.over { fill: color-mix(in srgb, var(--border-canvas) 8%, transparent); stroke-opacity: 1; }
-.fp-offer.on { fill: color-mix(in srgb, var(--border-canvas) 18%, transparent); stroke-width: 2.5; stroke-opacity: 1; }
+.fp-offer { fill: color-mix(in srgb, var(--border-canvas) 10%, transparent); stroke: var(--border-canvas); stroke-width: 1.5; stroke-opacity: 0.6; pointer-events: none; }
+.fp-offer.over { fill: color-mix(in srgb, var(--border-canvas) 18%, transparent); stroke-opacity: 1; }
+.fp-offer.on { fill: color-mix(in srgb, var(--border-canvas) 32%, transparent); stroke-width: 2.5; stroke-opacity: 1; }
+.btn.fp-use { position: absolute; transform: translate(-50%, -50%); cursor: var(--cursor-arrow); white-space: nowrap; box-shadow: var(--elevation-1); }
+.btn.fp-use, .btn.fp-use:active:not(:disabled) { background: var(--border-canvas); color: var(--text-on-primary); }
+.btn.fp-use:hover:not(:disabled), .btn.fp-use.on { background: var(--text-canvas); }
+.btn.fp-use.small { padding: 0; width: var(--size-control-sm); min-width: 0; height: var(--size-control-sm); min-height: 0; justify-content: center; }
 .fp-above { position: absolute; cursor: var(--cursor-arrow); box-shadow: var(--elevation-2); border-radius: var(--radius-md); }
 .fp-frame { fill: none; stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
 .fp-hit { fill: transparent; }
@@ -2692,10 +2702,17 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-band { fill: var(--border-canvas); fill-opacity: 0.12; stroke: transparent; stroke-width: 10; cursor: var(--cursor-arrow); }
 .fp-band:hover { fill-opacity: 0.3; }
 .fp-band.on { fill-opacity: 0.45; }
-.fp-mark { cursor: var(--cursor-arrow); }
-.fp-mark path { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; pointer-events: none; }
-.fp-mark-hit { fill: var(--bg-page); stroke: transparent; stroke-width: 12; }
-.fp-mark.on path { stroke-width: 2.5; }
+.fp-mark { cursor: var(--cursor-arrow); color: var(--border-canvas); }
+/* Each kind in a colour of its own, so it stands out from the room's blue. */
+.fp-mark.door { color: var(--icon-warning); }
+.fp-mark.window { color: var(--text-sketch); }
+.fp-mark path { fill: none; stroke: currentColor; stroke-width: 2; pointer-events: none; }
+.fp-mark .fp-mark-in { fill: color-mix(in srgb, currentColor 32%, transparent); }
+.fp-mark-hit { fill: color-mix(in srgb, currentColor 32%, var(--bg-page)); stroke: transparent; stroke-width: 12; }
+.fp-mark.on path { stroke-width: 3; }
+.fp-mark .fp-len { fill: currentColor; }
+.fp-mark-tag { fill: currentColor; }
+.fp-mark-name { fill: var(--text-on-primary); font-family: var(--font-sans); font-size: var(--text-caption-size); font-weight: var(--weight-medium); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .fp-edge { fill: var(--bg-page); stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
 .fp-edge.set { fill: var(--border-canvas); }
 .input.fp-width { width: var(--size-num-field-w); min-width: calc(var(--size-control-lg) * 3); }

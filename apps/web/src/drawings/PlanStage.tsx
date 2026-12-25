@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { areaOf, formatLength, gridStepMm, inOutline, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
-import { planFade } from "@signal/report";
+import { areaOf, formatLength, gridStepMm, inOutline, roomMiddle, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
+import { planOutside, swing, type PlanFrame } from "@signal/report";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { besideLine } from "./besideLine";
-import { CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
+import { CROP_SIDES, handleAt, isShown, pullCrop, type Crop, type CropSide } from "./crop";
 import { OpeningMarks, wallBand, type PlanWalls } from "./OpeningTools";
 import type { PlanFile, PlanPage } from "./planFile";
 import { layerOutline, outlineOf } from "./planShapes";
+import { INSIDE_MM } from "./OnSheet";
+import { DOTS_MM } from "./useSheetTools";
+import { DotGridSwitch } from "./SheetToolbar";
 import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
 import type { Openings } from "./useOpenings";
 import type { PlanLines } from "./usePlanLines";
@@ -69,6 +72,8 @@ interface View {
 }
 /** Clear space around what is fitted, in screen pixels. */
 const MARGIN = 32;
+/** On the sheet, only what the crop's handles need. */
+const CROP_MARGIN = 8;
 const MAX_ZOOM = 40;
 /** A press that moves less than this is a click. */
 const CLICK_PX = 4;
@@ -111,6 +116,7 @@ export function Stage({
   unscaled,
   marks,
   kept,
+  placed,
   offers,
   above,
   toolbar,
@@ -148,8 +154,10 @@ export function Stage({
   marks?: { mmPerUnit: number; pick: (opening: PlanOpening) => void };
   /** Show only what the sheet will: nothing outside the crop, and what is around the rooms as faded as it is there. */
   kept?: FloorPlan;
+  /** Where the page is on the sheet, in millimeters of paper from the sheet's frame, and how many a page unit takes. It is worked on right there. */
+  placed?: { x: number; y: number; perUnit: number; /** How wide the space in the frame is. */ width: number; /** How far the page is turned around its corner, in degrees clockwise. */ angle?: number };
   /** Rooms to pick from, on the "lines" step. */
-  offers?: { rooms: Point[][]; picked: readonly number[]; pick: (i: number | null, more: boolean) => void };
+  offers?: { rooms: Point[][]; picked: readonly number[]; /** Adds a room, or takes it out again. */ pick: (i: number) => void };
   /** Something to press right above a part of the drawing. */
   above?: { over: Point[]; children: ReactNode };
   /** Tools of its own, ahead of the ones to look around with. */
@@ -169,7 +177,10 @@ export function Stage({
   useLayoutEffect(() => {
     const el = box.current!;
     setDesk(el.closest(".fp-desk"));
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setSize({ w: r.width, h: r.height });
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -183,15 +194,28 @@ export function Stage({
   const at = kept && !whole ? [crop.x, crop.y, crop.width, crop.height].join() : "";
   const fitted = useCallback((): View | null => {
     if (!size.w || !size.h) return null;
+    if (placed && !whole) {
+      const px = size.w / placed.width;
+      return { k: placed.perUnit * px, x: placed.x * px, y: placed.y * px };
+    }
     const on = whole ? { x: 0, y: 0, width: page.width, height: page.height } : cropNow.current;
-    const k = Math.min((size.w - 2 * MARGIN) / on.width, (size.h - 2 * MARGIN) / on.height);
+    // A plan on its sheet fills it, as it will be printed.
+    const margin = kept ? (step === "crop" ? CROP_MARGIN : 0) : MARGIN;
+    const k = Math.min((size.w - 2 * margin) / on.width, (size.h - 2 * margin) / on.height);
     return { k, x: (size.w - on.width * k) / 2 - on.x * k, y: (size.h - on.height * k) / 2 - on.y * k };
-  }, [size, whole, at, page.width, page.height]);
+  }, [size, whole, at, !kept, page.width, page.height, placed?.x, placed?.y, placed?.perUnit, placed?.width]);
   useLayoutEffect(() => {
     const v = fitted();
     if (v) setView(v);
   }, [fitted]);
 
+  /** The page is turned as its sheet has it, and level where all of it is shown. */
+  const deg = placed && !whole ? (placed.angle ?? 0) : 0;
+  /** Screen pixels for a millimeter of the sheet. */
+  const paperPx = placed ? size.w / placed.width : 0;
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  const still = !!kept;
   const zoom = useCallback(
     (by: number, at?: Point) =>
       setView((v) => {
@@ -206,6 +230,9 @@ export function Stage({
   useEffect(() => {
     const el = box.current!;
     const onWheel = (e: WheelEvent) => {
+      const fit = fitted()?.k;
+      // Not zoomed in, there is nothing to pan to: the sheets scroll instead (OnSheet).
+      if (still && !e.ctrlKey && !e.metaKey && fit && Math.abs(viewNow.current!.k / fit - 1) < 0.001) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) zoom(Math.exp(-e.deltaY / 200), { x: e.clientX - r.left, y: e.clientY - r.top });
@@ -213,13 +240,18 @@ export function Stage({
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [zoom]);
+  }, [zoom, fitted, still]);
 
   const toPage = (e: { clientX: number; clientY: number }): Point => {
     const r = box.current!.getBoundingClientRect();
-    return { x: (e.clientX - r.left - view!.x) / view!.k, y: (e.clientY - r.top - view!.y) / view!.k };
+    return swing({ x: (e.clientX - r.left - view!.x) / view!.k, y: (e.clientY - r.top - view!.y) / view!.k }, -deg);
   };
-  const S = (p: Point) => ({ x: p.x * view!.k + view!.x, y: p.y * view!.k + view!.y });
+  const S = (p: Point) => {
+    const v = swing(p, deg);
+    return { x: v.x * view!.k + view!.x, y: v.y * view!.k + view!.y };
+  };
+  /** From the page's units, or `steps` of them, to the screen. */
+  const onScreen = (steps = 1) => `translate(${view!.x} ${view!.y}) rotate(${deg}) scale(${view!.k / steps})`;
   /** Follow a press until it ends. `click` runs when it never went anywhere. */
   const follow = (e: ReactPointerEvent, move: (e: PointerEvent, from: Point) => void, click?: (p: Point) => void, end?: () => void) => {
     if (e.button !== 0) return;
@@ -318,14 +350,20 @@ export function Stage({
     cancelAnimationFrame(aiming.current);
     aiming.current = requestAnimationFrame(look);
   };
-  const aim = (p: Point | null, alike = false) => soon(() => lines.aim(p, LINE_PX / view!.k, alike));
+  /** What the sheet hides isn't there to be picked. */
+  const seen = (p: Point) => !kept || whole || isShown(kept, crop, p);
+  const inCrop = (p: Point) => (kept && !whole ? { x: Math.min(Math.max(p.x, crop.x), crop.x + crop.width), y: Math.min(Math.max(p.y, crop.y), crop.y + crop.height) } : p);
+  const aim = (p: Point | null, alike = false) => soon(() => lines.aim(p && seen(p) ? p : null, LINE_PX / view!.k, alike));
   useEffect(() => () => cancelAnimationFrame(aiming.current), []);
+  /** How far what is beyond the crop is covered over its edge, in pixels: only up to it, a line of what the sheet hides would show between the two. */
+  const lap = kept && !whole ? 1 : 0;
   const lit = useMemo(() => (step === "lines" && lines.lines && lines.lit !== null ? layerOutline(lines.lines, lines.lit) : null), [step, lines.lines, lines.lit]);
   /** The smallest offered room around a point. */
   const roomAt = (p: Point) => {
     const all = (offers?.rooms ?? []).flatMap((r, i) => (inOutline(r, p) ? [{ i, area: areaOf(r) }] : []));
     return all.length ? all.reduce((a, b) => (b.area < a.area ? b : a)).i : null;
   };
+  const middles = useMemo(() => (offers?.rooms ?? []).map(roomMiddle), [offers?.rooms]);
   const [hoverRoom, setHoverRoom] = useState<number | null>(null);
   const press = (e: ReactPointerEvent) => {
     if (!view) return;
@@ -335,19 +373,19 @@ export function Stage({
       return follow(
         e,
         (m, from) => {
-          const box: [Point, Point] = [from, toPage(m)];
+          const box: [Point, Point] = [inCrop(from), inCrop(toPage(m))];
           setBoxed((last = box));
           soon(() => lines.aimIn(...box));
         },
         (p) => {
           const i = alike ? null : roomAt(p);
-          offers?.pick(i, more);
-          if (i === null) lines.pickAt(p, LINE_PX / view.k, { more, alike });
-          else lines.letGo();
+          if (i !== null) offers!.pick(i);
+          if (i === null && seen(p)) lines.pickAt(p, LINE_PX / view.k, { more, alike });
+          else if (i !== null || !more) lines.letGo();
         },
         () => {
           cancelAnimationFrame(aiming.current);
-          if (last) (offers?.pick(null, false), lines.pickIn(...last, more));
+          if (last) lines.pickIn(...last, more);
           setBoxed(null);
         },
       );
@@ -413,10 +451,33 @@ export function Stage({
     follow(e, moveCorner(next, i + 1), undefined, letGo);
   };
 
+  /** What the sheet shows of the page, as it is on the screen. */
+  const cropFrame = (c: Crop, k: number): PlanFrame => {
+    const [mid, width, height] = [S({ x: c.x + c.width / 2, y: c.y + c.height / 2 }), c.width * k, c.height * k];
+    return { x: mid.x - width / 2, y: mid.y - height / 2, width, height, perUnit: k, scaleLabel: "", ...(deg ? { angle: deg } : {}) };
+  };
+  const cropRing = (c: Crop, by: number): Point[] => [
+    { x: c.x + by, y: c.y + by },
+    { x: c.x + c.width - by, y: c.y + by },
+    { x: c.x + c.width - by, y: c.y + c.height - by },
+    { x: c.x + by, y: c.y + c.height - by },
+  ];
   const drawing = (step === "scale" && ends.length === 1) || (outlining && byHand && room.length > 0);
   const path = (pts: Point[]) => pts.map((p) => `${S(p).x},${S(p).y}`).join(" ");
   const back = walls.picked !== null && mmPerUnit ? wallBand({ room, walls: walls.all, mmPerUnit }, walls.picked) : null;
   const outlined = outlining && room.length >= 3 && !byHand;
+  /** A dot on every crossing. On a turned page the dots are turned with it, from a square large enough to still cover the stage. */
+  const gridStyle = ({ step, origin }: PlanGrid): CSSProperties => {
+    const by = step * view!.k;
+    const o = S(origin);
+    const dots = { backgroundSize: `${by}px ${by}px` };
+    if (!deg) return { ...dots, backgroundPosition: `${o.x - by / 2}px ${o.y - by / 2}px` };
+    const far = Math.ceil((size.w + size.h) / by) * by;
+    // The crossing nearest to the middle of the stage.
+    const v = swing({ x: size.w / 2 - o.x, y: size.h / 2 - o.y }, -deg);
+    const mid = swing({ x: Math.round(v.x / by) * by, y: Math.round(v.y / by) * by }, deg);
+    return { ...dots, inset: "auto", left: o.x + mid.x - far, top: o.y + mid.y - far, width: 2 * far, height: 2 * far, backgroundPosition: `${by / 2}px ${by / 2}px`, transform: `rotate(${deg}deg)` };
+  };
   /** The same toolbar as the sketch and the flowmap have, at the bottom of the stage and not on the sheet. */
   const tools = (
     <div className="toolbar" role="toolbar" aria-label="Floor plan tools" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
@@ -434,15 +495,15 @@ export function Stage({
           <span className="sep" />
         </>
       )}
-      {grid && (
+      {(grid || kept) && (
         <>
           <div className="tool-grid">
-            <button type="button" className={`icon-btn${prefs.showGrid ? " on" : ""}`} aria-pressed={prefs.showGrid} title={prefs.showGrid ? "Hide dot grid" : "Show dot grid"} aria-label="Dot grid" onClick={() => setPrefs({ showGrid: !prefs.showGrid })}>
-              <Icon name="gridDots" size="lg" />
-            </button>
-            <button type="button" className={`icon-btn${prefs.snapGrid ? " on" : ""}`} aria-pressed={prefs.snapGrid} title="Snap to grid" aria-label="Snap to grid" onClick={() => setPrefs({ snapGrid: !prefs.snapGrid })}>
-              <Icon name="magnet" size="lg" />
-            </button>
+            <DotGridSwitch />
+            {grid && (
+              <button type="button" className={`icon-btn${prefs.snapGrid ? " on" : ""}`} aria-pressed={prefs.snapGrid} title="Snap to grid" aria-label="Snap to grid" onClick={() => setPrefs({ snapGrid: !prefs.snapGrid })}>
+                <Icon name="magnet" size="lg" />
+              </button>
+            )}
           </div>
           <span className="sep" />
         </>
@@ -465,7 +526,7 @@ export function Stage({
       ref={box}
       className={`fp-stage${step === "crop" && !shaping ? "" : step === "lines" ? (lines.lines || offers ? " pick" : "") : " aim"}${looking ? " busy" : ""}`}
       onPointerDown={press}
-      onDoubleClick={(e) => step === "lines" && !e.altKey && view && roomAt(toPage(e)) === null && lines.pickAt(toPage(e), LINE_PX / view.k, { piece: true })}
+      onDoubleClick={(e) => step === "lines" && !e.altKey && view && roomAt(toPage(e)) === null && seen(toPage(e)) && lines.pickAt(toPage(e), LINE_PX / view.k, { piece: true })}
       onPointerMove={(e) => {
         if (step === "openings" && walls.on) return;
         if (step === "openings" && view && !e.buttons) return openings.move((e.target as Element).closest(".fp-mark, .fp-corner") && !openings.first ? null : toPage(e), reach(), e.metaKey || e.ctrlKey);
@@ -488,15 +549,15 @@ export function Stage({
     >
       {view && (
         <>
-          <img className="fp-image" src={page.url} alt="" draggable={false} style={{ left: view.x, top: view.y, width: page.width * view.k, height: page.height * view.k }} />
-          {grid && prefs.showGrid && <div className="fp-grid" style={{ backgroundSize: `${grid.step * view.k}px ${grid.step * view.k}px`, backgroundPosition: `${S(grid.origin).x - (grid.step * view.k) / 2}px ${S(grid.origin).y - (grid.step * view.k) / 2}px` }} />}
+          <img className="fp-image" src={page.url} alt="" draggable={false} style={{ left: view.x, top: view.y, width: page.width * view.k, height: page.height * view.k, ...(deg ? { transform: `rotate(${deg}deg)`, transformOrigin: "0 0" } : {}) }} />
+          {grid && prefs.showGrid && <div className="fp-grid" style={gridStyle(grid)} />}
           <svg className="fp-over" width={size.w} height={size.h} aria-hidden="true">
             {/* As the sheet shows it: this veil is the sheet's own. */}
-            {kept && !whole && <g dangerouslySetInnerHTML={{ __html: planFade({ ...kept, clean: undefined }, { ...S(crop), width: crop.width * view.k, height: crop.height * view.k, perUnit: view.k, scaleLabel: "" }) }} />}
+            {kept && !whole && <g dangerouslySetInnerHTML={{ __html: planOutside({ ...kept, clean: undefined }, cropFrame(crop, view.k)) }} />}
             {(step !== "lines" || kept) && <path
               className={kept && !whole ? "fp-outside gone" : "fp-outside"}
               fillRule="evenodd"
-              d={`M0 0H${size.w}V${size.h}H0z${cut ? `M${path(cut).replace(/ /g, "L")}z` : shaping ? `M0 0H${size.w}V${size.h}H0z` : `M${S(crop).x} ${S(crop).y}h${crop.width * view.k}v${crop.height * view.k}h${-crop.width * view.k}z`}`}
+              d={`M-2 -2H${size.w + 2}V${size.h + 2}H-2z${cut ? `M${path(cut).replace(/ /g, "L")}z` : shaping ? `M0 0H${size.w}V${size.h}H0z` : `M${path(cropRing(crop, lap / view.k)).replace(/ /g, "L")}z`}`}
             />}
             {step === "lines" && lines.lines && (
               <>
@@ -505,18 +566,18 @@ export function Stage({
                     {/* The rest steps back; the layer's words stay as they are, on a tint. */}
                     <mask id="fp-lit-words">
                       <rect width={size.w} height={size.h} fill="white" />
-                      <path transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={lit.words} fill="black" />
+                      <path transform={onScreen(lines.lines.steps)} d={lit.words} fill="black" />
                     </mask>
                     <rect className="fp-outside" width={size.w} height={size.h} mask="url(#fp-lit-words)" />
-                    <g className="fp-lit" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`}>
+                    <g className="fp-lit" transform={onScreen(lines.lines.steps)}>
                       <path className="fp-lit-words" d={lit.words} />
                       <path className="fp-picked" d={lit.lines} />
                     </g>
                   </>
                 )}
-                {aimedPath && <path className="fp-picked" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={aimedPath} />}
-                {pickedPath && <path className="fp-picked" transform={`translate(${view.x} ${view.y}) scale(${view.k / lines.lines.steps})`} d={pickedPath} />}
-                {boxed && <rect className="fp-box" x={Math.min(S(boxed[0]).x, S(boxed[1]).x)} y={Math.min(S(boxed[0]).y, S(boxed[1]).y)} width={Math.abs(boxed[1].x - boxed[0].x) * view.k} height={Math.abs(boxed[1].y - boxed[0].y) * view.k} />}
+                {aimedPath && <path className="fp-picked" transform={onScreen(lines.lines.steps)} d={aimedPath} />}
+                {pickedPath && <path className="fp-picked" transform={onScreen(lines.lines.steps)} d={pickedPath} />}
+                {boxed && <polygon className="fp-box" points={path([boxed[0], { x: boxed[1].x, y: boxed[0].y }, boxed[1], { x: boxed[0].x, y: boxed[1].y }])} />}
               </>
             )}
             {step === "lines" && offers?.rooms.map((r, i) => <polygon key={`o${i}`} className={`fp-offer${offers.picked.includes(i) ? " on" : i === hoverRoom ? " over" : ""}`} points={path(r)} />)}
@@ -577,11 +638,12 @@ export function Stage({
                 {room.map((p, i) => (
                   <Knob key={i} at={S(p)} on={i === corner} first={byHand && i === 0 && room.length >= 3} onPointerDown={dragCorner(i)} />
                 ))}
-                {typedWall && typed && <TypedBox draft={typedWall} typed={typed} v={{ scale: view.k / mm, tx: view.x, ty: view.y }} />}
+                {typedWall && typed && to && <TypedBox draft={typedWall} typed={typed} v={{ scale: view.k / mm, tx: S(to).x - to.x * view.k, ty: S(to).y - to.y * view.k }} />}
                 {mmPerUnit && <Lengths room={outlined || !to ? room : [...room, to]} open={!outlined} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}
               </>
             )}
           </svg>
+          {!grid && placed && prefs.showGrid && <div className="fp-grid paper" style={{ backgroundSize: `${DOTS_MM * paperPx}px ${DOTS_MM * paperPx}px`, backgroundPosition: `${-INSIDE_MM * paperPx}px ${-INSIDE_MM * paperPx}px` }} />}
           {step === "openings" && walls.picked !== null && mmPerUnit && back && (
             <LengthBox key={walls.picked} a={S(back[3])} b={S(back[2])} size={size}>
               {children}
@@ -594,6 +656,7 @@ export function Stage({
           )}
         </>
       )}
+      {view && step === "lines" && offers?.rooms.map((r, i) => <RoomButton key={i} wide={sideways(r, middles[i]!) * view.k > ROOM_BTN_PX} at={S(middles[i]!)} on={offers.picked.includes(i)} onHover={(on) => setHoverRoom(on ? i : null)} onClick={() => (lines.letGo(), offers.pick(i))} />)}
       {view && above && above.over.length > 0 && <Above over={above.over.map(S)} by={step === "openings" ? 6 * GAP : 2 * GAP} size={size}>{above.children}</Above>}
       {desk && createPortal(tools, desk)}
       {looking && (
@@ -611,6 +674,39 @@ const Knob = ({ at, first, on, onPointerDown }: { at: Point; first?: boolean; /*
     <circle className="fp-knob" cx={at.x} cy={at.y} r={first || on ? 7 : 5} />
   </g>
 );
+
+/** How far it is from a point in a room to the nearest wall on its left or right. */
+const sideways = (room: Point[], p: Point) =>
+  Math.min(
+    ...room.flatMap((a, i) => {
+      const b = room[(i + 1) % room.length]!;
+      return a.y > p.y !== b.y > p.y ? [Math.abs(a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) - p.x)] : [];
+    }),
+  );
+/** Half of what "Use this room" takes on the screen. */
+const ROOM_BTN_PX = 62;
+/** In the middle of a room Rigg found: one press adds it, another takes it out again. A small room has the plus only. */
+function RoomButton({ wide, at, on, onHover, onClick }: { wide: boolean; at: Point; on: boolean; onHover: (on: boolean) => void; onClick: () => void }) {
+  const label = on ? "Added" : "Use this room";
+  return (
+    <button
+      type="button"
+      className={`btn fp-use${on ? " on" : ""}${wide ? "" : " small"}`}
+      style={{ left: at.x, top: at.y }}
+      aria-pressed={on}
+      aria-label={wide ? undefined : label}
+      title={on ? "Added. Click to take it out again" : "Use this room. Click others to add them"}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onPointerEnter={() => onHover(true)}
+      onPointerLeave={() => onHover(false)}
+      onClick={onClick}
+    >
+      <Icon name={on ? "check" : "plus"} size="sm" />
+      {wide && label}
+    </button>
+  );
+}
 
 /** Right above what it is about, or just inside its top when that is at the edge of the sheet. */
 function Above({ over, by, size, children }: { over: Point[]; /** How far above it: clear of what is written there. */ by: number; size: { w: number; h: number }; children: ReactNode }) {

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { planOfPart, SHEET_SIZES, type PackageContent, type PackagePart, type SheetDim, type SheetDimEnd } from "@signal/core";
 import { dimsSvg, elevationFrame, elevationLayout, planDims, wallDims, type DimSheet, type Pt } from "@signal/report";
-import { palette } from "@signal/tokens";
+import { colors, palette } from "@signal/tokens";
 import { PX_PER_MM } from "../ui/PageView";
 import { toast } from "../ui/Toast";
 import { dimEnd, placeDim, type Snapped } from "./dimSnap";
@@ -15,12 +16,18 @@ import type { useWallPlacing } from "./useWallPlacing";
  * them and pressing Delete, so there is no eraser.
  */
 
-export type SheetTool = "select" | "dim";
+export type SheetTool = "select" | "dim" | "note";
 /** A press that moves less than this is a click. */
 const HOLD_PX = 4;
 const AZURE = palette.azure[600];
 
+/** How far apart the dots of a sheet's grid are, on paper. */
+export const DOTS_MM = 10;
 export const TOOLS_CSS =
+  // The dot grid: over the drawings, but darkening nothing that is drawn already.
+  // A plan's space above the title block has them too while it waits for the legend.
+  `.dots .fig:not(.text)::after{inset:0;}.dots .frame:has(>.fig.full):not(:has(>.legend))::before{inset:0 0 19mm;}.dots .frame:has(>.fig.full):not(:has(>.legend))>.fig::after{display:none;}` +
+  `.dots .fig:not(.text)::after,.dots .frame:has(>.fig.full):not(:has(>.legend))::before{content:"";position:absolute;z-index:1;pointer-events:none;mix-blend-mode:multiply;background:radial-gradient(${colors("light")["site-dot"]} 0.6mm,transparent 0.7mm) 0 0/${DOTS_MM}mm ${DOTS_MM}mm;}` +
   `.selecting .sh-dim{cursor:move;}.selecting .sh-dim:hover :is(.sh-line),.sh-dim.on .sh-line,.sh-ghost .sh-line{stroke:${AZURE};}.sh-dim.on text,.sh-ghost text{fill:${AZURE};}` +
   `.sh-dim.lifted{visibility:hidden;}.sh-ghost{pointer-events:none;}.sh-ghost :is(.sh-spot,.sh-along){fill:none;stroke:${AZURE};}.sh-ghost .sh-spot.exact{fill:${AZURE};}` +
   `.dimming .fig>svg,.dimming .fig>svg *{cursor:crosshair !important;}`;
@@ -89,7 +96,7 @@ export function useSheetTools({
     const { paper, unit } = content.doc;
     let dims: DimSheet;
     let wide: number;
-    if (part.kind === "floor" || part.kind === "ceiling") {
+    if (part.kind === "floor" || part.kind === "page" || part.kind === "ceiling") {
       const s = placing.sheetOf(id);
       if (!s) return null;
       [dims, wide] = [planDims(s.plan, s.frame, s.devices?.placed ?? [], s.layer), s.space.width];
@@ -149,9 +156,10 @@ export function useSheetTools({
   const endDrag = (drop: boolean) => {
     const d = drag.current;
     drag.current = null;
+    // Drawn again before the one that was dragged goes.
+    if (d && drop && d.off !== undefined) flushSync(() => onDims(d.part, (dims) => dims.map((x, i) => (i === d.i ? { ...x, off: d.off! } : x))));
     clearGhost();
     lifted(d, false);
-    if (d && drop && d.off !== undefined) onDims(d.part, (dims) => dims.map((x, i) => (i === d.i ? { ...x, off: d.off! } : x)));
   };
   const lifted = (d: PickedDim | null, yes: boolean) => d && els(d).forEach((g) => g.classList.toggle("lifted", yes));
   const els = (d: PickedDim) => [...(frame.current?.contentDocument?.querySelectorAll<SVGGElement>(".sh-dim") ?? [])].filter((g) => g.dataset.dim === String(d.i) && !g.closest(".sh-ghost") && g.closest<HTMLElement>(".page")?.dataset.block === d.part);
@@ -170,7 +178,8 @@ export function useSheetTools({
     restore: (part, d) => onDims(part, (dims) => [...dims, d]),
     /** Whether the press was for a tool, and not for what is under it. */
     down: (e) => {
-      if (!on || e.button !== 0) return false;
+      // Notes have presses of their own (useSheetNotes).
+      if (!on || e.button !== 0 || tool === "note") return false;
       const t = e.target as Element;
       const g = t.closest?.<SVGGElement>(".sh-dim");
       const i = Number(g?.dataset.dim);
@@ -190,7 +199,7 @@ export function useSheetTools({
       if (draft && (draft.part !== s.part.id || draft.page !== s.page)) stop();
       else if (draft?.b) {
         const made = drafted(s, draft, p, e.metaKey || e.ctrlKey);
-        if (made) onDims(s.part.id, (dims) => [...dims, made]);
+        if (made) flushSync(() => onDims(s.part.id, (dims) => [...dims, made]));
         stop();
         return true;
       } else if (draft) {
@@ -210,7 +219,7 @@ export function useSheetTools({
         if (!s || !was) return;
         const p = s.at(e);
         if (d.off === undefined && Math.hypot(p.x - d.from.x, p.y - d.from.y) * s.px < HOLD_PX) return;
-        const to = placeDim(s.dims, was.a, was.b, p, e.metaKey || e.ctrlKey ? [] : dimsOf(s.part).filter((x, i) => i !== d.i && x.wall === s.dims.wall), { way: was.way });
+        const to = placeDim(s.dims, was.a, was.b, p, e.metaKey || e.ctrlKey ? [] : dimsOf(s.part).filter((x, i) => i !== d.i && x.wall === s.dims.wall), was);
         if (!to) return;
         d.off = to.off;
         lifted(d, true);
@@ -255,6 +264,7 @@ export function useSheetTools({
       else if (dim && (key === "delete" || key === "backspace")) remove(dim.part, dim.i);
       else if (key === "v") choose("select");
       else if (key === "d") choose("dim");
+      else if (key === "t" && content?.notes) choose("note");
       else return false;
       e.preventDefault();
       return true;
@@ -311,6 +321,6 @@ export function useSheetTools({
     [mark],
   );
 
-  const hint = tool !== "dim" ? "" : !draft ? "Click the first point" : !draft.b ? "Click the second point" : "Click where the line goes";
-  return { tool, choose, hint, onKey: (e: KeyboardEvent) => act.current.onKey(e), onDraw };
+  const hint = tool === "note" ? "Click where the note goes" : tool !== "dim" ? "" : !draft ? "Click the first point" : !draft.b ? "Click the second point" : "Click where the line goes";
+  return { tool, choose, unpick: () => setDim(null), hint, onKey: (e: KeyboardEvent) => act.current.onKey(e), onDraw };
 }

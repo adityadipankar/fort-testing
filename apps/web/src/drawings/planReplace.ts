@@ -1,4 +1,5 @@
-import { carryDims, lineUp, wallsDrawn, type FloorPlan, type PlanPicture, type Point } from "@signal/core";
+import { carryDims, lineUp, normaliseDeg, wallsDrawn, type FloorPlan, type PlanPicture, type Point } from "@signal/core";
+import { swing } from "@signal/report";
 import { cropAround, type Crop } from "./crop";
 import type { PlanPage } from "./planFile";
 
@@ -54,6 +55,9 @@ export function carriedOver(old: FloorPlan, moved: Moved, page: Size, mmPerUnit:
   const [w, h] = [(crop.width * moved.scale) / 2, (crop.height * moved.scale) / 2];
   // The page may have grown to one side: the lines stay where they are on the sheet, not the page.
   const put = to({ x: old.width / 2, y: old.height / 2 });
+  // Turned by hand, it stays as it was turned, whichever way up the new file is.
+  const angle = old.angle ? normaliseDeg(old.angle - moved.deg) || undefined : undefined;
+  const by = swing({ x: page.width / 2 - put.x, y: page.height / 2 - put.y }, angle);
   return {
     crop: cropShape ? box(cropShape) : all ? wholePage : box([{ x: mid.x - w, y: mid.y - h }, { x: mid.x + w, y: mid.y + h }]),
     cropShape,
@@ -63,7 +67,8 @@ export function carriedOver(old: FloorPlan, moved: Moved, page: Size, mmPerUnit:
     measure: old.measure?.map(to),
     placed: old.placed?.map((p) => ({ ...p, ...to(p), angle: ((((p.angle + moved.deg) % 360) + 540) % 360) - 180 })),
     dims: carryDims(old.dims, to, moved.deg),
-    sheet: old.sheet && { ...old.sheet, x: old.sheet.x + ((page.width / 2 - put.x) * mmPerUnit) / old.sheet.scale, y: old.sheet.y + ((page.height / 2 - put.y) * mmPerUnit) / old.sheet.scale },
+    sheet: old.sheet && { ...old.sheet, x: old.sheet.x + (by.x * mmPerUnit) / old.sheet.scale, y: old.sheet.y + (by.y * mmPerUnit) / old.sheet.scale },
+    angle,
   };
 }
 

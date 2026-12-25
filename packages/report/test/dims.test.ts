@@ -74,3 +74,18 @@ describe("dimensions on a wall", () => {
     expect(dimText({ a: { x: -1, y: 1, on: "wall" }, b: { x: 1, y: 1, on: "wall" }, way: "x", off: 0 }, s, "mm")).toBe("Not set");
   });
 });
+
+describe("dimensions on a turned plan", () => {
+  it("turn with it, and still say the same", () => {
+    const d: SheetDim = { a: { x: 100, y: 100 }, b: { x: 700, y: 300 }, way: "x", off: -8 };
+    const c = content(box, [d]);
+    const plan = { ...c.doc.parts[0]!.plan!, angle: 30 };
+    const sheet = planDims(plan, planSheet(plan, "o", c).frame, []);
+    expect(dimText(d, sheet, "mm")).toBe("6000 mm");
+    const l = dimLine(d, sheet)!;
+    expect((Math.atan2(l.q.y - l.p.y, l.q.x - l.p.x) * 180) / Math.PI).toBeCloseTo(30);
+    // Put there when it was turned, it is level until the plan turns on.
+    const later = dimLine({ ...d, turn: -30 }, sheet)!;
+    expect(later.q.y).toBeCloseTo(later.p.y);
+  });
+});

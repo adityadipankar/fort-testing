@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FloorPlan, PackageDoc, packageContent, placeOnPlan, Product, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
-import { outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
+import { floorPlanSvg, frameBox, planInPlace, planTurned, roomSize, outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: `Name ${id}`, objectType, placement: { kind: "room" as const }, ...x });
@@ -59,6 +59,29 @@ describe("the rooms around the one the sheet is for", () => {
     expect(faded({ room: [] })).toBeUndefined();
     expect(faded({ clean: true })).toBeUndefined();
     expect(faded({}, { fades: undefined })).toBeUndefined();
+  });
+  it("are gray, and the space shown around the room goes to nothing at its edge", () => {
+    const drawn = (change: Partial<FloorPlan> = {}, more: Partial<PackageContent> = {}) => {
+      const c = { ...content(), ...more };
+      c.doc.parts[0]!.plan = { ...c.doc.parts[0]!.plan!, ...change };
+      return sheet(c);
+    };
+    const around = 1200 / plan.mmPerUnit;
+    /** How much of the drawing shows at each step, from the edge in to the walls. */
+    const shown = (html: string) => {
+      let veil = 1;
+      return [...html.matchAll(/stroke-opacity="([\d.]+)" stroke-width/g)].map((m) => 1 - (veil *= 1 - Number(m[1])));
+    };
+    expect(drawn()).toContain("mix-blend-mode:saturation");
+    expect(drawn({}, { softens: undefined })).not.toContain("mix-blend-mode");
+    expect(drawn({ around }, { softens: undefined })).not.toContain("mix-blend-mode");
+    const steps = shown(drawn({ around, aroundFade: 20, fade: 100 }));
+    expect(steps[0]).toBeLessThan(0.05);
+    expect(steps.at(-1)).toBeGreaterThan(0.75);
+    expect(steps.every((v, i) => !i || v > steps[i - 1]!)).toBe(true);
+    expect(Math.max(...shown(drawn({ around, aroundFade: 100 })))).toBe(0);
+    // Up to its walls only, there is nothing to go to nothing.
+    expect(shown(drawn({ around: 0 }))).toEqual([]);
   });
 });
 
@@ -162,20 +185,37 @@ describe("devices on a floor plan sheet", () => {
 
   it("keeps the plan where it is while devices are placed", () => {
     const at = (c: PackageContent) => planSheet(c.doc.parts[0]!.plan!, "o", c).frame;
-    expect(at(content([["tv", 420, 105]]))).toEqual(at(content()));
+    expect(at(content([["tv", 420, 105]]))).toEqual(at(content([["tv", 420, 105], ["fb", 400, 300]])));
     // The space for the drawing on the page is the one it was laid out in.
     const c = content([["tv", 420, 105]]);
     const { space } = planSheet(c.doc.parts[0]!.plan!, "o", c);
-    const bottom = Number(/class="fig" style="bottom:([\d.]+)mm/.exec(sheet(c))![1]);
-    expect(SHEET_SIZES.A3.heightMm - 14 - 5 - bottom).toBeCloseTo(space.height, 6);
+    const bottom = Number(/class="fig full" style="bottom:([\d.]+)mm/.exec(sheet(c))![1]);
+    expect(SHEET_SIZES.A3.heightMm - 14 - bottom).toBeCloseTo(space.height, 6);
   });
 
   it("leaves a package issued before devices were on plans as it was", () => {
-    const { sizes: _, ...before } = content([["tv", 420, 105]]);
+    const { sizes: _, fills: _f, ...before } = content([["tv", 420, 105]]);
     const html = sheet(before);
     expect(html).not.toContain("fp-device");
     expect(html).not.toContain('class="legend');
     expect(planSheet(before.doc.parts[0]!.plan!, "o", before).space).toEqual(sheetDrawingArea({ paper: "A3" }));
+  });
+
+  it("fills the sheet from its frame to the title block, less the legend once something is on it", () => {
+    const at = (c: PackageContent, change: Partial<FloorPlan> = {}) => planSheet({ ...c.doc.parts[0]!.plan!, ...change }, "o", c);
+    const { space, legend, frame } = at(content(), { unscaled: true });
+    expect(space).toEqual({ width: SHEET_SIZES.A3.widthMm - 14, height: SHEET_SIZES.A3.heightMm - 14 - 19 });
+    expect(legend).toBeUndefined();
+    expect(frame.height).toBeCloseTo(space.height);
+    expect(sheet(content())).toContain('class="fig full" style="bottom:19mm"');
+    expect(at(content([["tv", 420, 105]])).space.height).toBeLessThan(space.height);
+    // To scale, it is the largest standard scale that fits.
+    expect(at(content()).frame.scaleLabel).toBe("1:50");
+    // One that was put somewhere stays there when the legend comes.
+    const put = planOnSheet(plan, at(content()).kept, { x: 12, y: 34 }, 100).sheet;
+    for (const c of [content(), content([["tv", 420, 105]])]) expect(at(c, { sheet: put }).frame).toMatchObject({ x: 12, y: 34 });
+    const { fills: _, ...before } = content();
+    expect(at(before, { unscaled: true }).space.width).toBe(SHEET_SIZES.A3.widthMm - 24);
   });
 
   it("draws the room's outline, except on packages issued before it was", () => {
@@ -251,10 +291,90 @@ describe("several rooms as one drawing, and one without a scale", () => {
     const [, id] = /<mask id="([^"]+)"/.exec(html)!;
     expect(html).toContain(`mask="url(#${id})"`);
   });
+  it("shows as much around the rooms as was set, whatever their walls", () => {
+    const { html } = drawn({ moreRooms, around: 40 });
+    // Up to 400 mm from the outline, at 1:50: 5 mm of paper on either side of its 150 mm walls.
+    expect(html).toContain('stroke-opacity="0.0125" stroke-width="10"');
+    expect(drawn({ moreRooms }).html).not.toContain('stroke="black"');
+  });
   it("isn't drawn afresh, as a trace has one room", () => expect(drawn({ moreRooms, clean: true }).html).not.toContain("fp-clean"));
   it("says it isn't to scale, and writes no lengths", () => {
     const { html, plan } = drawn({ unscaled: true, clean: true });
     expect(planFrame(plan, { width: 380, height: 240 }, "mm").scaleLabel).toBe("Not to scale");
     expect(html).toContain('<g class="fp-lengths" pointer-events="none"></g>');
+  });
+});
+
+describe("a room that stays where it is", () => {
+  const plan = FloorPlan.parse({ key: "k", width: 1000, height: 800, crop: { x: 180, y: 80, width: 640, height: 440 }, mmPerUnit: 10, unscaled: true, room: [{ x: 200, y: 100 }, { x: 800, y: 100 }, { x: 800, y: 500 }, { x: 200, y: 500 }] });
+  const of = (p: FloorPlan) => {
+    const doc = PackageDoc.parse({ unit: "m", parts: [{ id: "f", kind: "floor", optionId: "o", plan: p }] });
+    return { doc, project: { name: "", client: "", site: "" }, companyName: "", flowmaps: {}, sizes: true, outlines: true, fades: true, fills: true, lengths: true };
+  };
+  const corner = (p: FloorPlan) => planToPaper(p, planSheet(p, "o", of(p)).frame, { x: 200, y: 100 });
+  const far = (p: FloorPlan) => planToPaper(p, planSheet(p, "o", of(p)).frame, { x: 800, y: 500 });
+  const svg = (p: FloorPlan) => floorPlanSvg(p, planSheet(p, "o", of(p)).space, "m", "k", [], of(p));
+
+  it("has its trace and its scale exactly where it was drawn", () => {
+    for (const was of [plan, { ...plan, sheet: { scale: 73.4, x: 12, y: -8 } }]) {
+      const s = planSheet(was, "o", of(was));
+      for (const now of [{ ...was, clean: true, sheet: planInPlace(was, s) }, { ...was, unscaled: undefined, mmPerUnit: 13.7, sheet: planInPlace(was, s, 13.7) }]) {
+        for (const at of [corner, far]) {
+          expect(at(now).x).toBeCloseTo(at(was).x, 6);
+          expect(at(now).y).toBeCloseTo(at(was).y, 6);
+        }
+      }
+    }
+  });
+  it("tells its walls' lengths and its size once it has a scale", () => {
+    const scaled = { ...plan, unscaled: undefined };
+    expect(roomSize(plan)).toBeNull();
+    expect(roomSize(scaled)).toEqual({ widthMm: 6000, depthMm: 4000 });
+    const count = (p: FloorPlan) => svg(p).split("fp-lengths")[1]?.split("</g>")[0]!.match(/<text/g)?.length ?? 0;
+    expect(count(scaled)).toBe(4);
+    expect(count({ ...scaled, clean: true })).toBe(4);
+    expect(count(plan)).toBe(0);
+    expect(count({ ...scaled, lengths: false })).toBe(0);
+    expect(count({ ...scaled, clean: true, lengths: false })).toBe(0);
+  });
+});
+
+describe("a floor plan turned on its sheet", () => {
+  const space = { width: 380, height: 240 };
+  const sheetOf = (p: FloorPlan) => ({ frame: planFrame(p, space, "mm"), kept: space });
+  const put = planOnSheet(plan, space, { x: 100, y: 60 }, 100);
+  const turned = planTurned(put, sheetOf(put), 30);
+  const [was, now] = [planFrame(put, space, "mm"), planFrame(turned, space, "mm")];
+  const near = (a: { x: number; y: number }, b: { x: number; y: number }) => (expect(a.x).toBeCloseTo(b.x, 6), expect(a.y).toBeCloseTo(b.y, 6));
+
+  it("turns around the middle of what is shown, to the same scale", () => {
+    expect(now).toMatchObject({ angle: 30, perUnit: was.perUnit, scaleLabel: was.scaleLabel });
+    near(planToPaper(turned, now, { x: 500, y: 400 }), planToPaper(put, was, { x: 500, y: 400 }));
+    // Clockwise: what was to the right goes down.
+    near(planToPaper(turned, now, { x: 1000, y: 400 }), { x: 150 + 50 * Math.cos(Math.PI / 6), y: 100 + 25 });
+    near(paperToPlan(turned, now, planToPaper(turned, now, { x: 123, y: 456 })), { x: 123, y: 456 });
+  });
+  it("comes back to where it was, with nothing left of the turn", () => {
+    const back = planTurned(turned, sheetOf(turned), 0);
+    expect(back).not.toHaveProperty("angle");
+    near(planFrame(back, space, "mm"), was);
+  });
+  it("stays where it is with a new crop, or drawn afresh", () => {
+    const at = planToPaper(turned, now, { x: 300, y: 200 });
+    for (const next of [{ ...turned, crop: { x: 50, y: 50, width: 700, height: 500 } }, { ...turned, clean: true }]) near(planToPaper(next, planFrame(next, space, "mm"), { x: 300, y: 200 }), at);
+  });
+  it("fits the sheet as it is turned", () => {
+    const upright = planFrame({ ...plan, angle: 90 }, space, "mm");
+    const box = frameBox(upright);
+    expect(box.height).toBeCloseTo(upright.width);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(space.height);
+  });
+  it("turns the drawing as a whole, and keeps what is written on it readable", () => {
+    const svg = floorPlanSvg(planTurned(put, sheetOf(put), 180), space, "mm", "x.svg", [], { outlines: true, lengths: true });
+    expect(svg).toContain('<g class="fp-drawing" transform="rotate(180 150 100)">');
+    const angles = [...svg.matchAll(/<text transform="[^"]*rotate\(([-\d.]+)\)/g)].map((m) => Number(m[1]));
+    expect(angles).toHaveLength(4);
+    expect(angles.every((a) => a >= -90.1 && a < 90)).toBe(true);
   });
 });

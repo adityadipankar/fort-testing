@@ -42,11 +42,12 @@ export const DEFAULT_SHEET_SIZE: SheetSize = "A3";
 
 /**
  * What a part of a package draws, in the order a new package has them. Each
- * kind has its own hundred, "AV-301" being the first elevation, so a sheet
+ * kind has its own hundred (added drawing pages count on from the floor plans), "AV-301" being the first elevation, so a sheet
  * number is never taken for a device tag. 0 is the cover.
  */
 export const PACKAGE_PARTS = [
   { kind: "floor", label: "Floor plan", hundred: 1 },
+  { kind: "page", label: "Drawing page", hundred: 1 },
   { kind: "ceiling", label: "Ceiling plan", hundred: 2 },
   { kind: "elevations", label: "Wall elevations", hundred: 3 },
   { kind: "flowmap", label: "Signal flow", hundred: 4 },
@@ -58,8 +59,8 @@ export const PACKAGE_PARTS = [
 ] as const;
 export type PackagePartKind = (typeof PACKAGE_PARTS)[number]["kind"];
 const PART_KINDS = PACKAGE_PARTS.map((p) => p.kind) as [PackagePartKind, ...PackagePartKind[]];
-/** The parts a flowmap has by itself. A floor plan comes from a file instead, and the ceiling plan is drawn on it. */
-export const FLOWMAP_PARTS = PACKAGE_PARTS.filter((p) => p.kind !== "floor" && p.kind !== "ceiling");
+/** The parts a flowmap has by itself. A floor plan and an added page come from a file instead, and the ceiling plan is drawn on the floor plan. */
+export const FLOWMAP_PARTS = PACKAGE_PARTS.filter((p) => p.kind !== "floor" && p.kind !== "page" && p.kind !== "ceiling");
 export const sheetNumber = (hundred: number, n: number): string => `AV-${hundred}${String(n).padStart(2, "0")}`;
 export const packagePart = (kind: PackagePartKind) => PACKAGE_PARTS.find((p) => p.kind === kind)!;
 
@@ -114,6 +115,8 @@ export const FloorPlan = z.object({
    * leaves the lines where they are. Absent, it fits the sheet, in the middle.
    */
   sheet: z.object({ scale: z.number().min(1).max(100_000), x: at, y: at }).optional(),
+  /** How far it is turned on its sheet (Aditya, 2026-12-25), in degrees clockwise. Everything on it is still kept as it is on the page, so the elevations don't change. */
+  angle: z.number().min(0).lt(360).optional(),
   /** Real millimetres to one unit. */
   mmPerUnit: size,
   /** Nobody has said how long anything on it is: `mmPerUnit` is a guess, so no length may be taken from it. */
@@ -130,10 +133,16 @@ export const FloorPlan = z.object({
   walls: z.array(z.number().positive().max(1_000_000).nullable()).max(500).optional(),
   /** Doors, windows and gaps in the room's walls. */
   openings: z.array(PlanOpening).max(200).optional(),
+  /** How much of the drawing shows around the room, from its outline out, in the file's units. Absent, that is its walls. */
+  around: z.number().min(0).max(1_000_000).optional(),
   /** How far what is outside the room fades, from 0, not at all, to 100, gone. */
   fade: z.number().min(0).max(100).optional(),
+  /** The same for the space shown around the room (`around`), right beside its walls: from there it goes to nothing at the edge of that space. */
+  aroundFade: z.number().min(0).max(100).optional(),
   /** Draw the room afresh from its corners, in place of the architect's drawing, which is kept. */
   clean: z.boolean().optional(),
+  /** Each wall's length is beside it, once there is a scale. False hides them. */
+  lengths: z.boolean().optional(),
   /** Which way of the drawing the front wall is: 0 up, 1 right, 2 down, 3 left. Absent until a device tells, or someone does (planPlaces.ts). */
   front: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
   /**
@@ -148,16 +157,40 @@ export const FloorPlan = z.object({
 export type FloorPlan = z.infer<typeof FloorPlan>;
 /** The rooms next door stay in sight, but clearly aren't the room the sheet is about. */
 export const DEFAULT_FADE = 65;
+export const DEFAULT_AROUND_FADE = 20;
+
+/**
+ * A note in a box, put anywhere on a sheet (Aditya, 2026-12-25), such as to
+ * say what changed since the last issue. Its place and
+ * width are shares of the sheet, and its text grows with it, so it looks the
+ * same on any paper size.
+ */
+export const SheetNote = z.object({
+  id,
+  /** Which of its part's sheets it is on, from 0. */
+  page: z.number().int().min(0).max(500),
+  /** Its top left corner, from 0 to 1 across the sheet and down it. */
+  x: z.number().finite().min(0).max(1),
+  y: z.number().finite().min(0).max(1),
+  width: z.number().finite().min(0.01).max(1),
+  text: z.string().min(1).max(4000),
+});
+export type SheetNote = z.infer<typeof SheetNote>;
+/** A new one's width. */
+export const NOTE_WIDTH = 0.2;
 
 /** One part: a flowmap's sheets of one kind. It can take several sheets, one a wall for elevations. */
 export const PackagePart = z.object({
   id,
   kind: z.enum(PART_KINDS),
   optionId: id,
-  /** On a floor plan part, once someone has added the plan. On a ceiling plan, a page of its own in place of the room's floor plan (`planOfPart`). */
+  /** On an added page: what its drawing is called, for the title block. A room can have any number of these. */
+  name: z.string().max(120).optional(),
+  /** On a floor plan or an added page, once someone has put a file on it. On a ceiling plan, a page of its own in place of the room's floor plan (`planOfPart`). */
   plan: FloorPlan.optional(),
   /** On elevations: the dimensions put on the walls by hand. A floor plan's are with the plan. */
   dims: z.array(SheetDim).max(500).optional(),
+  notes: z.array(SheetNote).max(200).optional(),
 });
 export type PackagePart = z.infer<typeof PackagePart>;
 
@@ -172,8 +205,20 @@ export const PackageDoc = z.object({
   floors: z.boolean().optional(),
   /** The same for its ceiling plan. */
   ceilings: z.boolean().optional(),
+  /** On the cover and the sheets of its index. Any other sheet's are with its part. */
+  notes: z.array(SheetNote).max(200).optional(),
 });
 export type PackageDoc = z.infer<typeof PackageDoc>;
+
+/** The package with a part's notes changed, or the cover's when `part` is null. */
+export function withNotes(doc: PackageDoc, part: string | null, change: (notes: SheetNote[]) => SheetNote[]): PackageDoc {
+  const put = <T extends { notes?: SheetNote[] }>(on: T): T => {
+    const { notes, ...rest } = on;
+    const next = change(notes ?? []);
+    return (next.length ? { ...rest, notes: next } : rest) as T;
+  };
+  return part === null ? put(doc) : { ...doc, parts: doc.parts.map((p) => (p.id === part ? put(p) : p)) };
+}
 
 /** What an issue is for. */
 export const ISSUE_PURPOSES = [
@@ -222,8 +267,18 @@ export interface PackageContent {
   outlines?: boolean;
   /** What is outside the room fades on its floor plan. The same goes for packages issued before. */
   fades?: boolean;
+  /** What is outside the room is gray, and the space around it goes to nothing at its edge. The same goes for packages issued before. */
+  softens?: boolean;
+  /** Floor plans fill their sheet, up to its frame and the title block. The same goes for packages issued before. */
+  fills?: boolean;
+  /** Each wall's length is on the architect's drawing too. The same goes for packages issued before. */
+  lengths?: boolean;
   /** Ceiling plans can be kept: an earlier server would turn a package with one away. */
   ceilings?: boolean;
+  /** Drawing pages can be added. The same goes for an earlier server. */
+  pages?: boolean;
+  /** Notes can be put on the sheets. The same goes for an earlier server, which would drop them. */
+  notes?: boolean;
 }
 
 /**
@@ -277,7 +332,12 @@ export function packageContent(src: PackageSource): PackageContent {
     sizes: true,
     outlines: true,
     fades: true,
+    softens: true,
+    fills: true,
+    lengths: true,
     ceilings: true,
+    pages: true,
+    notes: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),
   };
@@ -318,6 +378,9 @@ export function withCeilingParts(doc: PackageDoc, newId: (prefix: string) => str
   const lacking = doc.parts.filter((p) => p.kind === "floor" && !has.has(p.optionId)).map((p) => p.optionId);
   return { ...doc, ceilings: true, parts: insertParts(doc.parts, packageParts(lacking, newId, ["ceiling"])) };
 }
+
+/** What a part's drawing is called: an added page goes by the name it was given. */
+export const partLabel = (part: Pick<PackagePart, "kind" | "name">): string => (part.kind === "page" && part.name?.trim()) || packagePart(part.kind).label;
 
 /** The floor plan part a ceiling plan is drawn on, while it has no page of its own. */
 const floorUnder = (doc: PackageDoc, part: PackagePart) => (part.kind === "ceiling" && !part.plan ? doc.parts.find((p) => p.kind === "floor" && p.optionId === part.optionId && p.plan) : undefined);

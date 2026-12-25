@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { designLookup, formatRotation, landing, normaliseDeg, placeOnPlan, planOfPart, prunePlan, SHEET_SIZES, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanLayer, type PlanSpot, type SnapGuide } from "@signal/core";
-import { paperToPlan, planOutline, planSheet, planToPaper } from "@signal/report";
+import { flushSync } from "react-dom";
+import { designLookup, formatRotation, landing, normaliseDeg, placeOnPlan, planOfPart, prunePlan, SHEET_SIZES, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type FloorPlan, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanLayer, type PlanSpot, type SnapGuide } from "@signal/core";
+import { floorPlanSvg, paperToPlan, planOutline, planSheet, planToPaper, swing } from "@signal/report";
 import { palette, print } from "@signal/tokens";
 import { PX_PER_MM } from "../ui/PageView";
 import { rotateCursor } from "../ui/rotateCursor";
@@ -101,7 +102,10 @@ export function usePlanPlacing({
       const plan = content && part && planOfPart(content.doc, part);
       if (!content || !plan || !f) return null;
       const layer: PlanLayer = part.kind === "ceiling" ? "ceiling" : "floor";
-      return { part, plan, layer, design: f.design, team: content.deviceTypes, unit: content.doc.unit, ...planSheet(plan, part.optionId, content, layer) };
+      const sheet = planSheet(plan, part.optionId, content, part.kind === "page" ? "page" : layer);
+      /** The sheet's drawing with the plan changed to this. */
+      const draw = (to: FloorPlan) => floorPlanSvg(to, sheet.space, content.doc.unit, to.key, sheet.devices?.placed, content, sheet.below, layer);
+      return { part, plan, layer, design: f.design, team: content.deviceTypes, unit: content.doc.unit, ...sheet, draw };
     },
     [content],
   );
@@ -147,7 +151,7 @@ export function usePlanPlacing({
     const b = drawingBox(s);
     if (!svg || !b) return;
     const c = planToPaper(s.plan, s.frame, d);
-    const angle = turning?.to ?? d.angle;
+    const angle = (turning?.to ?? d.angle) + (s.frame.angle ?? 0);
     const half = (mm: number) => Math.max(RING_MIN_PX, ((mm / s.plan.mmPerUnit) * s.frame.perUnit * b.px) / 2 + RING_GAP_PX);
     const [w, h] = [half(d.size.widthMm), half(d.size.depthMm)];
     const corners = [[1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y], i) => {
@@ -189,11 +193,12 @@ export function usePlanPlacing({
     const t = spin.current;
     spin.current = null;
     if (!t) return;
+    const s = sheetOf(t.part);
+    // Drawn again before what was dragged goes, so it doesn't show where it came from in between.
+    if (s && drop && t.moved && t.to !== t.from) flushSync(() => commit(s, turnOnPlan(s, t.key, t.to)));
     clearGhost();
     lifted(t.part, t.key, false);
     svgOf(t.part)?.style.removeProperty("cursor");
-    const s = sheetOf(t.part);
-    if (s && drop && t.moved && t.to !== t.from) commit(s, turnOnPlan(s, t.key, t.to));
     mark();
   };
   /** On the ceiling no wall takes hold of a device. */
@@ -215,7 +220,7 @@ export function usePlanPlacing({
     const px = drawingBox(s)?.px;
     if (!px) return { to, guides: [] };
     const mm = s.frame.perUnit / s.plan.mmPerUnit;
-    const boxOf = (at: PlanSpot, size: DeviceSize) => turnedBox(planToPaper(s.plan, s.frame, at), size.widthMm * mm, size.depthMm * mm, at.angle);
+    const boxOf = (at: PlanSpot, size: DeviceSize) => turnedBox(planToPaper(s.plan, s.frame, at), size.widthMm * mm, size.depthMm * mm, at.angle + (s.frame.angle ?? 0));
     const corners = s.plan.room.length >= 3 ? s.plan.room.map((p) => planToPaper(s.plan, s.frame, p)) : [];
     const [xs, ys] = [corners.map((p) => p.x), corners.map((p) => p.y)];
     const [left, top] = [Math.min(...xs), Math.min(...ys)];
@@ -225,14 +230,18 @@ export function usePlanPlacing({
       ...(corners.length ? [{ x: left, y: top, w: Math.max(...xs) - left, h: Math.max(...ys) - top }] : []),
     ];
     const land = landing(s.plan, l.size, to, reach(s));
-    const along = land.edge && { x: Math.abs(land.edge.b.x - land.edge.a.x), y: Math.abs(land.edge.b.y - land.edge.a.y) };
+    const wall = land.edge && swing({ x: land.edge.b.x - land.edge.a.x, y: land.edge.b.y - land.edge.a.y }, s.frame.angle);
+    const along = wall && { x: Math.abs(wall.x), y: Math.abs(wall.y) };
     // Along a wall that isn't square to the sheet there is no lining up.
     const ways = along ? { x: along.y < along.x * SQUARE, y: along.x < along.y * SQUARE } : { ...BOTH };
-    if (held) ways[held] = false;
+    // Held level with the room, which may be turned from the sheet.
+    if (held && s.frame.angle) ways.x = ways.y = false;
+    else if (held) ways[held] = false;
     // The guides are found in screen pixels, which is what "in line" is judged in.
     const scaled = (b: { x: number; y: number; w: number; h: number }) => ({ x: b.x * px, y: b.y * px, w: b.w * px, h: b.h * px });
     const { dx, dy, guides } = lineUp(scaled(boxOf(land, l.size)), others.map(scaled), SNAP_PX, ways);
-    const next = { x: land.x + dx / px / s.frame.perUnit, y: land.y + dy / px / s.frame.perUnit, angle: to.angle };
+    const by = swing({ x: dx / px / s.frame.perUnit, y: dy / px / s.frame.perUnit }, -(s.frame.angle ?? 0));
+    const next = { x: land.x + by.x, y: land.y + by.y, angle: to.angle };
     // The corner of the room, or a wall it comes near, can still have it elsewhere.
     const at = landing(s.plan, l.size, next, reach(s));
     if (!guides.length || at.edge?.a !== land.edge?.a || Math.hypot(at.x - next.x, at.y - next.y) * s.frame.perUnit * px > 0.5) return { to, guides: [] };
@@ -261,12 +270,12 @@ export function usePlanPlacing({
     const l = lift.current;
     lift.current = null;
     setCarried(null);
-    clearGhost();
     taps.reset();
+    const s = l && sheetOf(l.part);
+    if (drop && l?.moved && l.to && s) flushSync(() => put(s, l.key, l.to!));
+    clearGhost();
     if (!l) return;
     lifted(l.part, l.key, false);
-    const s = sheetOf(l.part);
-    if (drop && l.moved && l.to && s) put(s, l.key, l.to);
     mark();
   };
 

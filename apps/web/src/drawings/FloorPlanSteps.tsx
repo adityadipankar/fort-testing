@@ -5,7 +5,7 @@ import { Select } from "../ui/Select";
 import { createPortal } from "react-dom";
 import { cropAround, type Crop } from "./crop";
 import { findRoom, linesPage, measureWalls, openPlanFile, openStoredPlan, MAX_SVG_BYTES, turnedPicture, uploadPackagePlan, type PageFile, type PlanFile, type PlanPage } from "./planFile";
-import { lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
+import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { PlanLayers } from "./PlanLayers";
 import { LengthField, OpeningTools, type PlanWalls } from "./OpeningTools";
 import { PlanLooks } from "./PlanLooks";
@@ -76,7 +76,7 @@ export function FloorPlanSteps({
   /** The room has a floor plan and this file takes its place. */
   replacing?: boolean;
   /** What the sheet is called: a ceiling plan can have a page of its own too. */
-  noun?: "floor plan" | "ceiling plan";
+  noun?: "floor plan" | "ceiling plan" | "drawing";
   /** Where what to do next goes: the settings beside the sheet. */
   panel: HTMLElement | null;
   onClose: () => void;
@@ -262,6 +262,7 @@ export function FloorPlanSteps({
     placed.current = c.placed;
     dims.current = c.dims;
     sheet.current = c.sheet;
+    angle.current = c.angle;
     setClean(!!was.plan.clean && !isCad(file?.name ?? ""));
     setEnds(c.measure ?? []);
     setMeasured(false);
@@ -290,6 +291,7 @@ export function FloorPlanSteps({
     placed.current = undefined;
     dims.current = undefined;
     sheet.current = undefined;
+    angle.current = undefined;
     setEnds([]);
     setBase(null);
     setMeasured(false);
@@ -311,6 +313,7 @@ export function FloorPlanSteps({
   }, [carried]);
   const saysMm = useRef<number | undefined>(undefined);
   const sheet = useRef<FloorPlan["sheet"]>(undefined);
+  const angle = useRef<number | undefined>(undefined);
   /** Start on a page from its own lines, or from the picture of it. */
   const readPage = useCallback(async (p: PlanPage, kept: PageFile | null, asLines: boolean) => {
     const blob = !kept || !asLines ? null : kept.picture ? kept.lines : kept.blob;
@@ -438,8 +441,7 @@ export function FloorPlanSteps({
     setPickedUnit(u);
     rememberLengthUnit(u);
     if (span && known && !measured) return setLength(lengthFieldValue(span * known, u));
-    // A bare number is now in this unit; one typed with its unit is converted to it.
-    if (typed && lengthMm > 0) setLength(u === "ft-in" ? lengthFieldValue(lengthMm, u) : String(+(lengthMm / parseLength("1", u)!).toFixed(3)));
+    setLength(inUnit(length, lengthUnit, u));
   };
   /** The scale before the line at hand: what the file says, or what an earlier line set. */
   const known = base ?? stored?.mmPerUnit ?? says.mmPerUnit ?? null;
@@ -538,7 +540,7 @@ export function FloorPlanSteps({
     setError("");
     const shown = !stored && !cropped && closed ? cropAround(room, mmPerUnit, page) : crop;
     const thick = closed && traced ? await lookAtWalls() : undefined;
-    const rest = { ...(placed.current ? { placed: placed.current } : {}), ...(dims.current ? { dims: dims.current } : {}), ...(carried === "yes" ? { sheet: sheet.current, fade: old?.fade, unlocked: old?.unlocked } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, ...(measured && ends.length === 2 ? { unscaled: undefined } : {}), room: room.length >= 3 ? room : [], walls: thick, openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
+    const rest = { ...(placed.current ? { placed: placed.current } : {}), ...(dims.current ? { dims: dims.current } : {}), ...(carried === "yes" ? { sheet: sheet.current, angle: angle.current, fade: old?.fade, unlocked: old?.unlocked } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, ...(measured && ends.length === 2 ? { unscaled: undefined } : {}), room: room.length >= 3 ? room : [], walls: thick, openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());
