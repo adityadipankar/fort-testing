@@ -257,12 +257,14 @@ export function planCut(plan: Shown, f: PlanFrame): string {
 export function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
   const fade = plan.fade ?? DEFAULT_FADE;
   if (plan.room.length < 3 || !fade) return "";
-  if (plan.around !== undefined) return fadeAround([plan, ...(plan.moreRooms ?? [])].map((r) => r.room.map((p) => planToPaper(plan, f, p))), f, fade, plan.around * f.perUnit);
+  // A hair past the frame, or the drawing would show along its edge.
+  const v = { ...f, x: f.x - 0.1, y: f.y - 0.1, width: f.width + 0.2, height: f.height + 0.2 };
+  if (plan.around !== undefined) return fadeAround([plan, ...(plan.moreRooms ?? [])].map((r) => r.room.map((p) => planToPaper(plan, f, p))), v, fade, plan.around * f.perUnit);
   const rooms = [outerCorners(plan), ...(plan.moreRooms ?? []).map((r) => outerCorners({ ...r, mmPerUnit: plan.mmPerUnit }))].map((r) => r.map((p) => planToPaper(plan, f, p)));
-  if (rooms.length > 1) return fadeAround(rooms, f, fade);
+  if (rooms.length > 1) return fadeAround(rooms, v, fade);
   const kept = ring(rooms[0]!);
   // The room can reach past the crop, where there is nothing to veil: this is cut to the crop.
-  return `<svg class="fp-fade" x="${n2(f.x)}" y="${n2(f.y)}" width="${n2(f.width)}" height="${n2(f.height)}" viewBox="${n2(f.x)} ${n2(f.y)} ${n2(f.width)} ${n2(f.height)}" overflow="hidden" pointer-events="none"><path fill="${P.white}" fill-opacity="${n2(fade / 100)}" fill-rule="evenodd" d="M${n2(f.x)} ${n2(f.y)}h${n2(f.width)}v${n2(f.height)}h${n2(-f.width)}z${kept}"/></svg>`;
+  return `<svg class="fp-fade" x="${n2(v.x)}" y="${n2(v.y)}" width="${n2(v.width)}" height="${n2(v.height)}" viewBox="${n2(v.x)} ${n2(v.y)} ${n2(v.width)} ${n2(v.height)}" overflow="hidden" pointer-events="none"><path fill="${P.white}" fill-opacity="${n2(fade / 100)}" fill-rule="evenodd" d="M${n2(v.x)} ${n2(v.y)}h${n2(v.width)}v${n2(v.height)}h${n2(-v.width)}z${kept}"/></svg>`;
 }
 
 /** The same veil around several rooms, or this far from them. They share walls, so what is left out of it is cut with a mask, where a path would veil the overlaps. */

@@ -78,6 +78,34 @@ export const inOutline = (pts: readonly Point[], p: Point) =>
     return a.y > p.y !== b.y > p.y && p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) ? !inside : inside;
   }, false);
 
+/** The middle of the widest part of a room, however it bends, and how far its nearest wall is from there. */
+export function roomMiddle(pts: readonly Point[]): Point & { clear: number } {
+  const [xs, ys] = [pts.map((p) => p.x), pts.map((p) => p.y)];
+  const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
+  const [w, h] = [Math.max(...xs) - x0, Math.max(...ys) - y0];
+  const clear = (p: Point) =>
+    Math.min(
+      ...pts.map((a, i) => {
+        const b = pts[(i + 1) % pts.length]!;
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const t = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
+      }),
+    );
+  const n = 24;
+  let best = { ...insideOf(pts), clear: 0, off: Infinity };
+  best.clear = clear(best);
+  for (let i = 1; i < n; i++)
+    for (let j = 1; j < n; j++) {
+      const p = { x: x0 + (w * i) / n, y: y0 + (h * j) / n };
+      if (!inOutline(pts, p)) continue;
+      // Along a long room many spots are as clear: the one nearest the middle is taken.
+      const [c, off] = [clear(p), Math.hypot(i / n - 0.5, j / n - 0.5)];
+      if (c > best.clear * 1.02 || (c > best.clear * 0.98 && off < best.off)) best = { ...p, clear: Math.max(c, best.clear), off };
+    }
+  return { x: best.x, y: best.y, clear: best.clear };
+}
+
 /** A point inside an outline, however it bends: halfway along the widest line across its middle. */
 export function insideOf(pts: readonly Point[]): Point {
   const ys = pts.map((p) => p.y);

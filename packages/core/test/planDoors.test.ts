@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doorsInWalls, quarterCircle, type PlanArc, type Point } from "../src";
+import { doorsInWalls, quarterCircle, roomMiddle, type PlanArc, type Point } from "../src";
 
 /** 6 x 4 m, at 10 mm to a unit. */
 const room: Point[] = [{ x: 0, y: 0 }, { x: 600, y: 0 }, { x: 600, y: 400 }, { x: 0, y: 400 }];
@@ -37,5 +37,15 @@ describe("doors read from their swings", () => {
   it("takes one drawn twice for one door, and two leaves for two", () => {
     expect(doors(arc(100, 0, 90, 0, 90), arc(101, -2, 90, 0, 90))).toHaveLength(1);
     expect(doors(arc(100, 0, 80, 0, 90), arc(260, 0, 80, 180, 90))).toHaveLength(2);
+  });
+});
+
+describe("the middle of a room", () => {
+  it("is in its widest part, clear of the walls", () => {
+    // A hallway of 100 with a hall of 400 by 400 at its end.
+    const m = roomMiddle([{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 400 }, { x: 600, y: 400 }, { x: 600, y: 100 }, { x: 0, y: 100 }]);
+    expect(Math.abs(m.x - 800)).toBeLessThan(40);
+    expect(Math.abs(m.y - 200)).toBeLessThan(20);
+    expect(m.clear).toBeGreaterThan(180);
   });
 });

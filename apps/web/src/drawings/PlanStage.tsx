@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { areaOf, formatLength, gridStepMm, inOutline, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
+import { areaOf, formatLength, gridStepMm, inOutline, roomMiddle, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
 import { planFade } from "@signal/report";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
 import { besideLine } from "./besideLine";
-import { CROP_SIDES, handleAt, pullCrop, type Crop, type CropSide } from "./crop";
+import { CROP_SIDES, handleAt, isShown, pullCrop, type Crop, type CropSide } from "./crop";
 import { OpeningMarks, wallBand, type PlanWalls } from "./OpeningTools";
 import type { PlanFile, PlanPage } from "./planFile";
 import { layerOutline, outlineOf } from "./planShapes";
@@ -151,7 +151,7 @@ export function Stage({
   /** Show only what the sheet will: nothing outside the crop, and what is around the rooms as faded as it is there. */
   kept?: FloorPlan;
   /** Rooms to pick from, on the "lines" step. */
-  offers?: { rooms: Point[][]; picked: readonly number[]; pick: (i: number | null, more: boolean) => void };
+  offers?: { rooms: Point[][]; picked: readonly number[]; /** Adds a room, or takes it out again. */ pick: (i: number) => void };
   /** Something to press right above a part of the drawing. */
   above?: { over: Point[]; children: ReactNode };
   /** Tools of its own, ahead of the ones to look around with. */
@@ -322,14 +322,20 @@ export function Stage({
     cancelAnimationFrame(aiming.current);
     aiming.current = requestAnimationFrame(look);
   };
-  const aim = (p: Point | null, alike = false) => soon(() => lines.aim(p, LINE_PX / view!.k, alike));
+  /** What the sheet hides isn't there to be picked. */
+  const seen = (p: Point) => !kept || whole || isShown(kept, crop, p);
+  const inCrop = (p: Point) => (kept && !whole ? { x: Math.min(Math.max(p.x, crop.x), crop.x + crop.width), y: Math.min(Math.max(p.y, crop.y), crop.y + crop.height) } : p);
+  const aim = (p: Point | null, alike = false) => soon(() => lines.aim(p && seen(p) ? p : null, LINE_PX / view!.k, alike));
   useEffect(() => () => cancelAnimationFrame(aiming.current), []);
+  /** How far what is beyond the crop is covered over its edge, in pixels: only up to it, a line of what the sheet hides would show between the two. */
+  const lap = kept && !whole ? 1 : 0;
   const lit = useMemo(() => (step === "lines" && lines.lines && lines.lit !== null ? layerOutline(lines.lines, lines.lit) : null), [step, lines.lines, lines.lit]);
   /** The smallest offered room around a point. */
   const roomAt = (p: Point) => {
     const all = (offers?.rooms ?? []).flatMap((r, i) => (inOutline(r, p) ? [{ i, area: areaOf(r) }] : []));
     return all.length ? all.reduce((a, b) => (b.area < a.area ? b : a)).i : null;
   };
+  const middles = useMemo(() => (offers?.rooms ?? []).map(roomMiddle), [offers?.rooms]);
   const [hoverRoom, setHoverRoom] = useState<number | null>(null);
   const press = (e: ReactPointerEvent) => {
     if (!view) return;
@@ -339,19 +345,19 @@ export function Stage({
       return follow(
         e,
         (m, from) => {
-          const box: [Point, Point] = [from, toPage(m)];
+          const box: [Point, Point] = [inCrop(from), inCrop(toPage(m))];
           setBoxed((last = box));
           soon(() => lines.aimIn(...box));
         },
         (p) => {
           const i = alike ? null : roomAt(p);
-          offers?.pick(i, more);
-          if (i === null) lines.pickAt(p, LINE_PX / view.k, { more, alike });
-          else lines.letGo();
+          if (i !== null) offers!.pick(i);
+          if (i === null && seen(p)) lines.pickAt(p, LINE_PX / view.k, { more, alike });
+          else if (i !== null || !more) lines.letGo();
         },
         () => {
           cancelAnimationFrame(aiming.current);
-          if (last) (offers?.pick(null, false), lines.pickIn(...last, more));
+          if (last) lines.pickIn(...last, more);
           setBoxed(null);
         },
       );
@@ -469,7 +475,7 @@ export function Stage({
       ref={box}
       className={`fp-stage${step === "crop" && !shaping ? "" : step === "lines" ? (lines.lines || offers ? " pick" : "") : " aim"}${looking ? " busy" : ""}`}
       onPointerDown={press}
-      onDoubleClick={(e) => step === "lines" && !e.altKey && view && roomAt(toPage(e)) === null && lines.pickAt(toPage(e), LINE_PX / view.k, { piece: true })}
+      onDoubleClick={(e) => step === "lines" && !e.altKey && view && roomAt(toPage(e)) === null && seen(toPage(e)) && lines.pickAt(toPage(e), LINE_PX / view.k, { piece: true })}
       onPointerMove={(e) => {
         if (step === "openings" && walls.on) return;
         if (step === "openings" && view && !e.buttons) return openings.move((e.target as Element).closest(".fp-mark, .fp-corner") && !openings.first ? null : toPage(e), reach(), e.metaKey || e.ctrlKey);
@@ -500,7 +506,7 @@ export function Stage({
             {(step !== "lines" || kept) && <path
               className={kept && !whole ? "fp-outside gone" : "fp-outside"}
               fillRule="evenodd"
-              d={`M0 0H${size.w}V${size.h}H0z${cut ? `M${path(cut).replace(/ /g, "L")}z` : shaping ? `M0 0H${size.w}V${size.h}H0z` : `M${S(crop).x} ${S(crop).y}h${crop.width * view.k}v${crop.height * view.k}h${-crop.width * view.k}z`}`}
+              d={`M-2 -2H${size.w + 2}V${size.h + 2}H-2z${cut ? `M${path(cut).replace(/ /g, "L")}z` : shaping ? `M0 0H${size.w}V${size.h}H0z` : `M${S(crop).x + lap} ${S(crop).y + lap}h${crop.width * view.k - 2 * lap}v${crop.height * view.k - 2 * lap}h${2 * lap - crop.width * view.k}z`}`}
             />}
             {step === "lines" && lines.lines && (
               <>
@@ -598,6 +604,7 @@ export function Stage({
           )}
         </>
       )}
+      {view && step === "lines" && offers?.rooms.map((r, i) => <RoomButton key={i} wide={sideways(r, middles[i]!) * view.k > ROOM_BTN_PX} at={S(middles[i]!)} on={offers.picked.includes(i)} onHover={(on) => setHoverRoom(on ? i : null)} onClick={() => (lines.letGo(), offers.pick(i))} />)}
       {view && above && above.over.length > 0 && <Above over={above.over.map(S)} by={step === "openings" ? 6 * GAP : 2 * GAP} size={size}>{above.children}</Above>}
       {desk && createPortal(tools, desk)}
       {looking && (
@@ -615,6 +622,39 @@ const Knob = ({ at, first, on, onPointerDown }: { at: Point; first?: boolean; /*
     <circle className="fp-knob" cx={at.x} cy={at.y} r={first || on ? 7 : 5} />
   </g>
 );
+
+/** How far it is from a point in a room to the nearest wall on its left or right. */
+const sideways = (room: Point[], p: Point) =>
+  Math.min(
+    ...room.flatMap((a, i) => {
+      const b = room[(i + 1) % room.length]!;
+      return a.y > p.y !== b.y > p.y ? [Math.abs(a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) - p.x)] : [];
+    }),
+  );
+/** Half of what "Use this room" takes on the screen. */
+const ROOM_BTN_PX = 62;
+/** In the middle of a room Rigg found: one press adds it, another takes it out again. A small room has the plus only. */
+function RoomButton({ wide, at, on, onHover, onClick }: { wide: boolean; at: Point; on: boolean; onHover: (on: boolean) => void; onClick: () => void }) {
+  const label = on ? "Added" : "Use this room";
+  return (
+    <button
+      type="button"
+      className={`btn fp-use${on ? " primary" : ""}${wide ? "" : " small"}`}
+      style={{ left: at.x, top: at.y }}
+      aria-pressed={on}
+      aria-label={wide ? undefined : label}
+      title={on ? "Added. Click to take it out again" : "Use this room. Click others to add them"}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onPointerEnter={() => onHover(true)}
+      onPointerLeave={() => onHover(false)}
+      onClick={onClick}
+    >
+      <Icon name={on ? "check" : "plus"} size="sm" />
+      {wide && label}
+    </button>
+  );
+}
 
 /** Right above what it is about, or just inside its top when that is at the edge of the sheet. */
 function Above({ over, by, size, children }: { over: Point[]; /** How far above it: clear of what is written there. */ by: number; size: { w: number; h: number }; children: ReactNode }) {

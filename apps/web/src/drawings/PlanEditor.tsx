@@ -166,7 +166,7 @@ export function PlanEditor({
     const timer = setTimeout(() => void findRooms(page, now.current.mmPerUnit, closedShapes(shapes)).then((all) => on && setOffered(all), () => on && setOffered([])), 50);
     return () => ((on = false), clearTimeout(timer));
   }, [choosing, offered, page, shapes]);
-  const offers = choosing && tool === "select" && offered?.length ? { rooms: offered, picked, pick: (i: number | null, more: boolean) => setPicked((was) => (i === null ? (more ? was : []) : !more ? [i] : was.includes(i) ? was.filter((k) => k !== i) : [...was, i])) } : undefined;
+  const offers = choosing && tool === "select" && offered?.length ? { rooms: offered, picked, pick: (i: number) => setPicked((was) => (was.includes(i) ? was.filter((k) => k !== i) : [...was, i])) } : undefined;
   const useRooms = async () => {
     const rooms = picked.map((i) => offered![i]!);
     if (!rooms.length || !page || busy) return;
@@ -327,7 +327,7 @@ export function PlanEditor({
       if (marking === "room" && byHand) return room.length ? setRoom(room.slice(0, -1)) : setByHand(false), true;
       return false;
     }
-    return picked.length > 0 && (setPicked([]), true);
+    return picked.length > 0 && (setPicked(picked.slice(0, -1)), true);
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -378,7 +378,7 @@ export function PlanEditor({
   const step: StageStep = tool === "select" ? "lines" : tool === "trace" ? (marking === "room" ? "room" : "openings") : tool;
   const above =
     picked.length && offers
-      ? { over: picked.flatMap((i) => offers.rooms[i]!), children: <Go busy={busy} onClick={() => void useRooms()}>{picked.length > 1 ? "Use these rooms" : "Use this room"}</Go> }
+      ? { over: picked.flatMap((i) => offers.rooms[i]!), children: <Go busy={busy} onClick={() => void useRooms()}>Done</Go> }
       : tool === "trace" && closed && !looking
         ? { over: room, children: <Go busy={busy} onClick={() => void finishTrace()}>Done</Go> }
         : tool === "crop" && crop
@@ -451,8 +451,8 @@ export function PlanEditor({
                 ? "Looking for rooms on this page…"
                 : offers
                   ? picked.length
-                    ? "Hold Shift to add another room."
-                    : "Click the room this sheet is for. Its outline and crop come from the drawing."
+                    ? `${picked.length === 1 ? "1 room" : `${picked.length} rooms`} added. Click the plus in another to add it too, or Done.`
+                    : "Click the plus in the room this sheet is for, or in several to show them together."
                   : choosing
                     ? "Rigg found no rooms by itself on this page. Crop it to the room, then use Trace."
                     : `Click a line or drag a box over some, then press Delete. ${ALT}-click picks everything drawn the same way.`;
