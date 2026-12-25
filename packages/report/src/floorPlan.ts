@@ -284,6 +284,18 @@ export function planOnSheet(plan: FloorPlan, space: { width: number; height: num
   return { ...plan, sheet: { scale, x: at.x + ((part.width - space.width / perUnit) / 2 - c.x) * perUnit, y: at.y + ((part.height - space.height / perUnit) / 2 - c.y) * perUnit } };
 }
 
+/** Of the sheet, how much a room that was just picked takes. */
+const LANDS_AT = 0.6;
+/** A room as it lands on its sheet (Aditya, 2026-12-25): in the middle, with space around it to move and resize it, and to a standard scale once it has one. `sheet` is how it fills it. */
+export function planLanded(plan: FloorPlan, { frame, fit, kept }: Pick<ReturnType<typeof planSheet>, "frame" | "fit" | "kept">, unit: LengthUnit): FloorPlan {
+  const full = plan.mmPerUnit / frame.perUnit;
+  const wanted = full / LANDS_AT;
+  const off = (n: number) => Math.abs(Math.log(n / wanted));
+  const scale = plan.unscaled ? wanted : planScales(unit).map((s) => s.n).filter((n) => n > full).sort((a, b) => off(a) - off(b))[0] ?? wanted;
+  const [width, height] = [(frame.width * full) / scale, (frame.height * full) / scale];
+  return planOnSheet(plan, kept, { x: (fit.width - width) / 2, y: (fit.height - height) / 2 }, scale);
+}
+
 /** The same plan turned around the middle of what the sheet shows of it, which stays where it is and as big. */
 export function planTurned(plan: FloorPlan, { frame, kept }: Pick<ReturnType<typeof planSheet>, "frame" | "kept">, angle: number): FloorPlan {
   const { angle: _was, ...rest } = plan;
@@ -319,9 +331,11 @@ export function planCut(plan: Shown, f: PlanFrame): string {
 
 /** How many steps the space around a room goes to nothing in. */
 const SOFT_STEPS = 32;
+/** How soon it does at most, as a power of how far it is from the edge. */
+const SOFTEST = 24;
 /**
  * What is outside the room and its walls, in gray (Aditya, 2026-12-25). The
- * space shown around it is strongest beside the walls and gone at its edge. The
+ * space shown around it is strongest beside it and gone at its edge. The
  * color goes with a blend and the rest with lines ever closer to the walls, not
  * with filters: those would print as pixels.
  */
@@ -331,20 +345,21 @@ function planSoft(plan: Shown & Pick<FloorPlan, "fade" | "aroundFade">, f: PlanF
   const v = { ...f, x: f.x - 1, y: f.y - 1, width: f.width + 2, height: f.height + 2 };
   const all = [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...r, mmPerUnit: plan.mmPerUnit }))];
   const d = all.map((r) => ring(outerCorners(r).map((p) => planToPaper(plan, f, p)))).join("");
-  const thick = Math.max(...all.flatMap((r) => r.room.map((_, i) => wallThick(r, i))));
-  const far = ((plan.around ?? 0) - thick) * f.perUnit;
+  // Measured from the room itself, so it is the same on every side, whatever each wall's thickness.
+  const inner = all.map((r) => ring(r.room.map((p) => planToPaper(plan, f, p)))).join("");
+  const far = (plan.around ?? 0) * f.perUnit;
   const box = `x="${n2(v.x)}" y="${n2(v.y)}" width="${n2(v.width)}" height="${n2(v.height)}"`;
-  const id = `fp-soft-${hashOf(`${d}${n2(far)}|${plan.aroundFade ?? ""}|${box}`)}`;
-  const mask = (name: string, inner: string) => `<mask id="${id}${name}" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="white"/>${inner}<path d="${d}" fill="black" stroke="none"/></mask>`;
-  const gray = `${mask("g", "")}<rect ${box} fill="${P.white}" style="mix-blend-mode:saturation" mask="url(#${id}g)"/>`;
+  const id = `fp-soft-${hashOf(`${d}${inner}${n2(far)}|${plan.aroundFade ?? ""}|${box}`)}`;
+  const mask = (name: string, kept: string, lines = "") => `<mask id="${id}${name}" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="white"/>${lines}<path d="${kept}" fill="black" stroke="none"/></mask>`;
+  const gray = `${mask("g", d)}<rect ${box} fill="${P.white}" style="mix-blend-mode:saturation" mask="url(#${id}g)"/>`;
   if (plan.around === undefined) return `<g class="fp-gray" pointer-events="none">${gray}</g>${planFade(plan, f)}`;
-  // No further than its walls: they show as far as that goes, and nothing beyond.
   if (far <= 0) return planFade({ ...plan, fade: 100 }, f);
-  const strong = 1 - (plan.aroundFade ?? DEFAULT_AROUND_FADE) / 100;
+  // Full beside the room and nothing at the edge, without a step on the way (Aditya, 2026-12-25). More fade gets there sooner.
+  const sooner = Math.min(SOFTEST, 100 / Math.max(1, 100 - (plan.aroundFade ?? DEFAULT_AROUND_FADE)));
   // From the edge in, each taking away some of what the last left of the veil.
-  const veil = (i: number) => (i < 0 ? 1 : 1 - (strong * (i + 0.5)) / SOFT_STEPS);
-  const steps = Array.from({ length: SOFT_STEPS }, (_, i) => `<path d="${d}" stroke-opacity="${+(1 - veil(i) / veil(i - 1)).toFixed(4)}" stroke-width="${n2(2 * far * (1 - i / SOFT_STEPS))}"/>`).join("");
-  return `<g class="fp-gray" pointer-events="none">${gray}</g><g class="fp-fade" pointer-events="none">${mask("", `<g fill="none" stroke="black" stroke-linejoin="round">${steps}</g>`)}<rect ${box} fill="${P.white}" mask="url(#${id})"/></g>`;
+  const veil = (i: number) => (i < 0 ? 1 : 1 - ((i + 0.5) / SOFT_STEPS) ** sooner);
+  const steps = Array.from({ length: SOFT_STEPS }, (_, i) => `<path d="${inner}" stroke-opacity="${+(1 - veil(i) / veil(i - 1)).toFixed(4)}" stroke-width="${n2(2 * far * (1 - i / SOFT_STEPS))}"/>`).join("");
+  return `<g class="fp-gray" pointer-events="none">${gray}</g><g class="fp-fade" pointer-events="none">${mask("", inner, `<g fill="none" stroke="black" stroke-linejoin="round">${steps}</g>`)}<rect ${box} fill="${P.white}" mask="url(#${id})"/></g>`;
 }
 const hashOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 
@@ -355,8 +370,8 @@ export const planOutside = (plan: Shown & Pick<FloorPlan, "fade" | "aroundFade">
 function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
   const fade = plan.fade ?? DEFAULT_FADE;
   if (plan.room.length < 3 || !fade) return "";
-  // A hair past the frame, or the drawing would show along its edge.
-  const v = { ...f, x: f.x - 0.1, y: f.y - 0.1, width: f.width + 0.2, height: f.height + 0.2 };
+  // Past the frame, or the drawing would show along its edge as a line.
+  const v = { ...f, x: f.x - 1, y: f.y - 1, width: f.width + 2, height: f.height + 2 };
   if (plan.around !== undefined) return fadeAround([plan, ...(plan.moreRooms ?? [])].map((r) => r.room.map((p) => planToPaper(plan, f, p))), v, fade, plan.around * f.perUnit);
   const rooms = [outerCorners(plan), ...(plan.moreRooms ?? []).map((r) => outerCorners({ ...r, mmPerUnit: plan.mmPerUnit }))].map((r) => r.map((p) => planToPaper(plan, f, p)));
   if (rooms.length > 1) return fadeAround(rooms, v, fade);

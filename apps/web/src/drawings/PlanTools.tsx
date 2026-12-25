@@ -10,7 +10,7 @@ import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, onLock, onEdit, onSelect, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onSelect: () => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
+export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, onLock, onEdit, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
@@ -90,7 +90,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       {drawnAs}
       {sizes}
       {around}
-      <p className="faint">Drag the drawing to move it, or a corner to resize it, with Alt from its middle. Drag from just outside a corner to turn it. Click it for Crop, Trace and Scale.{tools ? " Double-click it to change it." : clean ? "" : " Double-click it to crop."}</p>
+      <p className="faint">Drag the drawing to move it, or a corner to resize it, with Alt from its middle. Drag from just outside a corner to turn it. Click it for Crop, Trace and Scale.{tools ? (plan.picture ? " Double-click it to change it." : " Double-click it to select lines and delete them.") : clean ? "" : " Double-click it to crop."}</p>
       {plan.unscaled && <p className="faint">Not to scale yet: click the drawing, then Set scale, to say how long something on it is.</p>}
       <Field label="Scale">
         <Select value={plan.sheet ? String(plan.sheet.scale) : ""} aria-label="Scale on the sheet" onChange={(e) => mover.scaleTo(part, e.target.value ? Number(e.target.value) : null)}>
@@ -106,11 +106,6 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       <AngleField id={part} value={plan.angle ?? 0} title="How far it is turned, clockwise" back="Back to how it was drawn" onTurn={(deg) => mover.turnTo(part, deg)} />
       {/* Crop, Trace and Scale are in the toolbar above the drawing (Aditya, 2026-12-25). */}
       <div className="btn-row">
-        {tools && !plan.picture && (
-          <button className="btn" title="Pick a room, or lines to delete" onClick={onSelect}>
-            <Icon name="select" size="sm" /> Select
-          </button>
-        )}
         {!tools && !clean && !plan.picture && (
           <button className="btn" title={isCad(plan.name) ? "Switch layers on or off, or hide what this sheet doesn't need" : "Hide what this sheet doesn't need"} onClick={() => onEdit("lines")}>
             <Icon name="select" size="sm" /> {isCad(plan.name) ? "Layers" : "Clean up"}

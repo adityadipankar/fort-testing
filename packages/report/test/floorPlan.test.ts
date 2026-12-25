@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FloorPlan, PackageDoc, packageContent, placeOnPlan, Product, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
-import { floorPlanSvg, frameBox, planInPlace, planTurned, roomSize, outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
+import { floorPlanSvg, frameBox, planInPlace, planLanded, planScales, planTurned, roomSize, outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: `Name ${id}`, objectType, placement: { kind: "room" as const }, ...x });
@@ -77,9 +77,12 @@ describe("the rooms around the one the sheet is for", () => {
     expect(drawn({ around }, { softens: undefined })).not.toContain("mix-blend-mode");
     const steps = shown(drawn({ around, aroundFade: 20, fade: 100 }));
     expect(steps[0]).toBeLessThan(0.05);
-    expect(steps.at(-1)).toBeGreaterThan(0.75);
+    expect(steps.at(-1)).toBeGreaterThan(0.95);
     expect(steps.every((v, i) => !i || v > steps[i - 1]!)).toBe(true);
-    expect(Math.max(...shown(drawn({ around, aroundFade: 100 })))).toBe(0);
+    // More fade gets there sooner, still without a step beside the room.
+    const half = steps.length / 2;
+    expect(shown(drawn({ around, aroundFade: 80 }))[half]!).toBeLessThan(steps[half]! / 2);
+    expect(shown(drawn({ around, aroundFade: 100 }))[half]!).toBeLessThan(0.001);
     // Up to its walls only, there is nothing to go to nothing.
     expect(shown(drawn({ around: 0 }))).toEqual([]);
   });
@@ -293,8 +296,8 @@ describe("several rooms as one drawing, and one without a scale", () => {
   });
   it("shows as much around the rooms as was set, whatever their walls", () => {
     const { html } = drawn({ moreRooms, around: 40 });
-    // Up to 400 mm from the outline, at 1:50: 5 mm of paper on either side of its 150 mm walls.
-    expect(html).toContain('stroke-opacity="0.0125" stroke-width="10"');
+    // 400 mm from the outline, at 1:50: 8 mm of paper on either side.
+    expect(html).toMatch(/stroke-opacity="[\d.]+" stroke-width="16"/);
     expect(drawn({ moreRooms }).html).not.toContain('stroke="black"');
   });
   it("isn't drawn afresh, as a trace has one room", () => expect(drawn({ moreRooms, clean: true }).html).not.toContain("fp-clean"));
@@ -302,6 +305,30 @@ describe("several rooms as one drawing, and one without a scale", () => {
     const { html, plan } = drawn({ unscaled: true, clean: true });
     expect(planFrame(plan, { width: 380, height: 240 }, "mm").scaleLabel).toBe("Not to scale");
     expect(html).toContain('<g class="fp-lengths" pointer-events="none"></g>');
+  });
+});
+
+describe("a room that lands on its sheet", () => {
+  const of = (change: Partial<FloorPlan>) => {
+    const p = FloorPlan.parse({ key: "k", width: 1000, height: 800, crop: { x: 180, y: 80, width: 640, height: 440 }, mmPerUnit: 10, unscaled: true, room: [{ x: 200, y: 100 }, { x: 800, y: 100 }, { x: 800, y: 500 }, { x: 200, y: 500 }], ...change });
+    const c = (plan: FloorPlan) => ({ doc: PackageDoc.parse({ unit: "m", parts: [{ id: "f", kind: "floor", optionId: "o", plan }] }), project: { name: "", client: "", site: "" }, companyName: "", flowmaps: {}, sizes: true, outlines: true, fades: true, fills: true, lengths: true });
+    const before = planSheet(p, "o", c(p));
+    const plan = planLanded(p, before, "m");
+    return { before, plan, after: planSheet(plan, "o", c(plan)) };
+  };
+  const middle = (f: { x: number; y: number; width: number; height: number }) => [f.x + f.width / 2, f.y + f.height / 2];
+  it("is in the middle, at 60% of what would fill it", () => {
+    const { before, after } = of({});
+    expect(after.frame.width / before.frame.width).toBeCloseTo(0.6);
+    expect(middle(after.frame)[0]).toBeCloseTo(before.fit.width / 2);
+    expect(middle(after.frame)[1]).toBeCloseTo(before.fit.height / 2);
+  });
+  it("goes to a standard scale once it has one", () => {
+    const { before, plan, after } = of({ unscaled: undefined });
+    expect(planScales("m").map((s) => s.n)).toContain(plan.sheet!.scale);
+    expect(after.frame.width / before.frame.width).toBeGreaterThan(0.35);
+    expect(after.frame.width / before.frame.width).toBeLessThan(1);
+    expect(middle(after.frame)[0]).toBeCloseTo(before.fit.width / 2);
   });
 });
 

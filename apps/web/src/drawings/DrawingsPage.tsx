@@ -943,7 +943,6 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     mover={mover}
                     onLock={(locked) => lockPlan(selected.id, locked)}
                     onEdit={(step) => editPlan(selected, step)}
-                    onSelect={() => workOn(selected)}
                     onLengths={(lengths) => changePlan(selected.id, { lengths: lengths ? undefined : false })}
                     onSpace={(change) => changePlan(selected.id, change)}
                     onClean={(clean) => cleanPlan(selected.id, clean)}

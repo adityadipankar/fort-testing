@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { doorsInWalls, formatLength, keepWalls, LENGTH_UNITS, lengthFieldValue, parseLength, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point } from "@signal/core";
-import { planInPlace, planToPaper, wallThick, type planSheet } from "@signal/report";
+import { planInPlace, planLanded, planToPaper, wallThick, type planSheet } from "@signal/report";
 import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
@@ -176,17 +176,18 @@ export function PlanEditor({
     const walls = await Promise.all(chosen.map((r) => measureWalls(page, mm, r).catch(() => undefined)));
     if (!live.current) return;
     const [first, ...more] = chosen.map((room, i) => ({ room, walls: walls[i] }));
-    const next = { around: undefined, aroundFade: undefined, room: first!.room, walls: first!.walls, moreRooms: more.length ? more : undefined };
+    const picks = { around: undefined, aroundFade: undefined, room: first!.room, walls: first!.walls, moreRooms: more.length ? more : undefined };
     // Everything else on the page is hidden, up to the back of the walls. The slider for what is around the room brings it back.
-    save({ ...next, crop: cropToRooms({ ...now.current, ...next }), cropShape: undefined, openings: undefined, clean: undefined, fade: 100, sheet: undefined });
+    const next: FloorPlan = { ...now.current, ...picks, crop: cropToRooms({ ...now.current, ...picks }), cropShape: undefined, openings: undefined, clean: undefined, fade: 100, sheet: undefined };
+    save(planLanded(next, sheetOf(next), unit));
     // Trace starts from the outline that was picked.
     newOutline();
     putRoom(more.length ? [] : next.room);
     setWalls(more.length ? [] : (next.walls ?? []));
     setBusy(false);
     setPicked([]);
-    if (rooms) await leave();
-    else setChoosing(false);
+    // It is there, cropped and ready to be moved: nothing more to be done here (Aditya, 2026-12-25).
+    await leave();
   };
 
   // ── Crop ────────────────────────────────────────────────────────────────
