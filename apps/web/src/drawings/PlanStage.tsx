@@ -69,6 +69,8 @@ interface View {
 }
 /** Clear space around what is fitted, in screen pixels. */
 const MARGIN = 32;
+/** On the sheet, only what the crop's handles need. */
+const CROP_MARGIN = 8;
 const MAX_ZOOM = 40;
 /** A press that moves less than this is a click. */
 const CLICK_PX = 4;
@@ -184,9 +186,11 @@ export function Stage({
   const fitted = useCallback((): View | null => {
     if (!size.w || !size.h) return null;
     const on = whole ? { x: 0, y: 0, width: page.width, height: page.height } : cropNow.current;
-    const k = Math.min((size.w - 2 * MARGIN) / on.width, (size.h - 2 * MARGIN) / on.height);
+    // A plan on its sheet fills it, as it will be printed.
+    const margin = kept ? (step === "crop" ? CROP_MARGIN : 0) : MARGIN;
+    const k = Math.min((size.w - 2 * margin) / on.width, (size.h - 2 * margin) / on.height);
     return { k, x: (size.w - on.width * k) / 2 - on.x * k, y: (size.h - on.height * k) / 2 - on.y * k };
-  }, [size, whole, at, page.width, page.height]);
+  }, [size, whole, at, !kept, page.width, page.height]);
   useLayoutEffect(() => {
     const v = fitted();
     if (v) setView(v);

@@ -79,7 +79,7 @@ export const planScales = (unit: LengthUnit): readonly { n: number; label: strin
 const KEEP = 20;
 
 /** The scale a plan prints at in a space, and where it lands. */
-export function planFrame(plan: Shown, space: { width: number; height: number }, unit: LengthUnit): PlanFrame {
+export function planFrame(plan: Shown, space: { width: number; height: number }, unit: LengthUnit, fills = false): PlanFrame {
   const part = planPart(plan);
   const edge = isClean(plan) ? 2 * DIMS : 0;
   const [w, h] = [part.width * plan.mmPerUnit, part.height * plan.mmPerUnit];
@@ -97,9 +97,10 @@ export function planFrame(plan: Shown, space: { width: number; height: number },
       scaleLabel: plan.unscaled ? NO_SCALE : planScales(unit).find((s) => s.n === scale)?.label ?? `1:${+scale.toFixed(1)}`,
     };
   }
-  const least = Math.max(w / (space.width - edge), h / (space.height - edge));
+  const least = Math.max(1, w / (space.width - edge), h / (space.height - edge));
   const round = Math.max(1, Math.ceil(least / 500) * 500);
-  const s = planScales(unit).find((x) => x.n >= least) ?? { n: round, label: `1:${round}` };
+  // Without a scale there is none to keep to, so it fills the sheet.
+  const s = (fills && plan.unscaled ? { n: least, label: NO_SCALE } : planScales(unit).find((x) => x.n >= least)) ?? { n: round, label: `1:${round}` };
   const [width, height] = [w / s.n, h / s.n];
   return { x: (space.width - width) / 2, y: (space.height - height) / 2, width, height, perUnit: plan.mmPerUnit / s.n, scaleLabel: plan.unscaled ? NO_SCALE : s.label };
 }
@@ -211,10 +212,26 @@ export function planSheet(plan: FloorPlan, optionId: string, content: PackageCon
   // A ceiling plan on its room's floor plan is a sheet to lay over it: with as much space for the legend, both are drawn to the same scale and in the same place.
   const parts = content.doc.parts.filter((p) => p.optionId === optionId && (p.kind === "floor" || p.kind === "ceiling"));
   const paired = design && parts.length > 1 && parts.every((p) => planOfPart(content.doc, p)?.key === plan.key);
-  const most = paired ? planDevices(plan, design, designLookup(design), content.deviceTypes, layer === "floor" ? "ceiling" : "floor").items.length : 0;
-  const legend = devices && planLegend(devices, unit, most, plan.unscaled);
-  const space = sheetDrawingArea({ paper, legend });
-  return { space, below: sheetDrawingArea({ paper }).height - space.height, legend, devices, frame: planFrame(plan, space, unit) };
+  const other = paired ? planDevices(plan, design, designLookup(design), content.deviceTypes, layer === "floor" ? "ceiling" : "floor") : undefined;
+  const legend = devices && planLegend(devices, unit, other?.items.length ?? 0, plan.unscaled);
+  const full = content.fills;
+  const [whole, above] = [sheetDrawingArea({ paper, full }), sheetDrawingArea({ paper, legend, full })];
+  // Until the first device is on it there is nothing to list, so the plan has the legend's space too. One that was put somewhere stays there.
+  const bare = full && !devices?.placed.length && !other?.placed.length;
+  const fit = bare ? whole : above;
+  const space = plan.sheet ? above : fit;
+  return {
+    space,
+    below: whole.height - space.height,
+    legend: space === whole ? undefined : legend,
+    devices,
+    frame: planFrame(plan, space, unit, full),
+    /** The space it is fitted to, and the one its place on the sheet is kept in. */
+    fit,
+    kept: above,
+    /** The scale it has when it fits the sheet, as it is written. */
+    fitLabel: planFrame({ ...plan, sheet: undefined }, fit, unit, full).scaleLabel,
+  };
 }
 
 /** The same plan put where a frame has it, for `planFrame` to draw it there again. */
@@ -419,8 +436,8 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit): string {
 }
 
 /** The plan as it prints. `href` is a link to the stored drawing. One that was put somewhere runs on for `below` mm, under the legend, down to the title block. */
-export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades }: Pick<PackageContent, "outlines" | "fades"> = {}, below = 0, layer: PlanLayer = "floor"): string {
-  const f = planFrame(plan, space, unit);
+export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades, fills }: Pick<PackageContent, "outlines" | "fades" | "fills"> = {}, below = 0, layer: PlanLayer = "floor"): string {
+  const f = planFrame(plan, space, unit, fills);
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
   const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer), unit) : "";
   if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${plan.unscaled ? "" : wallLengths(plan, f, unit)}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;

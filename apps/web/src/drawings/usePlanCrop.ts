@@ -192,10 +192,13 @@ export function usePlanCrop({
       const r = ROTATE_HANDLE_R;
       const x = Math.min((f.x + f.width) * b.px + r + 16, s.space.width * b.px - r - 1);
       const beside = (f.x + f.width) * b.px + r + 16 <= x;
+      // A corner right on the sheet's frame has its handle just inside, where all of it shows.
+      const inside = (at: number, long: number) => (at < -1 || at > long + 1 ? at : Math.min(Math.max(at, CORNER_HANDLE_R + 1), long - CORNER_HANDLE_R - 1));
       const y = Math.max(f.y * b.px + r + (beside || !open ? 0 : 16), r + 1);
       html =
         `<g transform="scale(${px})">${open ? `<rect class="fp-open" x="${f.x * b.px}" y="${f.y * b.px}" width="${f.width * b.px}" height="${f.height * b.px}"/>${CORNERS.map((side) => {
-          const p = handleAt(side, { x: f.x * b.px, y: f.y * b.px, width: f.width * b.px, height: f.height * b.px });
+          const c = handleAt(side, { x: f.x * b.px, y: f.y * b.px, width: f.width * b.px, height: f.height * b.px });
+          const p = { x: inside(c.x, s.space.width * b.px), y: inside(c.y, s.space.height * b.px) };
           return `<g data-size="${side}"><title>Resize</title><circle class="fp-crop-hit" cx="${p.x}" cy="${p.y}" r="${NEAR_PX}"/><circle class="fp-crop-knob" cx="${p.x}" cy="${p.y}" r="${CORNER_HANDLE_R}"/></g>`;
         }).join("")}` : ""}` +
         `<g class="fp-lock"><title>${open ? "Lock the floor plan" : "Unlock the floor plan to move or crop it"}</title><circle cx="${x}" cy="${y}" r="${r}"/>` +

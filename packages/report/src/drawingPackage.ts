@@ -98,7 +98,7 @@ export interface PackageRender {
 
 const none: ProductLookup = () => undefined;
 
-type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend" | "text"> & {
+type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend" | "full" | "text"> & {
   /** What this sheet holds of a part spread over several, for the page list: "Audio". */
   part?: string;
   /** The stored drawing it shows. `svg` names it by its key, since its link changes by the hour. */
@@ -124,7 +124,7 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
       const { space, below, legend, devices, frame } = planSheet(plan, part.optionId, content, part.kind);
       // Without anything on its ceiling, a room has no use for a drawing of it.
       if (part.kind === "ceiling" && !devices?.items.length) return [];
-      return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind), kind: packagePart(part.kind).label, name: "", scale: frame.scaleLabel, legend, file: isClean(plan) ? undefined : plan.key }];
+      return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind), kind: packagePart(part.kind).label, name: "", scale: frame.scaleLabel, legend, full: content.fills, file: isClean(plan) ? undefined : plan.key }];
     }
     case "elevations":
       return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name, dims: part.dims });

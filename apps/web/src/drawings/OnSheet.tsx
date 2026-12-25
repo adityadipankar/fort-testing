@@ -4,9 +4,9 @@ import { PX_PER_MM, Thumb } from "../ui/PageView";
 
 /** Clear space around the sheet, in screen pixels. */
 const MARGIN = 32;
-/** From the edges of the paper to the space inside the sheet's frame, and above its title block. */
-const INSET_MM = 8;
-const TITLE_MM = 28;
+/** From the edges of the paper to just inside the sheet's frame, and just above its title block. */
+const INSET_MM = 7.2;
+const TITLE_MM = 26.2;
 
 /** One sheet by itself on the desk, with something to work on where its drawing goes. */
 export function OnSheet({ paper, head, html = "", children }: { paper: SheetSize; head: string; /** The sheet as it is now, for its frame and title block. */ html?: string; children: ReactNode }) {

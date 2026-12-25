@@ -162,20 +162,37 @@ describe("devices on a floor plan sheet", () => {
 
   it("keeps the plan where it is while devices are placed", () => {
     const at = (c: PackageContent) => planSheet(c.doc.parts[0]!.plan!, "o", c).frame;
-    expect(at(content([["tv", 420, 105]]))).toEqual(at(content()));
+    expect(at(content([["tv", 420, 105]]))).toEqual(at(content([["tv", 420, 105], ["fb", 400, 300]])));
     // The space for the drawing on the page is the one it was laid out in.
     const c = content([["tv", 420, 105]]);
     const { space } = planSheet(c.doc.parts[0]!.plan!, "o", c);
-    const bottom = Number(/class="fig" style="bottom:([\d.]+)mm/.exec(sheet(c))![1]);
-    expect(SHEET_SIZES.A3.heightMm - 14 - 5 - bottom).toBeCloseTo(space.height, 6);
+    const bottom = Number(/class="fig full" style="bottom:([\d.]+)mm/.exec(sheet(c))![1]);
+    expect(SHEET_SIZES.A3.heightMm - 14 - bottom).toBeCloseTo(space.height, 6);
   });
 
   it("leaves a package issued before devices were on plans as it was", () => {
-    const { sizes: _, ...before } = content([["tv", 420, 105]]);
+    const { sizes: _, fills: _f, ...before } = content([["tv", 420, 105]]);
     const html = sheet(before);
     expect(html).not.toContain("fp-device");
     expect(html).not.toContain('class="legend');
     expect(planSheet(before.doc.parts[0]!.plan!, "o", before).space).toEqual(sheetDrawingArea({ paper: "A3" }));
+  });
+
+  it("fills the sheet from its frame to the title block, less the legend once something is on it", () => {
+    const at = (c: PackageContent, change: Partial<FloorPlan> = {}) => planSheet({ ...c.doc.parts[0]!.plan!, ...change }, "o", c);
+    const { space, legend, frame } = at(content(), { unscaled: true });
+    expect(space).toEqual({ width: SHEET_SIZES.A3.widthMm - 14, height: SHEET_SIZES.A3.heightMm - 14 - 19 });
+    expect(legend).toBeUndefined();
+    expect(frame.height).toBeCloseTo(space.height);
+    expect(sheet(content())).toContain('class="fig full" style="bottom:19mm"');
+    expect(at(content([["tv", 420, 105]])).space.height).toBeLessThan(space.height);
+    // To scale, it is the largest standard scale that fits.
+    expect(at(content()).frame.scaleLabel).toBe("1:50");
+    // One that was put somewhere stays there when the legend comes.
+    const put = planOnSheet(plan, at(content()).kept, { x: 12, y: 34 }, 100).sheet;
+    for (const c of [content(), content([["tv", 420, 105]])]) expect(at(c, { sheet: put }).frame).toMatchObject({ x: 12, y: 34 });
+    const { fills: _, ...before } = content();
+    expect(at(before, { unscaled: true }).space.width).toBe(SHEET_SIZES.A3.widthMm - 24);
   });
 
   it("draws the room's outline, except on packages issued before it was", () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { PackagePart, Placing } from "@signal/core";
-import { planFrame, planOnSheet, planScales } from "@signal/report";
+import { planOnSheet, planScales } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { moveOnSheet, resizeOnSheet, type Corner } from "./planDrag";
 import { guideLines } from "./sheetSnap";
@@ -55,12 +55,9 @@ export function usePlanMove({
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
 
   const scaleOf = (s: Sheet) => s.plan.mmPerUnit / s.frame.perUnit;
-  const put = (s: Sheet, to: Box, scale: number) => onPlace(s.part, { plan: planOnSheet(s.plan, s.space, to, scale), design: s.design });
+  const put = (s: Sheet, to: Box, scale: number) => onPlace(s.part, { plan: planOnSheet(s.plan, s.kept, to, scale), design: s.design });
   /** The scale it has when it fits the sheet, as it is written. */
-  const fitLabel = (part: string) => {
-    const s = sheetOf(part);
-    return s ? planFrame({ ...s.plan, sheet: undefined }, s.space, s.unit).scaleLabel : "";
-  };
+  const fitLabel = (part: string) => sheetOf(part)?.fitLabel ?? "";
   /** Draw it to another scale around its own middle, or fit it to the sheet again. */
   const scaleTo = (part: string, scale: number | null) => {
     const s = sheetOf(part);
@@ -92,7 +89,7 @@ export function usePlanMove({
       const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
       g.setAttribute("class", "fp-centered");
       g.setAttribute("transform", `translate(${at.x} ${at.y})`);
-      g.innerHTML = guideLines([...(mid(d.to.x, d.to.width, width) ? [{ axis: "x" as const, at: width / 2, from: 0, to: height }] : []), ...(mid(d.to.y, d.to.height, height) ? [{ axis: "y" as const, at: height / 2, from: 0, to: width }] : [])], 1 / b.px);
+      g.innerHTML = guideLines([...(mid(d.to.x, d.to.width, width) ? [{ axis: "x" as const, at: width / 2, from: 0, to: s.fit.height }] : []), ...(mid(d.to.y, d.to.height, s.fit.height) ? [{ axis: "y" as const, at: s.fit.height / 2, from: 0, to: width }] : [])], 1 / b.px);
       svg.append(g);
       return;
     }
@@ -151,7 +148,7 @@ export function usePlanMove({
         // Not before: a pointer that is held sends its clicks elsewhere, and two of those crop.
         svgOf(d.part)?.setPointerCapture(e.pointerId);
       }
-      d.to = d.corner ? resizeOnSheet(d.was, d.scale, d.corner, dx / b.px, dy / b.px, planScales(s.unit)) : { ...moveOnSheet(d.was, dx / b.px, dy / b.px, s.space, e.metaKey || e.ctrlKey), scale: d.scale };
+      d.to = d.corner ? resizeOnSheet(d.was, d.scale, d.corner, dx / b.px, dy / b.px, planScales(s.unit)) : { ...moveOnSheet(d.was, dx / b.px, dy / b.px, s.fit, e.metaKey || e.ctrlKey), scale: d.scale };
       preview(s, d);
     },
     end,

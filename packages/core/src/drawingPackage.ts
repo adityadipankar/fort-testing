@@ -222,6 +222,8 @@ export interface PackageContent {
   outlines?: boolean;
   /** What is outside the room fades on its floor plan. The same goes for packages issued before. */
   fades?: boolean;
+  /** Floor plans fill their sheet, up to its frame and the title block. The same goes for packages issued before. */
+  fills?: boolean;
   /** Ceiling plans can be kept: an earlier server would turn a package with one away. */
   ceilings?: boolean;
 }
@@ -277,6 +279,7 @@ export function packageContent(src: PackageSource): PackageContent {
     sizes: true,
     outlines: true,
     fades: true,
+    fills: true,
     ceilings: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),
