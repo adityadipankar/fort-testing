@@ -63,7 +63,10 @@ const SNAP_PX = 8;
 const AZURE = palette.azure[600];
 
 export const OPENINGS_CSS =
-  `.fp-found-one{cursor:pointer;}.fp-found-one.on path{stroke-width:0.8;}.fp-found-one.ghost{cursor:grabbing;}` +
+  `.fp-found-one{cursor:pointer;}.fp-found-one.on path,.fp-found-one.hover path{stroke-width:0.8;}.fp-found-one.ghost{cursor:grabbing;}` +
+  // Hovered, an opening shows in its own colour, clearly (Aditya, 2026-12-25): a window violet, a door amber.
+  `.fp-found .fp-found-one.hover{color:${AZURE};}.fp-found .fp-found-one.hover[data-kind=door]{color:${palette.warning[600]};}.fp-found .fp-found-one.hover[data-kind=window]{color:${palette.violet[700]};}` +
+  `.fp-found .fp-found-one.hover .fp-found-band{fill-opacity:0.5;}.fp-found .fp-found-one.hover .fp-found-in{fill-opacity:0.3;}` +
   `.fp-op-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;cursor:grab;}.fp-op-knob:active{cursor:grabbing;}.fp-op-hit{fill:transparent;}.fp-op-first{fill:${AZURE};}` +
   `.adding .fig>svg,.adding .fig>svg *{cursor:crosshair !important;}`;
 
@@ -259,6 +262,33 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
     return true;
   };
   const act = useRef({ down: (_: PointerEvent) => {}, move: (_: PointerEvent) => {}, up: () => {}, onKey });
+  /** The opening under the pointer: its own mark, or, under the wall's own handles (useSheetRooms), the one at the point (Aditya, 2026-12-25). */
+  const openingAt = (s: Sheet, t: Element, e: PointerEvent): { room: RoomAt; index: number } | null => {
+    const one = t.closest<SVGGElement>(".fp-found-one");
+    if (one) return { room: Number(one.dataset.room), index: Number(one.dataset.opening) };
+    const wall = t.closest<SVGElement>(".fp-room-tools [data-wall]");
+    const p = wall && spotAt(s, e);
+    const spot = p && wallAt(s, p);
+    if (!spot) return null;
+    const r = roomOf(s, spot.room);
+    const l = r && wallLine(r.room, spot.wall);
+    if (!r || !l) return null;
+    const tol = 2 / ((drawingBox(s)?.px ?? 1) * s.frame.perUnit);
+    const index = (r.openings ?? []).findIndex((o) => {
+      const on = onWallOf(s, spot.room, o);
+      if (!on || on.wall !== spot.wall) return false;
+      const [f, g] = [alongWall(l, on.from), alongWall(l, on.to)];
+      return spot.along >= Math.min(f, g) - tol && spot.along <= Math.max(f, g) + tol;
+    });
+    return index >= 0 ? { room: spot.room, index } : null;
+  };
+  /** The opening the pointer is over shows in its colour (Aditya, 2026-12-25). */
+  const hovered = (s: Sheet | null, at: { room: RoomAt; index: number } | null) => {
+    const d = frame.current?.contentDocument;
+    const mark = s && at && svgOf(s.part.id)?.querySelector(`.fp-found-one[data-room="${at.room}"][data-opening="${at.index}"]`);
+    d?.querySelectorAll(".fp-found-one.hover").forEach((g) => g !== mark && g.classList.remove("hover"));
+    mark?.classList.add("hover");
+  };
   act.current = {
     down: (e) => {
       if (e.button !== 0 || !canEdit) return;
@@ -293,26 +323,7 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
       }
       // A handle of the picked one, or the picked one itself from its middle.
       const end = t.closest<SVGGElement>("[data-end]")?.dataset.end as "from" | "to" | undefined;
-      const one = t.closest<SVGGElement>(".fp-found-one");
-      // Under the wall's own handles (useSheetRooms), the opening at the point is the one picked (Aditya, 2026-12-25).
-      const under = (): { room: RoomAt; index: number } | null => {
-        const wall = t.closest<SVGElement>(".fp-room-tools [data-wall]");
-        const p = wall && spotAt(s, e);
-        const spot = p && wallAt(s, p);
-        if (!spot) return null;
-        const r = roomOf(s, spot.room);
-        const l = r && wallLine(r.room, spot.wall);
-        if (!r || !l) return null;
-        const tol = 2 / ((drawingBox(s)?.px ?? 1) * s.frame.perUnit);
-        const index = (r.openings ?? []).findIndex((o) => {
-          const on = onWallOf(s, spot.room, o);
-          if (!on || on.wall !== spot.wall) return false;
-          const [f, g] = [alongWall(l, on.from), alongWall(l, on.to)];
-          return spot.along >= Math.min(f, g) - tol && spot.along <= Math.max(f, g) + tol;
-        });
-        return index >= 0 ? { room: spot.room, index } : null;
-      };
-      const at = one ? { room: Number(one.dataset.room), index: Number(one.dataset.opening) } : under();
+      const at = openingAt(s, t, e);
       if (picked && picked.part === part && now && (end || (at && at.room === picked.room && at.index === picked.index))) {
         const p = spotAt(s, e);
         const line = wallLine(roomOf(s, picked.room)!.room, now.on.wall);
@@ -343,7 +354,11 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
         if (spot?.part !== hover?.part || spot?.room !== hover?.room || spot?.wall !== hover?.wall || spot?.along !== hover?.along) setHover(spot);
         return;
       }
-      if (!t) return;
+      if (!t) {
+        const part = canEdit ? partOf(e) : null;
+        const s = part && part === held ? sheetOf(part) : null;
+        return hovered(s, s ? openingAt(s, e.target as Element, e) : null);
+      }
       const s = sheetOf(t.picked.part);
       const r = s && roomOf(s, t.picked.room);
       const line = r && wallLine(r.room, t.on.wall);
