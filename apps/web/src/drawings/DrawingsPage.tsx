@@ -341,7 +341,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const placing = usePlanPlacing({ content: drawnContent, canEdit, onPlace, onPickSheet: pickSheet });
   const hanging = useWallPlacing({ content: drawnContent, canEdit, onMove, onPickSheet: pickSheet });
   const carried = placing.carried ?? hanging.carried;
-  const lockPlan = (id: string, locked: boolean) =>
+  const lockPlan = (id: string, locked: boolean) => {
+    if (!locked) cropper.hold(id);
     update((d) => ({
       ...d,
       parts: d.parts.map((p) => {
@@ -350,9 +351,10 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         return { ...p, plan: locked ? plan : { ...plan, unlocked: true } };
       }),
     }));
+  };
   const cleanPlan = (id: string, clean: boolean) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, clean: clean || undefined } } : p)) }));
   const changePlan = (id: string, change: Partial<FloorPlan>) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, ...change } } : p)) }));
-  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onLock: lockPlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false) });
+  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onPickSheet: pickSheet, onLock: lockPlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false) });
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool } | null>(null);
@@ -555,6 +557,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const showPlan = (id: string) => {
     if (!planning?.partId) showNext.current = id;
     setSel({ kind: "block", id });
+    cropper.hold(id);
   };
   const planDone = (made: FloorPlan, blob?: Blob) => {
     const id = putPlan(made, blob);
@@ -805,7 +808,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   onSave={putPlan}
                   onStraighten={() => planningPart && editPlan(planningPart, "crop")}
                   onReplace={() => void addPlan({ optionId: planning.optionId, name: planning.roomName }, planning.partId)}
-                  onClose={() => (setPlanning(null), planning.partId && setSel({ kind: "block", id: planning.partId }))}
+                  onClose={() => (setPlanning(null), planning.partId && (setSel({ kind: "block", id: planning.partId }), cropper.hold(planning.partId)))}
                 />
               ) : "file" in planning.source && !planning.source.old && isPdf(planning.source.file) ? (
                 <PlanLanding packageId={packageId} roomName={planning.roomName} file={planning.source.file} panel={panel} onClose={() => setPlanning(null)} onLanded={planLanded} />

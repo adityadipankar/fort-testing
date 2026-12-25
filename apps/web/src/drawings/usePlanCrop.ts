@@ -11,7 +11,9 @@ import type { usePlanPlacing } from "./usePlanPlacing";
  * A floor plan's drawing on its own sheet (Aditya, 2026-12-24). It is locked
  * once added, so moving devices never moves it. Unlocked, a drag moves it
  * (usePlanMove.ts), and two presses put a frame round what the sheet keeps, to
- * pull, or to slide the drawing in. The kept part fills the sheet, with some of
+ * pull, or to slide the drawing in. Its lock and handles only show while the
+ * drawing itself is picked: a press anywhere else, or Esc, lets go of it
+ * (Aditya, 2026-12-25). The kept part fills the sheet, with some of
  * the page around it; pulled past the edge, it zooms out.
  */
 
@@ -55,6 +57,7 @@ export function usePlanCrop({
   onLock,
   onShape,
   onOpen,
+  onPickSheet,
 }: {
   placing: ReturnType<typeof usePlanPlacing>;
   /** The part whose sheet is picked. */
@@ -66,6 +69,7 @@ export function usePlanCrop({
   onShape: (part: PackagePart) => void;
   /** Double-clicked. False when it is cropped right here. */
   onOpen: (part: PackagePart) => boolean;
+  onPickSheet: (id: string) => void;
 }) {
   const [cropping, show] = useState<Cropping | null>(null);
   /** The same, for what runs between two renders. */
@@ -74,6 +78,8 @@ export function usePlanCrop({
     live.current = c;
     show(c);
   };
+  /** The part whose drawing is picked, not only its sheet. */
+  const [held, hold] = useState<string | null>(null);
   const timer = useRef(0);
   const settling = useRef(0);
   const frame = useRef<HTMLIFrameElement | null>(null);
@@ -117,6 +123,7 @@ export function usePlanCrop({
     // A traced plan has no page to crop: it is the room.
     if (!s?.plan.unlocked || isClean(s.plan)) return;
     setDevice(null);
+    hold(part);
     // An odd shape is changed corner by corner.
     if (s.plan.cropShape) return onShape(s.part);
     setCropping({ part, crop: s.plan.crop, view: viewOf(s.plan.crop, s.space) });
@@ -188,6 +195,7 @@ export function usePlanCrop({
       const f = s.frame;
       const open = !!s.plan.unlocked;
       svg.closest(".page")?.classList.toggle("unlocked", open);
+      if (held !== s.part.id) return;
       // Beside the drawing's top corner, or in it where the drawing fills the sheet.
       const r = ROTATE_HANDLE_R;
       const x = Math.min((f.x + f.width) * b.px + r + 16, s.space.width * b.px - r - 1);
@@ -215,10 +223,17 @@ export function usePlanCrop({
   // Going to another sheet keeps the crop as it is.
   useEffect(() => {
     if (cropping && cropping.part !== selected) finish(true);
+    if (held && held !== selected) hold(null);
   });
 
   const onKey = (e: KeyboardEvent): boolean => {
-    if (!cropping || (e.target as Element | null)?.closest?.("input, textarea, select, button, [role='dialog']")) return false;
+    if ((e.target as Element | null)?.closest?.("input, textarea, select, button, [role='dialog']")) return false;
+    if (!cropping) {
+      if (e.key !== "Escape" || !held || placing.device) return false;
+      hold(null);
+      e.preventDefault();
+      return true;
+    }
     if (e.key === "Escape") finish(false);
     else if (e.key === "Enter") finish(true);
     // Delete would take the whole sheet away.
@@ -227,6 +242,17 @@ export function usePlanCrop({
     return true;
   };
 
+  /** The part whose drawing a press is on: the plan itself or its handles, not a device on it or the paper around it. */
+  const pressed = (e: PointerEvent): string | null => {
+    const t = e.target as Element;
+    const part = t.closest<HTMLElement>(".page")?.dataset.block;
+    const s = part && canEdit ? sheetOf(part) : null;
+    const b = s && drawingBox(s);
+    if (!s || !b || !svgOf(s.part.id)?.contains(t) || t.closest(".fp-device, .fp-turn")) return null;
+    if (t.closest(".fp-tools")) return s.part.id;
+    const [x, y, f] = [(e.clientX - b.left) / b.px, (e.clientY - b.top) / b.px, s.frame];
+    return x >= f.x && y >= f.y && x <= f.x + f.width && y <= f.y + f.height ? s.part.id : null;
+  };
   /** Where the pointer is on the page, as it is in view now. */
   const pageAt = (s: Sheet, v: CropView, x: number, y: number) => {
     const b = drawingBox(s);
@@ -267,7 +293,13 @@ export function usePlanCrop({
   act.current = {
     down: (e) => {
       ended.current = false;
-      if (!cropping || e.button !== 0) return;
+      if (e.button !== 0) return;
+      if (!cropping) {
+        const part = pressed(e);
+        hold(part);
+        if (part && part !== selected) onPickSheet(part);
+        return;
+      }
       const t = e.target as Element;
       const side = t.closest<SVGGElement>("[data-side]")?.dataset.side as CropSide | undefined;
       const s = sheetOf(cropping.part);
@@ -332,5 +364,5 @@ export function usePlanCrop({
     paint.current();
   }, []);
 
-  return { cropping, start, finish, wholePage, onKey, onDraw };
+  return { cropping, hold, start, finish, wholePage, onKey, onDraw };
 }
