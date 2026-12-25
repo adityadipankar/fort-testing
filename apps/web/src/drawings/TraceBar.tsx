@@ -33,13 +33,16 @@ export interface Tracing {
   picks?: boolean;
   /** Why Rigg left the corners to them: a lot is drawn in the room, or its walls can't be made out. */
   why?: "busy" | "unclear" | null;
+  /** Rigg drew every room it could find, for them to pick from: how many, and how many are picked. */
+  rooms?: { found: number; picked: number };
 }
 
 const WHY = { busy: "This room has a lot drawn in it. ", unclear: "Rigg couldn't make out the walls. " };
 
 /** What to do next, in one short line. */
-export function traceHint({ marking, doors, corner, openings, unscaled, open, drawing, corners = 0, looking, picks, why }: Tracing): string {
+export function traceHint({ marking, doors, corner, openings, unscaled, open, drawing, corners = 0, looking, picks, why, rooms }: Tracing): string {
   if (looking) return "Finding the walls…";
+  if (rooms) return rooms.picked ? `${rooms.picked === 1 ? "1 room" : `${rooms.picked} rooms`} picked. Pick more, or press Done.` : `Rigg found ${rooms.found} rooms. Click Use this room in each one you want, then Done.`;
   if (picks) return "There is more than one room here. Click inside yours.";
   if (marking === "room") {
     if (corner) return "Drag the corner to move it.";
@@ -80,7 +83,7 @@ export function TraceBar({
   openings: Openings;
   unit: LengthUnit;
   busy: boolean;
-  /** There is a wall, for the rest to go in. */
+  /** There is a wall, for the rest to go in, or a room is picked to be drawn. */
   ready: boolean;
   onOutline: () => void;
   /** Take all of it away, to mark the corners by hand. */
@@ -125,20 +128,20 @@ export function TraceBar({
       )}
       {!part && (
         <>
-          <ToolButton icon="polygon" text="Outline" on={marking === "room" && !now.looking && !now.picks && (!!now.drawing || !now.open)} title={now.open ? "Go on from the last corner (R)" : "Change the outline (R)"} onClick={onOutline} />
+          <ToolButton icon="polygon" text="Outline" on={marking === "room" && !now.looking && !now.picks && !now.rooms && (!!now.drawing || !now.open)} title={now.open ? "Go on from the last corner (R)" : "Change the outline (R)"} onClick={onOutline} />
           {ADDS.map((m) => (
-            <ToolButton key={m.id} icon={m.icon} text={m.label} on={marking === m.id} disabled={!ready} title={!ready ? "Draw a wall first" : marking === m.id ? "Back to the corners (Esc)" : m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
+            <ToolButton key={m.id} icon={m.icon} text={m.label} on={marking === m.id} disabled={!ready || !!now.rooms} title={!ready || now.rooms ? "Draw a wall first" : marking === m.id ? "Back to the corners (Esc)" : m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
           ))}
           <ToolSep />
           {now.corners || now.looking ? (
             <ToolButton icon="trash" text="Clear" disabled={busy || now.looking} title="Take the whole trace away, and click the corners yourself (⌫)" onClick={onClear} />
           ) : (
-            <ToolButton icon="tidy" text="Auto draw" on={now.picks} title="Let Rigg draw the room" onClick={onAuto} />
+            <ToolButton icon="tidy" text="Auto draw" on={now.picks || !!now.rooms} title="Let Rigg draw the rooms" onClick={onAuto} />
           )}
         </>
       )}
       <ToolSep />
-      <button type="button" className="btn primary dock-cta" disabled={busy || !ready} title={ready ? "Draw the clean room (Enter)" : "Draw a wall first"} onClick={onDone}>
+      <button type="button" className="btn primary dock-cta" disabled={busy || !ready} title={now.rooms ? (ready ? "Draw the picked rooms (Enter)" : "Pick a room first") : ready ? "Draw the clean room (Enter)" : "Draw a wall first"} onClick={onDone}>
         Done
       </button>
     </Toolbar>

@@ -377,16 +377,42 @@ async function roomAt(page: PlanPage, crop: Crop, mmPerUnit: number, at: Point):
   const seen = await wallsPicture(page, crop, mmPerUnit);
   if (!seen) return null;
   const { picture, k } = seen;
+  const found = await inWorker<Point[] | null>({ picture, mmPerPx: mmPerUnit / k, at: { x: (at.x - crop.x) * k, y: (at.y - crop.y) * k } }, null);
+  return found && found.map((p) => ({ x: crop.x + p.x / k, y: crop.y + p.y / k }));
+}
+
+/**
+ * Every room Rigg can draw on what was kept of the page, largest first, as
+ * corners in the page's units (Aditya, 2026-12-25: Auto draw shows all the
+ * rooms, to pick from). Without a scale, the size that shows the most rooms.
+ */
+export async function findAllRooms(page: PlanPage, crop: Crop, mmPerUnit: number | null): Promise<Point[][]> {
+  const tries = mmPerUnit ? [mmPerUnit] : LIKELY_MM.map((long) => long / Math.max(crop.width, crop.height));
+  const found = await Promise.all(
+    tries.map(async (mm) => {
+      const seen = await wallsPicture(page, crop, mm);
+      if (!seen) return [];
+      const { picture, k } = seen;
+      const rooms = await inWorker<Point[][]>({ picture, mmPerPx: mm / k }, []);
+      return rooms.map((room) => room.map((p) => ({ x: crop.x + p.x / k, y: crop.y + p.y / k })));
+    }),
+  );
+  // The size that shows the most rooms; with the plainest outlines, when two sizes show as many.
+  const corners = (rooms: Point[][]) => rooms.reduce((sum, r) => sum + r.length, 0);
+  return found.reduce((best, rooms) => (rooms.length > best.length || (rooms.length === best.length && corners(rooms) < corners(best)) ? rooms : best), []);
+}
+
+/** The walls are found beside the page. `none` when that takes too long or fails. */
+async function inWorker<T>(ask: { picture: PlanPicture; mmPerPx: number; at?: Point }, none: T): Promise<T> {
   const worker = new Worker(new URL("./planOutline.worker.ts", import.meta.url), { type: "module" });
   try {
-    const found = await new Promise<Point[] | null>((resolve) => {
-      const timer = setTimeout(() => resolve(null), WALLS_MS);
-      const done = (room: Point[] | null) => (clearTimeout(timer), resolve(room));
-      worker.onmessage = (e: MessageEvent<Point[] | null>) => done(e.data);
-      worker.onerror = () => done(null);
-      worker.postMessage({ picture, mmPerPx: mmPerUnit / k, at: { x: (at.x - crop.x) * k, y: (at.y - crop.y) * k } }, [picture.light.buffer as ArrayBuffer]);
+    return await new Promise<T>((resolve) => {
+      const timer = setTimeout(() => resolve(none), WALLS_MS);
+      const done = (found: T) => (clearTimeout(timer), resolve(found));
+      worker.onmessage = (e: MessageEvent<T>) => done(e.data);
+      worker.onerror = () => done(none);
+      worker.postMessage(ask, [ask.picture.light.buffer as ArrayBuffer]);
     });
-    return found && found.map((p) => ({ x: crop.x + p.x / k, y: crop.y + p.y / k }));
   } finally {
     worker.terminate();
   }

@@ -490,7 +490,10 @@ export function Stage({
         else if (outlining && !looking) {
           // A press beside a picked corner lets go of it, rather than starting on another room.
           if (corner !== null) return onCorner(null);
-          if (!byHand) onInside(p);
+          // The rooms Rigg drew are picked by a click inside, as on the whole page.
+          const offered = offers ? roomAt(p) : null;
+          if (offered !== null) offers!.pick(offered);
+          else if (!byHand) onInside(p);
           else if (typedWall && to) place(to);
           else addNext(p, keys);
         }
@@ -636,6 +639,7 @@ export function Stage({
       onPointerMove={(e) => {
         if (step === "openings" && walls.on) return;
         if (step === "openings" && view && !e.buttons) return openings.move((e.target as Element).closest(".fp-mark, .fp-corner") && !openings.first ? null : toPage(e), reach(), e.metaKey || e.ctrlKey);
+        if (outlining && offers && view && !e.buttons) setHoverRoom(roomAt(toPage(e)));
         if (step === "lines" && view && !e.buttons) {
           const i = e.altKey ? null : roomAt(toPage(e));
           setHoverRoom(i);
@@ -689,7 +693,7 @@ export function Stage({
                 {boxed && <polygon className="fp-box" points={path([boxed[0], { x: boxed[1].x, y: boxed[0].y }, boxed[1], { x: boxed[0].x, y: boxed[1].y }])} />}
               </>
             )}
-            {step === "lines" && offers?.rooms.map((r, i) => <polygon key={`o${i}`} className={`fp-offer${offers.picked.includes(i) ? " on" : i === hoverRoom ? " over" : ""}`} points={path(r)} />)}
+            {(step === "lines" || step === "room") && offers?.rooms.map((r, i) => <polygon key={`o${i}`} className={`fp-offer${offers.picked.includes(i) ? " on" : i === hoverRoom ? " over" : ""}`} points={path(r)} />)}
             {step === "crop" && !shaping && (
               <>
                 <rect className="fp-frame" x={S(crop).x} y={S(crop).y} width={crop.width * view.k} height={crop.height * view.k} />
@@ -798,7 +802,7 @@ export function Stage({
           )}
         </>
       )}
-      {view && step === "lines" && offers?.rooms.map((r, i) => <RoomButton key={i} wide={sideways(r, middles[i]!) * view.k > ROOM_BTN_PX} at={S(middles[i]!)} on={offers.picked.includes(i)} onHover={(on) => setHoverRoom(on ? i : null)} onClick={() => (lines.letGo(), offers.pick(i))} />)}
+      {view && (step === "lines" || step === "room") && offers?.rooms.map((r, i) => <RoomButton key={i} wide={sideways(r, middles[i]!) * view.k > ROOM_BTN_PX} at={S(middles[i]!)} on={offers.picked.includes(i)} onHover={(on) => setHoverRoom(on ? i : null)} onClick={() => (lines.letGo(), offers.pick(i))} />)}
       {view && above && above.over.length > 0 && <Above over={above.over.map(S)} by={above.bar ? 6 * GAP : 2 * GAP} size={size} stage={above.bar ? box.current : null}>{above.children}</Above>}
       {desk && createPortal(tools, desk)}
       {looking && (

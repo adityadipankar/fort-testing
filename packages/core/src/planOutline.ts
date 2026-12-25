@@ -31,18 +31,56 @@ const FURNITURE_MM = 6000;
 const ROOM_M2 = 1.5;
 /** Lines closer together than this are one wall. */
 const SLIT_MM = 120;
+/** A notch in the room this narrow is a symbol drawn on the wall, such as a switch or a light, not a wall (Aditya, 2026-12-25). */
+const NOTCH_MM = 450;
 /** What counts as drawn, from strong lines to faint ones. */
 const DARK = [170, 225, 246];
 /** More of the picture than this isn't wall. */
 const MOST_WALL = 0.2;
+
+/** The most rooms a picture is taken to hold. */
+const MOST_ROOMS = 40;
+
+/** The walls of the picture, read from its strong lines first, so a tinted floor isn't taken for a wall, then from fainter ones. Where walls cover much of the picture, a floor's pattern is among them. */
+function wallsOf(picture: PlanPicture, mmPerPx: number) {
+  const { width: w, height: h } = picture;
+  return DARK.flatMap((dark) => wallsAlone(picture, dark, mmPerPx) ?? []).filter(({ walls }) => walls.reduce((sum, on) => sum + on, 0) <= MOST_WALL * w * h);
+}
+
+/**
+ * Every room on the picture, largest first, as corners in the picture's
+ * pixels (Aditya, 2026-12-25: "the UI can already show me the auto drawn
+ * rooms"). The walls are found once, and each space they close is a room.
+ */
+export function outlineRooms(picture: PlanPicture, mmPerPx: number): Point[][] {
+  const { width: w, height: h } = picture;
+  if (!(mmPerPx > 0)) return [];
+  const least = (ROOM_M2 * 1e6) / (mmPerPx * mmPerPx);
+  for (const { walls: alone, ways } of wallsOf(picture, mmPerPx)) {
+    // Furniture is no wall, so none of it is here to be lifted out.
+    const walls = wallLines(drawnNear(alone.map((on) => 1 - on), w, h, 1), w, h, mmPerPx, ways).closed;
+    const rooms: { corners: Point[]; count: number }[] = [];
+    const seen = new Uint8Array(w * h);
+    for (let p = 0; p < w * h && rooms.length < MOST_ROOMS; p++) {
+      if (walls[p] || seen[p]) continue;
+      const room = flood(walls, w, h, p % w, Math.floor(p / w), seen);
+      if (!room || room.count < least) continue;
+      const corners = cornersOf(room.mask, w, h, mmPerPx);
+      if (corners && corners.length <= MOST_CORNERS) rooms.push({ corners, count: room.count });
+    }
+    if (rooms.length) return rooms.sort((a, b) => b.count - a.count).map((r) => r.corners);
+  }
+  return [];
+}
+/** An outline with more corners than this follows something other than walls. */
+const MOST_CORNERS = 24;
 
 /** The room around `at`, as corners in the picture's pixels, or null when no walls close around it. */
 export function outlineRoom(picture: PlanPicture, mmPerPx: number, at: Point): Point[] | null {
   const { width: w, height: h } = picture;
   const [sx, sy] = [Math.floor(at.x), Math.floor(at.y)];
   if (sx < 0 || sy < 0 || sx >= w || sy >= h || !(mmPerPx > 0)) return null;
-  // Strong lines first, so a tinted floor isn't taken for a wall, then fainter ones. Where walls cover much of the picture, a floor's pattern is among them.
-  const found = DARK.flatMap((dark) => wallsAlone(picture, dark, mmPerPx) ?? []).filter(({ walls }) => walls.reduce((sum, on) => sum + on, 0) <= MOST_WALL * w * h);
+  const found = wallsOf(picture, mmPerPx);
   const drawn: ReturnType<typeof wallLines>[] = [];
   // The long walls by themselves first. Closing more finds more rooms, but may cut a corner off one that has none.
   for (const which of ["long", "closed"] as const) {
@@ -54,7 +92,7 @@ export function outlineRoom(picture: PlanPicture, mmPerPx: number, at: Point): P
         for (let tries = 0; tries < 6; tries++) {
           const room = flood(from, w, h, sx, sy);
           if (!room) break;
-          if (room.count * mmPerPx * mmPerPx >= ROOM_M2 * 1e6) return corners(room.mask, w, h, mmPerPx);
+          if (room.count * mmPerPx * mmPerPx >= ROOM_M2 * 1e6) return cornersOf(room.mask, w, h, mmPerPx);
           if (!liftAround(from, room.mask, w, h, FURNITURE_MM / mmPerPx)) break;
         }
       }
@@ -63,9 +101,9 @@ export function outlineRoom(picture: PlanPicture, mmPerPx: number, at: Point): P
   return null;
 }
 
-function corners(room: Uint8Array, w: number, h: number, mmPerPx: number): Point[] | null {
-  // Close the slits an open door or a line of furniture cuts into the room.
-  const solid = close(room, w, h, Math.max(1, Math.round(SLIT_MM / mmPerPx / 2)));
+function cornersOf(room: Uint8Array, w: number, h: number, mmPerPx: number): Point[] | null {
+  // Close the slits an open door or a line of furniture cuts into the room, and the notches of what is drawn on the walls.
+  const solid = close(room, w, h, Math.max(1, Math.round(NOTCH_MM / mmPerPx / 2)));
   const edge = trace(solid, w, h);
   if (edge.length < 4) return null;
   const found = square(straight(simplify(edge, Math.max(1.5, 80 / mmPerPx)), edge, 170 / mmPerPx), 60 / mmPerPx);
@@ -187,7 +225,7 @@ function wallLines(near: Uint8Array, w: number, h: number, mmPerPx: number, { wa
 }
 
 /** The empty space around a point; null when it runs off the picture. */
-function flood(walls: Uint8Array, w: number, h: number, sx: number, sy: number): { mask: Uint8Array; count: number } | null {
+function flood(walls: Uint8Array, w: number, h: number, sx: number, sy: number, seen?: Uint8Array): { mask: Uint8Array; count: number } | null {
   const mask = new Uint8Array(w * h);
   let seed = sy * w + sx;
   // A click on a line means the space beside it.
@@ -204,7 +242,16 @@ function flood(walls: Uint8Array, w: number, h: number, sx: number, sy: number):
     count++;
     const x = p % w;
     const y = (p - x) / w;
-    if (x === 0 || y === 0 || x === w - 1 || y === h - 1) return null;
+    if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
+      // The whole of it, so it isn't gone over again.
+      if (seen) while (stack.length) {
+          const q = stack.pop()!;
+          seen[q] = 1;
+          for (const r of [q - 1, q + 1, q - w, q + w]) if (r >= 0 && r < w * h && !mask[r] && !walls[r]) (mask[r] = 1), stack.push(r);
+        }
+      return null;
+    }
+    if (seen) seen[p] = 1;
     for (const q of [p - 1, p + 1, p - w, p + w]) if (!mask[q] && !walls[q]) (mask[q] = 1), stack.push(q);
   }
   return { mask, count };

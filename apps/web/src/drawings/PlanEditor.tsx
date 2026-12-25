@@ -9,7 +9,7 @@ import { ToolButton, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { cropToRooms, type Crop } from "./crop";
 import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { LengthField, type PlanWalls } from "./OpeningTools";
-import { findOpenings, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, readRoom, uploadPackagePlan, type PlanPage, type RoomSeen } from "./planFile";
+import { findAllRooms, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, readRoom, uploadPackagePlan, type PlanPage, type RoomSeen } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
 import { closedShapes, goneFrom, quarterCircles, readPlanShapes } from "./planShapes";
@@ -195,17 +195,19 @@ export function PlanEditor({
     );
     return () => ((on = false), clearTimeout(timer));
   }, [choosing, offered, page, shapes]);
-  const offers = choosing && tool === "select" && offered?.length ? { rooms: offered, picked, pick: (i: number) => setPicked((was) => (was.includes(i) ? was.filter((k) => k !== i) : [...was, i])) } : undefined;
+  /** The rooms Rigg drew on a picture with Auto draw, to pick from (Aditya, 2026-12-25). */
+  const [drawn, setDrawn] = useState<Point[][] | null>(null);
+  const offering = tool === "select" ? (choosing && offered?.length ? offered : null) : tool === "trace" ? drawn : null;
+  const offers = offering?.length ? { rooms: offering, picked, pick: (i: number) => setPicked((was) => (was.includes(i) ? was.filter((k) => k !== i) : [...was, i])) } : undefined;
   const useRooms = async () => {
-    const chosen = picked.map((i) => offered![i]!);
+    const chosen = picked.map((i) => offers!.rooms[i]!);
     if (!chosen.length || !page || busy) return;
     setBusy(true);
-    const walls = await Promise.all(chosen.map((r) => measureWalls(page, mm, r).catch(() => undefined)));
     // Its doors from their swings, and its windows and gaps from the breaks in its walls (Aditya, 2026-12-25): marked now, to be checked on the sheet.
     const arcs = shapes ? quarterCircles(shapes, lines.gone) : [];
-    const openings = await Promise.all(chosen.map((r, i) => findOpenings(page, mm, r, walls[i] ?? [], doorsInWalls(arcs, r, mm)).catch(() => undefined)));
+    const read = await Promise.all(chosen.map((r) => readRoom(page, plan.unscaled && plan.picture ? null : mm, r, (at) => doorsInWalls(arcs, r, at)).catch(() => ({ walls: undefined, openings: undefined }))));
     if (!live.current) return;
-    const [first, ...more] = chosen.map((room, i) => ({ room, walls: walls[i], openings: openings[i]?.length ? openings[i] : undefined }));
+    const [first, ...more] = chosen.map((room, i) => ({ room, walls: read[i]!.walls, openings: read[i]!.openings?.length ? read[i]!.openings : undefined }));
     const picks = { around: undefined, aroundFade: undefined, room: first!.room, walls: first!.walls, openings: first!.openings, moreRooms: more.length ? more : undefined };
     // Everything else on the page is hidden, up to the back of the walls. The slider for what is around the room brings it back.
     const next: FloorPlan = { ...now.current, ...picks, crop: cropToRooms({ ...now.current, ...picks }), cropShape: undefined, clean: undefined, fade: 100, sheet: undefined };
@@ -217,6 +219,7 @@ export function PlanEditor({
     setWalls(more.length ? [] : (next.walls ?? []));
     setBusy(false);
     setPicked([]);
+    setDrawn(null);
     // It is there, cropped and ready to be moved: nothing more to be done here (Aditya, 2026-12-25).
     await leave();
   };
@@ -358,6 +361,7 @@ export function PlanEditor({
   const pickRoom = (at: Point) =>
     page &&
     auto &&
+    !drawn &&
     !looking &&
     !room.length &&
     void findBy(async () => {
@@ -381,7 +385,10 @@ export function PlanEditor({
     newOutline();
     putRoom([]);
     setWalls([]);
+    setDrawn(null);
+    setPicked([]);
     if (way !== "auto" || !lookOnce) return;
+    if (asked) return void drawAll();
     void findBy(async () => {
       const late = new Promise<RoomSeen>((done) => !asked && setTimeout(() => done({ look: "unclear", room: null }), START_MS));
       const rooms = await drawnRooms();
@@ -391,6 +398,33 @@ export function PlanEditor({
       const seen = await Promise.race([lookOnce(), late]);
       return seen.room && roomsIn(seen.room, rooms) > 1 ? { look: "several", room: null } : seen;
     }, asked);
+  };
+  /**
+   * Auto draw: Rigg finds the walls once, then every room between them, each
+   * with a "Use this room" button like the rooms of a PDF (Aditya, 2026-12-25).
+   * One room is traced at once; several land together on the sheet.
+   */
+  const drawAll = async () => {
+    if (!page) return;
+    const mine = ++search.current;
+    const off = () => !live.current || mine !== search.current;
+    setLooking(true);
+    setWhy(null);
+    const rooms = await drawnRooms();
+    const found = (rooms.length ? rooms : await findAllRooms(page, plan.crop, plan.unscaled ? null : mm).catch(() => [])).filter((r) => !isJagged(r));
+    if (off()) return;
+    if (found.length === 1) return void findBy(async () => ({ look: "clear", room: found[0]! }), true);
+    setLooking(false);
+    if (!found.length) return (setAuto(false), setWhy("unclear"), setOpen(true), setDrawing(true), setTip("trace_mark"));
+    setDrawn(found);
+  };
+  /** Done over the rooms Rigg drew: one is traced here, several land together on the sheet. */
+  const useDrawn = () => {
+    if (picked.length !== 1) return void useRooms();
+    const one = drawn![picked[0]!]!;
+    setDrawn(null);
+    setPicked([]);
+    void findBy(async () => ({ look: "clear", room: one }), true);
   };
   // Trace starts by itself: there is nothing to choose (Aditya, 2026-12-25).
   const starts = tool === "trace" && !!lookOnce && read && !room.length && !drawing && !auto;
@@ -533,6 +567,7 @@ export function PlanEditor({
       if (marking !== "room" && openings.letGo()) return true;
       if (corner !== null) return setCorner(null), true;
       if (marking !== "room") return mark("room"), true;
+      if (drawn) return startOver("hand"), true;
       // The outline stays, and can go on later. One corner by itself is nothing yet.
       if (drawing && walled) return setDrawing(false), true;
       if (looking || (!walled && room.length)) return startOver("hand"), true;
@@ -571,7 +606,8 @@ export function PlanEditor({
         }
         else if (tool === "trace") openings.remove();
       } else if (key === "enter" && !(e.target as Element).closest?.("button")) {
-        if (picked.length) void useRooms();
+        if (picked.length && drawn) useDrawn();
+        else if (picked.length) void useRooms();
         else if (tool === "crop") choose("select");
         else if (tool === "trace" && walled) void finishTrace();
       } else if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -616,7 +652,7 @@ export function PlanEditor({
   const traced = useMemo(() => (tool === "scale" && isClean(plan) ? { plan, spots: openingsOnWalls(plan).flatMap((o) => [o.from, o.to]) } : undefined), [tool, plan]);
   const step: StageStep = tool === "select" ? "lines" : tool === "trace" ? (marking === "room" ? "room" : "openings") : tool;
   const above =
-    picked.length && offers
+    picked.length && offers && tool !== "trace"
       ? { over: picked.flatMap((i) => offers.rooms[i]!), children: <Go busy={busy} onClick={() => void useRooms()}>Done</Go> }
       : tool === "trace"
         ? {
@@ -627,11 +663,11 @@ export function PlanEditor({
               <>
                 {tip && <TraceTip key={tip} id={tip} onClose={() => setTip(null)} />}
                 <TraceBar
-                  now={{ marking, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, looking, picks: auto, why }}
+                  now={{ marking, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, looking, picks: auto && !drawn, why, rooms: drawn ? { found: drawn.length, picked: picked.length } : undefined }}
                   openings={openings}
                   unit={unit}
                   busy={busy}
-                  ready={walled}
+                  ready={drawn ? picked.length > 0 : walled}
                   onOutline={() => (auto ? startOver("hand") : goOn())}
                   onClear={() => startOver("hand")}
                   onAuto={() => startOver("auto")}
@@ -639,7 +675,7 @@ export function PlanEditor({
                   onRemoveCorner={removeCorner}
                   canRemoveCorner={room.length > (open ? 2 : 3)}
                   onBack={letGo}
-                  onDone={() => void finishTrace()}
+                  onDone={() => (drawn ? useDrawn() : void finishTrace())}
                 />
               </>
             ),

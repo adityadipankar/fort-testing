@@ -1,5 +1,5 @@
 import type { PlanPicture } from "./planOutline";
-import { across, close, drawnNear, isSquareTo, linesAlong, open, pieceAt, waysDrawn, type Ways } from "./planLines";
+import { across, close, drawnNear, isSquareTo, linesAlong, open, pieceAt, waysDrawn, type Piece, type Ways } from "./planLines";
 
 /**
  * Only the walls of a plan (Aditya, 2026-12-25): "not really following the
@@ -27,6 +27,10 @@ const [THINNER, THICKER] = [0.4, 2.1];
 const CUT = 1.3;
 /** What stands alone and is smaller than this isn't a wall, unless it is the pier between two openings, each up to `OPENING_MM` wide. */
 const PIER_MM = 1500;
+/** A piece whose inside is dark in between these parts is drawn with letters or symbols, not as a wall: the inside of a wall is all dark (solid, or hatched and filled) or all clear (two lines). */
+const WORDS: [number, number] = [0.12, 0.7];
+/** How far in from a piece's edge its inside begins, past the lines' slack. */
+const EDGE_PX = 3;
 const OPENING_MM = 1900;
 /** Four lines or more this evenly apart are stairs, tiles or a deck, unless they are as near as a window's panes, against the walls' thickness. */
 const EVEN = 0.2;
@@ -114,7 +118,7 @@ export function wallsAlone({ width: w, height: h, light }: PlanPicture, darkest:
     });
   }
   fillCorners(walls, near, isDark, w, h, usual * THICKER);
-  return { walls: withoutLetters(walls, w, h, usual, mmPerPx), ways: all };
+  return { walls: withoutLetters(walls, isDark, w, h, usual, mmPerPx), ways: all };
 }
 
 /** Every band at one place along a direction. */
@@ -182,17 +186,20 @@ function fillCorners(walls: Uint8Array, near: Uint8Array, isDark: (p: number) =>
 }
 
 /** Big letters and symbols have lines side by side as well. A pier is as thick as the walls and in line with one on both sides. */
-function withoutLetters(walls: Uint8Array, w: number, h: number, usual: number, mmPerPx: number): Uint8Array {
+function withoutLetters(walls: Uint8Array, isDark: (p: number) => boolean, w: number, h: number, usual: number, mmPerPx: number): Uint8Array {
   const seen = new Uint8Array(w * h);
   const [small, opening] = [PIER_MM / mmPerPx, OPENING_MM / mmPerPx];
   const loose: { pixels: number[]; x0: number; y0: number; x1: number; y1: number }[] = [];
+  const rest = walls.slice();
   for (let p = 0; p < w * h; p++) {
     if (!walls[p] || seen[p]) continue;
     const piece = pieceAt(walls, seen, w, h, p);
     // One at the picture's edge goes on past it.
-    if (across(piece) <= small && piece.x0 > 0 && piece.y0 > 0 && piece.x1 < w - 1 && piece.y1 < h - 1) loose.push(piece);
+    const inside = piece.x0 > 0 && piece.y0 > 0 && piece.x1 < w - 1 && piece.y1 < h - 1;
+    if (inside && across(piece) <= small) loose.push(piece);
+    // A wall is drawn solid, or as two lines with nothing between them; a room's name, however long, is partly dark all through (Aditya, 2026-12-25: a line of letters is no wall).
+    else if (inside && isWords(piece, isDark, w, h)) for (const q of piece.pixels) rest[q] = 0;
   }
-  const rest = walls.slice();
   for (const { pixels } of loose) for (const p of pixels) rest[p] = 0;
   // Whether a wall goes on from there, rather than across.
   const inLine = (x: number, y: number, dx: number, dy: number) => {
@@ -220,6 +227,27 @@ function withoutLetters(walls: Uint8Array, w: number, h: number, usual: number, 
     if (between(meets(1, 0), meets(-1, 0)) || between(meets(0, 1), meets(0, -1))) for (const p of pixels) out[p] = 1;
   }
   return out;
+}
+
+/** Whether a piece is a row of letters or symbols, by how much of its inside, away from its edges, is drawn. */
+function isWords({ pixels, x0, y0, x1, y1 }: Piece, isDark: (p: number) => boolean, w: number, _h: number): boolean {
+  const [wide, high] = [x1 - x0 + 1, y1 - y0 + 1];
+  const on = new Uint8Array(wide * high);
+  for (const p of pixels) on[(Math.floor(p / w) - y0) * wide + (p % w) - x0] = 1;
+  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < wide && y < high && on[y * wide + x] === 1;
+  let inside = 0;
+  let dark = 0;
+  for (const p of pixels) {
+    const [x, y] = [(p % w) - x0, Math.floor(p / w) - y0];
+    let deep = true;
+    for (let dy = -EDGE_PX; dy <= EDGE_PX && deep; dy++) for (let dx = -EDGE_PX; dx <= EDGE_PX && deep; dx++) deep = at(x + dx, y + dy);
+    if (!deep) continue;
+    inside++;
+    if (isDark(p)) dark++;
+  }
+  if (inside < pixels.length / 4) return false;
+  const part = dark / inside;
+  return part > WORDS[0] && part < WORDS[1];
 }
 
 /** Of the filled pieces, those that are hatched walls: bands up to `thick` across, drawn mostly with slanted lines. Letters and symbols are drawn with level and plumb ones, and a hatched floor is no band. */
