@@ -639,7 +639,7 @@ function RoomButton({ wide, at, on, onHover, onClick }: { wide: boolean; at: Poi
   return (
     <button
       type="button"
-      className={`btn fp-use${on ? " primary" : ""}${wide ? "" : " small"}`}
+      className={`btn fp-use${on ? " on" : ""}${wide ? "" : " small"}`}
       style={{ left: at.x, top: at.y }}
       aria-pressed={on}
       aria-label={wide ? undefined : label}
