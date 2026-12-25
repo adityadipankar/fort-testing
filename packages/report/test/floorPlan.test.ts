@@ -268,6 +268,12 @@ describe("several rooms as one drawing, and one without a scale", () => {
     const [, id] = /<mask id="([^"]+)"/.exec(html)!;
     expect(html).toContain(`mask="url(#${id})"`);
   });
+  it("shows as much around the rooms as was set, whatever their walls", () => {
+    const { html } = drawn({ moreRooms, around: 40 });
+    // 400 mm on either side of the outline, at 1:50.
+    expect(html).toContain('stroke="black" stroke-width="16"');
+    expect(drawn({ moreRooms }).html).not.toContain('stroke="black"');
+  });
   it("isn't drawn afresh, as a trace has one room", () => expect(drawn({ moreRooms, clean: true }).html).not.toContain("fp-clean"));
   it("says it isn't to scale, and writes no lengths", () => {
     const { html, plan } = drawn({ unscaled: true, clean: true });

@@ -10,6 +10,7 @@ import { lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { LengthField, OpeningTools, type PlanWalls } from "./OpeningTools";
 import { findRoom, findRooms, linesPage, measureWalls, openStoredPlan, uploadPackagePlan, type PlanPage } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
+import { RoomSpace } from "./RoomSpace";
 import { closedShapes, goneFrom, quarterCircles, readPlanShapes } from "./planShapes";
 import { distance, Stage, Waiting, type StageStep } from "./PlanStage";
 import { useOpenings, type OpeningKind } from "./useOpenings";
@@ -173,7 +174,7 @@ export function PlanEditor({
     const walls = await Promise.all(rooms.map((r) => measureWalls(page, mm, r).catch(() => undefined)));
     if (!live.current) return;
     const [first, ...more] = rooms.map((room, i) => ({ room, walls: walls[i] }));
-    const next = { room: first!.room, walls: first!.walls, moreRooms: more.length ? more : undefined };
+    const next = { around: undefined, room: first!.room, walls: first!.walls, moreRooms: more.length ? more : undefined };
     // Everything else on the page is hidden, up to the back of the walls. The slider for what is around the room brings it back.
     save({ ...next, crop: cropToRooms({ ...now.current, ...next }), cropShape: undefined, openings: undefined, clean: undefined, fade: 100, sheet: undefined });
     // Trace starts from the outline that was picked.
@@ -508,6 +509,7 @@ export function PlanEditor({
           )}
           {tool === "trace" && marking !== "room" && <OpeningTools openings={openings} walls={planWalls} onWalls={(on) => (openings.letGo(), setOnWalls(on), setWall(null))} onAll={() => wall !== null && setWalls(room.map(() => wallThick({ walls: planWalls.all, mmPerUnit: mm }, wall)))} unit={unit} unscaled={plan.unscaled} />}
         </div>
+        {tool === "select" && !choosing && plan.room.length >= 3 && <RoomSpace plan={plan} unit={unit} onChange={save} />}
         {plan.unscaled ? (
           tool !== "scale" && (
             <div className="fp-tilt">

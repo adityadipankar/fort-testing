@@ -5,11 +5,12 @@ import { isClean, planScales } from "@signal/report";
 import { isCad, type PlanStep } from "./FloorPlanSteps";
 import type { PlanTool } from "./PlanEditor";
 import { Select } from "../ui/Select";
+import { RoomSpace } from "./RoomSpace";
 import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, onTool, onReplace, onClean, onFade }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onTool: (tool: PlanTool) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void }) {
+export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, onTool, onReplace, onClean, onFade, onSpace }: { part: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onTool: (tool: PlanTool) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void; onSpace: (change: Partial<FloorPlan>) => void }) {
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
@@ -45,9 +46,12 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
   );
   const fade = plan.fade ?? DEFAULT_FADE;
   const around = plan.room.length >= 3 && !clean && (
-    <Field label="Fade around">
-      <input type="range" className="plan-range" min={0} max={100} step={5} value={fade} title="How far the rooms next door fade" aria-valuetext={`${fade}%`} aria-label="Fade the rooms around this one" onChange={(e) => onFade(Number(e.target.value))} />
-    </Field>
+    <>
+      <RoomSpace plan={plan} unit={unit} onChange={onSpace} />
+      <Field label="Fade around">
+        <input type="range" className="plan-range" min={0} max={100} step={5} value={fade} title="How far the rooms next door fade" aria-valuetext={`${fade}%`} aria-label="Fade the rooms around this one" onChange={(e) => onFade(Number(e.target.value))} />
+      </Field>
+    </>
   );
   if (!plan.unlocked)
     return (

@@ -43,7 +43,7 @@ export interface PlanFrame {
   scaleLabel: string;
 }
 
-type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet" | "unscaled" | "moreRooms">>;
+type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet" | "unscaled" | "moreRooms" | "around">>;
 type Pt = { x: number; y: number };
 
 /** How thick a traced wall is drawn when the drawing doesn't tell: the outline only says where its inside face is. */
@@ -257,6 +257,7 @@ export function planCut(plan: Shown, f: PlanFrame): string {
 export function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
   const fade = plan.fade ?? DEFAULT_FADE;
   if (plan.room.length < 3 || !fade) return "";
+  if (plan.around !== undefined) return fadeAround([plan, ...(plan.moreRooms ?? [])].map((r) => r.room.map((p) => planToPaper(plan, f, p))), f, fade, plan.around * f.perUnit);
   const rooms = [outerCorners(plan), ...(plan.moreRooms ?? []).map((r) => outerCorners({ ...r, mmPerUnit: plan.mmPerUnit }))].map((r) => r.map((p) => planToPaper(plan, f, p)));
   if (rooms.length > 1) return fadeAround(rooms, f, fade);
   const kept = ring(rooms[0]!);
@@ -264,13 +265,13 @@ export function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): s
   return `<svg class="fp-fade" x="${n2(f.x)}" y="${n2(f.y)}" width="${n2(f.width)}" height="${n2(f.height)}" viewBox="${n2(f.x)} ${n2(f.y)} ${n2(f.width)} ${n2(f.height)}" overflow="hidden" pointer-events="none"><path fill="${P.white}" fill-opacity="${n2(fade / 100)}" fill-rule="evenodd" d="M${n2(f.x)} ${n2(f.y)}h${n2(f.width)}v${n2(f.height)}h${n2(-f.width)}z${kept}"/></svg>`;
 }
 
-/** The same veil around several rooms. They share walls, so what is left out of it is cut with a mask, where a path would veil the overlaps. */
-function fadeAround(rooms: Pt[][], f: PlanFrame, fade: number): string {
+/** The same veil around several rooms, or this far from them. They share walls, so what is left out of it is cut with a mask, where a path would veil the overlaps. */
+function fadeAround(rooms: Pt[][], f: PlanFrame, fade: number, by = 0): string {
   const d = rooms.map(ring).join("");
   // The same sheet is on the page more than once, with the same mask under the same name.
-  const id = `fp-rooms-${[...d].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
+  const id = `fp-rooms-${[...`${d}${by ? n2(by) : ""}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
   const box = `x="${n2(f.x)}" y="${n2(f.y)}" width="${n2(f.width)}" height="${n2(f.height)}"`;
-  return `<g class="fp-fade" pointer-events="none"><mask id="${id}" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="white"/><path d="${d}" fill="black"/></mask><rect ${box} fill="${P.white}" fill-opacity="${n2(fade / 100)}" mask="url(#${id})"/></g>`;
+  return `<g class="fp-fade" pointer-events="none"><mask id="${id}" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="white"/><path d="${d}" fill="black"${by ? ` stroke="black" stroke-width="${n2(2 * by)}" stroke-linejoin="miter" stroke-miterlimit="2"` : ""}/></mask><rect ${box} fill="${P.white}" fill-opacity="${n2(fade / 100)}" mask="url(#${id})"/></g>`;
 }
 
 /** The room's corners moved out by the thickness of the walls that meet there, in the plan's units. Sharp corners are cut short so none runs off. */

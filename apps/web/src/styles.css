@@ -1541,6 +1541,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .plan-steps li.done { color: var(--text-tertiary); text-decoration: line-through; }
 .plan-steps li.now { color: var(--text-primary); font-weight: var(--weight-medium); }
 .plan-range { width: 100%; accent-color: var(--bg-action-primary); }
+.fp-space { display: flex; align-items: center; gap: var(--gap-sm); }
 .plan-warn { display: flex; align-items: flex-start; gap: var(--gap-xs); color: var(--text-warning); margin-bottom: var(--gap-md); }
 .plan-check { margin-top: var(--gap-md); }
 .plan-actions { margin-top: var(--gap-md); }

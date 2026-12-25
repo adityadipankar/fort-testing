@@ -130,6 +130,8 @@ export const FloorPlan = z.object({
   walls: z.array(z.number().positive().max(1_000_000).nullable()).max(500).optional(),
   /** Doors, windows and gaps in the room's walls. */
   openings: z.array(PlanOpening).max(200).optional(),
+  /** How much of the drawing shows around the room, from its outline out, in the file's units. Absent, that is its walls. */
+  around: z.number().min(0).max(1_000_000).optional(),
   /** How far what is outside the room fades, from 0, not at all, to 100, gone. */
   fade: z.number().min(0).max(100).optional(),
   /** Draw the room afresh from its corners, in place of the architect's drawing, which is kept. */
