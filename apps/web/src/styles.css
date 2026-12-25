@@ -2738,7 +2738,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-pill { padding: 0 var(--inset-xs); border: 1px solid var(--border-canvas); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--text-canvas); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); white-space: nowrap; cursor: var(--cursor-arrow); }
 .fp-pill.idle { pointer-events: none; }
 .fp-pill:hover { background: var(--bg-canvas); }
-.fp-pill-box { z-index: 1; border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--elevation-1); }
+.fp-pill-box { z-index: var(--layer-raised); border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--elevation-1); }
 /* The drawing seen closer, beside the pointer. */
 .fp-lens { position: absolute; z-index: var(--layer-raised); overflow: hidden; border: 1px solid var(--border-canvas); border-radius: var(--radius-lg); background: var(--bg-page); box-shadow: var(--elevation-2); pointer-events: none; }
 .fp-lens img { position: absolute; max-width: none; }
