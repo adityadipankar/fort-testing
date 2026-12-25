@@ -164,14 +164,29 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     }
     return best;
   };
+  /** The guides through the corners that `point` is level or plumb with, wherever it was put (Aditya, 2026-12-25). */
+  const linedUp = (corners: Point[], point: Point, px: number): SnapGuide[] => {
+    const tol = 0.5 / px;
+    const guides: SnapGuide[] = [];
+    for (const axis of ["x", "y"] as const) {
+      const q = corners.find((c) => Math.abs(c[axis] - point[axis]) <= tol);
+      if (q) guides.push(axis === "x" ? { axis, at: q.x, from: q.y, to: point.y } : { axis, at: q.y, from: q.x, to: point.x });
+    }
+    return guides;
+  };
   const nextAt = (s: Sheet, points: Point[], at: Point, e: Keys): Omit<Draft, "part" | "points" | "hover" | "walls"> & { point: Point } => {
     const px = pxOf(s);
     const prev = points[points.length - 1];
     if (isFree(e)) return { point: at, guides: [], caught: null, closes: false };
-    if (prev && e.shiftKey) return { point: straight(at, prev, true), guides: [], caught: null, closes: false };
+    if (prev && e.shiftKey) {
+      const point = straight(at, prev, true);
+      return { point, guides: linedUp(points, point, px), caught: null, closes: false };
+    }
     const snap = nextCorner(points, at, SNAP_PX / px, NEAR_PX / px, null);
-    const on = snap.closes ? null : catchOn(s, at);
-    return on ? { point: on.point, guides: [], caught: on.caught, closes: false } : { ...snap, caught: null };
+    if (snap.closes) return { ...snap, caught: null };
+    const on = catchOn(s, at);
+    const point = on?.point ?? snap.point;
+    return { point, guides: linedUp(points, point, px), caught: on?.caught ?? null, closes: false };
   };
 
   // ── Keeping the plan ────────────────────────────────────────────────────
@@ -327,7 +342,15 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       const [p, q] = [at(a), at(c)];
       return `<line class="${cls}" x1="${p.x.toFixed(2)}" y1="${p.y.toFixed(2)}" x2="${q.x.toFixed(2)}" y2="${q.y.toFixed(2)}" stroke-width="${w(1.5)}"/>`;
     };
-    const guides = (all: SnapGuide[], caught: PictureLine | null) => all.map((g) => (g.axis === "x" ? line({ x: g.at, y: g.from }, { x: g.at, y: g.to }, "fp-rm-guide") : line({ x: g.from, y: g.at }, { x: g.to, y: g.at }, "fp-rm-guide"))).join("") + (caught ? line(caught.a, caught.b, "fp-rm-guide") : "");
+    /** A line through `a` and `c`, run out across the whole sheet (Aditya, 2026-12-25: a guide across the canvas gives confidence). */
+    const across = (a: Point, c: Point, cls: string) => {
+      const [p, q] = [at(a), at(c)];
+      const [dx, dy] = [q.x - p.x, q.y - p.y];
+      const len = Math.hypot(dx, dy) || 1;
+      const far = 10000 / len;
+      return `<line class="${cls}" x1="${(p.x - dx * far).toFixed(2)}" y1="${(p.y - dy * far).toFixed(2)}" x2="${(p.x + dx * far).toFixed(2)}" y2="${(p.y + dy * far).toFixed(2)}" stroke-width="${w(1.5)}"/>`;
+    };
+    const guides = (all: SnapGuide[], caught: PictureLine | null) => all.map((g) => (g.axis === "x" ? across({ x: g.at, y: g.from }, { x: g.at, y: g.from + 1 }, "fp-rm-guide") : across({ x: g.from, y: g.at }, { x: g.from + 1, y: g.at }, "fp-rm-guide"))).join("") + (caught ? across(caught.a, caught.b, "fp-rm-guide") : "");
     const pulled = pull.current;
     /** The outer edge of wall `i`, at `thick`. */
     const edge = (room: Point[], i: number, thick: number): [Point, Point] | null => {
@@ -537,7 +560,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
         const point = on?.point ?? snap.point;
         const d = { x: point.x - t.was[t.i]!.x, y: point.y - t.was[t.i]!.y };
         t.now = t.was.map((q, k) => (k === t.i ? point : t.group.includes(k) ? { x: q.x + d.x, y: q.y + d.y } : q));
-        t.guides = on ? [] : snap.guides;
+        t.guides = isFree(e) ? [] : linedUp(t.was.filter((_, k) => k !== t.i && !t.group.includes(k)), point, px);
         t.caught = on?.caught ?? null;
         return paint.current();
       }
