@@ -117,7 +117,7 @@ export function PlanBar({ at, tip, onTool, onScroll, onTipClose }: { at: PlanBar
   return (
     <div className="fp-bar-layer">
       <Toolbar ref={ref} over label={cropping ? "Crop" : tracing ? "Trace" : "Selected room"} hint={at.hint || undefined} style={place} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
-        <span className="bar-grip" title="Drag to move the toolbar" onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} onClick={(e) => e.stopPropagation()}>
+        <span className="bar-grip" onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} onClick={(e) => e.stopPropagation()}>
           <Icon name="grip" size="sm" />
         </span>
         {at.buttons.map((b) => (
