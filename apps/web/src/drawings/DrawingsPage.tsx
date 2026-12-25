@@ -50,7 +50,8 @@ import { ExportElevations, WallSheets } from "./WallSheets";
 
 const partId = () => newId("dp");
 /** A picked sheet stands out (Aditya, 2026-12-25), but not while something on it is what is picked. */
-const PICKED_CSS = `.page.sel:not(:has(.fp-tools,.fp-turn,.note.on)){outline:calc(3px / var(--z,1)) solid ${palette.azure[600]};}`;
+/** The picked sheet stands out clearly (Aditya, 2026-12-25); thinner while something on it is picked, so that it doesn't vie with that. */
+const PICKED_CSS = `.page.sel{outline:calc(2px / var(--z,1)) solid ${palette.azure[600]};}.page.sel:not(:has(.fp-tools,.fp-turn,.note.on)){outline-width:calc(4px / var(--z,1));}`;
 const SHEET_CSS = PICKED_CSS + PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS + NOTES_CSS;
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 /** The value already held when the new one says the same, so nothing is drawn again for it. */
