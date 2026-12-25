@@ -782,12 +782,14 @@ export function Stage({
               {children}
             </WallPill>
           ))}
-          {spot && (
+          {/* Beside the stage, as the toolbar is, so that it comes over that. */}
+          {spot && box.current?.parentElement && createPortal(
             <Lens at={S(spot.at)} size={size} src={page.url} image={{ x: view.x, y: view.y, width: page.width * view.k, height: page.height * view.k, deg }}>
               {marks ? shellOf(walls.all) : !byHand && <polygon className="fp-lens-line" points={path(room)} />}
-              {byHand && room.length > 0 && <polyline className="fp-lens-line" points={path([room[room.length - 1]!, spot.at])} />}
+              {byHand && !spot.held && room.length > 0 && <polyline className="fp-lens-line" points={path([room[room.length - 1]!, spot.at])} />}
               {(!lens || !lens.held || spot !== lens) && <path className="fp-lens-line" d={`M${S(spot.at).x - 3} ${S(spot.at).y}h6M${S(spot.at).x} ${S(spot.at).y - 3}v6`} />}
-            </Lens>
+            </Lens>,
+            box.current.parentElement,
           )}
           {step === "scale" && ends.length === 2 && (
             <LengthBox a={S(ends[0]!)} b={S(ends[1]!)} size={size}>
