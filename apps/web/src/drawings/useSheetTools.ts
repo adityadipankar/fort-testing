@@ -106,7 +106,7 @@ export function useSheetTools({
     if (part.kind === "floor" || part.kind === "page" || part.kind === "ceiling") {
       const s = placing.sheetOf(id);
       if (!s) return null;
-      [dims, wide] = [planDims(s.plan, s.frame, s.devices?.placed ?? [], s.layer), s.space.width];
+      [dims, wide] = [planDims(s.plan, s.frame, s.devices?.placed ?? [], s.layer, s.space.width), s.space.width];
     } else if (part.kind === "elevations") {
       const wall = hanging.partOf(id)?.walls[page];
       if (!wall) return null;

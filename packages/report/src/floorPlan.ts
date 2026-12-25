@@ -1,6 +1,6 @@
 import { DEFAULT_AROUND_FADE, DEFAULT_FADE, designLookup, formatLength, formatSize, hasWalls, isImperial, isOpen, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot, windingOf } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
-import { dimsSvg, planDims } from "./dims";
+import { dimsSvg, lengthSize, planDims } from "./dims";
 import { sheetDrawingArea, type SheetLegend } from "./export";
 import { esc } from "./svg";
 
@@ -150,8 +150,6 @@ export function planFrame(plan: Shown, space: { width: number; height: number },
 
 const TAG = 2.4;
 const LETTER = TAG * 0.62;
-/** The least a wall's length is written, the usual height for one on a drawing, and how much of the sheet's width it is, so it can be read on screen too. */
-const LENGTHS = { least: 3.5, of: 1 / 100 };
 /** The smallest anything is drawn, so a wall plate can still be seen, and taken hold of. */
 const LEAST = 0.6;
 const HOLD = 4;
@@ -593,7 +591,7 @@ const isIn = (p: Pt, pts: Pt[]) => pts.reduce((inside, a, i) => {
 /** Each wall's length, outside it, or inside where the next wall is in the way, or the edge of the sheet's `space`. A wall too short for its length goes without. */
 function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { width: number; height: number }): string {
   // An issued package keeps the small ones it had.
-  const size = space ? +Math.max(LENGTHS.least, space.width * LENGTHS.of).toFixed(1) : TAG;
+  const size = space ? lengthSize(space.width) : TAG;
   const letter = size * 0.62;
   const pts = plan.room.map((p) => planToPaper(plan, f, p));
   const walls = outerCorners(plan).map((p) => planToPaper(plan, f, p));
@@ -630,7 +628,7 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { widt
 export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades, softens, fills, lengths }: Pick<PackageContent, "outlines" | "fades" | "softens" | "fills" | "lengths"> = {}, below = 0, layer: PlanLayer = "floor"): string {
   const f = planFrame(plan, space, unit, fills);
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
-  const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer), unit) : "";
+  const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer, space.width), unit) : "";
   const told = !plan.unscaled && plan.lengths !== false;
   if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${told ? wallLengths(plan, f, unit, lengths ? space : undefined) : ""}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
   const rooms = lengths && told && plan.room.length >= 3 ? [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...plan, ...r, walls: r.walls, openings: undefined }))] : [];
