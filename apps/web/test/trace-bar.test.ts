@@ -8,7 +8,7 @@ describe("the line under the tracing buttons", () => {
   it("goes along with the outline", () => {
     // A drawn room has no words under the buttons (Aditya, 2026-12-25).
     expect(traceHint(now({ doors: 2 }))).toBe("");
-    expect(traceHint(now({ corner: true }))).toBe("Drag the corner to move it.");
+    expect(traceHint(now({ corner: true }))).toBe("Drag a corner to move it, or use the arrow keys. Shift-click picks more.");
   });
   it("says while it is drawn that it can close or stay open", () => {
     const drawn = (corners: number, to: Partial<Tracing> = {}) => traceHint(now({ open: true, drawing: true, corners, ...to }));

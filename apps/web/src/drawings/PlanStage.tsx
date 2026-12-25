@@ -82,6 +82,8 @@ const MAX_ZOOM = 40;
 const CLICK_PX = 4;
 /** How near a corner counts as on it. */
 const NEAR_PX = 12;
+/** Which way each arrow key moves things. */
+const ARROWS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 /** How far from a thin line a press still picks it. */
 const LINE_PX = 5;
 /** Between a part of the drawing and what floats above it. */
@@ -121,8 +123,9 @@ export function Stage({
   open,
   shape = room,
   looking,
-  corner,
+  corners,
   onCorner,
+  onNudge,
   onCrop,
   onEnds,
   onRoom,
@@ -163,8 +166,11 @@ export function Stage({
   /** The outline as its walls go by it, where that isn't the way it was drawn: a single wall can be on either side. */
   shape?: Point[];
   looking: boolean;
-  corner: number | null;
-  onCorner: (i: number | null) => void;
+  /** The picked corners. */
+  corners: number[];
+  onCorner: (to: number[]) => void;
+  /** The arrow keys move the picked corners by `d`, on the page; `repeat` while the key is held down. */
+  onNudge?: (d: Point, repeat: boolean) => void;
   onCrop: (c: Crop) => void;
   onEnds: (p: Point[]) => void;
   onRoom: (p: Point[]) => void;
@@ -356,11 +362,13 @@ export function Stage({
     if (!traced || (from && e.shiftKey)) return straight(p, from, e.shiftKey);
     return snapped(e, p, () => measuredEnd(traced.plan.room, traced.spots, p, from, SNAP_PX / view!.k, NEAR_PX / view!.k), from).point;
   };
-  const moveCorner = (points: Point[], i: number) => (m: PointerEvent) => {
+  /** Corner `i` follows the pointer and catches on the drawing; the rest of `group` moves along with it (Aditya, 2026-12-25). */
+  const moveCorners = (points: Point[], i: number, group: number[]) => (m: PointerEvent) => {
     const at = toPage(m);
     const { point } = snapped(m, at, (g) => movedCorner(points, i, at, SNAP_PX / view!.k, g));
     setLens({ at: point, held: true });
-    onRoom(points.map((q, k) => (k === i ? point : q)));
+    const d = { x: point.x - points[i]!.x, y: point.y - points[i]!.y };
+    onRoom(points.map((q, k) => (k === i ? point : group.includes(k) ? { x: q.x + d.x, y: q.y + d.y } : q)));
   };
   const letGo = () => (setGuides([]), setLens(null), taps.reset());
   /** Pull the back of a wall: it catches on the lines the drawing has there. ⌘/Ctrl puts it anywhere. */
@@ -503,7 +511,7 @@ export function Stage({
         else if (outlining && walls.picked !== null) walls.pick(null);
         else if (outlining && !looking) {
           // A press beside a picked corner lets go of it, rather than starting on another room.
-          if (corner !== null) return onCorner(null);
+          if (corners.length) return onCorner([]);
           // The rooms Rigg drew are picked by a click inside, as on the whole page.
           const offered = offers ? roomAt(p) : null;
           if (offered !== null) offers!.pick(offered);
@@ -528,19 +536,44 @@ export function Stage({
   };
   const dragEnd = (i: number) => (e: ReactPointerEvent) =>
     follow(e, (m) => onEnds(ends.map((p, k) => (k === i ? endAt(toPage(m), m, ends.length === 2 ? ends[1 - i] : undefined) : p))), undefined, letGo);
-  const dragCorner = (i: number) => (e: ReactPointerEvent) =>
+  const dragCorner = (i: number) => (e: ReactPointerEvent) => {
+    // Dragging a picked corner takes the other picked ones along; another corner is picked alone.
+    const picked = corners.includes(i);
+    const move = moveCorners(room, i, picked ? corners : [i]);
+    let began = false;
     follow(
       e,
-      moveCorner(room, i),
+      (m) => {
+        if (!began && !picked) onCorner([i]);
+        began = true;
+        move(m);
+      },
       () => {
         if (byHand && i === 0 && room.length >= 3) onClosed();
         // Joined to a corner further back: the loop closes there (Aditya, 2026-12-25).
         else if (byHand && onJoin && i > 0 && i < room.length - 1 && room.length - i >= 3) onJoin(i);
         else if (openEnds && onGoOn && (i === 0 || i === room.length - 1)) (setNearEnd(null), onGoOn(i === 0 ? "first" : "last"));
-        else onCorner(i === corner ? null : i);
+        // Shift adds a corner to the picked ones, or takes it out again.
+        else if (e.shiftKey) onCorner(picked ? corners.filter((k) => k !== i) : [...corners, i]);
+        else onCorner(picked && corners.length === 1 ? [] : [i]);
       },
       letGo,
     );
+  };
+  /** The arrow keys move the picked corners: 1 mm of the room, 10 with Shift; before the scale is set, 1 or 10 pixels. */
+  useEffect(() => {
+    if (!outlining || looking || !corners.length || !onNudge) return;
+    const onKey = (e: KeyboardEvent) => {
+      const d = ARROWS[e.key];
+      if (!d || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest?.("input, select, [role='dialog']")) return;
+      e.preventDefault();
+      const by = e.shiftKey ? 10 : 1;
+      const px = unscaled ? by : (by / mm) * view!.k;
+      onNudge(swing({ x: (d.x * px) / view!.k, y: (d.y * px) / view!.k }, -deg), e.repeat);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   /** Press a wall to put a corner there, and pull it on from there. */
   const addCorner = (i: number) => (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
@@ -550,8 +583,8 @@ export function Stage({
     const t = Math.min(1, Math.max(0, ((p.x - a.x) * l.x + (p.y - a.y) * l.y) / (l.x * l.x + l.y * l.y || 1)));
     const next = [...room.slice(0, i + 1), { x: a.x + t * l.x, y: a.y + t * l.y }, ...room.slice(i + 1)];
     onRoom(next);
-    onCorner(i + 1);
-    follow(e, moveCorner(next, i + 1), undefined, letGo);
+    onCorner([i + 1]);
+    follow(e, moveCorners(next, i + 1, [i + 1]), undefined, letGo);
   };
 
   /** What the sheet shows of the page, as it is on the screen. */
@@ -791,7 +824,7 @@ export function Stage({
                   })}
                 {step === "room" && marks && <OpeningMarks bare openings={openings} walls={{ ...walls, all: seenWalls!.walls }} room={shape} S={S} unitPx={view.k} mmPerUnit={marks.mmPerUnit} unit={null} onPick={(o, e) => follow(e, () => undefined, () => marks.pick(o.opening))} />}
                 {room.map((p, i) => (
-                  <Knob key={i} at={S(p)} on={i === corner || i === nearEnd} first={byHand && i === 0 && room.length >= 3} title={openEnds && (i === 0 || i === room.length - 1) ? "Click to go on drawing from here" : undefined} onPointerDown={dragCorner(i)} />
+                  <Knob key={i} at={S(p)} on={corners.includes(i) || i === nearEnd} first={byHand && i === 0 && room.length >= 3} title={openEnds && (i === 0 || i === room.length - 1) ? "Click to go on drawing from here" : undefined} onPointerDown={dragCorner(i)} />
                 ))}
                 {typedWall && typed && to && <TypedBox draft={typedWall} typed={typed} v={{ scale: view.k / mm, tx: S(to).x - to.x * view.k, ty: S(to).y - to.y * view.k }} />}
                 {mmPerUnit && <Lengths room={byHand && to ? [...room, to] : room} open={open ?? !outlined} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}

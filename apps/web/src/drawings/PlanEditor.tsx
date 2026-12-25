@@ -265,7 +265,8 @@ export function PlanEditor({
   const [looking, setLooking] = useState(false);
   /** Why the corners are up to them. */
   const [why, setWhy] = useState<"busy" | "unclear" | null>(null);
-  const [corner, setCorner] = useState<number | null>(null);
+  /** The corners that are picked: one by a click, more with Shift (Aditya, 2026-12-25). */
+  const [corners, setCorners] = useState<number[]>([]);
   const [wall, setWall] = useState<number | null>(null);
   /** How thick someone made a wall, which stays when its corners are moved. */
   const own = useRef<(number | undefined)[]>([]);
@@ -295,7 +296,7 @@ export function PlanEditor({
       setLooking(false);
       setAuto(false);
       setWhy(null);
-      setCorner(null);
+      setCorners([]);
       setWall(null);
       own.current = t.own;
       putRoom(t.room);
@@ -442,7 +443,7 @@ export function PlanEditor({
     if (to !== "room" && !walled) return;
     openings.letGo();
     setDrawing(false);
-    setCorner(null);
+    setCorners([]);
     setWall(null);
     setMarking(to);
     if (to !== "room") openings.setKind(to);
@@ -485,21 +486,27 @@ export function PlanEditor({
     save({ room: across ? [...shape].reverse() : shape, walls: thick.map((t, i) => (i === openSide ? 0 : t)), moreRooms: undefined, openings: openings.kept, clean: true, sheet: planInPlace(plan, sheetOf(plan)) });
     await leave();
   };
-  const canRemoveCorner = corner !== null && (open ? room.length > 2 : room.length >= 3);
+  const canRemoveCorner = corners.length > 0 && room.length - corners.length >= 2;
   /**
-   * A corner goes. On a closed room the outline opens there, and the two
-   * walls that met at it end open (Aditya, 2026-12-25). On an open outline a
-   * corner at an end shortens it, and one in the middle joins its neighbors:
-   * the outline is one line with one gap.
+   * The picked corners go. On a closed room the outline opens at the first of
+   * them, and the two walls that met at it end open (Aditya, 2026-12-25). On
+   * an open outline a corner at an end shortens it, and one in the middle
+   * joins its neighbors: the outline is one line with one gap.
    */
   const removeCorner = () => {
     if (!canRemoveCorner) return;
-    const i = corner!;
-    setCorner(null);
-    if (open) return setRoom(room.filter((_, k) => k !== i));
-    setRoom([...room.slice(i + 1), ...room.slice(0, i)]);
+    const gone = new Set(corners);
+    setCorners([]);
+    if (open) return setRoom(room.filter((_, k) => !gone.has(k)));
+    const i = Math.min(...corners);
+    setRoom([...room.slice(i + 1), ...room.slice(0, i)].filter((p) => !gone.has(room.indexOf(p))));
     setOpen(true);
     setDrawing(false);
+  };
+  /** The arrow keys move the picked corners together; a key held down is one step. */
+  const nudge = (d: Point, repeat: boolean) => {
+    if (repeat) steps.join();
+    setRoom(room.map((p, k) => (corners.includes(k) ? { x: p.x + d.x, y: p.y + d.y } : p)));
   };
   /** Go on drawing from an open end: from its first corner, the outline is turned around so that end is last. */
   const goOnFrom = (end: "first" | "last") => {
@@ -562,7 +569,7 @@ export function PlanEditor({
     cameFor.current = null;
     if (tool === "crop" && keep) keepCrop();
     openings.letGo();
-    setCorner(null);
+    setCorners([]);
     setPicked([]);
     search.current++;
     setLooking(false);
@@ -592,7 +599,7 @@ export function PlanEditor({
     if (tool === "trace") {
       if (wall !== null) return setWall(null), true;
       if (marking !== "room" && openings.letGo()) return true;
-      if (corner !== null) return setCorner(null), true;
+      if (corners.length) return setCorners([]), true;
       if (marking !== "room") return mark("room"), true;
       // Esc calls the whole trace off, back to Auto draw or Hand draw; Undo brings it back (Aditya, 2026-12-25).
       if (drawn || drawing || looking || room.length) return startOver("none"), true;
@@ -624,7 +631,7 @@ export function PlanEditor({
         else void leave();
       } else if (key === "delete" || key === "backspace") {
         if (tool === "trace" && marking === "room") {
-          if (corner !== null) removeCorner();
+          if (corners.length) removeCorner();
           else if (drawing) setRoom(room.slice(0, -1));
           // Not while the key is held down, which is still for the corner before.
           else if (walled && !e.repeat) startOver("none");
@@ -688,7 +695,7 @@ export function PlanEditor({
               <>
                 {tip && <TraceTip key={tip} id={tip} onClose={() => setTip(null)} />}
                 <TraceBar
-                  now={{ marking, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, looking, picks: auto && !drawn, why, rooms: drawn ? { found: drawn.length, picked: picked.length } : undefined, starting, way }}
+                  now={{ marking, doors: openings.placed.length ? doors : 0, corner: corners.length > 0, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, looking, picks: auto && !drawn, why, rooms: drawn ? { found: drawn.length, picked: picked.length } : undefined, starting, way }}
                   openings={openings}
                   unit={unit}
                   busy={busy}
@@ -868,8 +875,9 @@ export function PlanEditor({
             open={tool === "trace" ? open : undefined}
             shape={shape}
             looking={looking}
-            corner={corner}
-            onCorner={setCorner}
+            corners={corners}
+            onCorner={setCorners}
+            onNudge={nudge}
             onCrop={setCrop}
             onEnds={measure}
             onRoom={setRoom}

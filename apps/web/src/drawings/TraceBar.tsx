@@ -49,7 +49,7 @@ export function traceHint({ marking, doors, corner, openings, unscaled, open, dr
   if (rooms) return rooms.picked ? `${rooms.picked === 1 ? "1 room" : `${rooms.picked} rooms`} picked. Pick more, or press Done.` : `Rigg found ${rooms.found} rooms. Click Use this room in each one you want, then Done.`;
   if (picks) return "There is more than one room here. Click inside yours.";
   if (marking === "room") {
-    if (corner) return "Drag the corner to move it.";
+    if (corner) return "Drag a corner to move it, or use the arrow keys. Shift-click picks more.";
     if (drawing) {
       if (corners < 2) return `${why && !corners ? WHY[why] : ""}Click each corner, then the first one again.`;
       return corners < 3 ? "Click the next corner, or Done if this is all." : "Click the first corner to close the room, or Done to leave it open.";

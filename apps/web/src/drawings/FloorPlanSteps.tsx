@@ -915,8 +915,8 @@ export function FloorPlanSteps({
             room={step === "crop" ? shape : room}
             byHand={step === "crop" ? shapeOpen : byHand}
             looking={looking}
-            corner={corner}
-            onCorner={setCorner}
+            corners={corner === null ? [] : [corner]}
+            onCorner={(to) => setCorner(to.length ? to[to.length - 1]! : null)}
             onCrop={(c) => (setCrop(c), setCropped(true))}
             onEnds={match ? matchPoints : level ? (p) => (p.length === 2 ? void straighten(toLevel(p[0]!, p[1]!)) : setLevel(p)) : measure}
             onRoom={step === "crop" ? (p) => cropTo(p, shapeOpen) : setRoom}
