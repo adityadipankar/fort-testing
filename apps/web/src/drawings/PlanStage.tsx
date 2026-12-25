@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { areaOf, formatLength, gridStepMm, inOutline, roomMiddle, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
-import { outerCorners, cleanRoom, planOutside, planPart, swing, type PlanFrame } from "@signal/report";
+import { alongWall, areaOf, formatLength, gridStepMm, inOutline, onWall, roomMiddle, wallLine, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
+import { outerCorners, cleanRoom, planOutside, planPart, swing, wallThick, type PlanFrame } from "@signal/report";
+import { resizeCursor } from "../ui/resizeCursor";
+import { Lens } from "./Lens";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
@@ -84,6 +86,13 @@ const NEAR_PX = 12;
 const LINE_PX = 5;
 /** Between a part of the drawing and what floats above it. */
 const GAP = 8;
+/** How wide the strip along the back of a wall is that it can be pulled by, and the thinnest it can be pulled to. */
+const BACK_PX = 18;
+const LEAST_WALL_PX = 2;
+/** A wall shorter than this on the screen has no room for how thick it is. */
+const PILL_WALL_PX = 28;
+/** How big the box is that its thickness is typed in. */
+const PILL_BOX = { w: 120, h: 28 };
 /** How near another corner's line a corner snaps to it, as on the sketch. */
 const SNAP_PX = 6;
 /** A corner being dropped lines up with the others from further off: nothing on the page shows yet where it belongs (Aditya, 2026-12-25). */
@@ -154,8 +163,8 @@ export function Stage({
   children: ReactNode;
   /** `mmPerUnit` is a guess: no lengths by it. */
   unscaled?: boolean;
-  /** The doors and windows in the outline while its corners are moved, and what a press on one does. */
-  marks?: { mmPerUnit: number; pick: (opening: PlanOpening) => void };
+  /** A finished outline, with its walls and what is in them: what a press on a door or window does, the lines `behind` each wall that its back catches on, and `told` when the scale is, so that a wall can say how thick it is. */
+  marks?: { mmPerUnit: number; pick: (opening: PlanOpening) => void; behind: number[][]; onThick: (wall: number, to: number) => void; told: boolean };
   /** The room as it was traced, to measure on: it is shown in place of the page, and the ends land on its corners, its walls and the edges of its doors and windows (`spots`). */
   traced?: { plan: FloorPlan; spots: Point[] };
   /** Show only what the sheet will: nothing outside the crop, and what is around the rooms as faded as it is there. */
@@ -303,6 +312,9 @@ export function Stage({
   };
   const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) * view!.k <= NEAR_PX;
 
+  /** Seen closer: where a corner or the back of a wall is being put. `held` while it is dragged there. */
+  const [lens, setLens] = useState<{ at: Point; held: boolean } | null>(null);
+
   // ── Snapping the room's corners ─────────────────────────────────────────
   /** The grid runs through the first corner, so walls along it get round lengths. */
   const grid: PlanGrid | null = outlining && view && mmPerUnit ? { step: gridStepMm(view.k / mmPerUnit) / mmPerUnit, origin: room[0] ?? crop } : null;
@@ -332,9 +344,35 @@ export function Stage({
   const moveCorner = (points: Point[], i: number) => (m: PointerEvent) => {
     const at = toPage(m);
     const { point } = snapped(m, at, (g) => movedCorner(points, i, at, SNAP_PX / view!.k, g));
+    setLens({ at: point, held: true });
     onRoom(points.map((q, k) => (k === i ? point : q)));
   };
-  const letGo = () => (setGuides([]), taps.reset());
+  const letGo = () => (setGuides([]), setLens(null), taps.reset());
+  /** Pull the back of a wall: it catches on the lines the drawing has there. ⌘/Ctrl puts it anywhere. */
+  const pullBack = (i: number) => (e: ReactPointerEvent) => {
+    const line = wallLine(room, i);
+    if (!marks || !line) return;
+    const out = (p: Point) => (p.x - line.p.x) * line.out.x + (p.y - line.p.y) * line.out.y;
+    const was = wallThick({ walls: walls.all, mmPerUnit: marks.mmPerUnit }, i);
+    follow(
+      e,
+      (m, from) => {
+        // Never out of view, where it could not be taken hold of again.
+        const all = box.current!.getBoundingClientRect();
+        const kept = (v: number, from: number, to: number) => Math.min(to - LEAST_WALL_PX, Math.max(from + LEAST_WALL_PX, v));
+        const at = toPage({ clientX: kept(m.clientX, all.left, all.right), clientY: kept(m.clientY, all.top, all.bottom) });
+        const raw = Math.max(LEAST_WALL_PX / view!.k, was + out(at) - out(from));
+        const near = m.metaKey || m.ctrlKey ? undefined : [...(marks.behind[i] ?? [])].sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw))[0];
+        const caught = near !== undefined && Math.abs(near - raw) * view!.k <= SNAP_PX;
+        const to = caught ? near : raw;
+        taps.hold(caught ? [`back-${near}`] : []);
+        marks.onThick(i, to);
+        setLens({ at: onWall(line, alongWall(line, at), to), held: true });
+      },
+      undefined,
+      letGo,
+    );
+  };
 
   // Typed lengths, in millimeters like the sketch's.
   const mm = mmPerUnit ?? 1;
@@ -426,6 +464,7 @@ export function Stage({
         if (step === "scale") (onEnds(ends.length === 1 ? [ends[0]!, endAt(p, keys, ends[0])] : [endAt(p, keys)]), setGuides([]));
         else if (step === "openings" && walls.on) walls.pick(null);
         else if (step === "openings") openings.press(p, reach(), keys.metaKey || keys.ctrlKey);
+        else if (outlining && walls.picked !== null) walls.pick(null);
         else if (outlining && !looking) {
           // A press beside a picked corner lets go of it, rather than starting on another room.
           if (corner !== null) return onCorner(null);
@@ -495,6 +534,7 @@ export function Stage({
   const back = walls.picked !== null && mmPerUnit ? wallBand({ room, walls: walls.all, mmPerUnit }, walls.picked) : null;
   const outlined = outlining && room.length >= 3 && !byHand;
   /** Across the whole drawing area, so they show beyond the wall that lies on them, and turned with the page. */
+  const shell = view && outlined && marks && [room, outerCorners({ room, walls: walls.all, mmPerUnit: marks.mmPerUnit })].map((r) => `M${path(r).replace(/ /g, "L")}z`).join("");
   const guideLines = guides.map((l, i) => {
     const far = (size.w + size.h) / view!.k;
     const [a, b] = l.axis === "x" ? [S({ x: l.at, y: l.from - far }), S({ x: l.at, y: l.to + far })] : [S({ x: l.from - far, y: l.at }), S({ x: l.to + far, y: l.at })];
@@ -568,6 +608,7 @@ export function Stage({
           return aim(i === null ? toPage(e) : null, e.altKey);
         }
         if (traced && view && !e.buttons && !ends.length) return setHover(endAt(toPage(e), e));
+        if (outlining && byHand && !looking && view && !e.buttons) setLens((e.target as Element).closest(".fp-above") ? null : { at: next(toPage(e), e).point, held: false });
         if (!drawing || !view || e.buttons) return;
         setHover(outlining ? next(toPage(e), e).point : endAt(toPage(e), e, ends[0]));
       }}
@@ -576,6 +617,7 @@ export function Stage({
         // A length being typed still needs its direction.
         if (typed || e.buttons) return;
         setHover(null);
+        setLens(null);
         setGuides([]);
         if (step === "openings" && view) openings.move(null, reach(), false);
       }}
@@ -650,7 +692,23 @@ export function Stage({
             )}
             {outlining && room.length > 0 && (
               <>
-                {outlined && marks && <path className="fp-shell" fillRule="evenodd" d={[room, outerCorners({ room, walls: walls.all, mmPerUnit: marks.mmPerUnit })].map((r) => `M${path(r).replace(/ /g, "L")}z`).join("")} />}
+                {shell && <path className="fp-shell" fillRule="evenodd" d={shell} />}
+                {outlined && marks && room.map((_, i) => {
+                  const band = wallBand({ room, walls: walls.all, mmPerUnit: marks.mmPerUnit }, i);
+                  const line = wallLine(room, i);
+                  if (!band || !line) return null;
+                  const [a, b] = [S(band[3]), S(band[2])];
+                  const out = swing(line.out, deg);
+                  // Mostly beyond the wall: on its other side, the face is there to be pressed.
+                  const off = BACK_PX / 2 - 3;
+                  return (
+                    <g key={`b${i}`} className="fp-back" style={{ cursor: `${resizeCursor(out.x, out.y)}-resize` }} onPointerDown={pullBack(i)}>
+                      <title>Drag to set how thick this wall is</title>
+                      <line className="fp-wall-hit" x1={a.x + out.x * off} y1={a.y + out.y * off} x2={b.x + out.x * off} y2={b.y + out.y * off} strokeWidth={BACK_PX} />
+                      <line className="fp-back-line" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+                    </g>
+                  );
+                })}
                 {outlined ? <polygon className="fp-room" points={path(room)} /> : <polyline className="fp-line" points={path(to ? [...room, to] : room)} />}
                 {guideLines}
                 {!looking &&
@@ -678,10 +736,22 @@ export function Stage({
             )}
           </svg>
           {!grid && placed && prefs.showGrid && <div className="fp-grid paper" style={{ backgroundSize: `${DOTS_MM * paperPx}px ${DOTS_MM * paperPx}px`, backgroundPosition: `${-INSIDE_MM * paperPx}px ${-INSIDE_MM * paperPx}px` }} />}
-          {step === "openings" && walls.picked !== null && mmPerUnit && back && (
+          {step === "openings" && !marks && walls.picked !== null && mmPerUnit && back && (
             <LengthBox key={walls.picked} a={S(back[3])} b={S(back[2])} size={size}>
               {children}
             </LengthBox>
+          )}
+          {marks?.told && (outlined || step === "openings") && !lens && room.map((_, i) => (
+            <WallPill key={i} room={room} wall={i} thick={wallThick({ walls: walls.all, mmPerUnit: marks.mmPerUnit }, i)} size={size} S={S} k={view.k} deg={deg} text={(t) => formatLength(t * marks.mmPerUnit, unit)} editing={walls.picked === i} onEdit={(on) => walls.pick(on ? i : null)}>
+              {children}
+            </WallPill>
+          ))}
+          {lens && (lens.held || (outlining && byHand)) && (
+            <Lens at={S(lens.at)} size={size} src={page.url} image={{ x: view.x, y: view.y, width: page.width * view.k, height: page.height * view.k, deg }}>
+              {shell && <path className="fp-shell" fillRule="evenodd" d={shell} />}
+              {outlined ? <polygon className="fp-lens-line" points={path(room)} /> : <polyline className="fp-lens-line" points={path([...room, lens.at])} />}
+              {!lens.held && <path className="fp-lens-line" d={`M${S(lens.at).x - 3} ${S(lens.at).y}h6M${S(lens.at).x} ${S(lens.at).y - 3}v6`} />}
+            </Lens>
           )}
           {step === "scale" && ends.length === 2 && (
             <LengthBox a={S(ends[0]!)} b={S(ends[1]!)} size={size}>
@@ -754,6 +824,33 @@ function Above({ over, by, size, bar, children }: { bar?: boolean; over: Point[]
   const keep = (v: number, most: number) => Math.min(Math.max(v, GAP), Math.max(GAP, most - GAP));
   return (
     <div ref={el} className={`fp-above${bar ? " bar" : ""}`} style={{ left: keep((Math.min(...xs) + Math.max(...xs) - box.w) / 2, size.w - box.w), top: keep(Math.min(...ys) - box.h - by, size.h - box.h) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {children}
+    </div>
+  );
+}
+
+/** How thick a wall is, in a small pill beyond its back (Aditya, 2026-12-25). Pressed, it opens into the box to type it in (`children`). */
+function WallPill({ room, wall, thick, size, S, k, deg, text, editing, onEdit, children }: { room: Point[]; wall: number; thick: number; size: { w: number; h: number }; S: (p: Point) => Point; k: number; deg: number; text: (units: number) => string; editing: boolean; onEdit: (on: boolean) => void; children: ReactNode }) {
+  const line = wallLine(room, wall);
+  if (!line || line.long * k < PILL_WALL_PX) return null;
+  const label = text(thick);
+  const out = swing(line.out, deg);
+  // Clear of the wall whichever way it runs, and of its length, which is written along it.
+  const off = Math.max(thick * k, 2 * GAP + 4) + GAP / 2 + (Math.abs(out.x) * (label.length * 7 + 2 * GAP) + Math.abs(out.y) * 18) / 2;
+  const at = S(onWall(line, line.long / 2, off / k));
+  // Whole in view: a box that reached past the edge would scroll the drawing when it is typed in.
+  const [w, h] = editing ? [PILL_BOX.w, PILL_BOX.h] : [label.length * 7 + 2 * GAP, 18];
+  const within = (v: number, long: number, room: number) => Math.min(room - long / 2 - 2, Math.max(long / 2 + 2, v));
+  const style = { left: within(at.x, w, size.w), top: within(at.y, h, size.h) };
+  const still = { onPointerDown: (e: ReactPointerEvent) => e.stopPropagation(), onDoubleClick: (e: { stopPropagation: () => void }) => e.stopPropagation() };
+  if (!editing)
+    return (
+      <button type="button" className="fp-pill" style={style} title="How thick this wall is. Click to type it" {...still} onClick={() => onEdit(true)}>
+        {label}
+      </button>
+    );
+  return (
+    <div className="fp-pill-box" style={style} {...still} onBlur={() => onEdit(false)} onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && onEdit(false)}>
       {children}
     </div>
   );

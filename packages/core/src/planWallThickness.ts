@@ -62,6 +62,53 @@ export function wallThickness({ width: w, height: h, light }: PlanPicture, mmPer
   });
 }
 
+/** Of the places along a wall, how many a line behind it has to be at for its edge to be drawn onto it. */
+const LINED = 0.25;
+
+/**
+ * How far behind each of the room's sides the drawing has a line along it, or
+ * a solid wall ends, nearest first: where the back of the wall may belong. In
+ * the picture's pixels, up to `reach`; lines within `same` are one.
+ */
+export function linesBehindWalls({ width: w, height: h, light }: PlanPicture, room: readonly Point[], reach: number, same: number): number[][] {
+  const dark = (p: Point) => {
+    const [x, y] = [Math.floor(p.x), Math.floor(p.y)];
+    return x >= 0 && y >= 0 && x < w && y < h && light[y * w + x]! < DARK;
+  };
+  return room.map((_, wall) => {
+    const line = wallLine(room, wall);
+    if (!line) return [];
+    const seen: { at: number; place: number }[] = [];
+    for (let place = 0; place < SAMPLES; place++) {
+      const s = line.long * (0.04 + (0.92 * (place + 0.5)) / SAMPLES);
+      let from: number | null = null;
+      for (let t = -same; t <= reach + 0.5; t += 0.5) {
+        const on = t <= reach && dark(onWall(line, s, t));
+        if (on && from === null) from = t;
+        if (on || from === null) continue;
+        const to = t - 0.5;
+        // A thin line is where its middle is, a solid wall where it ends.
+        seen.push({ at: to - from <= same ? (from + to) / 2 : to, place });
+        from = null;
+      }
+    }
+    const found: number[] = [];
+    let left = seen.filter((l) => l.at > same).sort((a, b) => a.at - b.at);
+    for (;;) {
+      let best: typeof left = [];
+      left.forEach((l, i) => {
+        const near: typeof left = [];
+        for (let k = i; k < left.length && left[k]!.at <= l.at + same; k++) near.push(left[k]!);
+        if (near.length > best.length) best = near;
+      });
+      if (new Set(best.map((l) => l.place)).size < SAMPLES * LINED) return found.sort((a, b) => a - b);
+      const at = best[Math.floor(best.length / 2)]!.at;
+      found.push(at);
+      left = left.filter((l) => Math.abs(l.at - at) > same);
+    }
+  });
+}
+
 /** Further than this from where a wall was, it is another wall. */
 const MOVED = 0.01;
 

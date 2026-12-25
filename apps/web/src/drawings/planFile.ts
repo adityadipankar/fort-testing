@@ -1,4 +1,4 @@
-import { areaOf, roomClutter, roomsAmong, wallThickness, windowsInWalls, type FloorPlan, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
+import { areaOf, linesBehindWalls, roomClutter, roomsAmong, wallThickness, windowsInWalls, type FloorPlan, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
 import { api } from "../api";
 import type { CadAnswer } from "./cad.worker";
 import { cropAround } from "./crop";
@@ -453,6 +453,22 @@ export async function measureWalls(page: PlanPage, mmPerUnit: number | null, roo
   const some = told(best);
   const usual = some[Math.floor(some.length / 2)] ?? long * USUAL_WALL;
   return room.map((_, i) => best[i] ?? usual);
+}
+
+/** How far behind a wall's face its back may be, and how near each other two lines are one, of the room's longest side. */
+const [BEHIND, ONE_LINE] = [0.15, 0.003];
+
+/** Where the drawing has a line or an end behind each of the room's walls, in the page's units from its face: what the back of a wall catches on when it is pulled. */
+export async function linesBehind(page: PlanPage, room: Point[]): Promise<number[][]> {
+  const [xs, ys] = [room.map((p) => p.x), room.map((p) => p.y)];
+  const long = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  // Only so fine as a room of this size needs: its scale may not be known.
+  const mm = LIKELY_MM[1]! / long;
+  const part = cropAround(room, mm, page);
+  const seen = await wallsPicture(page, part, mm, 2);
+  if (!seen) return room.map(() => []);
+  const { picture, k } = seen;
+  return linesBehindWalls(picture, room.map((p) => ({ x: (p.x - part.x) * k, y: (p.y - part.y) * k })), long * BEHIND * k, Math.max(1.5, long * ONE_LINE * k)).map((all) => all.map((t) => t / k));
 }
 
 async function wallsAt(page: PlanPage, mmPerUnit: number, room: Point[]): Promise<(number | null)[]> {

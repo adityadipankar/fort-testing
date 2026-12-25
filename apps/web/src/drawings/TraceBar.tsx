@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { LengthUnit } from "@signal/core";
 import { Select } from "../ui/Select";
 import { ToolButton, Toolbar, ToolSep } from "../ui/Toolbar";
-import { OpeningWidth, type PlanWalls } from "./OpeningTools";
+import { OpeningWidth } from "./OpeningTools";
 import type { RoomLook } from "./planFile";
 import { OPENING_KINDS, type OpeningKind, type Openings } from "./useOpenings";
 
@@ -22,17 +22,15 @@ export interface Tracing {
   /** A corner of the room is picked. */
   corner: boolean;
   openings: Pick<Openings, "picked" | "first" | "kind">;
-  walls: Pick<PlanWalls, "on" | "picked">;
   unscaled?: boolean;
 }
 
 /** What to do next, in one short line. */
-export function traceHint({ marking, doors, corner, openings, walls, unscaled }: Tracing): string {
+export function traceHint({ marking, doors, corner, openings, unscaled }: Tracing): string {
   if (marking === "room") {
     if (corner) return "Drag the corner to move it.";
-    return `${doors ? `Rigg marked ${doors === 1 ? "a door" : `${doors} doors`}. ` : ""}Drag a corner, or click a wall to add one. Press Delete to start over.`;
+    return `${doors ? `Rigg marked ${doors === 1 ? "a door" : `${doors} doors`}. ` : ""}Drag the corners and the walls' outer edges. Press Delete to start over.`;
   }
-  if (walls.on) return walls.picked === null ? "Click a wall to see or change its thickness." : "Type how thick this wall is, or click another.";
   const one = OPENING_KINDS.find((k) => k.id === openings.kind)!.label.toLowerCase();
   if (openings.picked) return unscaled ? "Drag its edges to change its width." : "Drag its edges, or type its width.";
   return openings.first ? `Now click the ${one}'s other edge.` : `Click one edge of a ${one} on a wall.`;
@@ -97,7 +95,6 @@ export function TraceBar({
   unit,
   busy,
   onMark,
-  onEveryWall,
   onRemoveCorner,
   canRemoveCorner,
   onBack,
@@ -108,20 +105,19 @@ export function TraceBar({
   unit: LengthUnit;
   busy: boolean;
   onMark: (to: Marking) => void;
-  onEveryWall: () => void;
   onRemoveCorner: () => void;
   canRemoveCorner: boolean;
   /** Let go of what is picked. */
   onBack: () => void;
   onDone: () => void;
 }) {
-  const { marking, corner, walls } = now;
+  const { marking, corner } = now;
   const { picked } = openings;
   const door = picked?.opening.kind === "door";
-  const part = corner ? "corner" : walls.on ? "wall" : picked ? "opening" : null;
+  const part = corner ? "corner" : picked ? "opening" : null;
   const back = (
     <>
-      <ToolButton icon="back" title={part === "wall" && walls.picked === null ? "Back to tracing (Esc)" : "Back (Esc)"} aria-label="Back" onClick={onBack} />
+      <ToolButton icon="back" title="Back (Esc)" aria-label="Back" onClick={onBack} />
       <ToolSep />
     </>
   );
@@ -129,7 +125,6 @@ export function TraceBar({
     <Toolbar over label="Trace" hint={traceHint(now)}>
       {part && back}
       {part === "corner" && <ToolButton icon="trash" text="Remove corner" title={canRemoveCorner ? "Remove this corner (⌫)" : "A room needs three corners"} disabled={!canRemoveCorner} onClick={onRemoveCorner} />}
-      {part === "wall" && <ToolButton icon="ruler" text="Use for every wall" title={walls.picked === null ? "Click a wall first" : "Make every wall as thick as this one"} disabled={walls.picked === null} onClick={onEveryWall} />}
       {part === "opening" && picked && (
         <>
           <Select value={picked.opening.kind} aria-label="What this opening is" onChange={(e) => openings.become(e.target.value as OpeningKind)}>

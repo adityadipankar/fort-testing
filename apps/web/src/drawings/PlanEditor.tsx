@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { doorsInWalls, formatLength, keepWalls, LENGTH_UNITS, lengthFieldValue, openingsOnWalls, parseLength, sameOutline, typedUnit, type FloorPlan, type LengthUnit, type TipId, type PlanOpening, type Point } from "@signal/core";
-import { isClean, planInPlace, planLanded, planToPaper, wallThick, type planSheet } from "@signal/report";
+import { isClean, outerCorners, planInPlace, planLanded, planToPaper, wallThick, type planSheet } from "@signal/report";
 import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
@@ -9,7 +9,7 @@ import { ToolButton, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { cropToRooms, type Crop } from "./crop";
 import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { LengthField, type PlanWalls } from "./OpeningTools";
-import { findOpenings, findRoom, findRooms, linesPage, lookAtRoom, measureWalls, openStoredPlan, uploadPackagePlan, type PlanPage, type RoomSeen } from "./planFile";
+import { findOpenings, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, measureWalls, openStoredPlan, uploadPackagePlan, type PlanPage, type RoomSeen } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
 import { closedShapes, goneFrom, quarterCircles, readPlanShapes } from "./planShapes";
@@ -240,10 +240,18 @@ export function PlanEditor({
   const [looking, setLooking] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [corner, setCorner] = useState<number | null>(null);
-  // Nothing turns this on for now: how to get to a wall's thickness is being worked out with Aditya (2026-12-25).
-  const [onWalls, setOnWalls] = useState(false);
   const [wall, setWall] = useState<number | null>(null);
-  const setRoom = (to: Point[]) => (putRoom(to), setWalls(keepWalls(room, to, walls)));
+  /** How thick someone made a wall, which stays when its corners are moved. */
+  const own = useRef<(number | undefined)[]>([]);
+  const setRoom = (to: Point[]) => {
+    if (to.length !== room.length) own.current = keepWalls(room, to, own.current);
+    putRoom(to);
+    setWalls(keepWalls(room, to, walls).map((t, i) => own.current[i] ?? t));
+  };
+  const setThick = (i: number, to: number) => {
+    own.current[i] = to;
+    setWalls(room.map((_, k) => (k === i ? to : walls[k])));
+  };
   const closed = room.length >= 3 && !byHand;
   const openings = useOpenings({ active: tool === "trace" && marking !== "room", page, crop: plan.crop, mmPerUnit: mm, room, stored: source.plan.openings ?? NO_OPENINGS });
   /** Rigg marks the doors of a new outline itself, to be kept or removed. Once: what is removed stays so. */
@@ -256,7 +264,7 @@ export function PlanEditor({
     if (found.length) openings.put(found);
     setDoors(found.length);
   }, [tool, closed, looking, shapes, room, mm]);
-  const newOutline = () => ((doorsLooked.current = false), setDoors(0), openings.reset());
+  const newOutline = () => ((doorsLooked.current = false), setDoors(0), openings.reset(), (own.current = []));
   const [tip, setTip] = useState<TipId | null>(null);
   /** Only the latest search counts: starting over, or marking the corners after all, calls off the one before. */
   const search = useRef(0);
@@ -291,7 +299,6 @@ export function PlanEditor({
     if (to !== "room" && !closed) return;
     openings.letGo();
     setCorner(null);
-    setOnWalls(false);
     setWall(null);
     setMarking(to);
     if (to !== "room") openings.setKind(to);
@@ -308,11 +315,19 @@ export function PlanEditor({
     const timer = setTimeout(() => void lookAtWalls().then((all) => on && setWalls(all)), STILL_MS);
     return () => ((on = false), clearTimeout(timer));
   }, [tool, marking, closed, looked, room, page, mm]);
+  /** What the back of each wall catches on when it is pulled. */
+  const [behind, setBehind] = useState<number[][]>([]);
+  useEffect(() => {
+    if (tool !== "trace" || !closed || !page) return;
+    let on = true;
+    const timer = setTimeout(() => void linesBehind(page, room).then((all) => on && setBehind(all), () => undefined), STILL_MS);
+    return () => ((on = false), clearTimeout(timer));
+  }, [tool, closed, page, room]);
   /** Until a wall that moved is measured again, it is drawn like the others were. */
   const usual = useRef<number | null>(null);
   const measured = walls.filter((t): t is number => typeof t === "number").sort((a, b) => a - b);
   if (measured.length) usual.current = measured[Math.floor(measured.length / 2)]!;
-  const planWalls: PlanWalls = { all: room.map((_, i) => (walls[i] === undefined ? usual.current : walls[i]!)), on: onWalls, picked: onWalls ? wall : null, pick: setWall };
+  const planWalls: PlanWalls = { all: room.map((_, i) => (walls[i] === undefined ? usual.current : walls[i]!)), on: false, picked: closed ? wall : null, pick: setWall };
   /** The clean room takes the original's place, which stays underneath to switch back to. */
   const finishTrace = async () => {
     if (!closed || busy) return;
@@ -395,7 +410,6 @@ export function PlanEditor({
     }
     if (tool === "trace") {
       if (wall !== null) return setWall(null), true;
-      if (onWalls) return setOnWalls(false), true;
       if (marking !== "room" && openings.letGo()) return true;
       if (corner !== null) return setCorner(null), true;
       if (marking !== "room") return mark("room"), true;
@@ -480,7 +494,7 @@ export function PlanEditor({
       : tool === "trace"
         ? {
             // Above what the sheet shows, until there is an outline.
-            over: closed ? room : cornersOf(plan.crop),
+            over: closed ? outerCorners({ room, walls: planWalls.all, mmPerUnit: mm }) : cornersOf(plan.crop),
             bar: true,
             children: (
               <>
@@ -489,12 +503,11 @@ export function PlanEditor({
               <TraceStart now={{ way: byHand ? "hand" : auto ? "auto" : null, look: seen?.look ?? null, looking, notFound, corners: room.length }} onAuto={() => !(auto && looking) && startOver("auto")} onMark={() => !byHand && startOver("hand")} />
             ) : (
               <TraceBar
-                now={{ marking, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, walls: planWalls, unscaled: plan.unscaled }}
+                now={{ marking, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, unscaled: plan.unscaled }}
                 openings={openings}
                 unit={unit}
                 busy={busy}
                 onMark={mark}
-                onEveryWall={() => wall !== null && setWalls(room.map(() => wallThick({ walls: planWalls.all, mmPerUnit: mm }, wall)))}
                 onRemoveCorner={removeCorner}
                 canRemoveCorner={room.length > 3}
                 onBack={letGo}
@@ -670,7 +683,7 @@ export function PlanEditor({
             onClosed={() => (setByHand(false), setNotFound(false), setTip(null))}
             onInside={pickRoom}
             unscaled={plan.unscaled}
-            marks={closed ? { mmPerUnit: mm, pick: (o) => (mark(o.kind), openings.pick(o)) } : undefined}
+            marks={closed ? { mmPerUnit: mm, pick: (o) => (mark(o.kind), openings.pick(o)), behind, onThick: setThick, told: !plan.unscaled } : undefined}
             traced={traced}
             kept={shown}
             placed={placed}
@@ -679,7 +692,7 @@ export function PlanEditor({
             toolbar={toolbar}
           >
             {planWalls.picked !== null ? (
-              <LengthField key={planWalls.picked} focus mm={wallThick({ walls: planWalls.all, mmPerUnit: mm }, planWalls.picked) * mm} unit={unit} label="How thick this wall is" title="You can type the unit too: 150 mm, 6 in" onSet={(t) => setWalls(planWalls.all.map((w, i) => (i === planWalls.picked ? t / mm : w)))} />
+              <LengthField key={planWalls.picked} focus mm={wallThick({ walls: planWalls.all, mmPerUnit: mm }, planWalls.picked) * mm} unit={unit} label="How thick this wall is" title="You can type the unit too: 150 mm, 6 in" onSet={(t) => setThick(planWalls.picked!, t / mm)} />
             ) : (
               <>
                 <input

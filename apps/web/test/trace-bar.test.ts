@@ -2,18 +2,17 @@ import { describe, expect, it } from "vitest";
 import { barButtons, barPlace, cleansUp } from "../src/drawings/PlanBar";
 import { startHint, traceHint, type Starting, type Tracing } from "../src/drawings/TraceBar";
 
-const now = (to: Partial<Tracing> = {}): Tracing => ({ marking: "room", doors: 0, corner: false, openings: { picked: undefined, first: null, kind: "window" }, walls: { on: false, picked: null }, ...to });
+const now = (to: Partial<Tracing> = {}): Tracing => ({ marking: "room", doors: 0, corner: false, openings: { picked: undefined, first: null, kind: "window" }, ...to });
 
 describe("the line under the tracing buttons", () => {
   it("goes along with the outline", () => {
-    expect(traceHint(now({ doors: 2 }))).toBe("Rigg marked 2 doors. Drag a corner, or click a wall to add one. Press Delete to start over.");
+    expect(traceHint(now({ doors: 2 }))).toBe("Rigg marked 2 doors. Drag the corners and the walls' outer edges. Press Delete to start over.");
     expect(traceHint(now({ corner: true }))).toBe("Drag the corner to move it.");
   });
   it("tells which edge comes next, by what is marked", () => {
     const openings = { picked: undefined, first: null, kind: "door" as const };
     expect(traceHint(now({ marking: "door", openings }))).toBe("Click one edge of a door on a wall.");
     expect(traceHint(now({ marking: "door", openings: { ...openings, first: { wall: 0, along: 1 } } }))).toBe("Now click the door's other edge.");
-    expect(traceHint(now({ marking: "window", walls: { on: true, picked: 1 } }))).toMatch(/^Type how thick/);
   });
 });
 

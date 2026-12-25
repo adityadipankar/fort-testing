@@ -2734,6 +2734,19 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-handle.ne, .fp-handle.sw { cursor: nesw-resize; }
 /* The walls round the outline, as thick as the drawing shows them. */
 .fp-shell { fill: var(--border-canvas); fill-opacity: 0.3; stroke: var(--border-canvas); pointer-events: none; }
+/* The back of a wall, to be pulled. */
+.fp-back-line { stroke: var(--border-canvas); stroke-width: 3; opacity: 0; pointer-events: none; }
+.fp-back:hover .fp-back-line { opacity: 1; }
+.fp-pill, .fp-pill-box { position: absolute; transform: translate(-50%, -50%); }
+.fp-pill { padding: 0 var(--inset-xs); border: 1px solid var(--border-canvas); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--text-canvas); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); white-space: nowrap; cursor: var(--cursor-arrow); }
+.fp-pill:hover { background: var(--bg-canvas); }
+.fp-pill-box { z-index: 1; border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--elevation-1); }
+/* The drawing seen closer, beside the pointer. */
+.fp-lens { position: absolute; overflow: hidden; border: 1px solid var(--border-canvas); border-radius: var(--radius-lg); background: var(--bg-page); box-shadow: var(--elevation-2); pointer-events: none; }
+.fp-lens img { position: absolute; max-width: none; }
+.fp-lens svg { position: absolute; inset: 0; }
+.fp-lens .fp-shell, .fp-lens-line { vector-effect: non-scaling-stroke; }
+.fp-lens-line { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; }
 .fp-walls { fill: none; stroke: var(--border-canvas); pointer-events: none; }
 .fp-wall-gone { stroke: var(--icon-warning); stroke-width: 5; }
 .fp-band { fill: var(--border-canvas); fill-opacity: 0.12; stroke: transparent; stroke-width: 10; cursor: var(--cursor-arrow); }
