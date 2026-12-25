@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { hasWalls, isOpen, keepWalls, onWall, wallLine, type FloorPlan, type Point, type SnapGuide } from "@signal/core";
-import { outerCorners, paperToPlan, planInPlace, planToPaper, swing, wallThick } from "@signal/report";
+import { alongWall, hasWalls, isOpen, keepWalls, onWall, wallLine, type FloorPlan, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
+import { paperToPlan, planInPlace, planToPaper, swing, wallThick } from "@signal/report";
 import { palette, radius } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
-import { linesBehind, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PictureLines, type PlanPage } from "./planFile";
+import { findOpenings, linesBehind, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PictureLines, type PlanPage } from "./planFile";
 import { resizeCursor } from "./planDrag";
 import { movedCorner, nextCorner } from "./roomSnap";
 import type { usePlanPlacing } from "./usePlanPlacing";
@@ -34,8 +34,8 @@ interface Draft {
   /** The picture's line the next corner is on. */
   caught: PictureLine | null;
   closes: boolean;
-  /** Each wall drawn so far, measured in the picture as its second corner landed (Aditya, 2026-12-25): null until it is. */
-  walls: ({ thick: number | null; across: boolean } | null)[];
+  /** Each wall drawn so far, measured in the picture as its second corner landed (Aditya, 2026-12-25): null until it is. With the doors, windows and gaps found along it. */
+  walls: ({ thick: number | null; across: boolean; openings?: PlanOpening[] } | null)[];
 }
 /** A wall of the picked drawing, picked by a click, to set its width (Aditya, 2026-12-25). */
 interface PickedWall {
@@ -69,6 +69,8 @@ interface Pull {
 }
 
 /** A click this close to a corner, in pixels, is on it. */
+/** How thick a wall is taken to be where the scale isn't known, to look for the openings in it. */
+const WALL_MM = 150;
 const NEAR_PX = 12;
 const SNAP_PX = 6;
 /** A corner this close to a wall corner or wall line in the picture lands on it (Aditya, 2026-12-25). */
@@ -80,7 +82,6 @@ const [LENS_WIDE, LENS_CLOSER, LENS_OFF] = [144, 4, 28];
 /** A press that moves less than this is a click. */
 const HOLD_PX = 3;
 const AZURE = palette.azure[600];
-const LOCKED = "The drawing is locked. Unlock it in Layers first.";
 
 export const ROOMS_CSS =
   `.fp-rm-line{fill:none;stroke:${AZURE};}.fp-rm-guide{fill:none;stroke:${AZURE};stroke-dasharray:4 3;opacity:0.7;}` +
@@ -89,13 +90,13 @@ export const ROOMS_CSS =
   `.fp-rm-edge{fill:none;stroke:transparent;}.fp-rm-edge-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none;}.fp-rm-w:has(.fp-rm-edge:hover) .fp-rm-edge-line{stroke-width:3;}.fp-rm-band{fill:${palette.print.ink};opacity:0.6;stroke:none;}` +
   // What a click would pick lights up under the pointer (Aditya, 2026-12-25): a corner, a wall, a door or window, or the whole drawing.
   `.fp-rm-wall{fill:transparent;cursor:pointer;}.fp-rm-wall:hover{fill:${AZURE};fill-opacity:0.3;}.fp-rm-wall.on{fill:${AZURE};fill-opacity:0.2;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}` +
-  `[data-corner]:hover .fp-rm-knob{stroke-width:3;}body:not(.drawing) .fp-found-one:hover path{stroke-width:0.8;}.fp-rm-hover{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none;}` +
+  `[data-corner]:hover .fp-rm-knob{stroke-width:3;}body:not(.drawing) .fp-found-one:hover path{stroke-width:0.8;}.fp-rm-op{stroke:none;opacity:0.5;}.fp-rm-op[data-kind=door]{fill:${palette.warning[600]};}.fp-rm-op[data-kind=window]{fill:${palette.violet[700]};}.fp-rm-op[data-kind=gap]{fill:${AZURE};}` +
   `.fp-lens{position:fixed;overflow:hidden;border:1px solid ${AZURE};border-radius:${radius.lg}px;background:${palette.print.paper};pointer-events:none;}` +
   `.fp-lens img{position:absolute;max-width:none;}.fp-lens svg{position:absolute;inset:0;}.fp-lens-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}`;
 
 const ARROWS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 
-export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, onPickSheet, onPickDrawing, onDone }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose drawn room is picked, apart from its picture. */ held: string | null; /** Pick the room drawn on a part, rather than its picture. */ onPickDrawing: (id: string) => void; canEdit: boolean; /** The sheet tool in hand. */ tool: SheetTool; /** Where a stored drawing can be read from, by its key. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Auto draw is done: back to Select. */ onDone: () => void }) {
+export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, onChange, onPickSheet, onDone }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose room the tools draw and change. */ tracing: string | null; canEdit: boolean; /** The sheet tool in hand. */ tool: SheetTool; /** Where a stored drawing can be read from, by its key. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Auto draw is done: back to Select. */ onDone: () => void }) {
   const { sheetOf, svgOf, drawingBox } = placing;
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -116,7 +117,7 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
   const behind = useRef(new Map<string, number[][] | "loading">());
 
   // A drawing whose corners can be worked on: one room of its own, not several picked from a plan.
-  const ownRoom = (s: Sheet) => hasWalls(s.plan) && !s.plan.moreRooms?.length && !s.plan.drawingHidden && !s.plan.drawingLocked;
+  const ownRoom = (s: Sheet) => hasWalls(s.plan) && !s.plan.moreRooms?.length;
   const corners = picked && picked.part === held && canEdit && tool === "select" ? picked : null;
   const wallOn = pickedWall && pickedWall.part === held && canEdit && tool === "select" ? pickedWall : null;
   useEffect(() => {
@@ -239,7 +240,13 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     if (!s || !page) return;
     const seen = await measureLone(page, scaleOf(s), wall).catch(() => null);
     if (!seen) return;
-    setDraft((d) => (d && d.part === part && d.points[i] === wall[0] && d.points[i + 1] === wall[1] ? { ...d, walls: d.points.slice(1).map((_, k) => (k === i ? seen : (d.walls[k] ?? null))) } : d));
+    const put = (m: NonNullable<Draft["walls"][number]>) => setDraft((d) => (d && d.part === part && d.points[i] === wall[0] && d.points[i + 1] === wall[1] ? { ...d, walls: d.points.slice(1).map((_, k) => (k === i ? m : (d.walls[k] ?? null))) } : d));
+    put(seen);
+    // Then the doors, windows and gaps the picture shows along it (Aditya, 2026-12-25). Without a scale, the wall is taken to be as thick as walls usually are.
+    const mm = scaleOf(s) ?? (seen.thick ? WALL_MM / seen.thick : null);
+    if (!mm || !seen.thick) return;
+    const openings = await findOpenings(page, mm, seen.across ? [wall[1], wall[0]] : [wall[0], wall[1]], [seen.thick, null], [], [0]).catch(() => []);
+    if (openings.length) put({ ...seen, openings });
   };
   const finish = (closed: boolean) => {
     if (!draft || draft.points.length < (closed ? 3 : 2)) return;
@@ -247,8 +254,9 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     if (!s) return setDraft(null);
     const { points, part } = draft;
     setDraft(null);
-    onChange(part, withRoom(s, points, { walls: points.map((_, i) => (!closed && i === points.length - 1 ? 0 : (draft.walls[i]?.thick ?? null))), openings: undefined, drawingHidden: undefined }));
-    onPickDrawing(part);
+    // The doors, windows and gaps found along each wall as it landed come along (Aditya, 2026-12-25).
+    const found = draft.walls.flatMap((w) => w?.openings ?? []);
+    onChange(part, withRoom(s, points, { walls: points.map((_, i) => (!closed && i === points.length - 1 ? 0 : (draft.walls[i]?.thick ?? null))), openings: found.length ? found : undefined }));
     void measure(part, points, !closed);
   };
   /** Rigg draws the whole room: its outline, walls, doors and windows (Aditya, 2026-12-25). */
@@ -265,8 +273,7 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
       const read = await readRoom(page, scaleOf(s), seen.room, () => []);
       const now = sheetOf(part);
       if (!now) return;
-      onChange(part, withRoom(now, seen.room, { walls: read.walls, openings: read.openings.length ? read.openings : undefined, drawingHidden: undefined }));
-      onPickDrawing(part);
+      onChange(part, withRoom(now, seen.room, { walls: read.walls, openings: read.openings.length ? read.openings : undefined }));
     } catch {
       toast("Rigg couldn't read the drawing.");
     } finally {
@@ -313,7 +320,6 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
   paint.current = () => {
     const d = frame.current?.contentDocument;
     d?.querySelectorAll(".fp-room-tools, .fp-lens").forEach((g) => g.remove());
-    paintHits(d);
     const t = drag.current;
     const part = draft?.part ?? t?.part ?? corners?.part ?? wallOn?.part;
     const s = part && canEdit ? sheetOf(part) : null;
@@ -352,7 +358,8 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
           const l = m?.thick ? wallLine([points[i]!, b], 0) : null;
           if (!l || !m?.thick) return "";
           const off = m.across ? -m.thick : m.thick;
-          return `<polygon class="fp-rm-band" points="${[points[i]!, b, onWall(l, l.long, off), onWall(l, 0, off)].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>`;
+          const band = (p: Point, q: Point, cls: string) => `<polygon class="${cls}" points="${[p, q, onWall(l, alongWall(l, q), off), onWall(l, alongWall(l, p), off)].map((r) => `${at(r).x.toFixed(2)},${at(r).y.toFixed(2)}`).join(" ")}"/>`;
+          return band(points[i]!, b, "fp-rm-band") + (m.openings ?? []).map((o) => band(o.a, o.b, `fp-rm-op" data-kind="${o.kind}`)).join("");
         })
         .join("");
       html += points.map((p, i) => knob(p, i, i === 0 && draft.closes)).join("");
@@ -396,48 +403,6 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     g.innerHTML = html;
     svg.append(g);
     if (spot) lens(s, b, spot.at, spot.lines);
-  };
-  /** On every sheet with a room of its own, each wall can be clicked to pick the drawing, whichever is held. */
-  const paintHits = (d: Document | null | undefined) => {
-    if (!d || !canEdit || tool !== "select") return;
-    d.querySelectorAll<HTMLElement>(".page[data-block]").forEach((page) => {
-      const id = page.dataset.block!;
-      const s = sheetOf(id);
-      const svg = s && svgOf(id);
-      const b = s && drawingBox(s);
-      // A ceiling sheet shows its room's plan too, but the room is changed on the floor plan.
-      if (!s || !svg || !b || !s.part.plan || !ownRoom(s) || id === held) return;
-      const at = (p: Point) => planToPaper(s.plan, s.frame, p);
-      const open = isOpen(s.plan);
-      const html = s.plan.room
-        .map((a, i) => {
-          const l = open && i === s.plan.room.length - 1 ? null : wallLine(s.plan.room, i);
-          if (!l) return "";
-          const thick = wallThick(s.plan, i);
-          return `<polygon class="fp-rm-wall" data-wall="${i}" data-band="1" points="${[a, s.plan.room[(i + 1) % s.plan.room.length]!, onWall(l, l.long, thick), onWall(l, 0, thick)].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>`;
-        })
-        .join("");
-      if (!html) return;
-      const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
-      g.setAttribute("class", "fp-room-tools fp-room-hits");
-      g.innerHTML = html;
-      svg.append(g);
-    });
-  };
-  /** The whole drawing lights up under the pointer, where a click would pick it: its kept frame, or the room's outside once the picture is hidden. */
-  const paintHover = (part: string | null) => {
-    if (hovered.current === part) return;
-    hovered.current = part;
-    frame.current?.contentDocument?.querySelectorAll(".fp-rm-hover").forEach((g) => g.remove());
-    const s = part ? sheetOf(part) : null;
-    const svg = s && svgOf(s.part.id);
-    if (!s || !svg) return;
-    const { crop } = s.plan;
-    const shape = s.plan.clean && hasWalls(s.plan) ? outerCorners(s.plan) : [{ x: crop.x, y: crop.y }, { x: crop.x + crop.width, y: crop.y }, { x: crop.x + crop.width, y: crop.y + crop.height }, { x: crop.x, y: crop.y + crop.height }];
-    const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "polygon");
-    g.setAttribute("class", "fp-rm-hover");
-    g.setAttribute("points", shape.map((p) => planToPaper(s.plan, s.frame, p)).map((q) => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join(" "));
-    svg.append(g);
   };
   /** The picture seen closer, beside the pointer, where a corner or a wall's edge is put (Aditya, 2026-12-25). In the window's pixels; the sheet may be zoomed, so what is laid out is divided by that. */
   const lens = (s: Sheet, b: { left: number; top: number; px: number }, spotAt: Point, shown: Point[][]) => {
@@ -510,11 +475,11 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
       const t = e.target as Element;
       if (tool === "room" || tool === "auto") {
         const s = sheetUnder(e);
-        if (!s) return;
+        // The tools draw on the picture being traced; a press elsewhere picks that sheet as usual.
+        if (!s || s.part.id !== held) return;
         e.preventDefault();
         // The keys that follow, Esc and Enter, are for the sheet.
         t.ownerDocument.defaultView?.focus();
-        if (s.plan.drawingLocked) return toast(LOCKED);
         if (tool === "auto") return void (busy || autoDraw(s.part.id));
         const p = spotAt(s, e);
         if (!p) return;
@@ -531,10 +496,9 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
       // A wall of the picked drawing: a click picks it, to set its width in the panel.
       const band = t.closest<SVGElement>("[data-band]");
       const bandPart = partOf(e);
-      if (band && bandPart && band.closest(".fp-room-tools")) {
+      if (band && bandPart === held && band.closest(".fp-room-tools")) {
         e.preventDefault();
         t.ownerDocument.defaultView?.focus();
-        onPickDrawing(bandPart);
         setPickedWall({ part: bandPart, wall: Number(band.dataset.wall) });
         return;
       }
@@ -602,11 +566,6 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
         pl.along = Math.min(l.long, Math.max(0, (p.x - l.p.x) * l.u.x + (p.y - l.p.y) * l.u.y));
         return paint.current();
       }
-      if (tool === "select" && canEdit) {
-        const s = sheetUnder(e);
-        const t = e.target as Element;
-        paintHover(s && s.plan && !t.closest("[data-corner], [data-wall], .fp-found-one, .fp-op-knob") ? s.part.id : null);
-      } else paintHover(null);
       if (tool !== "room") return;
       // Before the first corner, the pointer can go from sheet to sheet; the zoomed-in view follows it.
       const s = draft?.points.length ? sheetOf(draft.part) : sheetUnder(e);

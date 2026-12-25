@@ -12,6 +12,7 @@ const KNOWN_MS = 5000;
 const WORDS: Record<TipId, string> = {
   trace_mark: "Mark the corners right inside the walls for best results. You can add doors, windows and gaps at any time.",
   trace_found: "Rigg traced the room. Drag a corner or a wall to change it, or press Clear to click the corners yourself.",
+  trace_done: "Draw walls, doors and windows in any order. Press Done when you're finished. The picture is then hidden, and you can bring it back from the right pane.",
 };
 
 /**

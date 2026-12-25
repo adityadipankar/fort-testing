@@ -3,7 +3,6 @@ import { alongWall, hasWalls, nearestWall, onWall, openingsOnWalls, wallLine, wi
 import { openingShape, paperToPlan, planToPaper, wallThick, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
-import { toast } from "../ui/Toast";
 import type { usePlanPlacing } from "./usePlanPlacing";
 
 /*
@@ -77,7 +76,7 @@ function withOpenings(plan: FloorPlan, at: RoomAt, openings: PlanOpening[]): Flo
   return { ...plan, moreRooms: plan.moreRooms?.map((r, i) => (i === at - 1 ? { ...r, openings: kept } : r)) };
 }
 
-export function useSheetOpenings({ placing, held, canEdit, tool, onChange, onPickSheet, onPickDrawing }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose drawn room is picked, apart from its picture. */ held: string | null; /** Pick the room drawn on a part, rather than its picture. */ onPickDrawing: (id: string) => void; canEdit: boolean; /** The kind of opening the sheet tool in hand adds, if one is. */ tool: OpeningKind | null; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void }) {
+export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChange, onPickSheet }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose doors and windows are added and changed. */ tracing: string | null; canEdit: boolean; /** The kind of opening the sheet tool in hand adds, if one is. */ tool: OpeningKind | null; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void }) {
   const { sheetOf, svgOf, drawingBox } = placing;
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   const [picked, setPicked] = useState<PickedOpening | null>(null);
@@ -260,12 +259,8 @@ export function useSheetOpenings({ placing, held, canEdit, tool, onChange, onPic
         if (!t.closest(".fp-bar-layer")) setPicked(null);
         return;
       }
-      // A locked drawing keeps its doors and windows as they are (Aditya, 2026-12-25).
-      if (s.plan.drawingLocked) {
-        if (adding) (e.preventDefault(), toast("The drawing is locked. Unlock it in Layers first."));
-        setPicked(null);
-        return;
-      }
+      // Only the picture being traced takes them; a press elsewhere picks that sheet as usual.
+      if (part !== held) return setPicked(null);
       if (adding) {
         const was = adding.first?.part === part ? adding.first : null;
         const p = spotAt(s, e);
@@ -281,7 +276,6 @@ export function useSheetOpenings({ placing, held, canEdit, tool, onChange, onPic
         const [p0, p1] = [Math.min(spot.along, was.along), Math.max(spot.along, was.along)];
         const made: PlanOpening = { kind: adding.kind, a: onWall(line, p0), b: onWall(line, p1) };
         onChange(part!, withOpenings(s.plan, spot.room, [...(r.openings ?? []), made]));
-        onPickDrawing(part!);
         setFirst(null);
         setPicked({ part: part!, room: spot.room, index: r.openings?.length ?? 0 });
         return;
@@ -300,11 +294,10 @@ export function useSheetOpenings({ placing, held, canEdit, tool, onChange, onPic
         drag.current = { picked, end: end ?? "move", grab: alongWall(line, p), was: now.o, on: now.on };
         return;
       }
-      // A click on an opening picks the drawing, and the opening on it (Aditya, 2026-12-25).
+      // A click on an opening picks it (Aditya, 2026-12-25).
       if (at) {
         e.preventDefault();
         t.ownerDocument.defaultView?.focus();
-        onPickDrawing(part!);
         setPicked({ part: part!, ...at });
         return;
       }

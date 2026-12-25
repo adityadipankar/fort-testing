@@ -1,9 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ToolButton, Toolbar } from "../ui/Toolbar";
+import type { TipId } from "@signal/core";
+import { ToolButton, Toolbar, ToolSep } from "../ui/Toolbar";
 import type { PlanTool } from "./PlanEditor";
+import { TraceTip } from "./TraceTip";
 
+/** The tools that trace a picture, in the toolbar above it once Trace is pressed (Aditya, 2026-12-25). */
+export type TraceTool = "wall" | "door" | "window" | "gap" | "auto";
+export const TRACE_TOOLS: readonly TraceTool[] = ["wall", "door", "window", "gap", "auto"];
 /** What a button opens: one of the plan's tools, or the whole plan to pick another room from. */
-export type BarTool = Exclude<PlanTool, "select" | "trace"> | "rooms" | "clean" | "cropDone";
+export type BarTool = Exclude<PlanTool, "select" | "trace"> | "rooms" | "clean" | "cropDone" | "trace" | "editTrace" | TraceTool | "done";
 export interface BarButton {
   tool: BarTool;
   label: string;
@@ -12,6 +17,8 @@ export interface BarButton {
   main?: boolean;
   /** Nothing for it to do just now. */
   disabled?: boolean;
+  /** The tool in hand. */
+  on?: boolean;
 }
 /** Where the toolbar goes, in pixels: above what can be seen of the room, within the sheet. */
 export interface PlanBarAt {
@@ -23,7 +30,7 @@ export interface PlanBarAt {
   sheet: { x: number; y: number; width: number; height?: number };
 }
 
-const ICONS = { crop: "crop", scale: "ruler", clean: "broom", rooms: "rooms", cropDone: "check" } as const;
+const ICONS = { crop: "crop", scale: "ruler", clean: "broom", rooms: "rooms", cropDone: "check", trace: "pen", editTrace: "pen", wall: "wall", door: "door", window: "window", gap: "wallGap", auto: "tidy", done: "check" } as const;
 /** How far it is from the room, past the length written along its wall. */
 const OFF = 8;
 /** From the room's top edge, where the sheet has no space above it. */
@@ -33,12 +40,26 @@ const INSIDE = 12;
 export const cleansUp = (plan: { key: string; picture?: boolean; room: readonly unknown[] }) => plan.key.endsWith(".svg") && !plan.picture && plan.room.length >= 3;
 
 /** What a room can have done to it from there. A locked one only gets its scale. */
-export function barButtons({ open, unscaled, crops, cropped, cleans, messy, rooms }: { open: boolean; unscaled: boolean; crops: boolean; /** Part of the page is chosen already, as a room or by a crop. */ cropped: boolean; /** It has lines of its own, with a room among them, that can be cleaned up. */ cleans: boolean; /** Whether anything is drawn inside the room, once that is known. */ messy?: boolean; /** It was picked from a drawing with more of them. */ rooms: boolean }): BarButton[] {
+export function barButtons({ open, unscaled, crops, cropped, cleans, messy, rooms, traces }: { open: boolean; unscaled: boolean; crops: boolean; /** Part of the page is chosen already, as a room or by a crop. */ cropped: boolean; /** It has lines of its own, with a room among them, that can be cleaned up. */ cleans: boolean; /** Whether anything is drawn inside the room, once that is known. */ messy?: boolean; /** It was picked from a drawing with more of them. */ rooms: boolean; /** A picture or a page that can be traced into a room, or whose trace can be changed (Aditya, 2026-12-25). */ traces?: "trace" | "editTrace" }): BarButton[] {
   return [
     ...(open && crops ? [{ tool: "crop" as const, label: cropped ? "Recrop" : "Crop", title: "Choose what the sheet shows" }] : []),
+    ...(open && traces === "trace" ? [{ tool: "trace" as const, label: "Trace", title: "Draw the room over the picture: its walls, doors and windows. The picture is hidden once you're done" }] : []),
+    ...(open && traces === "editTrace" ? [{ tool: "editTrace" as const, label: "Edit trace", title: "Change the room's walls, doors and windows, with the picture shown underneath meanwhile" }] : []),
     ...(unscaled ? [{ tool: "scale" as const, label: "Set scale", title: "Say how long something on it is" }] : open ? [{ tool: "scale" as const, label: "Scale", title: "Check or change the scale" }] : []),
     ...(open && cleans ? [{ tool: "clean" as const, label: "Clean up", title: messy === false ? "Nothing is drawn inside the room" : "Remove everything drawn inside the room, but its walls, doors and windows", disabled: messy === false }] : []),
     ...(open && rooms ? [{ tool: "rooms" as const, label: "View other rooms", title: "Go back to the whole plan and pick a different room" }] : []),
+  ];
+}
+
+/** The trace tools, with the one in hand on, and Done (Aditya, 2026-12-25). */
+export function traceButtons(on: TraceTool | null): BarButton[] {
+  return [
+    { tool: "wall", label: "Wall", title: "Wall (W): click the wall's corners on the picture; the first one again closes the room, Esc leaves it open", on: on === "wall" },
+    { tool: "door", label: "Door", title: "Door: click where it starts on a wall, then where it ends", on: on === "door" },
+    { tool: "window", label: "Window", title: "Window: click where it starts on a wall, then where it ends", on: on === "window" },
+    { tool: "gap", label: "Gap", title: "Gap: an opening with nothing in it, from one click on a wall to the next", on: on === "gap" },
+    { tool: "auto", label: "Auto draw", title: "Auto draw: click the picture, and Rigg draws the room, its walls, doors and windows for you to adjust", on: on === "auto" },
+    { tool: "done", label: "Done", title: "Done (Enter): keeps the room and hides the picture. You can show it again from the right pane" },
   ];
 }
 
@@ -69,7 +90,7 @@ export function barPlace({ room, sheet }: Pick<PlanBarAt, "room" | "sheet">, box
  * done to it most, right where it is. It lies over the sheets and goes along
  * when they scroll.
  */
-export function PlanBar({ at, onTool, onScroll }: { at: PlanBarAt; onTool: (tool: BarTool) => void; /** A wheel over it scrolls the sheets under it. */ onScroll: (by: number) => void }) {
+export function PlanBar({ at, tip, onTool, onScroll, onTipClose }: { at: PlanBarAt; /** A tip shown above it, the first time with "Got it". */ tip?: TipId | null; onTool: (tool: BarTool) => void; /** A wheel over it scrolls the sheets under it. */ onScroll: (by: number) => void; onTipClose?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -79,13 +100,18 @@ export function PlanBar({ at, onTool, onScroll }: { at: PlanBarAt; onTool: (tool
   });
   if (!at.buttons.length) return null;
   const cropping = at.buttons.some((b) => b.tool === "cropDone");
+  const tracing = at.buttons.some((b) => b.tool === "done");
   return (
     <div className="fp-bar-layer">
-      <Toolbar ref={ref} over label={cropping ? "Crop" : "Selected room"} hint={at.hint || undefined} style={barPlace(at, box)} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
+      <Toolbar ref={ref} over label={cropping ? "Crop" : tracing ? "Trace" : "Selected room"} hint={at.hint || undefined} style={barPlace(at, box)} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
         {at.buttons.map((b) => (
-          // A plain row of icons over the room, none of them first among the rest; the name comes up on hovering (Aditya, 2026-12-25). Crop keeps its one labeled button.
-          <ToolButton key={b.tool} data-tool={b.tool} icon={ICONS[b.tool]} text={cropping ? b.label : undefined} aria-label={b.label} title={cropping ? b.title : `${b.label}. ${b.title}`} className={b.main ? "main" : undefined} disabled={b.disabled} onClick={() => onTool(b.tool)} />
+          // A plain row of icons over the room, none of them first among the rest; the name comes up on hovering (Aditya, 2026-12-25). Crop keeps its one labeled button, and so does Done.
+          <span key={b.tool} className="contents">
+            {b.tool === "done" && <ToolSep />}
+            <ToolButton data-tool={b.tool} icon={ICONS[b.tool]} text={cropping || b.tool === "done" ? b.label : undefined} aria-label={b.label} title={cropping || b.tool === "done" ? b.title : `${b.label}. ${b.title}`} className={b.main ? "main" : undefined} disabled={b.disabled} on={b.on} onClick={() => onTool(b.tool)} />
+          </span>
         ))}
+        {tip && onTipClose && <TraceTip id={tip} onClose={onTipClose} />}
       </Toolbar>
     </div>
   );

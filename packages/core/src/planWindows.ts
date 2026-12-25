@@ -151,10 +151,11 @@ export function readWall(picture: PlanPicture, mmPerPx: number, room: readonly P
  * when it isn't known) and the doors found already. The openings found, with
  * their edges on the room's outline.
  */
-export function windowsInWalls(picture: PlanPicture, mmPerPx: number, room: readonly Point[], walls: readonly (number | null | undefined)[], doors: readonly PlanOpening[]): PlanOpening[] {
+export function windowsInWalls(picture: PlanPicture, mmPerPx: number, room: readonly Point[], walls: readonly (number | null | undefined)[], doors: readonly PlanOpening[], /** Only these walls, by index: a wall just drawn (Aditya, 2026-12-25). */ only?: readonly number[]): PlanOpening[] {
   const px = (mm: number) => mm / mmPerPx;
   const found: PlanOpening[] = [];
   room.forEach((_, wall) => {
+    if (only && !only.includes(wall)) return;
     const line = wallLine(room, wall);
     const read = readWall(picture, mmPerPx, room, wall, walls);
     if (!line || !read) return;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FloorPlan, PackagePart, Placing } from "@signal/core";
-import { frameBox, isClean, paperToPlan, planOutline, planPart, planRoom, turnedWith, turnOf, type PlanFrame } from "@signal/report";
+import { hasWalls, type FloorPlan, type PackagePart, type Placing } from "@signal/core";
+import { frameBox, isClean, outerCorners, paperToPlan, planOutline, planPart, planRoom, planToPaper, turnedWith, turnOf, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R, ROTATE_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
@@ -20,9 +20,6 @@ import type { usePlanPlacing } from "./usePlanPlacing";
  * the page around it; pulled past the edge, it zooms out.
  */
 
-/** The two layers of a drawing on its sheet. */
-export type PlanLayer = "picture" | "drawing";
-
 /** How near a handle or a side counts as on it. */
 const NEAR_PX = 12;
 const AZURE = palette.azure[600];
@@ -32,6 +29,7 @@ export const CROP_CSS =
   `.fp-open{fill:none;stroke:${AZURE};stroke-dasharray:6 4;pointer-events:none;}` +
   `.fp-spin{fill:none;pointer-events:all;}.spinning .fp-lock{display:none;}` +
   `.fp-crop-hit{fill:transparent;}.fp-crop-frame{fill:transparent;stroke:${AZURE};stroke-width:2;cursor:grab;}.fp-crop-frame:active{cursor:grabbing;}.fp-crop-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;}` +
+  `.fp-hover{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none;}` +
   `[data-side=n],[data-side=s]{cursor:ns-resize;}[data-side=e],[data-side=w]{cursor:ew-resize;}[data-side=nw],[data-side=se]{cursor:nwse-resize;}[data-side=ne],[data-side=sw]{cursor:nesw-resize;}`;
 
 interface Pull {
@@ -74,8 +72,14 @@ export function usePlanCrop({
   onOpen,
   onPickSheet,
   messy,
+  tracing,
+  hovering,
 }: {
   placing: ReturnType<typeof usePlanPlacing>;
+  /** The part whose picture is being traced (Aditya, 2026-12-25): it is held still, with no handles, lock or toolbar of its own. */
+  tracing: string | null;
+  /** Whether a drawing under the pointer is to show its box, where a click would pick it: with Select in hand. */
+  hovering: () => boolean;
   /** Whether anything is drawn inside a plan's room, by its key, once that is known. */
   messy: Record<string, boolean>;
   /** The part whose sheet is picked. */
@@ -103,9 +107,9 @@ export function usePlanCrop({
   };
   /** The part whose drawing is picked, not only its sheet. */
   const [held, setHeld] = useState<string | null>(null);
-  /** Which layer of the held drawing is picked (Aditya, 2026-12-25): the picture, with its frame and handles, or the room drawn over it, never both. */
-  const [layer, setLayer] = useState<PlanLayer>("picture");
-  const hold = (part: string | null, on: PlanLayer = "picture") => (setHeld(part), setLayer(on));
+  const hold = (part: string | null) => setHeld(part);
+  /** The drawing under the pointer, whose box shows. */
+  const hovered = useRef<string | null>(null);
   /** Where the toolbar above it goes, in pixels of the window the sheets are in. */
   const [bar, setBar] = useState<PlanBarAt | null>(null);
   const timer = useRef(0);
@@ -210,7 +214,7 @@ export function usePlanCrop({
   // ── The toolbar above it ────────────────────────────────────────────────
   const putBar = useRef(() => {});
   putBar.current = () => {
-    const s = canEdit && held && held === selected && layer === "picture" && (!cropping || cropping.part === held) ? sheetOf(held) : null;
+    const s = canEdit && held && held === selected && (!cropping || cropping.part === held) ? sheetOf(held) : null;
     const b = s && drawingBox(s);
     // Out of the way while the drawing is moved, resized or turned.
     const busy = s && svgOf(s.part.id)?.matches(".moving, .spinning");
@@ -228,7 +232,7 @@ export function usePlanCrop({
       const f = frameBox(s.frame);
       // As much of it as can be seen.
       const [left, right] = [Math.max(0, f.x), Math.min(s.space.width, f.x + f.width)];
-      const buttons = barButtons({ open: !!s.plan.unlocked, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), cropped: s.plan.room.length >= 3 || s.plan.crop.width < s.plan.width - 1 || s.plan.crop.height < s.plan.height - 1, cleans: cleansUp(s.plan), messy: messy[s.plan.key], rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") });
+      const buttons = barButtons({ open: !!s.plan.unlocked, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), cropped: s.plan.room.length >= 3 || s.plan.crop.width < s.plan.width - 1 || s.plan.crop.height < s.plan.height - 1, cleans: cleansUp(s.plan), messy: messy[s.plan.key], rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg"), traces: s.plan.page && !s.plan.moreRooms?.length && tracing !== s.part.id ? (hasWalls(s.plan) ? "editTrace" : "trace") : undefined });
       next = { part: s.part.id, buttons, hint: s.plan.unlocked ? foundHint([s.plan, ...(s.plan.moreRooms ?? [])]) : "", room: { x: b.left + left * b.px, y: b.top + Math.max(0, f.y) * b.px, width: (right - left) * b.px }, sheet: { x: b.left, y: b.top, width: s.space.width * b.px } };
     }
     setBar((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
@@ -288,7 +292,8 @@ export function usePlanCrop({
       const f = frameBox(s.frame);
       const open = !!s.plan.unlocked;
       svg.closest(".page")?.classList.toggle("unlocked", open);
-      if (held !== s.part.id || layer !== "picture") return;
+      // Being traced, it is held still: no handles or lock to take hold of.
+      if (held !== s.part.id || tracing === s.part.id) return;
       // Beside the drawing's top corner, or in it where the drawing fills the sheet.
       const r = ROTATE_HANDLE_R;
       // Clear of where the corner turns the drawing.
@@ -332,7 +337,7 @@ export function usePlanCrop({
 
   const onKey = (e: KeyboardEvent): boolean => {
     // Also just after a button was clicked, or the whole sheet would go.
-    if ((e.key === "Delete" || e.key === "Backspace") && canEdit && !cropping && held && held === selected && layer === "picture" && !placing.device && !e.defaultPrevented && !(e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']")) {
+    if ((e.key === "Delete" || e.key === "Backspace") && canEdit && !cropping && held && held === selected && held !== tracing && !placing.device && !e.defaultPrevented && !(e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']")) {
       const s = sheetOf(held);
       if (!s?.part.plan) return false;
       e.preventDefault();
@@ -344,7 +349,7 @@ export function usePlanCrop({
     }
     if ((e.target as Element | null)?.closest?.("input, textarea, select, button, [role='dialog']")) return false;
     if (!cropping) {
-      if (e.key !== "Escape" || !held || placing.device || e.defaultPrevented) return false;
+      if (e.key !== "Escape" || !held || held === tracing || placing.device || e.defaultPrevented) return false;
       hold(null);
       e.preventDefault();
       return true;
@@ -407,6 +412,21 @@ export function usePlanCrop({
   const ended = useRef(false);
   const tick = useRef(zoomOut);
   tick.current = zoomOut;
+  /** The whole drawing lights up under the pointer, where a click would pick it (Aditya, 2026-12-25): its kept frame, or the room's outside once the picture is hidden. */
+  const paintHover = (part: string | null) => {
+    if (hovered.current === part) return;
+    hovered.current = part;
+    frame.current?.contentDocument?.querySelectorAll(".fp-hover").forEach((g) => g.remove());
+    const s = part ? sheetOf(part) : null;
+    const svg = s && svgOf(s.part.id);
+    if (!s || !svg) return;
+    const f = frameBox(s.frame);
+    const shape = isClean(s.plan) ? outerCorners(s.plan).map((p) => planToPaper(s.plan, s.frame, p)) : [{ x: f.x, y: f.y }, { x: f.x + f.width, y: f.y }, { x: f.x + f.width, y: f.y + f.height }, { x: f.x, y: f.y + f.height }];
+    const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "polygon");
+    g.setAttribute("class", "fp-hover");
+    g.setAttribute("points", shape.map((q) => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join(" "));
+    svg.append(g);
+  };
   const act = useRef({ down: (_: PointerEvent) => {}, move: (_: PointerEvent) => {}, up: () => {}, click: (_: MouseEvent) => {}, twice: (_: MouseEvent) => {}, onKey });
   act.current = {
     down: (e) => {
@@ -416,6 +436,9 @@ export function usePlanCrop({
         // A press on a door or window, or its handles, is theirs (useSheetOpenings.ts); the drawing stays held.
         if (e.defaultPrevented) return;
         const part = pressed(e);
+        paintHover(null);
+        // While a picture is traced, the paper around it is no way to let go of it: the tools need the room.
+        if (!part && tracing && (e.target as Element).closest<HTMLElement>(".page")?.dataset.block === tracing) return;
         hold(part);
         if (part && part !== selected) onPickSheet(part);
         return;
@@ -440,7 +463,11 @@ export function usePlanCrop({
     },
     move: (e) => {
       const p = pull.current;
-      if (!p || !live.current) return;
+      if (!p || !live.current) {
+        const part = hovering() && canEdit && !cropping && !(e.target as Element).closest("[data-corner], [data-wall], .fp-found-one, .fp-op-knob, .note, .sh-dim") ? pressed(e) : null;
+        paintHover(part && part !== held ? part : null);
+        return;
+      }
       [p.x, p.y] = [e.clientX, e.clientY];
       follow(live.current.view);
     },
@@ -461,7 +488,7 @@ export function usePlanCrop({
       const t = e.target as Element;
       const part = t.closest<HTMLElement>(".page")?.dataset.block;
       if (t.closest(".fp-tools, .fp-crop-page, image")) e.stopPropagation();
-      if (part && !cropping && canEdit && t.closest("image")) {
+      if (part && !cropping && canEdit && part !== tracing && t.closest("image")) {
         const s = sheetOf(part);
         if (!s?.plan.unlocked || !onOpen(s.part)) start(part);
       }
@@ -490,5 +517,5 @@ export function usePlanCrop({
     putBar.current();
   }, []);
 
-  return { cropping, bar, held, layer, hold, start, finish, wholePage, onKey, onDraw };
+  return { cropping, bar, held, hold, start, finish, wholePage, onKey, onDraw };
 }

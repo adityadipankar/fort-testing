@@ -552,14 +552,14 @@ async function wallsAt(page: PlanPage, mmPerUnit: number, room: Point[]): Promis
 }
 
 /** The windows and gaps the drawing shows in the room's walls, in the page's units, after the doors found from their swings. */
-export async function findOpenings(page: PlanPage, mmPerUnit: number, room: Point[], walls: readonly (number | null | undefined)[], doors: readonly PlanOpening[]): Promise<PlanOpening[]> {
+export async function findOpenings(page: PlanPage, mmPerUnit: number, room: Point[], walls: readonly (number | null | undefined)[], doors: readonly PlanOpening[], only?: readonly number[]): Promise<PlanOpening[]> {
   const part = cropAround(room, mmPerUnit, page);
   const seen = await wallsPicture(page, part, mmPerUnit, 2);
   if (!seen) return [...doors];
   const { picture, k } = seen;
   const to = (p: Point): Point => ({ x: (p.x - part.x) * k, y: (p.y - part.y) * k });
   const from = (p: Point): Point => ({ x: part.x + p.x / k, y: part.y + p.y / k });
-  const found = windowsInWalls(picture, mmPerUnit / k, room.map(to), walls.map((w) => (w == null ? w : w * k)), doors.map((d) => ({ ...d, a: to(d.a), b: to(d.b) })));
+  const found = windowsInWalls(picture, mmPerUnit / k, room.map(to), walls.map((w) => (w == null ? w : w * k)), doors.map((d) => ({ ...d, a: to(d.a), b: to(d.b) })), only);
   return [...doors, ...doorsAmong(picture, mmPerUnit / k, room.map(to), found).map((o) => ({ ...o, a: from(o.a), b: from(o.b) }))];
 }
 

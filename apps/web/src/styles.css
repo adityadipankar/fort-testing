@@ -2787,11 +2787,3 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-measure { position: absolute; display: flex; align-items: center; gap: var(--gap-sm); padding: var(--inset-sm); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); cursor: var(--cursor-arrow); }
 .fp-length { width: var(--size-num-field-w); min-width: calc(var(--size-control-lg) * 3); }
 /* The layers of a floor plan on its sheet: the picture, and the room drawn over it (Aditya, 2026-12-25). */
-.fp-layers-list { display: flex; flex-direction: column; gap: var(--gap-xs); }
-.fp-layers-list h4 { margin: 0 0 var(--gap-xs); }
-.fp-layer-row { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-sm); min-height: var(--size-control-sm); padding-left: var(--inset-sm); border-radius: var(--radius-sm); }
-.fp-layer-row:hover, .fp-layer-row:has(:focus-visible) { background: var(--bg-hover); }
-.fp-layer-row button[aria-pressed="false"] { color: var(--text-tertiary); }
-.fp-layer-btns { display: flex; gap: var(--gap-xs); }
-.fp-layer-row.on { background: var(--bg-selected); color: var(--text-selected); }
-.fp-layer-name { flex: 1; min-height: var(--size-control-sm); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

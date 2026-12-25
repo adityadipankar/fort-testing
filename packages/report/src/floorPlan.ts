@@ -45,7 +45,7 @@ export interface PlanFrame {
   angle?: number;
 }
 
-type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet" | "unscaled" | "moreRooms" | "around" | "lengths" | "angle" | "drawingHidden">>;
+type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet" | "unscaled" | "moreRooms" | "around" | "lengths" | "angle">>;
 type Pt = { x: number; y: number };
 
 /** A step across the sheet, turned clockwise. */
@@ -558,7 +558,7 @@ export function cleanRoom(plan: Shown, f: PlanFrame, over = false): string {
 }
 
 /** The room drawn from its corners lies over the picture as a layer of its own (Aditya, 2026-12-25), unless it is hidden. */
-export const isDrawnOver = (plan: Pick<FloorPlan, "room" | "clean" | "drawingHidden"> & Partial<Pick<FloorPlan, "moreRooms" | "walls">>) => !plan.clean && !plan.drawingHidden && hasWalls(plan) && !plan.moreRooms?.length;
+export const isDrawnOver = (plan: Pick<FloorPlan, "room" | "clean"> & Partial<Pick<FloorPlan, "moreRooms" | "walls">>) => !plan.clean && hasWalls(plan) && !plan.moreRooms?.length;
 
 const HATCH = 1.4;
 /** 45 degree lines, kept to between the outlines by counting crossings, and out of the holes. */
@@ -643,7 +643,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   const kept = `x="${n(f.x - 1)}" y="${n(f.y - 1)}" width="${n(f.width + 2)}" height="${n(f.height + 2)}"`;
   const drawing =
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
-    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}${plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden">${isDrawnOver(plan) ? cleanRoom(plan, flat, true) : plan.drawingHidden ? "" : foundOpenings(plan, flat)}</svg>` : ""}`;
+    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}${plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden">${isDrawnOver(plan) ? cleanRoom(plan, flat, true) : foundOpenings(plan, flat)}</svg>` : ""}`;
   return `${open}<g class="fp-drawing"${f.angle ? ` transform="${turnOf(f)}"` : ""}>${drawing}</g>${walls}${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
 }
 

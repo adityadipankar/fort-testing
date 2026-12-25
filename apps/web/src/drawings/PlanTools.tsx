@@ -6,7 +6,7 @@ import { isCad, type PlanStep } from "./FloorPlanSteps";
 import { Select } from "../ui/Select";
 import { AngleField } from "./AngleField";
 import { RoomSpace } from "./RoomSpace";
-import type { PlanLayer, usePlanCrop } from "./usePlanCrop";
+import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
 import type { useSheetOpenings } from "./useSheetOpenings";
 import type { useSheetRooms } from "./useSheetRooms";
@@ -14,7 +14,7 @@ import { LengthField } from "./OpeningTools";
 import { OPENING_KINDS, type OpeningKind } from "./useOpenings";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, openings, rooms, layer, onPickLayer, onLock, onDrawingLock, onEdit, onReplace, onClean, onDrawing, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; openings: ReturnType<typeof useSheetOpenings>; rooms: ReturnType<typeof useSheetRooms>; /** Which layer of this drawing is picked on the sheet, if one is. */ layer: PlanLayer | null; onPickLayer: (layer: PlanLayer) => void; onLock: (locked: boolean) => void; /** Lock or unlock the room drawn over the picture. */ onDrawingLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; /** Show or hide the room drawn over the picture. */ onDrawing: (shown: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
+export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, openings, rooms, tracing, onLock, onEdit, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; openings: ReturnType<typeof useSheetOpenings>; rooms: ReturnType<typeof useSheetRooms>; /** Whether this picture is being traced on its sheet. */ tracing: boolean; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
   // A door or window picked on the sheet (Aditya, 2026-12-25).
   const picked = openings.picked?.part === part ? openings.picked : null;
   if (picked) {
@@ -92,31 +92,12 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       </>
     );
   const clean = isClean(plan);
-  // Two layers on the sheet, the picture under the room drawn from its corners, each shown or hidden with an eye and locked at the end of its row, as in Figma (Aditya, 2026-12-25). An architect's own lines have no room over them.
-  const drawn = hasWalls(plan) && !plan.moreRooms?.length && (clean || !isCad(plan.name));
-  const file = plan.picture ? "Picture" : "Page";
-  const drawnAs = (
-    <div className="fp-layers-list" role="group" aria-label="Layers">
-      <h4 className="text-label">Layers</h4>
-      {[
-        ...(drawn ? [{ id: "drawing" as const, name: "Drawing", on: !plan.drawingHidden, set: onDrawing, cant: clean, why: "Show the picture first", locked: !!plan.drawingLocked, lock: onDrawingLock, keeps: "its corners, walls, doors and windows" }] : []),
-        { id: "picture" as const, name: file, on: !clean, set: (on: boolean) => onClean(!on), cant: !drawn || !!plan.drawingHidden, why: drawn ? "Show the drawing first" : "There is nothing else to show", locked: !plan.unlocked, lock: onLock, keeps: "its place, size and crop" },
-      ].map((l) => (
-        <div key={l.name} className={`fp-layer-row${layer === l.id ? " on" : ""}`}>
-          <button type="button" className="fp-layer-name" aria-pressed={layer === l.id} title={`Select the ${l.name.toLowerCase()} on the sheet`} onClick={() => onPickLayer(l.id)}>
-            {l.name}
-          </button>
-          <span className="fp-layer-btns">
-            <button type="button" className="icon-btn" aria-pressed={l.on} aria-label={`${l.on ? "Hide" : "Show"} ${l.name.toLowerCase()}`} title={l.cant ? l.why : `${l.on ? "Hide" : "Show"} the ${l.name.toLowerCase()}, on the sheet and in the PDF`} disabled={l.cant} onClick={() => l.set(!l.on)}>
-              <Icon name={l.on ? "eye" : "eyeOff"} size="sm" />
-            </button>
-            <button type="button" className="icon-btn" aria-pressed={l.locked} aria-label={`${l.locked ? "Unlock" : "Lock"} ${l.name.toLowerCase()}`} title={l.locked ? `Unlock the ${l.name.toLowerCase()}, to change ${l.keeps}` : `Lock the ${l.name.toLowerCase()}, so ${l.keeps} stay as they are`} onClick={() => l.lock(!l.locked)}>
-              <Icon name={l.locked ? "lock" : "unlock"} size="sm" />
-            </button>
-          </span>
-        </div>
-      ))}
-    </div>
+  // The room traced from a picture hides it; the picture can be shown again under the room, on the sheet and in the PDF alike (Aditya, 2026-12-25).
+  const traced = hasWalls(plan) && !plan.moreRooms?.length && !!plan.page && (clean || !isCad(plan.name));
+  const source = traced && (
+    <label className="check-label">
+      <input type="checkbox" role="switch" checked={!clean} title="The picture the room was traced from, under it. It shows in the PDF too" onChange={(e) => onClean(!e.target.checked)} /> Show source image
+    </label>
   );
   const size = roomSize(plan);
   const sizes = size ? (
@@ -153,30 +134,32 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       </Field>
     </>
   );
-  // With the drawing picked, the pane is about the room: the picture's place, scale and file are the picture's.
-  if (layer === "drawing")
+  // Being traced, the pane is about the room; the picture's place, scale and file wait until Done.
+  if (tracing)
     return (
       <>
-        {drawnAs}
         {sizes}
-        <p className="faint">Drag a corner, or click a wall, a door or a window to change it. Click the picture to move or crop it.</p>
+        <p className="faint">Draw walls, doors and windows in any order. Drag a corner, or click a wall, a door or a window to change it. Press Done when you're finished.</p>
       </>
     );
   if (!plan.unlocked)
     return (
       <>
-        {drawnAs}
         {sizes}
+        {source}
         {around}
-        <p className="faint">{noun === "drawing" ? "Locked." : "Locked, so only devices move."} Unlock it in Layers to move or resize it, or to change {clean ? "its outline, doors and windows" : "its crop or its length"}.</p>
+        <p className="faint">{noun === "drawing" ? "Locked." : "Locked, so only devices move."} Unlock it to move or resize it, or to change {clean ? "its outline, doors and windows" : "its crop or its length"}.</p>
+        <button className="btn" onClick={() => onLock(false)}>
+          <Icon name="unlock" size="sm" /> Unlock {noun}
+        </button>
       </>
     );
   const scales = planScales(unit);
   const fits = mover.fitLabel(part);
   return (
     <>
-      {drawnAs}
       {sizes}
+      {source}
       {around}
       {!around && <p className="faint">{help}</p>}
       {plan.unscaled && <p className="faint">Not to scale yet: click the drawing, then Set scale, to say how long something on it is.</p>}
@@ -206,6 +189,9 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
         )}
         <button className="btn" onClick={onReplace}>
           <Icon name="upload" size="sm" /> Replace file
+        </button>
+        <button className="btn" title={`Lock the ${noun}, so only devices move`} onClick={() => onLock(true)}>
+          <Icon name="lock" size="sm" /> Lock {noun}
         </button>
       </div>
     </>

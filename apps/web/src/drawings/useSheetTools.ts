@@ -31,6 +31,8 @@ export const TOOLS_CSS =
   `.dots .fig:not(.text)::after{inset:0;}.dots .frame:has(>.fig.full):not(:has(>.legend))::before{inset:0 0 19mm;}.dots .frame:has(>.fig.full):not(:has(>.legend))>.fig::after{display:none;}` +
   `.dots .fig:not(.text)::after,.dots .frame:has(>.fig.full):not(:has(>.legend))::before{content:"";position:absolute;z-index:1;pointer-events:none;mix-blend-mode:multiply;background:radial-gradient(${colors("light")["site-dot"]} 0.6mm,transparent 0.7mm) 0 0/${DOTS_MM}mm ${DOTS_MM}mm;}` +
   `.selecting .sh-dim{cursor:move;}.selecting .sh-dim:hover :is(.sh-line),.sh-dim.on .sh-line,.sh-ghost .sh-line{stroke:${AZURE};}.sh-dim.on text,.sh-ghost text{fill:${AZURE};}` +
+  // Every dimension has a box: hovering anywhere inside it shows the box, and a click inside picks it, as in Figma (Aditya, 2026-12-25).
+  `.sh-box{fill:transparent;stroke:none;}.selecting .sh-dim:hover .sh-box{stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}` +
   `.sh-dim.lifted{visibility:hidden;}.sh-ghost{pointer-events:none;}.sh-ghost :is(.sh-spot,.sh-along){fill:none;stroke:${AZURE};}.sh-ghost .sh-spot.exact{fill:${AZURE};}` +
   `.dimming .fig>svg,.dimming .fig>svg *,.drawing .fig>svg,.drawing .fig>svg *{cursor:crosshair !important;}`;
 
@@ -70,8 +72,11 @@ export function useSheetTools({
   hanging,
   onDims,
   onPickSheet,
+  drawing = false,
 }: {
   content: PackageContent | null;
+  /** Whether a picture is being traced (Aditya, 2026-12-25): then its drawing tools, Wall first, can be taken up. */
+  drawing?: boolean;
   /** Off while something else has the sheets: a crop, a floor plan being added, an issue. */
   on: boolean;
   placing: ReturnType<typeof usePlanPlacing>;
@@ -266,7 +271,7 @@ export function useSheetTools({
       else if (dim && (key === "delete" || key === "backspace")) remove(dim.part, dim.i);
       else if (key === "v") choose("select");
       else if (key === "d") choose("dim");
-      else if (key === "w") choose("room");
+      else if (key === "w" && drawing) choose("room");
       else if (key === "t" && content?.notes) choose("note");
       else return false;
       e.preventDefault();
@@ -281,7 +286,16 @@ export function useSheetTools({
     if (!d) return;
     const { dim, tool, on } = now.current;
     for (const [name, is] of [["selecting", on && tool === "select"], ["dimming", tool === "dim"], ["drawing", DRAW_TOOLS.has(tool)]] as const) d.body.classList.toggle(name, is);
-    for (const g of d.querySelectorAll<SVGGElement>(".sh-dim")) g.classList.toggle("on", !!dim && g.dataset.dim === String(dim.i) && g.closest<HTMLElement>(".page")?.dataset.block === dim.part);
+    for (const g of d.querySelectorAll<SVGGElement>(".sh-dim")) {
+      g.classList.toggle("on", !!dim && g.dataset.dim === String(dim.i) && g.closest<HTMLElement>(".page")?.dataset.block === dim.part);
+      if (!g.querySelector(".sh-box") && !g.closest(".sh-ghost")) {
+        const r = g.getBBox();
+        const box = d.createElementNS("http://www.w3.org/2000/svg", "rect");
+        box.setAttribute("class", "sh-box");
+        for (const [k, v] of Object.entries({ x: r.x - 0.5, y: r.y - 0.5, width: r.width + 1, height: r.height + 1 })) box.setAttribute(k, String(v));
+        g.prepend(box);
+      }
+    }
   }, []);
   useEffect(mark, [mark, dim, tool, on]);
   // What was begun ends with its tool.
