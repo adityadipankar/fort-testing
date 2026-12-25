@@ -73,7 +73,7 @@ export function PlanTools({ part, plan, unit, cropper, mover, onLock, onEdit, on
       <Field label="Scale">
         <Select value={plan.sheet ? String(plan.sheet.scale) : ""} aria-label="Scale on the sheet" onChange={(e) => mover.scaleTo(part, e.target.value ? Number(e.target.value) : null)}>
           <option value="">Fit to sheet{fits ? ` (${fits})` : ""}</option>
-          {plan.sheet && !scales.some((s) => s.n === plan.sheet!.scale) && <option value={plan.sheet.scale}>1:{+plan.sheet.scale.toFixed(1)}</option>}
+          {plan.sheet && !scales.some((s) => s.n === plan.sheet!.scale) && <option value={plan.sheet.scale}>{plan.unscaled ? "Not to scale" : `1:${+plan.sheet.scale.toFixed(1)}`}</option>}
           {scales.map((s) => (
             <option key={s.n} value={s.n}>
               {s.label}
