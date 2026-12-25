@@ -145,7 +145,8 @@ export const OpeningWidth = ({ openings, unit }: { openings: Openings; unit: Len
 
 /** A length that is known already, to be typed over. */
 export function LengthField({ mm: known, unit, label, title, focus, onSet }: { mm: number; unit: LengthUnit; label: string; title: string; focus?: boolean; onSet: (mm: number) => void }) {
-  const now = lengthFieldValue(known, unit);
+  // The unit shows in the box, so nobody has to guess what they are typing.
+  const now = formatLength(known, unit);
   const [text, setText] = useState(now);
   useEffect(() => setText(now), [now]);
   const set = () => {
