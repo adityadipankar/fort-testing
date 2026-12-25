@@ -43,3 +43,25 @@ describe("an outline that is open", () => {
     expect(at.edge).toBeDefined();
   });
 });
+
+describe("a gap cut out of a wall (Aditya, 2026-12-25)", () => {
+  // The top wall of a closed room, split at 100 to 200: two walls with no wall between them.
+  const room = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }];
+  const walls = [20, 0, 20, 30, 20, 30];
+  it("draws neither face across the gap, and cuts both parts square there", () => {
+    const { face, back, outside } = wallShapes(plan(room, walls), [], same, 1);
+    // Neither face runs from the gap's first corner to its second: the pen is lifted there.
+    expect(face).toMatch(/^M100 0M200 0L200 0L400 0/);
+    expect(face).not.toMatch(/100 0L200 0/);
+    // The outer face comes down square to the corners at the gap, and does not run along it.
+    expect(outside).toEqual(expect.arrayContaining([{ x: 100, y: -20 }, { x: 100, y: 0 }, { x: 200, y: 0 }, { x: 200, y: -20 }]));
+    expect(back).toMatch(/^M100 0M200 0L200 0L200 -20/);
+    expect(back).not.toMatch(/100 0L200 0/);
+  });
+  it("keeps each part's own thickness in the finished room", () => {
+    // On the sheet the room sits 40 in from the paper's edge: the first part at 40 thick reaches the edge, the second at 20 stops at 20.
+    const svg = cleanRoom(plan(room, walls.map((w, i) => (i === 0 ? 40 : w))), frame);
+    expect(svg).toContain("L10 0L140 0L140 40");
+    expect(svg).toContain("L240 20L470 20");
+  });
+});

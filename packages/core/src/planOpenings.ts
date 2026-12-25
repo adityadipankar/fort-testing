@@ -30,6 +30,55 @@ export interface WallLine {
  * first then has no wall, which is told by a thickness of 0.
  */
 export const isOpen = ({ room, walls }: { room: readonly Pt[]; walls?: readonly (number | null | undefined)[] }) => room.length >= 2 && walls?.[room.length - 1] === 0;
+/** Whether there is no wall from corner `wall` to the next: a thickness of 0, the open side of an outline or a gap cut out of a wall (Aditya, 2026-12-25: a gap splits the wall into two, each with its own thickness). */
+export const noWall = ({ walls }: { walls?: readonly (number | null | undefined)[] }, wall: number) => walls?.[wall] === 0;
+
+type Shape = { room: readonly Pt[]; walls?: readonly (number | null | undefined)[] };
+/** The sides a room's corners stand on, from corner `i` to the next, without the ones that have no wall. */
+export const wallSpans = <P extends Pt>(room: readonly P[], shape: Shape): [P, P][] => room.flatMap((p, i) => (noWall(shape, i) ? [] : [[p, room[(i + 1) % room.length]!] as [P, P]]));
+/** The sides with no wall, from corner `i` to the next. */
+export const noWallSpans = <P extends Pt>(room: readonly P[], shape: Shape): [P, P][] => room.flatMap((p, i) => (noWall(shape, i) ? [[p, room[(i + 1) % room.length]!] as [P, P]] : []));
+
+/**
+ * The wall cut through between `from` and `to` along it, in the room's units
+ * (Aditya, 2026-12-25): the gap's ends become corners, and the stretch between
+ * them has no wall, so the two parts are walls of their own, each with its own
+ * thickness. An end at a corner adds no corner there.
+ */
+export function splitWall({ room, walls }: Shape, wall: number, from: number, to: number): { room: Pt[]; walls: (number | null)[] } {
+  const line = wallLine(room, wall);
+  const thick = walls?.[wall] ?? null;
+  const [s, t] = [Math.max(0, Math.min(from, to)), Math.min(line?.long ?? 0, Math.max(from, to))];
+  const keep = (i: number) => ({ p: room[i]!, t: walls?.[i] ?? null });
+  if (!line || t - s < 1e-6) return { room: [...room], walls: room.map((_, i) => keep(i).t) };
+  // The corners of the gap, and the wall each one starts: the part before, no wall, the part after.
+  const ends: { p: Pt; t: number | null }[] = [];
+  if (s > 1e-6) ends.push({ p: room[wall]!, t: thick });
+  ends.push({ p: s > 1e-6 ? onWall(line, s) : room[wall]!, t: 0 });
+  if (line.long - t > 1e-6) ends.push({ p: onWall(line, t), t: thick });
+  const made = [...room.slice(0, wall).map((_, i) => keep(i)), ...ends, ...room.slice(wall + 1).map((_, i) => keep(wall + 1 + i))];
+  return { room: made.map((e) => ({ x: e.p.x, y: e.p.y })), walls: made.map((e) => e.t) };
+}
+
+/** Whether a side with no wall is a gap cut out of a wall: it runs on between two walls that lie along it. */
+export function isGap(shape: Shape, wall: number): boolean {
+  const n = shape.room.length;
+  if (n < 4 || !noWall(shape, wall)) return false;
+  const [before, after] = [(wall + n - 1) % n, (wall + 1) % n];
+  const [l, m, o] = [wallLine(shape.room, before), wallLine(shape.room, wall), wallLine(shape.room, after)];
+  if (!l || !m || !o || noWall(shape, before) || noWall(shape, after)) return false;
+  const along = (a: WallLine) => a.u.x * m.u.x + a.u.y * m.u.y;
+  return along(l) > 0.98 && along(o) > 0.98;
+}
+
+/** The gap `wall` closed up again: the walls on either side become one, with the thickness of the one before. */
+export function joinWalls(shape: Shape, wall: number): { room: Pt[]; walls: (number | null)[] } | null {
+  if (!isGap(shape, wall)) return null;
+  const n = shape.room.length;
+  const gone = new Set([wall, (wall + 1) % n]);
+  const kept = shape.room.map((p, i) => ({ p, t: shape.walls?.[i] ?? null })).filter((_, i) => !gone.has(i));
+  return { room: kept.map((e) => ({ x: e.p.x, y: e.p.y })), walls: kept.map((e) => e.t) };
+}
 /** Whether there are walls to draw: a closed room's, or an open outline's from one wall up. */
 export const hasWalls = (plan: { room: readonly Pt[]; walls?: readonly (number | null | undefined)[] }) => plan.room.length >= 3 || isOpen(plan);
 

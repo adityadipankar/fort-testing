@@ -1,4 +1,4 @@
-import { formatLength, hasWalls, isOpen, ON_WALL, onWall, openingsOnWalls, unitKey, wallLine, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
+import { formatLength, hasWalls, noWallSpans, ON_WALL, onWall, openingsOnWalls, unitKey, wallLine, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import type { ElevationFrame } from "./elevation";
 import { outerCorners, paperToPlan, planToPaper, swing, wallThick, type PlanFrame } from "./floorPlan";
@@ -94,14 +94,16 @@ export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDev
     const inside = r.room;
     const outside = outerCorners(r);
     points.push(...inside, ...outside);
-    const n = isOpen(r) ? inside.length - 1 : inside.length;
-    for (let i = 0; i < n; i++) {
-      for (const ring of [inside, outside]) {
-        const [a, b] = [ring[i], ring[(i + 1) % ring.length]];
-        if (!a || !b) continue;
+    // The sides with no wall (an open outline's way back, a gap) are no edges, on either face.
+    const none = noWallSpans(inside, r);
+    const same = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
+    for (const ring of [inside, outside]) {
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length]!;
+        if (same(a, b) || none.some(([p, q]) => same(p, a) && same(q, b))) return;
         edges.push({ a, b });
         points.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-      }
+      });
     }
     for (const o of openingsOnWalls(r)) {
       const l = wallLine(r.room, o.wall);

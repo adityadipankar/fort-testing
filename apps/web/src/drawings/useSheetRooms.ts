@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { alongWall, hasWalls, isOpen, keepWalls, onWall, openingsOnWalls, wallLine, type FloorPlan, type Point, type SnapGuide } from "@signal/core";
+import { alongWall, hasWalls, isGap, isOpen, joinWalls, keepWalls, noWall, onWall, openingsOnWalls, wallLine, type FloorPlan, type Point, type SnapGuide } from "@signal/core";
 import { paperToPlan, planInPlace, planToPaper, swing, wallThick } from "@signal/report";
 import { palette, radius } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
@@ -70,6 +70,8 @@ interface Pull {
   now?: number;
   /** Where along the wall it is held. */
   along: number;
+  /** The wall whose thickness the pulled one has caught on, with a guide along it (Aditya, 2026-12-25). */
+  match?: number;
 }
 
 /** A click this close to a corner, in pixels, is on it. */
@@ -92,6 +94,8 @@ export const ROOMS_CSS =
   `.fp-rm-edge{fill:none;stroke:transparent;}.fp-rm-edge-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none;}.fp-rm-w:has(.fp-rm-edge[data-side=out]:hover) .fp-rm-edge-line[data-side=out],.fp-rm-w:has(.fp-rm-edge[data-side=in]:hover) .fp-rm-edge-line[data-side=in]{stroke-width:5;}[data-corner="-1"]{pointer-events:none;}.fp-rm-w:has(.fp-rm-edge:hover) .fp-rm-wall,.fp-rm-w:has(.fp-rm-edge:hover) .fp-rm-band{fill:${AZURE};fill-opacity:0.5;opacity:1;}.fp-rm-band{fill:${palette.print.ink};opacity:0.6;stroke:none;}` +
   // What a click would pick lights up under the pointer (Aditya, 2026-12-25): a corner, a wall, a door or window, or the whole drawing.
   `.fp-rm-wall{fill:transparent;cursor:pointer;}.fp-rm-wall:hover{fill:${AZURE};fill-opacity:0.3;}.fp-rm-wall.on{fill:${AZURE};fill-opacity:0.2;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}` +
+  // A gap cut out of a wall can be picked too, to close it up again with Delete (Aditya, 2026-12-25).
+  `.fp-rm-gap{stroke:${AZURE};stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke;opacity:0.6;}.fp-rm-gap:hover,.fp-rm-gap.on{opacity:1;}` +
   `[data-corner]:hover .fp-rm-knob{stroke-width:3;}body:not(.drawing) .fp-found-one:hover path{stroke-width:0.8;}` +
   `.fp-lens{position:fixed;overflow:hidden;border:1px solid ${AZURE};border-radius:${radius.lg}px;background:${palette.print.paper};pointer-events:none;}` +
   `.fp-lens img{position:absolute;max-width:none;}.fp-lens svg{position:absolute;inset:0;}.fp-lens-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}`;
@@ -404,10 +408,11 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       if (hover) spot = { at: hover, lines: points.length ? [[points[points.length - 1]!, hover]] : [] };
     } else if (t?.now) {
       const pts = t.now;
-      const open = isOpen(s.plan);
-      html += pts.slice(1).map((p, i) => line(pts[i]!, p, "fp-rm-line")).join("") + (open || pts.length < 3 ? "" : line(pts[pts.length - 1]!, pts[0]!, "fp-rm-line")) + guides(t.guides, t.caught);
+      // Only the sides with a wall are drawn: not an open outline's way back, nor a gap.
+      const sides = pts.length < 3 ? [[pts[0]!, pts[1]!] as [Point, Point]] : pts.map((p, i) => [p, pts[(i + 1) % pts.length]!] as [Point, Point]).filter((_, i) => !noWall(s.plan, i));
+      html += sides.map(([p, q]) => line(p, q, "fp-rm-line")).join("") + guides(t.guides, t.caught);
       html += pts.map((p, i) => knob(p, i, t.group.includes(i))).join("");
-      spot = { at: pts[t.i]!, lines: [open ? pts : [...pts, pts[0]!]] };
+      spot = { at: pts[t.i]!, lines: sides };
     } else if (pulled && pulled.part === s.part.id) {
       const thick = pulled.now ?? pulled.was;
       const room = pulled.room ?? s.plan.room;
@@ -417,19 +422,28 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
         const [a, b] = [room[pulled.wall]!, room[(pulled.wall + 1) % room.length]!];
         const held = pulled.side === "out" ? e : [a, b];
         html += `<polygon class="fp-rm-wall on" points="${[a, b, e[1], e[0]].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>` + line(held[0]!, held[1]!, "fp-rm-guide");
+        // Held at another wall's thickness: a guide runs along the held face, and along that wall's (Aditya, 2026-12-25).
+        const m = pulled.match !== undefined ? edge(room, pulled.match, thick) : null;
+        if (m) html += across(held[0]!, held[1]!, "fp-rm-guide") + across(m[0], m[1], "fp-rm-guide");
         spot = { at: onWall(l, pulled.along, pulled.side === "out" ? thick : 0), lines: [e, [a, b]] };
       }
     }
     // Once a stroke has ended, each wall can be picked and either face taken hold of, with the Select or the Wall tool (Aditya, 2026-12-25).
     if (!draft?.points.length && !t?.now && !pulled && (corners || (tool === "room" && held === s.part.id)) && ownRoom(s)) {
       // Each wall can be picked, and its outer edge taken hold of, to pull the wall to its thickness.
-      const open = isOpen(s.plan);
       // The openings cut the wall (Aditya, 2026-12-25): each wall is in pieces, between its doors, windows and gaps, and the one being placed or moved.
       const found = openingsOnWalls(s.plan);
       html += s.plan.room
         .map((_, i) => {
-          const l = open && i === s.plan.room.length - 1 ? null : wallLine(s.plan.room, i);
+          const l = wallLine(s.plan.room, i);
           if (!l) return "";
+          // A gap cut out of a wall is a side with no wall: a dashed strip, as wide as the wall before it, that a click picks.
+          if (noWall(s.plan, i)) {
+            if (!isGap(s.plan, i)) return "";
+            const thick = wallThick(s.plan, (i + s.plan.room.length - 1) % s.plan.room.length);
+            const [a, b, e0, e1] = [onWall(l, 0), onWall(l, l.long), onWall(l, 0, thick), onWall(l, l.long, thick)];
+            return `<polygon class="fp-rm-wall fp-rm-gap${wallOn?.wall === i ? " on" : ""}" data-wall="${i}" data-band="1" points="${[a, b, e1, e0].map((v) => `${at(v).x.toFixed(2)},${at(v).y.toFixed(2)}`).join(" ")}"/>`;
+          }
           const thick = wallThick(s.plan, i);
           const gaps = [...found.filter((o) => o.wall === i).map((o) => [alongWall(l, o.from), alongWall(l, o.to)]), ...(cutting?.wall === i ? [[alongWall(l, cutting.from), alongWall(l, cutting.to)]] : [])]
             .map(([p, q]) => [Math.min(p!, q!), Math.max(p!, q!)] as [number, number])
@@ -543,21 +557,23 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       else return false;
     } else if (e.key === "Enter" && draft) finish(false);
     else if ((e.key === "Delete" || e.key === "Backspace") && corners?.corners.length) removePicked();
+    else if ((e.key === "Delete" || e.key === "Backspace") && wallOn && noWall(sheetOf(wallOn.part)?.plan ?? {}, wallOn.wall)) joinGap();
     else if (ARROWS[e.key] && corners?.corners.length && !e.metaKey && !e.ctrlKey && !e.altKey) nudge(ARROWS[e.key]!, e.shiftKey);
     else return false;
     e.preventDefault();
     return true;
   };
   /** The room with wall `i`'s inner face moved `by` out of the room: its corners slide along the walls beside it, or straight across where there is none. */
-  const innerFaceMoved = (room: readonly Point[], i: number, by: number, open: boolean): Point[] => {
+  const innerFaceMoved = (plan: Pick<FloorPlan, "room" | "walls">, i: number, by: number): Point[] => {
+    const { room } = plan;
     const l = wallLine(room, i);
     if (!l) return [...room];
     const moved = { p: onWall(l, 0, by), u: l.u };
     const n = room.length;
     const meet = (k: number): Point | null => {
-      // Where the moved line meets the wall before (`k` = i) or after (`k` = i + 1) the corner.
+      // Where the moved line meets the wall before (`k` = i) or after (`k` = i + 1) the corner. With no wall there (an open end, a gap), the corner goes straight across.
       const j = k === i ? (i - 1 + n) % n : (i + 1) % n;
-      if (open && (k === i ? i === 0 : k === n - 1)) return null;
+      if (noWall(plan, j)) return null;
       const m = wallLine(room, j);
       if (!m) return null;
       const cross = moved.u.x * m.u.y - moved.u.y * m.u.x;
@@ -566,6 +582,29 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       return { x: moved.p.x + moved.u.x * t, y: moved.p.y + moved.u.y * t };
     };
     return room.map((c, k) => (k === i || k === (i + 1) % n ? (meet(k) ?? { x: c.x + l.out.x * by, y: c.y + l.out.y * by }) : c));
+  };
+  /** Another wall's thickness within reach of `thick`, for the pulled wall `wall` to hold at (Aditya, 2026-12-25: the guides show when the widths line up). */
+  const sameThick = (plan: FloorPlan, wall: number, thick: number, px: number): { wall: number; thick: number } | null => {
+    const others = plan.room.map((_, j) => ({ wall: j, thick: wallThick(plan, j) })).filter((o) => o.wall !== wall && !noWall(plan, o.wall) && Math.abs(o.thick - thick) * px <= CATCH_PX);
+    return others.sort((a, b) => Math.abs(a.thick - thick) - Math.abs(b.thick - thick))[0] ?? null;
+  };
+  /** A gap's end dragged stays on the line of its wall (Aditya, 2026-12-25): `point` moved onto it. Any other corner goes where it is dragged. */
+  const alongGap = (plan: FloorPlan, room: readonly Point[], i: number, point: Point): Point => {
+    const n = room.length;
+    const before = (i + n - 1) % n;
+    // The wall this end belongs to: the one before the gap for its start, the one after for its end.
+    const wall = isGap(plan, i) ? before : isGap(plan, before) ? i : null;
+    const l = wall === null ? null : wallLine(room, wall);
+    if (!l) return point;
+    return onWall(l, (point.x - l.p.x) * l.u.x + (point.y - l.p.y) * l.u.y);
+  };
+  /** The picked gap closed up: the walls either side of it become one again (Aditya, 2026-12-25). */
+  const joinGap = () => {
+    const s = wallOn && sheetOf(wallOn.part);
+    const joined = s && joinWalls(s.plan, wallOn.wall);
+    if (!s || !joined) return;
+    setPickedWall(null);
+    onChange(wallOn.part, { ...s.plan, room: joined.room, walls: joined.walls });
   };
   /** Whether a door, window or gap of wall `wall` lies under `p`: a press there picks it, not the wall (Aditya, 2026-12-25). */
   const openingUnder = (s: Sheet, wall: number, p: Point): boolean => {
@@ -696,7 +735,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
         if (!t.now && Math.hypot(p.x - t.from.x, p.y - t.from.y) * px < HOLD_PX) return;
         const snap = isFree(e) ? { point: p, guides: [] } : movedCorner(t.was, t.i, p, SNAP_PX / px, null);
         const on = isFree(e) ? null : catchOn(s, p);
-        const point = on?.point ?? snap.point;
+        const point = isFree(e) || t.group.length > 1 ? (on?.point ?? snap.point) : alongGap(s.plan, t.was, t.i, on?.point ?? snap.point);
         const d = { x: point.x - t.was[t.i]!.x, y: point.y - t.was[t.i]!.y };
         t.now = t.was.map((q, k) => (k === t.i ? point : t.group.includes(k) ? { x: q.x + d.x, y: q.y + d.y } : q));
         t.guides = isFree(e) ? [] : linedUp(t.was.filter((_, k) => k !== t.i && !t.group.includes(k)), point, px);
@@ -714,8 +753,10 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
           // The outer face stays; the inner face goes to the pointer, no nearer than the least thickness.
           const moved = Math.min(pl.was - LEAST_WALL_PX / px, (p.x - l.p.x) * l.out.x + (p.y - l.p.y) * l.out.y);
           if (pl.now === undefined && Math.abs(moved) * px < HOLD_PX) return;
-          pl.now = pl.was - moved;
-          pl.room = innerFaceMoved(s.plan.room, pl.wall, moved, isOpen(s.plan));
+          const same = isFree(e) ? null : sameThick(s.plan, pl.wall, pl.was - moved, px);
+          pl.match = same?.wall;
+          pl.now = same?.thick ?? pl.was - moved;
+          pl.room = innerFaceMoved(s.plan, pl.wall, pl.was - pl.now);
           pl.along = Math.min(l.long, Math.max(0, (p.x - l.p.x) * l.u.x + (p.y - l.p.y) * l.u.y));
           return paint.current();
         }
@@ -723,7 +764,11 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
         if (pl.now === undefined && Math.abs(raw - pl.was) * px < HOLD_PX) return;
         // The back of the wall catches on the line the picture has there.
         const near = isFree(e) ? undefined : [...(behindOf(s)?.[pl.wall] ?? [])].sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw))[0];
-        pl.now = near !== undefined && Math.abs(near - raw) * px <= CATCH_PX ? near : raw;
+        // Another wall's thickness holds it too (Aditya, 2026-12-25), the nearer of the two.
+        const same = isFree(e) ? null : sameThick(s.plan, pl.wall, raw, px);
+        const line = near !== undefined && Math.abs(near - raw) * px <= CATCH_PX ? near : undefined;
+        pl.match = same && (line === undefined || Math.abs(same.thick - raw) <= Math.abs(line - raw)) ? same.wall : undefined;
+        pl.now = pl.match !== undefined ? same!.thick : (line ?? raw);
         pl.along = Math.min(l.long, Math.max(0, (p.x - l.p.x) * l.u.x + (p.y - l.p.y) * l.u.y));
         return paint.current();
       }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { alongWall, hasWalls, nearestWall, onWall, openingsOnWalls, wallLine, withinWall, type FloorPlan, type OpeningOnWall, type PlanOpening, type Point } from "@signal/core";
+import { alongWall, hasWalls, nearestWall, onWall, openingsOnWalls, splitWall, wallLine, withinWall, type FloorPlan, type OpeningOnWall, type PlanOpening, type Point } from "@signal/core";
 import { openingShape, paperToPlan, planToPaper, wallThick, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
@@ -79,6 +79,12 @@ function withOpenings(plan: FloorPlan, at: RoomAt, openings: PlanOpening[]): Flo
   const kept = openings.length ? openings : undefined;
   if (at === 0) return { ...plan, openings: kept };
   return { ...plan, moreRooms: plan.moreRooms?.map((r, i) => (i === at - 1 ? { ...r, openings: kept } : r)) };
+}
+
+/** The plan with one room's corners and walls changed. */
+function withShape(plan: FloorPlan, at: RoomAt, shape: { room: Point[]; walls: (number | null)[] }): FloorPlan {
+  if (at === 0) return { ...plan, ...shape };
+  return { ...plan, moreRooms: plan.moreRooms?.map((r, i) => (i === at - 1 ? { ...r, ...shape } : r)) };
 }
 
 export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChange, onPickSheet }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose doors and windows are added and changed. */ tracing: string | null; canEdit: boolean; /** The kind of opening the sheet tool in hand adds, if one is. */ tool: OpeningKind | null; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void }) {
@@ -331,9 +337,14 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
         const r = roomOf(s, spot.room)!;
         const line = wallLine(r.room, spot.wall)!;
         const [p0, p1] = [Math.min(spot.along, was.along), Math.max(spot.along, was.along)];
+        setFirst(null);
+        // A gap splits the wall (Aditya, 2026-12-25): its ends become corners, with no wall between them, and each part has a thickness of its own.
+        if (adding.kind === "gap") {
+          onChange(part!, withShape(s.plan, spot.room, splitWall(r, spot.wall, p0, p1)));
+          return;
+        }
         const made: PlanOpening = { kind: adding.kind, a: onWall(line, p0), b: onWall(line, p1) };
         onChange(part!, withOpenings(s.plan, spot.room, [...(r.openings ?? []), made]));
-        setFirst(null);
         setPicked({ part: part!, room: spot.room, index: r.openings?.length ?? 0 });
         return;
       }

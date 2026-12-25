@@ -8,7 +8,7 @@ import { areaWalls, isDisplay, objectSurface, setObjectSurface, usualHeight } fr
 import { deviceSize, rackSize, type DeviceSize } from "./sizes";
 import type { FloorPlan } from "./drawingPackage";
 import type { ElevationOpening } from "./elevations";
-import { hasWalls, isOpen, openingsOnWalls, windingOf } from "./planOpenings";
+import { hasWalls, isGap, noWall, openingsOnWalls, windingOf } from "./planOpenings";
 
 /**
  * Devices on a room's floor plan (Aditya, 2026-12-24): dragged onto it, drawn
@@ -316,8 +316,9 @@ function hangs(design: RoomDesign, o: DeviceObject, product: Product | undefined
 function planLengths(plan: Drawn): Partial<Record<WallSide, number>> {
   const room = planRoom(plan);
   if (!room || plan.front === undefined || plan.unscaled) return {};
-  // An open outline tells only of the sides it has walls on.
-  const told = PLAN_WAYS.filter(({ id }) => !isOpen(plan) || room.edges.some((e) => e.way === id));
+  // An outline with a side missing (open, or with a gap) tells only of the sides it has walls on.
+  const cut = plan.room.some((_, i) => noWall(plan, i));
+  const told = PLAN_WAYS.filter(({ id }) => !cut || room.edges.some((e) => e.way === id));
   return Object.fromEntries(told.map(({ id }) => [sideAt(id, plan.front!), Math.round((room.ways[id].to - room.ways[id].from) * plan.mmPerUnit)]));
 }
 
@@ -349,6 +350,19 @@ export function planWallOpenings(plan: Drawn, design: RoomDesign): Partial<Recor
     const [from, to] = [at(o.from), at(o.to)];
     (out[side] ??= []).push({ kind: o.opening.kind, fromMm: Math.min(from, to), toMm: Math.max(from, to) });
   }
+  // A gap cut out of a wall is a stretch with no wall between two corners (Aditya, 2026-12-25): on the elevation of the wall it is cut from.
+  plan.room.forEach((a, i) => {
+    if (!isGap(plan, i)) return;
+    const n = plan.room.length;
+    const b = plan.room[(i + 1) % n]!;
+    const beside = room.edges.find((e) => e.b === a) ?? room.edges.find((e) => e.a === b);
+    if (!beside) return;
+    const side = sideAt(beside.way, plan.front!);
+    const w = room.ways[beside.way];
+    const by = wallLength(design, side, w, plan.mmPerUnit) / (w.to - w.from || 1);
+    const [from, to] = [a, b].map((p) => Math.round((dot(p, w.along) - w.from) * by));
+    (out[side] ??= []).push({ kind: "gap", fromMm: Math.min(from!, to!), toMm: Math.max(from!, to!) });
+  });
   for (const list of Object.values(out)) list.sort((p, q) => p.fromMm - q.fromMm);
   return out;
 }

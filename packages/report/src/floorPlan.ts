@@ -1,4 +1,4 @@
-import { DEFAULT_AROUND_FADE, DEFAULT_FADE, designLookup, formatLength, formatSize, hasWalls, isImperial, isOpen, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot, windingOf } from "@signal/core";
+import { DEFAULT_AROUND_FADE, DEFAULT_FADE, designLookup, formatLength, formatSize, hasWalls, isImperial, noWallSpans, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot, windingOf } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { dimsSvg, lengthSize, planDims } from "./dims";
 import { sheetDrawingArea, type SheetLegend } from "./export";
@@ -347,7 +347,8 @@ export const planRoom = (plan: Shown, f: PlanFrame) =>
           const at = (p: Pt) => planToPaper(plan, f, p);
           // It stops at each door, window and gap (Aditya, 2026-12-25).
           const gaps = openingsOnWalls({ room: r.room, walls: r.walls, openings: r.openings, mmPerUnit: plan.mmPerUnit }).map((o) => [at(o.from), at(o.to)] as [Pt, Pt]);
-          return outlined(r.room.map(at), gaps, isOpen(r));
+          const inside = r.room.map(at);
+          return outlined(inside, [...gaps, ...noWallSpans(inside, r)]);
         })
         .join("")}" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
 
@@ -465,12 +466,11 @@ export function outerCorners(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit
 }
 const ring = (pts: Pt[]) => `M${pts.map((p) => `${n2(p.x)} ${n2(p.y)}`).join("L")}Z`;
 
-/** A wall's outline with the openings left out of it, and the way back from the last corner to the first where that is `open`. */
-function outlined(pts: Pt[], gaps: [Pt, Pt][], open = false): string {
+/** A wall's outline with the `gaps` left out of it: its openings, and the sides that have no wall (the way back of an open outline, a gap cut out of a wall), given whole. */
+function outlined(pts: Pt[], gaps: [Pt, Pt][]): string {
   const cuts = pts.map((p, i) => {
     const q = pts[(i + 1) % pts.length]!;
     const long = Math.hypot(q.x - p.x, q.y - p.y);
-    if (open && i === pts.length - 1) return [[{ ...p, t: 0 }, { ...q, t: long }] as [Pt & { t: number }, Pt & { t: number }]];
     if (long < 1e-6) return [];
     const u = { x: (q.x - p.x) / long, y: (q.y - p.y) / long };
     const on = (e: Pt) => (Math.abs((e.x - p.x) * u.y - (e.y - p.y) * u.x) < 1e-3 ? (e.x - p.x) * u.x + (e.y - p.y) * u.y : NaN);
@@ -530,9 +530,10 @@ export function openingShape({ opening, from, to, turned }: OpeningOnWall, room:
  * left between the two, as rings to fill by the even-odd rule.
  */
 export function wallShapes(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">, on: readonly OpeningOnWall[], at: (p: Pt) => Pt, perUnit: number) {
-  const open = isOpen(plan);
   const inside = plan.room.map(at);
   const outside = outerCorners(plan).map(at);
+  // Where there is no wall, neither face is drawn (Aditya, 2026-12-25: a gap splits the wall in two, each cut square at the gap).
+  const none = noWallSpans(inside, plan);
   const openings = on.map((o) => {
     const thick = wallThick(plan, o.wall) * perUnit;
     return { ...openingShape(o, plan.room, at, thick), thick };
@@ -544,8 +545,8 @@ export function wallShapes(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">
     outside,
     openings,
     holes,
-    face: outlined(inside, openings.map((o) => [o.spot(0, 0), o.spot(o.wide, 0)]), open),
-    back: outlined(outside, openings.map((o) => [o.spot(0, o.thick), o.spot(o.wide, o.thick)]), open),
+    face: outlined(inside, [...openings.map((o) => [o.spot(0, 0), o.spot(o.wide, 0)] as [Pt, Pt]), ...none]),
+    back: outlined(outside, [...openings.map((o) => [o.spot(0, o.thick), o.spot(o.wide, o.thick)] as [Pt, Pt]), ...none]),
     fill: [outside, inside, ...holes].map(ring).join(""),
   };
 }
