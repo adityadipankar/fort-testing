@@ -175,15 +175,19 @@ export function PlanEditor({
   /** Choosing among them, on the whole page: from the start, and again when asked for. */
   const [choosing, setChoosing] = useState(rooms || !source.plan.room.length);
   const shapes = lines.lines;
+  /** A picture is looked through for its rooms as soon as it lands, like a PDF (Aditya, 2026-12-25). */
+  const picturing = !!plan.picture && !shapes;
   useEffect(() => {
-    if (!choosing || offered || !page || !shapes) return;
+    if (!choosing || offered || !page || (!shapes && !picturing)) return;
     let on = true;
     // Let the page be drawn first.
     const timer = setTimeout(
       () =>
-        void findRooms(page, now.current.mmPerUnit, closedShapes(shapes)).then(
+        void (shapes ? findRooms(page, now.current.mmPerUnit, closedShapes(shapes)) : findAllRooms(page, { x: 0, y: 0, width: page.width, height: page.height }, now.current.unscaled ? null : now.current.mmPerUnit)).then(
           (all) => {
             if (!on) return;
+            // A picture that just landed and shows no rooms stays whole on the sheet, with Crop and Trace above it.
+            if (!all.length && picturing && !now.current.room.length) return void leave();
             setOffered(all);
             // Opened to pick other rooms, it starts with the ones on the sheet marked as added (Aditya, 2026-12-25).
             const had = rooms ? [now.current.room, ...(now.current.moreRooms ?? []).map((r) => r.room)] : [];
@@ -194,7 +198,7 @@ export function PlanEditor({
       50,
     );
     return () => ((on = false), clearTimeout(timer));
-  }, [choosing, offered, page, shapes]);
+  }, [choosing, offered, page, shapes, picturing]);
   /** The rooms Rigg drew on a picture with Auto draw, to pick from (Aditya, 2026-12-25). */
   const [drawn, setDrawn] = useState<Point[][] | null>(null);
   const offering = tool === "select" ? (choosing && offered?.length ? offered : null) : tool === "trace" ? drawn : null;
@@ -719,7 +723,7 @@ export function PlanEditor({
             : `${known ? "To check the scale, click" : "Click"} both ends of something whose length you know, such as a wall or a door.`
         : tool === "trace"
           ? null
-          : !lines.lines
+          : !lines.lines && !choosing
             ? plan.picture
               ? "This page is a scan. Crop it to the room, then use Trace to draw the room afresh."
               : null
@@ -732,7 +736,7 @@ export function PlanEditor({
                     ? `${picked.length === 1 ? "1 room" : `${picked.length} rooms`} added. Click the plus in another to add it too, or Done.`
                     : "Click the plus in the room this sheet is for, or in several to show them together."
                   : choosing
-                    ? "Rigg found no rooms by itself on this page. Crop it to the room, then use Trace."
+                    ? `Rigg found no rooms by itself on this ${plan.picture ? "picture" : "page"}. Crop it to the room, then use Trace.`
                     : `Click a line or drag a box over some, then press Delete. ${ALT}-click picks everything drawn the same way.`;
   const settings = (
     <div className="fp-settings" role="group" aria-labelledby="fp-title">
