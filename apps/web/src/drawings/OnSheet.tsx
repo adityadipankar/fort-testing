@@ -52,6 +52,8 @@ export function OnSheet({
   useLayoutEffect(() => {
     const el = ref.current!;
     const win = frame.current()?.contentWindow;
+    // Double-clicked in the preview, that has the keyboard, and Delete and Esc would go there.
+    if (document.activeElement === frame.current()) (document.activeElement as HTMLElement).blur();
     const doc = win?.document;
     const page = () => (partId ? doc?.querySelector(`.page[data-block="${CSS.escape(partId)}"]`) : null);
     /** Where the page is on the screen. Browsers differ on whether the preview's zoom is counted in, so go by its width. */

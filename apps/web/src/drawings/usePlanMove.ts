@@ -8,8 +8,8 @@ import type { usePlanPlacing } from "./usePlanPlacing";
 
 /*
  * An unlocked floor plan is moved by dragging it on its sheet, and resized by
- * its corners, from one standard scale to the next (Aditya, 2026-12-24). The
- * devices belong to the plan, so they go along. While it is dragged the sheet
+ * its corners, smoothly (Aditya, 2026-12-25), holding on to the standard scales
+ * it passes. The devices belong to the plan, so they go along. While it is dragged the sheet
  * only looks at it from elsewhere; it is drawn again once it is let go of.
  */
 
@@ -93,8 +93,10 @@ export function usePlanMove({
       svg.append(g);
       return;
     }
+    // Without a scale there is none to tell.
+    if (s.plan.unscaled) return;
     // What it would be drawn to, in the middle of it, or of what can be seen of it.
-    const label = planScales(s.unit).find((x) => x.n === d.to!.scale)?.label ?? "";
+    const label = planScales(s.unit).find((x) => x.n === d.to!.scale)?.label ?? `1:${d.to.scale}`;
     const mid = (from: number, long: number, room: number) => ((Math.max(0, from) + Math.min(room, from + long)) / 2) * b.px;
     const [x, y, w] = [mid(d.to.x, d.to.width, width), mid(d.to.y, d.to.height, height), label.length * 7.4 + 20];
     const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -148,7 +150,7 @@ export function usePlanMove({
         // Not before: a pointer that is held sends its clicks elsewhere, and two of those crop.
         svgOf(d.part)?.setPointerCapture(e.pointerId);
       }
-      d.to = d.corner ? resizeOnSheet(d.was, d.scale, d.corner, dx / b.px, dy / b.px, planScales(s.unit)) : { ...moveOnSheet(d.was, dx / b.px, dy / b.px, s.fit, e.metaKey || e.ctrlKey), scale: d.scale };
+      d.to = d.corner ? resizeOnSheet(d.was, d.scale, d.corner, dx / b.px, dy / b.px, planScales(s.unit), !!s.plan.unscaled || e.metaKey || e.ctrlKey) : { ...moveOnSheet(d.was, dx / b.px, dy / b.px, s.fit, e.metaKey || e.ctrlKey), scale: d.scale };
       preview(s, d);
     },
     end,

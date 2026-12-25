@@ -383,7 +383,16 @@ export function PlanEditor({
         ? { over: room, children: <Go busy={busy} onClick={() => void finishTrace()}>Done</Go> }
         : tool === "crop" && crop
           ? { over: [{ x: crop.x, y: crop.y }, { x: crop.x + crop.width, y: crop.y + crop.height }], children: <Go onClick={() => choose("select")}>Done</Go> }
-          : undefined;
+          : tool === "select" && lines.over
+            ? {
+                over: lines.over,
+                children: (
+                  <button type="button" className="btn" title="Delete (⌫)" onClick={lines.removePicked}>
+                    <Icon name="trash" size="sm" /> Delete
+                  </button>
+                ),
+              }
+            : undefined;
   /** Beside the sheet there are gaps and walls to pick too. */
   const marked = marking === "room" ? marking : onWalls ? null : openings.kind;
   const toolbar = (
