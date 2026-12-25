@@ -624,6 +624,12 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 .toolbar-row > .dock-cta { margin-left: auto; }
 .trace-start .toolbar-row { justify-content: center; gap: var(--gap-sm); }
 .trace-start .dock-cta { margin: 0; }
+/* The other choice is as good a button: gray beside the green one looked switched off. */
+.trace-start .dock-cta:not(.primary) { background: var(--bg-selected); color: var(--text-selected); }
+.trace-start .dock-cta:not(.primary):hover { border-color: var(--border-selected); }
+/* The two buttons set the width, and the words wrap inside it. Two lines from the start, so nothing jumps once Rigg has looked. */
+.trace-start .toolbar-hint { box-sizing: border-box; width: 0; min-width: 100%; min-height: calc(var(--text-caption-line) * 2 + var(--inset-xs) + var(--inset-sm)); white-space: normal; }
+.trace-start .toolbar-hint strong { display: block; color: var(--text-selected); font-weight: var(--weight-medium); }
 .toolbar-hint { margin: 0; padding: var(--inset-xs) var(--inset-sm) var(--inset-sm); color: var(--text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); text-align: center; white-space: nowrap; }
 .zoom { font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); color: var(--text-secondary); width: var(--size-control-lg); text-align: center; }
 .tool-caret { display: inline-flex; align-items: center; }

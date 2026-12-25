@@ -22,10 +22,9 @@ describe("the line under the tracing buttons", () => {
 
 describe("the line under the two ways to start", () => {
   it("recommends one, and says why", () => {
-    expect(startHint(null)).toBe("Looking at the room…");
-    expect(startHint("clear")).toBe("Recommended: Auto detect. The room looks empty.");
-    expect(startHint("busy")).toBe("Recommended: Mark corners. The room has a lot drawn in it.");
-    expect(startHint("unclear")).toMatch(/^Recommended: Mark corners\./);
+    expect(startHint("clear")).toEqual({ pick: "Recommended: Auto detect", why: "The room looks empty." });
+    expect(startHint("busy")).toEqual({ pick: "Recommended: Mark corners", why: "The room has a lot drawn in it." });
+    expect(startHint("unclear").pick).toBe("Recommended: Mark corners");
   });
 });
 
