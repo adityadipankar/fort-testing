@@ -47,6 +47,8 @@ interface Cropping {
   view: CropView;
   /** Afterwards the kept part goes to the middle of the sheet at the size a room lands at: a picture just dropped (Aditya, 2026-12-25). */
   land?: boolean;
+  /** On its way there: nothing to pull any more. */
+  settling?: boolean;
 }
 /** Nearer to the edge of the drawing's space than this, a pull zooms out. */
 const EDGE_PX = 24;
@@ -54,12 +56,15 @@ const EDGE_PX = 24;
 const ZOOM_OUT = 0.97;
 const TICK_MS = 30;
 const SETTLE_MS = 160;
+/** How long a cropped part takes to ease into its place on the sheet, so it doesn't look like a jump (Aditya, 2026-12-25). */
+const LAND_MS = 300;
 
 export function usePlanCrop({
   placing,
   selected,
   canEdit,
   onPlace,
+  landedFrame,
   onLock,
   onRemove,
   onShape,
@@ -75,6 +80,8 @@ export function usePlanCrop({
   canEdit: boolean;
   /** With `land`, the plan is to be laid out afresh in the middle of the sheet. */
   onPlace: (part: PackagePart, next: Placing, land?: boolean) => void;
+  /** Where a plan would be laid out by landing it, so that the kept part can ease there first. */
+  landedFrame?: (part: PackagePart, plan: FloorPlan) => PlanFrame | undefined;
   onLock: (part: string, locked: boolean) => void;
   /** Delete was pressed with the drawing picked: it goes, its sheet stays. */
   onRemove: (part: PackagePart) => void;
@@ -117,24 +124,31 @@ export function usePlanCrop({
     cancelAnimationFrame(settling.current);
   };
   useEffect(() => stop, []);
-  /** Bring the kept part back to filling the sheet, quickly enough not to wait for and slowly enough to follow. */
-  const settle = () => {
+  /** Ease the view to `to`, then `then`. Quickly enough not to wait for and slowly enough to follow. */
+  const glide = (to: CropView, ms: number, then?: () => void) => {
     stop();
-    const s = live.current && sheetOf(live.current.part);
-    if (!s || !live.current) return;
-    const [from, to] = [live.current.view, viewOf(live.current.crop, s.space)];
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setCropping({ ...live.current, view: to });
+    if (!live.current) return;
+    const from = live.current.view;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setCropping({ ...live.current, view: to }), then?.();
     const began = performance.now();
     const step = () => {
       if (!live.current) return;
-      const t = Math.min(1, (performance.now() - began) / SETTLE_MS);
+      const t = Math.min(1, (performance.now() - began) / ms);
       const e = 1 - (1 - t) ** 3;
       const mix = (a: number, b: number) => a + (b - a) * e;
       setCropping({ ...live.current, view: { x: mix(from.x, to.x), y: mix(from.y, to.y), perUnit: mix(from.perUnit, to.perUnit) } });
       if (t < 1) settling.current = requestAnimationFrame(step);
+      else then?.();
     };
     step();
   };
+  /** Bring the kept part back to filling the sheet. */
+  const settle = () => {
+    const s = live.current && sheetOf(live.current.part);
+    if (s && live.current) glide(viewOf(live.current.crop, s.space), SETTLE_MS);
+  };
+  /** The view that shows the plan where its frame is on the sheet. */
+  const viewAt = (s: Sheet, f: PlanFrame, crop: Crop): CropView => ({ perUnit: f.perUnit, x: (s.space.width / 2 - (f.x - crop.x * f.perUnit)) / f.perUnit, y: (s.space.height / 2 - (f.y - crop.y * f.perUnit)) / f.perUnit });
 
   const start = (part: string, land = false) => {
     const s = canEdit ? sheetOf(part) : null;
@@ -146,23 +160,30 @@ export function usePlanCrop({
     if (s.plan.cropShape) return onShape(s.part), true;
     // A plan already placed on its sheet is cropped at the size and place it has there (Aditya, 2026-12-25); one just dropped fills the space.
     const placed = !land && s.plan.sheet && !s.plan.angle;
-    const view: CropView = placed ? { perUnit: s.frame.perUnit, x: (s.space.width / 2 - (s.frame.x - s.plan.crop.x * s.frame.perUnit)) / s.frame.perUnit, y: (s.space.height / 2 - (s.frame.y - s.plan.crop.y * s.frame.perUnit)) / s.frame.perUnit } : viewOf(s.plan.crop, s.space);
+    const view: CropView = placed ? viewAt(s, s.frame, s.plan.crop) : viewOf(s.plan.crop, s.space);
     setPast([]);
     setFuture([]);
     setCropping({ part, crop: s.plan.crop, view, ...(land ? { land } : {}) });
     return true;
   };
   const finish = (keep: boolean) => {
+    if (!cropping || cropping.settling) return;
     pull.current = null;
     stop();
-    if (!cropping) return;
-    setCropping(null);
     const s = sheetOf(cropping.part);
-    if (!s) return;
+    if (!s) return setCropping(null);
     const changed = JSON.stringify(cropping.crop) !== JSON.stringify(s.plan.crop);
+    const next: Placing = { plan: { ...s.plan, crop: cropping.crop }, design: s.design };
     // A picture that just landed and is kept whole stays at the size and place it was shown at; a cropped part is laid out in the middle of the sheet (Aditya, 2026-12-25).
-    if (keep && changed) onPlace(s.part, { plan: { ...s.plan, crop: cropping.crop }, design: s.design }, cropping.land);
-    else if (cropping.land) onPlace(s.part, { plan: s.plan, design: s.design }, false);
+    if (!(keep && changed)) {
+      setCropping(null);
+      return void (cropping.land && onPlace(s.part, { plan: s.plan, design: s.design }, false));
+    }
+    // The kept part eases to where it lands, rather than jumping there (Aditya, 2026-12-25).
+    const frame = cropping.land ? landedFrame?.(s.part, next.plan) : undefined;
+    if (!frame) return setCropping(null), onPlace(s.part, next, cropping.land);
+    setCropping({ ...cropping, settling: true });
+    glide(viewAt(s, frame, cropping.crop), LAND_MS, () => (setCropping(null), onPlace(s.part, next, true)));
   };
   /** A step back or forward while cropping. */
   const travel = (back: boolean) => {
@@ -393,6 +414,7 @@ export function usePlanCrop({
         if (part && part !== selected) onPickSheet(part);
         return;
       }
+      if (cropping.settling) return;
       const t = e.target as Element;
       const side = t.closest<SVGGElement>("[data-side]")?.dataset.side as CropSide | undefined;
       const s = sheetOf(cropping.part);
