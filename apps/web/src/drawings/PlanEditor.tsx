@@ -520,9 +520,17 @@ export function PlanEditor({
             </div>
           )
         ) : (
-          <p className="faint">
-            {formatLength(plan.crop.width * mm, unit)} wide, {formatLength(plan.crop.height * mm, unit)} high.
-          </p>
+          <div className="fp-tilt">
+            <p className="faint">
+              {formatLength(plan.crop.width * mm, unit)} wide, {formatLength(plan.crop.height * mm, unit)} high.
+              {tool !== "scale" && plan.measure && ` The scale comes from the ${formatLength(distance(plan.measure) * mm, unit)} you measured.`}
+            </p>
+            {tool !== "scale" && (
+              <button type="button" className="btn" title={plan.measure ? "Type another length for the same line, or draw a new one (S)" : "Measure something whose length you know (S)"} onClick={() => choose("scale")}>
+                <Icon name="ruler" size="sm" /> {plan.measure ? "Change the length" : "Check the scale"}
+              </button>
+            )}
+          </div>
         )}
         {error && (
           <div className="auth-error" role="alert">
