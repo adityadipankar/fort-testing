@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
-import { palette, print } from "@signal/tokens";
+import { fontWeight, palette, print } from "@signal/tokens";
+import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 
 /*
  * An empty floor plan sheet takes the plan where it goes: a file dropped
@@ -8,6 +9,8 @@ import { palette, print } from "@signal/tokens";
  */
 
 export const DROP_CSS =
+  // The drop line is the app speaking, so it is set in the app's own typeface (Aditya, 2026-12-25).
+  `@font-face{font-family:"Geist Variable";src:url("${geist}") format("woff2");font-weight:${fontWeight.light} ${fontWeight.heavy};font-style:normal;font-display:swap;}` +
   `.plan-drop.over{outline:${print.rule * 2}pt solid ${palette.azure[600]};}.plan-drop.over p{color:${palette.azure[600]};}` +
   `.plan-drop button:hover{color:${palette.print.ink};}.plan-drop button:focus-visible{outline:${print.rule * 2}pt solid ${palette.azure[600]};outline-offset:${print.rule * 2}pt;}`;
 

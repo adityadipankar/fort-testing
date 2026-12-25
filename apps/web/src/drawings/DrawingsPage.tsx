@@ -698,7 +698,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       "separator",
       { label: "Add after", items: addItems },
       "separator",
-      { label: "Remove from package", hint: "⌫", danger: true, onSelect: () => remove(id) },
+      { label: "Delete page", hint: "⌫", danger: true, onSelect: () => remove(id) },
     ];
   };
   const [busy, setBusy] = useState(false);
@@ -1007,7 +1007,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               {canEdit && (
                 <div className="section">
                   <button className="btn" onClick={() => remove(selected.id)}>
-                    <Icon name="trash" size="sm" /> Remove from package
+                    <Icon name="trash" size="sm" /> Delete page
                   </button>
                 </div>
               )}
@@ -1097,7 +1097,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                           Place devices
                         </button>
                       )}
-                      <button className="icon-btn" title="Remove from package" aria-label={`Remove ${partName(p)}`} onClick={() => remove(p.id)}>
+                      <button className="icon-btn" title="Delete page" aria-label={`Delete ${partName(p)}`} onClick={() => remove(p.id)}>
                         <Icon name="close" size="sm" />
                       </button>
                     </div>

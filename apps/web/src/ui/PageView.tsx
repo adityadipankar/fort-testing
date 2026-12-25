@@ -262,6 +262,8 @@ export const Preview = function Preview({
     // Fit the page to the width, leaving a margin either side; never bigger than life size.
     const zoom = Math.min(1, (width - 64) / pxW);
     d.documentElement.style.zoom = String(zoom);
+    // What the app says on a page keeps its size on the screen, however small the page is shown.
+    d.documentElement.style.setProperty("--ui-zoom", String(1 / zoom));
     d.body.style.paddingTop = headRoom ? `${HEAD_ROOM / zoom}px` : "";
   }, [width, pxW, ready, headRoom]);
   useEffect(() => {
