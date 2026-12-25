@@ -26,7 +26,7 @@ export const TOOLS_CSS =
   // The dot grid: over the drawings, but darkening nothing that is drawn already.
   // A plan's space above the title block has them too while it waits for the legend.
   `.dots .fig:not(.text)::after{inset:0;}.dots .frame:has(>.fig.full):not(:has(>.legend))::before{inset:0 0 19mm;}.dots .frame:has(>.fig.full):not(:has(>.legend))>.fig::after{display:none;}` +
-  `.dots .fig:not(.text)::after,.dots .frame:has(>.fig.full):not(:has(>.legend))::before{content:"";position:absolute;z-index:1;pointer-events:none;mix-blend-mode:multiply;background:radial-gradient(${colors("light")["map-grid"]} 0.7mm,transparent 0.8mm) 0 0/${DOTS_MM}mm ${DOTS_MM}mm;}` +
+  `.dots .fig:not(.text)::after,.dots .frame:has(>.fig.full):not(:has(>.legend))::before{content:"";position:absolute;z-index:1;pointer-events:none;mix-blend-mode:multiply;background:radial-gradient(${colors("light")["site-dot"]} 0.6mm,transparent 0.7mm) 0 0/${DOTS_MM}mm ${DOTS_MM}mm;}` +
   `.selecting .sh-dim{cursor:move;}.selecting .sh-dim:hover :is(.sh-line),.sh-dim.on .sh-line,.sh-ghost .sh-line{stroke:${AZURE};}.sh-dim.on text,.sh-ghost text{fill:${AZURE};}` +
   `.sh-dim.lifted{visibility:hidden;}.sh-ghost{pointer-events:none;}.sh-ghost :is(.sh-spot,.sh-along){fill:none;stroke:${AZURE};}.sh-ghost .sh-spot.exact{fill:${AZURE};}` +
   `.dimming .fig>svg,.dimming .fig>svg *{cursor:crosshair !important;}`;
