@@ -5,6 +5,7 @@ import { palette, radius } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
 import { linesBehind, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PictureLines, type PlanPage } from "./planFile";
+import { resizeCursor } from "./planDrag";
 import { movedCorner, nextCorner } from "./roomSnap";
 import type { usePlanPlacing } from "./usePlanPlacing";
 import type { SheetTool } from "./useSheetTools";
@@ -84,9 +85,10 @@ const LOCKED = "The drawing is locked. Unlock it in Layers first.";
 export const ROOMS_CSS =
   `.fp-rm-line{fill:none;stroke:${AZURE};}.fp-rm-guide{fill:none;stroke:${AZURE};stroke-dasharray:4 3;opacity:0.7;}` +
   `.fp-rm-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;cursor:move;}.fp-rm-knob.on{fill:${AZURE};}.fp-rm-hit{fill:transparent;}` +
-  `.fp-rm-edge{fill:none;stroke:transparent;cursor:move;}.fp-rm-band{fill:${AZURE};opacity:0.18;stroke:none;}` +
+  // A wall being drawn shows as the wall will look, at the width measured in the picture (Aditya, 2026-12-25).
+  `.fp-rm-edge{fill:none;stroke:transparent;}.fp-rm-edge-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none;}.fp-rm-w:has(.fp-rm-edge:hover) .fp-rm-edge-line{stroke-width:3;}.fp-rm-band{fill:${palette.print.ink};opacity:0.6;stroke:none;}` +
   // What a click would pick lights up under the pointer (Aditya, 2026-12-25): a corner, a wall, a door or window, or the whole drawing.
-  `.fp-rm-wall{fill:transparent;cursor:pointer;}.fp-rm-wall:hover,.fp-rm-wall.on{fill:${AZURE};fill-opacity:0.12;}.fp-rm-wall.on{stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}` +
+  `.fp-rm-wall{fill:transparent;cursor:pointer;}.fp-rm-wall:hover{fill:${AZURE};fill-opacity:0.3;}.fp-rm-wall.on{fill:${AZURE};fill-opacity:0.2;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}` +
   `[data-corner]:hover .fp-rm-knob{stroke-width:3;}body:not(.drawing) .fp-found-one:hover path{stroke-width:0.8;}.fp-rm-hover{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none;}` +
   `.fp-lens{position:fixed;overflow:hidden;border:1px solid ${AZURE};border-radius:${radius.lg}px;background:${palette.print.paper};pointer-events:none;}` +
   `.fp-lens img{position:absolute;max-width:none;}.fp-lens svg{position:absolute;inset:0;}.fp-lens-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}`;
@@ -378,7 +380,12 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
           if (!e) return "";
           const b = s.plan.room[(i + 1) % s.plan.room.length]!;
           const band = `<polygon class="fp-rm-wall${wallOn?.wall === i ? " on" : ""}" data-wall="${i}" data-band="1" points="${[a, b, e[1], e[0]].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>`;
-          return band + `<line class="fp-rm-edge" data-wall="${i}" x1="${at(e[0]).x.toFixed(2)}" y1="${at(e[0]).y.toFixed(2)}" x2="${at(e[1]).x.toFixed(2)}" y2="${at(e[1]).y.toFixed(2)}" stroke-width="${w(10)}"/>`;
+          // The outer edge is pulled straight out of the wall: the pointer says which way, on the sheet as it is turned.
+          const l = wallLine(s.plan.room, i)!;
+          const [o0, o1] = [at(onWall(l, 0, 0)), at(onWall(l, 0, 1))];
+          const cursor = resizeCursor((Math.atan2(-(o1.x - o0.x), o1.y - o0.y) * 180) / Math.PI);
+          const coords = `x1="${at(e[0]).x.toFixed(2)}" y1="${at(e[0]).y.toFixed(2)}" x2="${at(e[1]).x.toFixed(2)}" y2="${at(e[1]).y.toFixed(2)}"`;
+          return `<g class="fp-rm-w">${band}<line class="fp-rm-edge-line" ${coords}/><line class="fp-rm-edge" data-wall="${i}" ${coords} stroke-width="${w(10)}" style="cursor:${cursor}"/></g>`;
         })
         .join("");
       html += s.plan.room.map((p, i) => knob(p, i, corners.corners.includes(i))).join("");
