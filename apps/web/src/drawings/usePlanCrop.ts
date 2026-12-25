@@ -141,7 +141,10 @@ export function usePlanCrop({
     hold(part);
     // An odd shape is changed corner by corner.
     if (s.plan.cropShape) return onShape(s.part), true;
-    setCropping({ part, crop: s.plan.crop, view: viewOf(s.plan.crop, s.space), ...(land ? { land } : {}) });
+    // A plan already placed on its sheet is cropped at the size and place it has there (Aditya, 2026-12-25); one just dropped fills the space.
+    const placed = !land && s.plan.sheet && !s.plan.angle;
+    const view: CropView = placed ? { perUnit: s.frame.perUnit, x: (s.space.width / 2 - (s.frame.x - s.plan.crop.x * s.frame.perUnit)) / s.frame.perUnit, y: (s.space.height / 2 - (s.frame.y - s.plan.crop.y * s.frame.perUnit)) / s.frame.perUnit } : viewOf(s.plan.crop, s.space);
+    setCropping({ part, crop: s.plan.crop, view, ...(land ? { land } : {}) });
     return true;
   };
   const finish = (keep: boolean) => {
