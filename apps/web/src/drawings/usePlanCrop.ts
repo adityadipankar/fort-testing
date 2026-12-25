@@ -3,6 +3,7 @@ import type { FloorPlan, PackagePart, Placing } from "@signal/core";
 import { frameBox, isClean, paperToPlan, planOutline, planPart, planRoom, turnedWith, turnOf, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R, ROTATE_HANDLE_R } from "../ui/selectionStyle";
+import { toast } from "../ui/Toast";
 import { barButtons, type PlanBarAt } from "./PlanBar";
 import { CORNERS, resizeCursor, TURN_PX } from "./planDrag";
 import { rotateCursor } from "../ui/rotateCursor";
@@ -58,6 +59,7 @@ export function usePlanCrop({
   canEdit,
   onPlace,
   onLock,
+  onRemove,
   onShape,
   onOpen,
   onPickSheet,
@@ -68,6 +70,8 @@ export function usePlanCrop({
   canEdit: boolean;
   onPlace: (part: PackagePart, next: Placing) => void;
   onLock: (part: string, locked: boolean) => void;
+  /** Delete was pressed with the drawing picked: it goes, its sheet stays. */
+  onRemove: (part: PackagePart) => void;
   /** Crop a plan that isn't cropped to a rectangle. */
   onShape: (part: PackagePart) => void;
   /** Double-clicked. False when it is cropped right here. */
@@ -263,6 +267,17 @@ export function usePlanCrop({
   });
 
   const onKey = (e: KeyboardEvent): boolean => {
+    // Also just after a button was clicked, or the whole sheet would go.
+    if ((e.key === "Delete" || e.key === "Backspace") && canEdit && !cropping && held && held === selected && !placing.device && !e.defaultPrevented && !(e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']")) {
+      const s = sheetOf(held);
+      if (!s?.part.plan) return false;
+      e.preventDefault();
+      if (s.part.plan.unlocked) {
+        hold(null);
+        onRemove(s.part);
+      } else toast("It's locked. Unlock it to delete it.", { label: "Unlock", run: () => onLock(s.part.id, false) });
+      return true;
+    }
     if ((e.target as Element | null)?.closest?.("input, textarea, select, button, [role='dialog']")) return false;
     if (!cropping) {
       if (e.key !== "Escape" || !held || placing.device) return false;

@@ -2,6 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, ty
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
 import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
 import { changedSheets, isClean, planInPlace, planSheet, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
+import { palette } from "@signal/tokens";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
 import { Field } from "../editor/PropertiesPanel";
@@ -47,7 +48,9 @@ import { TOOLS_CSS, useSheetTools } from "./useSheetTools";
 import { ExportElevations, WallSheets } from "./WallSheets";
 
 const partId = () => newId("dp");
-const SHEET_CSS = PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS + NOTES_CSS;
+/** A picked sheet stands out (Aditya, 2026-12-25), but not while something on it is what is picked. */
+const PICKED_CSS = `.page.sel:not(:has(.fp-tools,.fp-turn,.note.on)){outline:calc(3px / var(--z,1)) solid ${palette.azure[600]};}`;
+const SHEET_CSS = PICKED_CSS + PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS + NOTES_CSS;
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 /** The value already held when the new one says the same, so nothing is drawn again for it. */
 const unlessSame = <T,>(next: T) => (now: T) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
@@ -359,7 +362,12 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, clean: clean || undefined, sheet: p.plan.sheet ?? (s ? planInPlace(s.plan, s) : undefined) } } : p)) }));
   };
   const changePlan = (id: string, change: Partial<FloorPlan>) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, ...change } } : p)) }));
-  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onPickSheet: pickSheet, onLock: lockPlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false) });
+  /** Only the drawing goes, with what was placed on it (Aditya, 2026-12-25). Its sheet waits for another. */
+  const removePlan = (part: PackagePart) => {
+    update((d) => ({ ...d, parts: d.parts.map(({ plan, ...p }) => (p.id === part.id || !plan ? p : { ...p, plan })) }));
+    setDropped(docNow.current);
+  };
+  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false) });
   const planTool = (part: PackagePart, tool: BarTool) => tool === "rooms" ? editPlan(part, undefined, "select", true) : part.plan?.page ? workOn(part, tool) : tool === "crop" ? cropper.start(part.id) : editPlan(part, tool === "scale" ? "scale" : "room");
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
@@ -797,7 +805,12 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
             thumbW={thumbWidth(panelW.width("pages"))}
             sel={sel}
             canEdit={canEdit}
-            onPick={pick}
+            onPick={(...to) => {
+              // Clicked there, it is the sheet itself that is meant.
+              cropper.hold(null);
+              placing.setDevice(null);
+              pick(...to);
+            }}
             onMove={move}
             onMenu={(id, at) => !issue && setMenu({ id, at })}
             onOpen={issue ? undefined : openPart}
