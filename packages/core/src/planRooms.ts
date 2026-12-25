@@ -150,3 +150,29 @@ export function roomClutter({ width, height, light }: PlanPicture, room: readonl
     }
   return seen ? drawn / seen : 1;
 }
+
+/** Of a room's longest side: a side shorter than the first is a step, and one shorter than the second that runs askew is a tooth. */
+const [STEP, TOOTH] = [0.08, 0.15];
+/** Off the way its longest wall runs, or square to that, by more than this, a side is askew. */
+const ASKEW_DEG = 5;
+
+/**
+ * Whether an outline that was found follows something other than walls, such as
+ * zigzag tiles (Aditya, 2026-12-25): mostly steps, or teeth. A few of either are
+ * a pillar or a bay.
+ */
+export function isJagged(room: readonly Point[]): boolean {
+  const sides = room.map((p, i) => {
+    const q = room[(i + 1) % room.length]!;
+    return { long: Math.hypot(q.x - p.x, q.y - p.y), deg: (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI };
+  });
+  const [xs, ys] = [room.map((p) => p.x), room.map((p) => p.y)];
+  const long = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const main = sides.reduce((a, b) => (b.long > a.long ? b : a), { long: 0, deg: 0 });
+  const steps = sides.filter((s) => s.long < STEP * long).length;
+  const teeth = sides.filter((s) => {
+    const off = (((s.deg - main.deg) % 90) + 90) % 90;
+    return s.long < TOOTH * long && Math.min(off, 90 - off) > ASKEW_DEG;
+  }).length;
+  return (steps > 4 && steps > room.length / 2) || teeth > 2;
+}

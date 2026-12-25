@@ -1,7 +1,8 @@
 import type { PlanOpening } from "./drawingPackage";
 import type { Point } from "./model";
-import { alongWall, onWall, wallLine } from "./planOpenings";
+import { alongWall, nearestWall, onWall, wallLine } from "./planOpenings";
 import type { PlanPicture } from "./planOutline";
+import { doorSwing } from "./planWallEdges";
 
 /**
  * The windows and plain openings in a room's walls, read from the plan as a
@@ -203,4 +204,17 @@ export function windowsInWalls(picture: PlanPicture, mmPerPx: number, room: read
     }
   });
   return found;
+}
+
+/** What was found in the walls, with the doors told by the swings drawn beside them: a picture has no lines to find those by first. */
+export function doorsAmong(picture: PlanPicture, mmPerPx: number, room: readonly Point[], found: readonly PlanOpening[]): PlanOpening[] {
+  return found.flatMap((o) => {
+    if (o.kind === "door") return [o];
+    const near = nearestWall(room, { x: (o.a.x + o.b.x) / 2, y: (o.a.y + o.b.y) / 2 });
+    const line = near && wallLine(room, near.wall);
+    if (!line) return [o];
+    const [s, t] = [alongWall(line, o.a), alongWall(line, o.b)];
+    const swing = doorSwing(picture, mmPerPx, [...room], near.wall, Math.min(s, t), Math.max(s, t));
+    return swing ? swing.map((d) => ({ ...d, kind: "door" as const })) : [o];
+  });
 }

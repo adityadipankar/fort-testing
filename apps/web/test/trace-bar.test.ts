@@ -1,41 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { barButtons, barPlace, cleansUp } from "../src/drawings/PlanBar";
-import { startHint, traceHint, type Starting, type Tracing } from "../src/drawings/TraceBar";
+import { traceHint, type Tracing } from "../src/drawings/TraceBar";
 
 const now = (to: Partial<Tracing> = {}): Tracing => ({ marking: "room", doors: 0, corner: false, openings: { picked: undefined, first: null, kind: "window" }, ...to });
 
 describe("the line under the tracing buttons", () => {
   it("goes along with the outline", () => {
-    expect(traceHint(now({ doors: 2 }))).toBe("Rigg marked 2 doors. Drag the corners and the walls' outer edges. Press Delete to start over.");
+    expect(traceHint(now({ doors: 2 }))).toBe("Rigg marked 2 doors. Drag the corners and the walls' outer edges. Clear starts over.");
     expect(traceHint(now({ corner: true }))).toBe("Drag the corner to move it.");
   });
   it("says while it is drawn that it can close or stay open", () => {
     const drawn = (corners: number, to: Partial<Tracing> = {}) => traceHint(now({ open: true, drawing: true, corners, ...to }));
     expect(drawn(0)).toBe("Click each corner, then the first one again.");
-    expect(drawn(0, { notFound: true })).toBe("Rigg couldn't find the walls. Click each corner, then the first one again.");
+    expect(drawn(0, { why: "unclear" })).toBe("Rigg couldn't make out the walls. Click each corner, then the first one again.");
+    expect(drawn(0, { why: "busy" })).toBe("This room has a lot drawn in it. Click each corner, then the first one again.");
+    expect(drawn(1, { why: "busy" })).toBe("Click each corner, then the first one again.");
     expect(drawn(2)).toBe("Click the next corner, or Done if this is all.");
     expect(drawn(3)).toBe("Click the first corner to close the room, or Done to leave it open.");
     expect(drawn(3, { drawing: false })).toBe("Drag the corners and the walls' outer edges. Outline goes on from the last corner.");
+  });
+  it("says what Rigg is doing by itself", () => {
+    expect(traceHint(now({ looking: true, picks: true }))).toBe("Finding the walls…");
+    expect(traceHint(now({ picks: true }))).toBe("There is more than one room here. Click inside yours.");
   });
   it("tells which edge comes next, by what is marked", () => {
     const openings = { picked: undefined, first: null, kind: "door" as const };
     expect(traceHint(now({ marking: "door", openings }))).toBe("Click one edge of a door on a wall.");
     expect(traceHint(now({ marking: "door", openings: { ...openings, first: { wall: 0, along: 1 } } }))).toBe("Now click the door's other edge.");
-  });
-});
-
-const start = (to: Partial<Starting> = {}): Starting => ({ way: null, look: null, looking: false, ...to });
-
-describe("the line under the two ways to start", () => {
-  it("recommends one, and says why", () => {
-    expect(startHint(start({ look: "clear" }))).toEqual({ head: "Recommended: Auto detect", text: "The room looks empty." });
-    expect(startHint(start({ look: "busy" }))).toEqual({ head: "Recommended: Mark corners", text: "The room has a lot drawn in it." });
-    expect(startHint(start({ look: "several" })).head).toBe("Recommended: Mark corners");
-    expect(startHint(start({ look: "unclear" })).head).toBe("Recommended: Mark corners");
-  });
-  it("then says what to do, for the one that is picked", () => {
-    expect(startHint(start({ way: "auto", looking: true })).text).toBe("Finding the walls…");
-    expect(startHint(start({ way: "auto", look: "several" })).text).toBe("Click inside your room.");
   });
 });
 

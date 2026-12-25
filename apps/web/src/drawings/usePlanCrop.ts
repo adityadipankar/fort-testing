@@ -100,6 +100,9 @@ export function usePlanCrop({
   const frame = useRef<HTMLIFrameElement | null>(null);
   const heard = useRef<Document | null>(null);
   const pull = useRef<Pull | null>(null);
+  /** The frame as it was before each time it was pulled, and after the ones taken back. */
+  const [past, setPast] = useState<Crop[]>([]);
+  const [future, setFuture] = useState<Crop[]>([]);
   const { sheetOf, svgOf, drawingBox, setDevice } = placing;
 
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
@@ -144,6 +147,8 @@ export function usePlanCrop({
     // A plan already placed on its sheet is cropped at the size and place it has there (Aditya, 2026-12-25); one just dropped fills the space.
     const placed = !land && s.plan.sheet && !s.plan.angle;
     const view: CropView = placed ? { perUnit: s.frame.perUnit, x: (s.space.width / 2 - (s.frame.x - s.plan.crop.x * s.frame.perUnit)) / s.frame.perUnit, y: (s.space.height / 2 - (s.frame.y - s.plan.crop.y * s.frame.perUnit)) / s.frame.perUnit } : viewOf(s.plan.crop, s.space);
+    setPast([]);
+    setFuture([]);
     setCropping({ part, crop: s.plan.crop, view, ...(land ? { land } : {}) });
     return true;
   };
@@ -154,6 +159,15 @@ export function usePlanCrop({
     setCropping(null);
     const s = sheetOf(cropping.part);
     if (keep && s && JSON.stringify(cropping.crop) !== JSON.stringify(s.plan.crop)) onPlace(s.part, { plan: { ...s.plan, crop: cropping.crop }, design: s.design }, cropping.land);
+  };
+  /** A step back or forward while cropping. */
+  const travel = (back: boolean) => {
+    const to = back ? past.at(-1) : future[0];
+    if (!cropping || !to || pull.current) return;
+    setPast(back ? past.slice(0, -1) : [...past, cropping.crop]);
+    setFuture(back ? [cropping.crop, ...future] : future.slice(1));
+    setCropping({ ...cropping, crop: to });
+    settle();
   };
   const wholePage = () => {
     const s = cropping && sheetOf(cropping.part);
@@ -304,7 +318,9 @@ export function usePlanCrop({
       e.preventDefault();
       return true;
     }
-    if (e.key === "Escape") finish(false);
+    const key = e.key.toLowerCase();
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && (key === "z" || (key === "y" && !e.shiftKey))) travel(key === "z" && !e.shiftKey);
+    else if (e.key === "Escape") finish(false);
     else if (e.key === "Enter") finish(true);
     // Delete would take the whole sheet away.
     else if (e.key !== "Delete" && e.key !== "Backspace") return false;
@@ -398,7 +414,9 @@ export function usePlanCrop({
     },
     up: () => {
       if (!pull.current) return;
+      const { was } = pull.current;
       pull.current = null;
+      if (live.current && JSON.stringify(live.current.crop) !== JSON.stringify(was)) (setPast([...past, was]), setFuture([]));
       settle();
     },
     click: (e) => {

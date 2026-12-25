@@ -1,4 +1,4 @@
-import { areaOf, linesBehindWalls, roomClutter, roomsAmong, wallThickness, windowsInWalls, type FloorPlan, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
+import { areaOf, doorsAmong, isJagged, linesBehindWalls, roomClutter, roomsAmong, wallThickness, windowsInWalls, type FloorPlan, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
 import { api } from "../api";
 import type { CadAnswer } from "./cad.worker";
 import { cropAround } from "./crop";
@@ -392,10 +392,10 @@ async function roomAt(page: PlanPage, crop: Crop, mmPerUnit: number, at: Point):
   }
 }
 
-/** What finding a room's corners by itself is up against: nothing much, a lot drawn on its floor, more rooms than one, or walls it can't make out. */
+/** What finding a room's corners by itself is up against: nothing much, a lot drawn on its floor, more rooms than one, or walls it can't make out. An outline that comes out jagged followed something else than walls. */
 export type RoomLook = "clear" | "busy" | "several" | "unclear";
-/** More of the floor than this drawn on, and what stands there gets taken for walls. A room's name takes a few hundredths, a meeting table with its chairs a quarter. */
-const BUSY = 0.15;
+/** More of the floor than this drawn on, and what stands there gets taken for walls. A meeting table with its chairs, or a room's name with its lights and switches, takes a quarter; a tiled floor all of it. */
+const BUSY = 0.4;
 
 /** A room this small in what was kept of the page has others around it. */
 const ONE_OF_SEVERAL = 0.2;
@@ -410,7 +410,7 @@ export interface RoomSeen {
 export async function lookAtRoom(page: PlanPage, crop: Crop, mmPerUnit: number | null): Promise<RoomSeen> {
   const at = (x: number, y: number) => ({ x: crop.x + crop.width * x, y: crop.y + crop.height * y });
   const [middle, beside] = await Promise.all([findRoom(page, crop, mmPerUnit, at(0.5, 0.5)), findRoom(page, crop, mmPerUnit, at(0.35, 0.4))]);
-  const room = [middle, beside].find((r) => r && r.length <= MOST_CORNERS);
+  const room = [middle, beside].find((r) => r && r.length <= MOST_CORNERS && !isJagged(r));
   if (!room) return { look: "unclear", room: null };
   if (areaOf(room) < ONE_OF_SEVERAL * crop.width * crop.height) return { look: "several", room: null };
   const seen = await wallsPicture(page, crop, mmPerUnit ?? LIKELY_MM[0]! / Math.max(crop.width, crop.height));
@@ -500,7 +500,25 @@ export async function findOpenings(page: PlanPage, mmPerUnit: number, room: Poin
   const to = (p: Point): Point => ({ x: (p.x - part.x) * k, y: (p.y - part.y) * k });
   const from = (p: Point): Point => ({ x: part.x + p.x / k, y: part.y + p.y / k });
   const found = windowsInWalls(picture, mmPerUnit / k, room.map(to), walls.map((w) => (w == null ? w : w * k)), doors.map((d) => ({ ...d, a: to(d.a), b: to(d.b) })));
-  return [...doors, ...found.map((o) => ({ ...o, a: from(o.a), b: from(o.b) }))];
+  return [...doors, ...doorsAmong(picture, mmPerUnit / k, room.map(to), found).map((o) => ({ ...o, a: from(o.a), b: from(o.b) }))];
+}
+
+/** Without a scale, a room's walls are taken to be this thick, and the room to be no smaller or larger than this, to know how wide a door is. */
+const [WALL_MM, ROOM_MM] = [150, [3000, 15_000]] as const;
+
+/**
+ * Everything the drawing shows of a room that was found (Aditya, 2026-12-25):
+ * how thick its walls are, and the doors, windows and gaps in them. `doorsAt`
+ * has the ones told by their lines, for a scale.
+ */
+export async function readRoom(page: PlanPage, mmPerUnit: number | null, room: Point[], doorsAt: (mmPerUnit: number) => PlanOpening[]): Promise<{ walls: (number | null)[]; openings: PlanOpening[] }> {
+  const walls = await measureWalls(page, mmPerUnit, room);
+  const across = (of: "x" | "y") => Math.max(...room.map((p) => p[of])) - Math.min(...room.map((p) => p[of]));
+  const long = Math.max(across("x"), across("y"));
+  const told = walls.filter((t): t is number => t !== null).sort((a, b) => a - b);
+  const usual = told[Math.floor(told.length / 2)] ?? long * USUAL_WALL;
+  const mm = mmPerUnit ?? Math.min(ROOM_MM[1] / long, Math.max(ROOM_MM[0] / long, WALL_MM / usual));
+  return { walls, openings: await findOpenings(page, mm, room, walls, doorsAt(mm)).catch(() => []) };
 }
 
 /** Store a floor plan for a package; its key goes in the package's document. */

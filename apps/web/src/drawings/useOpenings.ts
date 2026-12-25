@@ -135,6 +135,8 @@ export function useOpenings({ active, page, crop, mmPerUnit, room, open, stored 
 
   return {
     placed,
+    /** Also the ones no wall is near now. */
+    all: list,
     kind,
     /** Mark these from now on. */
     setKind: (k: OpeningKind) => (setKind(k), setPicked(null)),

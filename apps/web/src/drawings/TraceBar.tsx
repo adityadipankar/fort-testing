@@ -1,9 +1,7 @@
-import type { ReactNode } from "react";
 import type { LengthUnit } from "@signal/core";
 import { Select } from "../ui/Select";
 import { ToolButton, Toolbar, ToolSep } from "../ui/Toolbar";
 import { OpeningWidth } from "./OpeningTools";
-import type { RoomLook } from "./planFile";
 import { OPENING_KINDS, type OpeningKind, type Openings } from "./useOpenings";
 
 /** What Trace marks: the room first, as the rest goes in its walls. */
@@ -29,64 +27,32 @@ export interface Tracing {
   drawing?: boolean;
   /** How many corners it has. */
   corners?: number;
-  /** Rigg couldn't find the walls, so the corners are marked. */
-  notFound?: boolean;
+  /** Rigg is finding the walls. */
+  looking?: boolean;
+  /** There is more than one room: a click tells which one Rigg is to trace. */
+  picks?: boolean;
+  /** Why Rigg left the corners to them: a lot is drawn in the room, or its walls can't be made out. */
+  why?: "busy" | "unclear" | null;
 }
 
+const WHY = { busy: "This room has a lot drawn in it. ", unclear: "Rigg couldn't make out the walls. " };
+
 /** What to do next, in one short line. */
-export function traceHint({ marking, doors, corner, openings, unscaled, open, drawing, corners = 0, notFound }: Tracing): string {
+export function traceHint({ marking, doors, corner, openings, unscaled, open, drawing, corners = 0, looking, picks, why }: Tracing): string {
+  if (looking) return "Finding the walls…";
+  if (picks) return "There is more than one room here. Click inside yours.";
   if (marking === "room") {
     if (corner) return "Drag the corner to move it.";
     if (drawing) {
-      if (corners < 2) return `${notFound && !corners ? "Rigg couldn't find the walls. " : ""}Click each corner, then the first one again.`;
+      if (corners < 2) return `${why && !corners ? WHY[why] : ""}Click each corner, then the first one again.`;
       return corners < 3 ? "Click the next corner, or Done if this is all." : "Click the first corner to close the room, or Done to leave it open.";
     }
     if (open) return "Drag the corners and the walls' outer edges. Outline goes on from the last corner.";
-    return `${doors ? `Rigg marked ${doors === 1 ? "a door" : `${doors} doors`}. ` : ""}Drag the corners and the walls' outer edges. Press Delete to start over.`;
+    return `${doors ? `Rigg marked ${doors === 1 ? "a door" : `${doors} doors`}. ` : ""}Drag the corners and the walls' outer edges. Clear starts over.`;
   }
   const one = OPENING_KINDS.find((k) => k.id === openings.kind)!.label.toLowerCase();
   if (openings.picked) return unscaled ? "Drag its edges to change its width." : "Drag its edges, or type its width.";
   return openings.first ? `Now click the ${one}'s other edge.` : `Click one edge of a ${one} on a wall.`;
-}
-
-/** How the room's corners get there, and how far that is. */
-export interface Starting {
-  /** Whether Rigg finds them. Null while Trace still asks. */
-  way: "auto" | null;
-  /** What Rigg makes of the room. Null until it has looked. */
-  look: RoomLook | null;
-  looking: boolean;
-}
-
-const WHY: Record<RoomLook, string> = {
-  clear: "The room looks empty.",
-  busy: "The room has a lot drawn in it.",
-  several: "There is more than one room here.",
-  unclear: "The walls aren't clear enough to detect.",
-};
-
-/** Which way suits this room better and why, then what to do next. */
-export function startHint({ way, look, looking }: Starting): { head?: string; text: string } {
-  if (way === "auto") return { text: looking ? "Finding the walls…" : "Click inside your room." };
-  return look ? { head: `Recommended: ${look === "clear" ? "Auto detect" : "Mark corners"}`, text: WHY[look] } : { text: "Looking at the room…" };
-}
-
-/** Trace starts with how the room's corners get there (Aditya, 2026-12-25). */
-export function TraceStart({ now, onAuto, onMark }: { now: Starting; onAuto: () => void; onMark: () => void }) {
-  const { way, look } = now;
-  const { head, text } = startHint(now);
-  // No tooltips: the pointer is right there when it opens, and one would cover the line below.
-  const button = (to: "auto" | "hand", label: ReactNode, best: boolean, onClick: () => void) => (
-    <button type="button" className={`btn dock-cta${(way ? way === to : best) ? " primary" : ""}`} aria-pressed={way === to} onClick={onClick}>
-      {label}
-    </button>
-  );
-  return (
-    <Toolbar over label="Start the trace" className={`trace-start${way ? "" : " asks"}`} hint={<>{head && <strong>{head}</strong>}{text}</>}>
-      {button("auto", "Auto detect corners", look === "clear", onAuto)}
-      {button("hand", "Mark corners", !!look && look !== "clear", onMark)}
-    </Toolbar>
-  );
 }
 
 /**
@@ -102,6 +68,8 @@ export function TraceBar({
   busy,
   ready,
   onOutline,
+  onClear,
+  onAuto,
   onMark,
   onRemoveCorner,
   canRemoveCorner,
@@ -115,6 +83,10 @@ export function TraceBar({
   /** There is a wall, for the rest to go in. */
   ready: boolean;
   onOutline: () => void;
+  /** Take all of it away, to mark the corners by hand. */
+  onClear: () => void;
+  /** Have Rigg trace the room. */
+  onAuto: () => void;
   onMark: (to: Marking) => void;
   onRemoveCorner: () => void;
   canRemoveCorner: boolean;
@@ -153,10 +125,16 @@ export function TraceBar({
       )}
       {!part && (
         <>
-          <ToolButton icon="polygon" text="Outline" on={marking === "room" && (!!now.drawing || !now.open)} title={now.open ? "Go on from the last corner (R)" : "Change the outline (R)"} onClick={onOutline} />
+          <ToolButton icon="polygon" text="Outline" on={marking === "room" && !now.looking && !now.picks && (!!now.drawing || !now.open)} title={now.open ? "Go on from the last corner (R)" : "Change the outline (R)"} onClick={onOutline} />
           {ADDS.map((m) => (
             <ToolButton key={m.id} icon={m.icon} text={m.label} on={marking === m.id} disabled={!ready} title={!ready ? "Draw a wall first" : marking === m.id ? "Back to the corners (Esc)" : m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
           ))}
+          <ToolSep />
+          {now.corners || now.looking ? (
+            <ToolButton icon="trash" text="Clear" disabled={busy || now.looking} title="Take the whole trace away, and click the corners yourself (⌫)" onClick={onClear} />
+          ) : (
+            <ToolButton icon="tidy" text="Auto detect" on={now.picks} title="Let Rigg trace the room" onClick={onAuto} />
+          )}
         </>
       )}
       <ToolSep />

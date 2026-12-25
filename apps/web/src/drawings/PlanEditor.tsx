@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { doorsInWalls, formatLength, isOpen, keepWalls, LENGTH_UNITS, lengthFieldValue, openingsOnWalls, parseLength, sameOutline, typedUnit, windingOf, type FloorPlan, type LengthUnit, type TipId, type PlanOpening, type Point } from "@signal/core";
+import { areaOf, doorsInWalls, formatLength, inOutline, isOpen, isJagged, keepWalls, LENGTH_UNITS, lengthFieldValue, openingsOnWalls, parseLength, sameOutline, typedUnit, windingOf, type FloorPlan, type LengthUnit, type TipId, type PlanOpening, type Point } from "@signal/core";
 import { isClean, outerCorners, planInPlace, planLanded, planToPaper, wallThick, type planSheet } from "@signal/report";
 import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
@@ -9,16 +9,17 @@ import { ToolButton, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { cropToRooms, type Crop } from "./crop";
 import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { LengthField, type PlanWalls } from "./OpeningTools";
-import { findOpenings, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, uploadPackagePlan, type PlanPage, type RoomSeen } from "./planFile";
+import { findOpenings, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, readRoom, uploadPackagePlan, type PlanPage, type RoomSeen } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
 import { closedShapes, goneFrom, quarterCircles, readPlanShapes } from "./planShapes";
 import { INSIDE_MM } from "./OnSheet";
 import { distance, Stage, Waiting, type StageStep } from "./PlanStage";
-import { TraceBar, TraceStart, type Marking } from "./TraceBar";
+import { TraceBar, type Marking } from "./TraceBar";
 import { TraceTip } from "./TraceTip";
 import { useOpenings } from "./useOpenings";
 import { usePlanLines } from "./usePlanLines";
+import { useSteps } from "./useSteps";
 
 export type PlanTool = "select" | "crop" | "trace" | "scale";
 const TOOLS: { id: PlanTool; icon: "select" | "crop" | "pen" | "ruler"; label: string; title: string; key: string }[] = [
@@ -29,6 +30,13 @@ const TOOLS: { id: PlanTool; icon: "select" | "crop" | "pen" | "ruler"; label: s
 ];
 /** How long the outline holds still before its walls are measured. */
 const STILL_MS = 150;
+/** Not asked for, Rigg gives up on finding the walls after this long: clicking the corners is quicker by then. */
+const START_MS = 5000;
+/** A room that takes at least this much of what was kept of the page is what it was cropped to. */
+const MOST_OF = 0.3;
+/** How many of these rooms are in an outline, as rooms smaller than it. */
+const roomsIn = (outline: Point[], rooms: Point[][]) => rooms.filter((r) => inOutline(outline, middle(r)) && areaOf(r) < 0.8 * areaOf(outline)).length;
+const middle = (r: Point[]): Point => ({ x: r.reduce((sum, p) => sum + p.x, 0) / r.length, y: r.reduce((sum, p) => sum + p.y, 0) / r.length });
 const MARK_KEYS: Record<string, Marking> = { w: "window", d: "door", g: "gap" };
 const ALT = IS_MAC ? "⌥" : "Alt";
 /** Lines deleted in one go are stored once, not one by one. */
@@ -138,6 +146,8 @@ export function PlanEditor({
     waiting.current = { svg, whole: !gone.size, timer: window.setTimeout(() => void storeNow.current().catch(() => undefined), STORE_MS) };
   });
   const { start: startLines } = lines;
+  /** Its lines were read, or it has none: before that, there is no telling its doors. */
+  const [read, setRead] = useState(false);
   useEffect(() => {
     live.current = true;
     openStoredPlan(source.plan, source.link).then(
@@ -145,12 +155,13 @@ export function PlanEditor({
         if (!live.current) return;
         setPage(p);
         const kept = p.svg ? readPlanShapes(p.svg) : null;
-        if (!kept) return;
+        if (!kept) return setRead(true);
         const all = source.full ? await fetch(source.full).then(async (r) => (r.ok ? readPlanShapes(await r.text()) : null)).catch(() => null) : null;
         const gone = all && goneFrom(all, kept);
         if (!live.current) return;
         if (all && gone) startLines(all, gone);
         else startLines(kept), (whole.current = source.plan.key);
+        setRead(true);
       },
       (e) => live.current && setError(e instanceof Error ? e.message : `The ${noun} couldn't be opened.`),
     );
@@ -232,24 +243,16 @@ export function PlanEditor({
   /** There is something to put doors in, and to draw. */
   const walled = room.length >= (open ? 2 : 3);
   const openSide = open ? room.length - 1 : -1;
-  /** Rigg was asked to find the corners. Until that or marking them is picked, Trace asks which. */
+  /** Rigg finds the corners, or waits for a click in the room to find. */
   const [auto, setAuto] = useState(false);
-  const asking = tool === "trace" && !room.length && !drawing && !auto;
   /** What Rigg makes of the room, looked at once for as long as what is kept of the page stays the same. */
   const lookOnce = useMemo(() => {
     let seen: Promise<RoomSeen> | undefined;
     return page && (() => (seen ??= lookAtRoom(page, plan.crop, plan.unscaled ? null : mm).catch((): RoomSeen => ({ look: "unclear", room: null }))));
   }, [page, plan.crop, plan.unscaled, mm]);
-  const [seen, setSeen] = useState<RoomSeen | null>(null);
-  useEffect(() => setSeen(null), [lookOnce]);
-  useEffect(() => {
-    if (!asking || !lookOnce || seen) return;
-    let on = true;
-    void lookOnce().then((s) => on && setSeen(s));
-    return () => void (on = false);
-  }, [asking, seen, lookOnce]);
   const [looking, setLooking] = useState(false);
-  const [notFound, setNotFound] = useState(false);
+  /** Why the corners are up to them. */
+  const [why, setWhy] = useState<"busy" | "unclear" | null>(null);
   const [corner, setCorner] = useState<number | null>(null);
   const [wall, setWall] = useState<number | null>(null);
   /** How thick someone made a wall, which stays when its corners are moved. */
@@ -265,11 +268,34 @@ export function PlanEditor({
     setWalls((over ? to.map(() => undefined) : keepWalls(room, to, known(walls))).map((t, i) => own.current[i] ?? t));
   };
   const setThick = (i: number, to: number) => {
-    own.current[i] = to;
+    own.current = Object.assign([...own.current], { [i]: to });
     setWalls(room.map((_, k) => (k === i ? to : walls[k])));
   };
   const closed = !open && room.length >= 3;
   const openings = useOpenings({ active: tool === "trace" && marking !== "room", page, crop: plan.crop, mmPerUnit: mm, room: shape, open, stored: source.plan.openings ?? NO_OPENINGS });
+  /** All of the trace, for undo: what was done to it, and what goes along with that. */
+  const steps = useSteps(
+    true,
+    { room, walls, open, drawing, turned, own: own.current, doors: openings.all },
+    (t) => JSON.stringify([t.room, t.room.length > 0 && t.open, t.doors, t.own.flatMap((v, i) => (typeof v === "number" ? [[i, v]] : []))]),
+    (t) => {
+      search.current++;
+      setLooking(false);
+      setAuto(false);
+      setWhy(null);
+      setCorner(null);
+      setWall(null);
+      own.current = t.own;
+      putRoom(t.room);
+      setWalls(t.walls);
+      // Back at the start, the next click is the first corner.
+      setOpen(t.open || !t.room.length);
+      setDrawing(t.drawing || !t.room.length);
+      setTurned(t.turned);
+      openings.put(t.doors);
+      if (t.drawing || !t.room.length) setMarking("room");
+    },
+  );
   /** Rigg marks the doors of a new outline itself, to be kept or removed. Once: what is removed stays so. */
   const doorsLooked = useRef(!!source.plan.clean || !!source.plan.openings?.length);
   const [doors, setDoors] = useState(0);
@@ -277,31 +303,77 @@ export function PlanEditor({
     if (tool !== "trace" || !closed || looking || !shapes || doorsLooked.current) return;
     doorsLooked.current = true;
     const found = doorsInWalls(quarterCircles(shapes, lines.gone), room, mm);
-    if (found.length) openings.put(found);
+    // They come and go with the wall that closed the room.
+    if (found.length) (steps.join(), openings.put(found));
     setDoors(found.length);
   }, [tool, closed, looking, shapes, room, mm]);
   const newOutline = () => ((doorsLooked.current = false), setDoors(0), openings.reset(), (own.current = []), setTurned(false));
   const [tip, setTip] = useState<TipId | null>(null);
   /** Only the latest search counts: starting over, or marking the corners after all, calls off the one before. */
   const search = useRef(0);
-  const findBy = async (looks: () => Promise<Point[] | null | "ask">) => {
-    const mine = ++search.current;
-    setLooking(true);
-    setNotFound(false);
-    const found = await looks().catch(() => null);
-    if (!live.current || mine !== search.current) return;
-    setLooking(false);
-    if (found === "ask") return;
-    if (found) (newOutline(), setOpen(false), putRoom(found), setWalls([]), setTip("trace_found"));
-    else (setNotFound(true), setAuto(false), setOpen(true), setDrawing(true), setTip("trace_mark"));
+  const offeredNow = useRef(offered);
+  // A page without lines, or one that isn't looked through, has none to wait for.
+  offeredNow.current = choosing && shapes ? offered : [];
+  /** The rooms among the page's closed shapes, once they are found: surer than what its picture shows. */
+  const drawnRooms = async () => {
+    for (let waited = 0; !offeredNow.current && waited < START_MS && live.current; waited += STILL_MS) await new Promise((next) => setTimeout(next, STILL_MS));
+    return offeredNow.current ?? [];
   };
-  const pickRoom = (at: Point) => page && auto && !looking && !room.length && void findBy(() => findRoom(page, plan.crop, plan.unscaled ? null : mm, at));
-  /** Start the outline over: Rigg finds its corners, they are marked, or Trace asks which. */
-  const startOver = (way: "auto" | "hand" | null) => {
+  const shapesNow = useRef({ shapes, gone: lines.gone });
+  shapesNow.current = { shapes, gone: lines.gone };
+  /**
+   * Rigg traces the room by itself: its outline, its walls, and the doors,
+   * windows and gaps in them (Aditya, 2026-12-25). `asked`: also one with a lot
+   * drawn in it, where the corners are otherwise left to them.
+   */
+  const findBy = async (looks: () => Promise<RoomSeen>, asked: boolean) => {
+    const mine = ++search.current;
+    const off = () => !live.current || mine !== search.current;
+    setLooking(true);
+    setWhy(null);
+    const seen = await looks().catch((): RoomSeen => ({ look: "unclear", room: null }));
+    if (off()) return;
+    if (seen.look === "several" && !seen.room) return setLooking(false);
+    const found = seen.look === "clear" || asked ? seen.room : null;
+    const all =
+      found && page
+        ? await readRoom(page, plan.unscaled && plan.picture ? null : mm, found, (at) => {
+            const { shapes, gone } = shapesNow.current;
+            return shapes ? doorsInWalls(quarterCircles(shapes, gone), found, at) : [];
+          }).catch(() => ({ walls: [], openings: [] }))
+        : null;
+    if (off()) return;
+    setLooking(false);
+    setAuto(false);
+    if (!found || !all) return (setWhy(seen.look === "busy" ? "busy" : "unclear"), setOpen(true), setDrawing(true), setTip("trace_mark"));
+    newOutline();
+    doorsLooked.current = true;
+    setDoors(all.openings.filter((o) => o.kind === "door").length);
+    setOpen(false);
+    putRoom(found);
+    setWalls(all.walls);
+    openings.put(all.openings);
+    setTip("trace_found");
+  };
+  const pickRoom = (at: Point) =>
+    page &&
+    auto &&
+    !looking &&
+    !room.length &&
+    void findBy(async () => {
+      const rooms = await drawnRooms();
+      const drawn = rooms.filter((r) => inOutline(r, at)).sort((a, b) => areaOf(a) - areaOf(b))[0];
+      if (drawn && !isJagged(drawn)) return { look: "clear", room: drawn };
+      const found = await findRoom(page, plan.crop, plan.unscaled ? null : mm, at);
+      // Around several rooms, that is the building or the page's own frame.
+      return found && !isJagged(found) && roomsIn(found, rooms) < 2 ? { look: "clear", room: found } : { look: "unclear", room: null };
+    }, true);
+  /** Start the outline over: Rigg traces the room, or its corners are marked. */
+  const startOver = (way: "auto" | "hand", asked = true) => {
     search.current++;
     mark("room");
     setLooking(false);
-    setNotFound(false);
+    setWhy(null);
     setOpen(way === "hand");
     setDrawing(way === "hand");
     setAuto(way === "auto");
@@ -309,9 +381,22 @@ export function PlanEditor({
     newOutline();
     putRoom([]);
     setWalls([]);
-    // The room it looked at already, unless it takes a click to tell which one.
-    if (way === "auto" && lookOnce) void findBy(() => lookOnce().then((s) => (setSeen(s), s.look === "several" ? "ask" : s.room)));
+    if (way !== "auto" || !lookOnce) return;
+    void findBy(async () => {
+      const late = new Promise<RoomSeen>((done) => !asked && setTimeout(() => done({ look: "unclear", room: null }), START_MS));
+      const rooms = await drawnRooms();
+      const part = (r: Point[]) => areaOf(r) / (plan.crop.width * plan.crop.height);
+      const kept = rooms.filter((r) => inOutline(cornersOf(plan.crop), middle(r)) && part(r) >= MOST_OF && part(r) <= 1);
+      if (kept.length === 1 && !isJagged(kept[0]!)) return { look: "clear", room: kept[0]! };
+      const seen = await Promise.race([lookOnce(), late]);
+      return seen.room && roomsIn(seen.room, rooms) > 1 ? { look: "several", room: null } : seen;
+    }, asked);
   };
+  // Trace starts by itself: there is nothing to choose (Aditya, 2026-12-25).
+  const starts = tool === "trace" && !!lookOnce && read && !room.length && !drawing && !auto;
+  useEffect(() => {
+    if (starts) startOver("auto", false);
+  }, [starts]);
   const mark = (to: Marking) => {
     if (to !== "room" && !walled) return;
     openings.letGo();
@@ -401,6 +486,11 @@ export function PlanEditor({
     else setLength(inUnit(length, lengthUnit, u));
   };
 
+  const measures = useSteps(tool === "scale", { ends, length, told }, (t) => JSON.stringify(t.ends), (t) => (setEnds(t.ends), setLength(t.length), setTold(t.told)));
+  const crops = useSteps(tool === "crop", crop, (c) => JSON.stringify(c ?? plan.crop), setCrop);
+  /** What undo and redo do now. */
+  const taken: { undo?: () => void; redo?: () => void } = { select: lines, trace: steps, scale: measures, crop: crops }[tool];
+
   // ── Going from one to the next ──────────────────────────────────────────
   /** The tool it was opened for, until another is picked: done with that one, it goes back to the sheet. */
   const cameFor = useRef<PlanTool | null>(start);
@@ -413,6 +503,8 @@ export function PlanEditor({
     openings.letGo();
     setCorner(null);
     setPicked([]);
+    search.current++;
+    setLooking(false);
     setAuto(false);
     setDrawing(false);
     setTool(to);
@@ -441,9 +533,9 @@ export function PlanEditor({
       if (marking !== "room" && openings.letGo()) return true;
       if (corner !== null) return setCorner(null), true;
       if (marking !== "room") return mark("room"), true;
-      // The outline stays, and can go on later. With no wall yet, Trace asks again.
+      // The outline stays, and can go on later. One corner by itself is nothing yet.
       if (drawing && walled) return setDrawing(false), true;
-      if (!walled && (drawing || auto)) return startOver(null), true;
+      if (looking || (!walled && room.length)) return startOver("hand"), true;
       return false;
     }
     return picked.length > 0 && (setPicked(picked.slice(0, -1)), true);
@@ -452,6 +544,11 @@ export function PlanEditor({
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as Element).closest?.("input, select, [role='dialog']")) return;
       const key = e.key.toLowerCase();
+      // The lines on the page have an undo of their own, with its keys (usePlanLines.ts).
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (key === "z" || (key === "y" && !e.shiftKey))) {
+        e.preventDefault();
+        return (key === "y" || e.shiftKey ? taken.redo : taken.undo)?.();
+      }
       if (key === "escape") {
         // It takes back the last thing only; then the tool; then the sheet is as it was. A crop is called off at once, back to where it was begun.
         if (letGo()) return e.preventDefault();
@@ -461,7 +558,7 @@ export function PlanEditor({
           setCrop(null);
           return choose("select", false);
         }
-        if (asking && cameFor.current === "trace") void leave();
+        if (tool === "trace" && !room.length && cameFor.current === "trace") void leave();
         else if (tool !== "select") choose("select");
         else if (choosing && plan.room.length && !rooms) setChoosing(false);
         else void leave();
@@ -470,7 +567,7 @@ export function PlanEditor({
           if (corner !== null) removeCorner();
           else if (drawing) setRoom(room.slice(0, -1));
           // Not while the key is held down, which is still for the corner before.
-          else if (walled && !e.repeat) startOver(null);
+          else if (walled && !e.repeat) startOver("hand");
         }
         else if (tool === "trace") openings.remove();
       } else if (key === "enter" && !(e.target as Element).closest?.("button")) {
@@ -529,23 +626,21 @@ export function PlanEditor({
             children: (
               <>
                 {tip && <TraceTip key={tip} id={tip} onClose={() => setTip(null)} />}
-                {!room.length && !drawing ? (
-              <TraceStart now={{ way: auto ? "auto" : null, look: seen?.look ?? null, looking }} onAuto={() => !(auto && looking) && startOver("auto")} onMark={() => startOver("hand")} />
-            ) : (
-              <TraceBar
-                now={{ marking, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, notFound }}
-                openings={openings}
-                unit={unit}
-                busy={busy}
-                ready={walled}
-                onOutline={goOn}
-                onMark={mark}
-                onRemoveCorner={removeCorner}
-                canRemoveCorner={room.length > (open ? 2 : 3)}
-                onBack={letGo}
-                onDone={() => void finishTrace()}
-              />
-                )}
+                <TraceBar
+                  now={{ marking, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, looking, picks: auto, why }}
+                  openings={openings}
+                  unit={unit}
+                  busy={busy}
+                  ready={walled}
+                  onOutline={() => (auto ? startOver("hand") : goOn())}
+                  onClear={() => startOver("hand")}
+                  onAuto={() => startOver("auto")}
+                  onMark={mark}
+                  onRemoveCorner={removeCorner}
+                  canRemoveCorner={room.length > (open ? 2 : 3)}
+                  onBack={letGo}
+                  onDone={() => void finishTrace()}
+                />
               </>
             ),
           }
@@ -560,9 +655,12 @@ export function PlanEditor({
         ))}
       </ToolGroup>
       <ToolSep />
-      {tool === "select" && lines.lines && (
+      {(tool !== "select" || lines.lines) && (
         <>
-          <ToolButton icon="undo" title="Undo (⌘Z)" aria-label="Undo" disabled={!lines.undo} onClick={lines.undo} />
+          <ToolGroup>
+            <ToolButton icon="undo" title={`Undo (${IS_MAC ? "⌘Z" : "Ctrl+Z"})`} aria-label="Undo" disabled={!taken.undo} onClick={taken.undo} />
+            <ToolButton icon="redo" title={`Redo (${IS_MAC ? "⇧⌘Z" : "Ctrl+Shift+Z"})`} aria-label="Redo" disabled={!taken.redo} onClick={taken.redo} />
+          </ToolGroup>
           <ToolSep />
         </>
       )}
@@ -714,7 +812,7 @@ export function PlanEditor({
             onCrop={setCrop}
             onEnds={measure}
             onRoom={setRoom}
-            onClosed={() => (setOpen(false), setDrawing(false), setNotFound(false), setTip(null))}
+            onClosed={() => (setOpen(false), setDrawing(false), setTip(null))}
             onInside={pickRoom}
             unscaled={plan.unscaled}
             marks={tool === "trace" && walled ? { mmPerUnit: mm, pick: (o) => (mark(o.kind), openings.pick(o)), behind, onThick: (i, to, across) => (setThick(i, to), setTurned(turned !== across)), told: !plan.unscaled } : undefined}
