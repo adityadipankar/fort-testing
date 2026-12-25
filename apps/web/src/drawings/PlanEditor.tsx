@@ -485,10 +485,34 @@ export function PlanEditor({
     save({ room: across ? [...shape].reverse() : shape, walls: thick.map((t, i) => (i === openSide ? 0 : t)), moreRooms: undefined, openings: openings.kept, clean: true, sheet: planInPlace(plan, sheetOf(plan)) });
     await leave();
   };
+  const canRemoveCorner = corner !== null && (open ? room.length > 2 : room.length >= 3);
+  /**
+   * A corner goes. On a closed room the outline opens there, and the two
+   * walls that met at it end open (Aditya, 2026-12-25). On an open outline a
+   * corner at an end shortens it, and one in the middle joins its neighbors:
+   * the outline is one line with one gap.
+   */
   const removeCorner = () => {
-    if (corner === null || room.length <= (open ? 2 : 3)) return;
-    setRoom(room.filter((_, k) => k !== corner));
+    if (!canRemoveCorner) return;
+    const i = corner!;
     setCorner(null);
+    if (open) return setRoom(room.filter((_, k) => k !== i));
+    setRoom([...room.slice(i + 1), ...room.slice(0, i)]);
+    setOpen(true);
+    setDrawing(false);
+  };
+  /** Go on drawing from an open end: from its first corner, the outline is turned around so that end is last. */
+  const goOnFrom = (end: "first" | "last") => {
+    mark("room");
+    if (end === "first") setRoom([...room].reverse());
+    setDrawing(true);
+  };
+  /** The last corner joins corner `i`: the loop closes there, and the corners before it are dropped. */
+  const joinAt = (i: number) => {
+    setRoom(room.slice(i));
+    setOpen(false);
+    setDrawing(false);
+    setTip(null);
   };
 
   // ── Scale ───────────────────────────────────────────────────────────────
@@ -678,7 +702,7 @@ export function PlanEditor({
                   onAuto={() => startOver("auto")}
                   onMark={mark}
                   onRemoveCorner={removeCorner}
-                  canRemoveCorner={room.length > (open ? 2 : 3)}
+                  canRemoveCorner={canRemoveCorner}
                   onBack={letGo}
                   onDone={() => (drawn ? useDrawn() : void finishTrace())}
                 />
@@ -854,6 +878,8 @@ export function PlanEditor({
             onEnds={measure}
             onRoom={setRoom}
             onClosed={() => (setOpen(false), setDrawing(false), setTip(null))}
+            onGoOn={goOnFrom}
+            onJoin={joinAt}
             onInside={pickRoom}
             unscaled={plan.unscaled}
             marks={tool === "trace" && walled ? { mmPerUnit: mm, pick: (o) => (mark(o.kind), openings.pick(o)), behind, onThick: (i, to, across) => (setThick(i, to), setTurned(turned !== across)), told: !plan.unscaled } : undefined}

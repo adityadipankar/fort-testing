@@ -127,6 +127,8 @@ export function Stage({
   onEnds,
   onRoom,
   onClosed,
+  onGoOn,
+  onJoin,
   onInside,
   children,
   unscaled,
@@ -167,6 +169,10 @@ export function Stage({
   onEnds: (p: Point[]) => void;
   onRoom: (p: Point[]) => void;
   onClosed: () => void;
+  /** While the outline is open and not being drawn: a click on one of its open ends goes on drawing from there (Aditya, 2026-12-25). */
+  onGoOn?: (end: "first" | "last") => void;
+  /** While drawing: a click on corner `i` joins the last corner to it, and the corners before it are dropped. */
+  onJoin?: (i: number) => void;
   onInside: (p: Point) => void;
   /** Asks how long the line between the two ends is, right beside it. */
   children: ReactNode;
@@ -450,6 +456,14 @@ export function Stage({
   };
   const middles = useMemo(() => (offers?.rooms ?? []).map(roomMiddle), [offers?.rooms]);
   const [hoverRoom, setHoverRoom] = useState<number | null>(null);
+  /** The open end the pointer is near, to go on drawing from. */
+  const [nearEnd, setNearEnd] = useState<number | null>(null);
+  const openEnds = outlining && open && !byHand && !looking && room.length >= 2;
+  const endNear = (p: Point): number | null => {
+    if (!openEnds || !view) return null;
+    const near = (i: number) => Math.hypot(room[i]!.x - p.x, room[i]!.y - p.y) * view.k <= NEAR_PX;
+    return near(room.length - 1) ? room.length - 1 : near(0) ? 0 : null;
+  };
   const press = (e: ReactPointerEvent) => {
     if (!view) return;
     if (step === "lines" && (lines.lines || offers)) {
@@ -520,6 +534,9 @@ export function Stage({
       moveCorner(room, i),
       () => {
         if (byHand && i === 0 && room.length >= 3) onClosed();
+        // Joined to a corner further back: the loop closes there (Aditya, 2026-12-25).
+        else if (byHand && onJoin && i > 0 && i < room.length - 1 && room.length - i >= 3) onJoin(i);
+        else if (openEnds && onGoOn && (i === 0 || i === room.length - 1)) (setNearEnd(null), onGoOn(i === 0 ? "first" : "last"));
         else onCorner(i === corner ? null : i);
       },
       letGo,
@@ -571,7 +588,7 @@ export function Stage({
   };
   const sideAt = (i: number) => open && i === room.length - 1;
   // Where the drawing is seen closer: what is being put or pulled, whatever that is.
-  const spot = edge && openings.picked ? { at: openings.picked[edge], held: true } : marks && step === "openings" && openings.hover ? { at: openings.pointAt(openings.hover), held: true } : lens && (lens.held || (outlining && byHand)) ? lens : null;
+  const spot = edge && openings.picked ? { at: openings.picked[edge], held: true } : marks && step === "openings" && openings.hover ? { at: openings.pointAt(openings.hover), held: true } : lens && (lens.held || (outlining && byHand) || (openEnds && nearEnd !== null)) ? lens : null;
   const guideLines = guides.map((l, i) => {
     const far = (size.w + size.h) / view!.k;
     const [a, b] = l.axis === "x" ? [S({ x: l.at, y: l.from - far }), S({ x: l.at, y: l.to + far })] : [S({ x: l.from - far, y: l.at }), S({ x: l.to + far, y: l.at })];
@@ -647,6 +664,11 @@ export function Stage({
         }
         if (traced && view && !e.buttons && !ends.length) return setHover(endAt(toPage(e), e));
         if (outlining && byHand && !looking && view && !e.buttons) setLens((e.target as Element).closest(".fp-above") ? null : { at: next(toPage(e), e).point, held: false });
+        if (openEnds && view && !e.buttons) {
+          const end = endNear(toPage(e));
+          setNearEnd(end);
+          setLens(end === null ? null : { at: room[end]!, held: false });
+        }
         if (!drawing || !view || e.buttons) return;
         setHover(outlining ? next(toPage(e), e).point : endAt(toPage(e), e, ends[0]));
       }}
@@ -656,6 +678,7 @@ export function Stage({
         if (typed || e.buttons) return;
         setHover(null);
         setLens(null);
+        setNearEnd(null);
         setGuides([]);
         if (step === "openings" && view) openings.move(null, reach(), false);
       }}
@@ -768,7 +791,7 @@ export function Stage({
                   })}
                 {step === "room" && marks && <OpeningMarks bare openings={openings} walls={{ ...walls, all: seenWalls!.walls }} room={shape} S={S} unitPx={view.k} mmPerUnit={marks.mmPerUnit} unit={null} onPick={(o, e) => follow(e, () => undefined, () => marks.pick(o.opening))} />}
                 {room.map((p, i) => (
-                  <Knob key={i} at={S(p)} on={i === corner} first={byHand && i === 0 && room.length >= 3} onPointerDown={dragCorner(i)} />
+                  <Knob key={i} at={S(p)} on={i === corner || i === nearEnd} first={byHand && i === 0 && room.length >= 3} title={openEnds && (i === 0 || i === room.length - 1) ? "Click to go on drawing from here" : undefined} onPointerDown={dragCorner(i)} />
                 ))}
                 {typedWall && typed && to && <TypedBox draft={typedWall} typed={typed} v={{ scale: view.k / mm, tx: S(to).x - to.x * view.k, ty: S(to).y - to.y * view.k }} />}
                 {mmPerUnit && <Lengths room={byHand && to ? [...room, to] : room} open={open ?? !outlined} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}
@@ -814,8 +837,9 @@ export function Stage({
   );
 }
 
-const Knob = ({ at, first, on, onPointerDown }: { at: Point; first?: boolean; /** Picked. */ on?: boolean; onPointerDown: (e: ReactPointerEvent) => void }) => (
+const Knob = ({ at, first, on, title, onPointerDown }: { at: Point; first?: boolean; /** Picked. */ on?: boolean; title?: string; onPointerDown: (e: ReactPointerEvent) => void }) => (
   <g className={`fp-corner${first || on ? " first" : ""}`} onPointerDown={onPointerDown}>
+    {title && <title>{title}</title>}
     <circle className="fp-hit" cx={at.x} cy={at.y} r={NEAR_PX} />
     <circle className="fp-knob" cx={at.x} cy={at.y} r={first || on ? 7 : 5} />
   </g>

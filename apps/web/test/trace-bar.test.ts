@@ -6,7 +6,8 @@ const now = (to: Partial<Tracing> = {}): Tracing => ({ marking: "room", doors: 0
 
 describe("the line under the tracing buttons", () => {
   it("goes along with the outline", () => {
-    expect(traceHint(now({ doors: 2 }))).toBe("Rigg marked 2 doors. Drag the corners and the walls' outer edges. Clear starts over.");
+    // A drawn room has no words under the buttons (Aditya, 2026-12-25).
+    expect(traceHint(now({ doors: 2 }))).toBe("");
     expect(traceHint(now({ corner: true }))).toBe("Drag the corner to move it.");
   });
   it("says while it is drawn that it can close or stay open", () => {
@@ -17,7 +18,7 @@ describe("the line under the tracing buttons", () => {
     expect(drawn(1, { why: "busy" })).toBe("Click each corner, then the first one again.");
     expect(drawn(2)).toBe("Click the next corner, or Done if this is all.");
     expect(drawn(3)).toBe("Click the first corner to close the room, or Done to leave it open.");
-    expect(drawn(3, { drawing: false })).toBe("Drag the corners and the walls' outer edges. Outline goes on from the last corner.");
+    expect(drawn(3, { drawing: false })).toBe("Click an open end to go on drawing from it.");
   });
   it("says what Rigg is doing by itself", () => {
     expect(traceHint(now({ looking: true, picks: true }))).toBe("Finding the walls…");

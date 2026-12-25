@@ -54,8 +54,9 @@ export function traceHint({ marking, doors, corner, openings, unscaled, open, dr
       if (corners < 2) return `${why && !corners ? WHY[why] : ""}Click each corner, then the first one again.`;
       return corners < 3 ? "Click the next corner, or Done if this is all." : "Click the first corner to close the room, or Done to leave it open.";
     }
-    if (open) return "Drag the corners and the walls' outer edges. Outline goes on from the last corner.";
-    return `${doors ? `Rigg marked ${doors === 1 ? "a door" : `${doors} doors`}. ` : ""}Drag the corners and the walls' outer edges. Clear starts over.`;
+    if (open) return "Click an open end to go on drawing from it.";
+    // A drawn room needs no words under the buttons (Aditya, 2026-12-25).
+    return "";
   }
   const one = OPENING_KINDS.find((k) => k.id === openings.kind)!.label.toLowerCase();
   if (openings.picked) return unscaled ? "Drag its edges to change its width." : "Drag its edges, or type its width.";
@@ -121,9 +122,9 @@ export function TraceBar({
       </Toolbar>
     );
   return (
-    <Toolbar over label="Trace" hint={traceHint(now)}>
+    <Toolbar over label="Trace" hint={traceHint(now) || undefined}>
       {part && back}
-      {part === "corner" && <ToolButton icon="trash" text="Remove corner" title={canRemoveCorner ? "Remove this corner (⌫)" : now.open ? "A wall needs two corners" : "A closed room needs three corners"} disabled={!canRemoveCorner} onClick={onRemoveCorner} />}
+      {part === "corner" && <ToolButton icon="trash" text="Remove corner" title={canRemoveCorner ? (now.open ? "Remove this corner (⌫)" : "Remove this corner, and open the room there (⌫)") : "A wall needs two corners"} disabled={!canRemoveCorner} onClick={onRemoveCorner} />}
       {part === "opening" && picked && (
         <>
           <Select value={picked.opening.kind} aria-label="What this opening is" onChange={(e) => openings.become(e.target.value as OpeningKind)}>
