@@ -61,19 +61,27 @@ export const onWall = ({ p, u, out }: WallLine, along: number, off = 0): Pt => (
 /** How far along a wall the nearest point to `at` is, never past its corners. */
 export const alongWall = ({ p, u, long }: WallLine, at: Pt) => Math.min(long, Math.max(0, (at.x - p.x) * u.x + (at.y - p.y) * u.y));
 
-/** The wall nearest to a point, how far along it that is, and how far away. With the `walls` of an open outline, never its open side. */
-export function nearestWall(room: readonly Pt[], at: Pt, walls?: readonly (number | null | undefined)[]): { wall: number; along: number; far: number } | null {
-  let best: { wall: number; along: number; far: number } | null = null;
+/** The wall nearest to a point, how far along it that is, how far away, and how far out from the room (`outward`, less than zero inside it). With the `walls` of an open outline, never its open side. */
+export function nearestWall(room: readonly Pt[], at: Pt, walls?: readonly (number | null | undefined)[]): { wall: number; along: number; far: number; outward: number } | null {
+  let best: { wall: number; along: number; far: number; outward: number } | null = null;
   room.forEach((_, wall) => {
     const line = walls?.[wall] === 0 ? null : wallLine(room, wall);
     if (!line) return;
     const along = alongWall(line, at);
     const p = onWall(line, along);
     const far = Math.hypot(p.x - at.x, p.y - at.y);
-    if (!best || far < best.far) best = { wall, along, far };
+    if (!best || far < best.far) best = { wall, along, far, outward: (at.x - p.x) * line.out.x + (at.y - p.y) * line.out.y };
   });
   return best;
 }
+
+/**
+ * Whether a point is on a wall: within `slack` of its inside line, or
+ * anywhere across its thickness and `slack` beyond (Aditya, 2026-12-25: a
+ * door or a window is marked by clicking anywhere in the thickness of the
+ * wall). `thick` is the wall's thickness in the room's units.
+ */
+export const withinWall = (near: { far: number; outward: number }, thick: number | null | undefined, slack: number): boolean => near.far <= slack || (near.outward >= 0 && near.outward <= (thick ?? 0) + slack);
 
 /** Where each opening is in the room's walls. One that is no longer near a wall is left out, and comes back if a wall does. */
 export function openingsOnWalls(plan: Pick<FloorPlan, "room" | "openings" | "mmPerUnit"> & Partial<Pick<FloorPlan, "walls">>): OpeningOnWall[] {

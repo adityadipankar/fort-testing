@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { alongWall, doorSwing, nearestWall, onWall, openingsOnWalls, wallEdges, wallLine, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
+import { alongWall, doorSwing, nearestWall, onWall, openingsOnWalls, wallEdges, wallLine, withinWall, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
 import type { Crop } from "./crop";
 import { wallsPicture, type PlanPage } from "./planFile";
 
@@ -29,7 +29,7 @@ const LEAST_MM = 100;
  * 2026-12-24). An edge lands on what the drawing shows across the wall, and a
  * door takes its hinge and swing from the one drawn there.
  */
-export function useOpenings({ active, page, crop, mmPerUnit, room, open, stored }: { active: boolean; page: PlanPage | null; crop: Crop | null; mmPerUnit: number | null; room: Point[]; /** Nothing goes in the way back from its last corner to its first. */ open?: boolean; stored: PlanOpening[] }) {
+export function useOpenings({ active, page, crop, mmPerUnit, room, open, thick, stored }: { active: boolean; page: PlanPage | null; crop: Crop | null; mmPerUnit: number | null; room: Point[]; /** How thick each wall is, in millimeters, for a press anywhere across it to count. */ thick?: readonly (number | null | undefined)[]; /** Nothing goes in the way back from its last corner to its first. */ open?: boolean; stored: PlanOpening[] }) {
   const sides = useMemo(() => (open ? room.map((_, i) => (i === room.length - 1 ? 0 : null)) : undefined), [open, room]);
   const [list, setList] = useState(stored);
   const [kind, setKind] = useState<OpeningKind>("window");
@@ -70,7 +70,7 @@ export function useOpenings({ active, page, crop, mmPerUnit, room, open, stored 
   const spotAt = (at: Point, reach: Reach, free: boolean): WallSpot | null => {
     if (first) return spotOn(first.wall, at, reach, free);
     const near = nearestWall(room, at, sides);
-    return near && near.far <= reach.wall ? spotOn(near.wall, at, reach, free) : null;
+    return near && withinWall(near, mmPerUnit && thick?.[near.wall] ? thick[near.wall]! / mmPerUnit : null, reach.wall) ? spotOn(near.wall, at, reach, free) : null;
   };
   /** Between two places on a wall, in the order the wall runs. */
   const between = (kind: OpeningKind, s: WallSpot, t: number): PlanOpening => {

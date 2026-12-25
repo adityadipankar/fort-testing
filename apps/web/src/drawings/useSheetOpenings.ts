@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { alongWall, hasWalls, nearestWall, onWall, openingsOnWalls, wallLine, type FloorPlan, type OpeningOnWall, type PlanOpening, type Point } from "@signal/core";
+import { alongWall, hasWalls, nearestWall, onWall, openingsOnWalls, wallLine, withinWall, type FloorPlan, type OpeningOnWall, type PlanOpening, type Point } from "@signal/core";
 import { openingShape, paperToPlan, planToPaper, wallThick, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
@@ -147,7 +147,9 @@ export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet
       if (near && (!best || near.far < best.far)) best = { room: at, ...near };
     });
     const reach = REACH_MM / s.plan.mmPerUnit;
-    return best && (room !== undefined || (best as Spot & { far: number }).far <= reach) ? best : null;
+    const found = best as (Spot & { far: number; outward: number }) | null;
+    // Anywhere across the wall's thickness counts (Aditya, 2026-12-25).
+    return found && (room !== undefined || withinWall(found, (roomsOf(s.plan)[found.room]?.walls?.[found.wall] ?? 0) / s.plan.mmPerUnit, reach)) ? found : null;
   };
   const markOf = (s: Sheet, at: RoomAt, o: PlanOpening, cls: string) => {
     const r = roomOf(s, at)!;

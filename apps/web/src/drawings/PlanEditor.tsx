@@ -246,6 +246,12 @@ export function PlanEditor({
   /** There is something to put doors in, and to draw. */
   const walled = room.length >= (open ? 2 : 3);
   const openSide = open ? room.length - 1 : -1;
+  /** Until a wall that moved is measured again, it is drawn like the others were. */
+  const usual = useRef<number | null>(null);
+  const measured = walls.filter((_, i) => i !== openSide).filter((t): t is number => typeof t === "number").sort((a, b) => a - b);
+  if (measured.length) usual.current = measured[Math.floor(measured.length / 2)]!;
+  /** How thick each wall is, in millimeters: measured, or like the others until it is. */
+  const wallsNow = room.map((_, i) => (i === openSide ? 0 : walls[i] === undefined ? usual.current : walls[i]!));
   /** Rigg finds the corners, or waits for a click in the room to find. */
   const [auto, setAuto] = useState(false);
   /** What Rigg makes of the room, looked at once for as long as what is kept of the page stays the same. */
@@ -275,7 +281,7 @@ export function PlanEditor({
     setWalls(room.map((_, k) => (k === i ? to : walls[k])));
   };
   const closed = !open && room.length >= 3;
-  const openings = useOpenings({ active: tool === "trace" && marking !== "room", page, crop: plan.crop, mmPerUnit: mm, room: shape, open, stored: source.plan.openings ?? NO_OPENINGS });
+  const openings = useOpenings({ active: tool === "trace" && marking !== "room", page, crop: plan.crop, mmPerUnit: mm, room: shape, open, thick: wallsNow, stored: source.plan.openings ?? NO_OPENINGS });
   /** All of the trace, for undo: what was done to it, and what goes along with that. */
   const steps = useSteps(
     true,
@@ -469,11 +475,7 @@ export function PlanEditor({
     const timer = setTimeout(() => void linesBehind(page, shape).then((all) => on && setBehind(all), () => undefined), STILL_MS);
     return () => ((on = false), clearTimeout(timer));
   }, [tool, walled, page, shape]);
-  /** Until a wall that moved is measured again, it is drawn like the others were. */
-  const usual = useRef<number | null>(null);
-  const measured = walls.filter((_, i) => i !== openSide).filter((t): t is number => typeof t === "number").sort((a, b) => a - b);
-  if (measured.length) usual.current = measured[Math.floor(measured.length / 2)]!;
-  const planWalls: PlanWalls = { all: room.map((_, i) => (i === openSide ? 0 : walls[i] === undefined ? usual.current : walls[i]!)), on: false, picked: walled ? wall : null, pick: setWall };
+  const planWalls: PlanWalls = { all: wallsNow, on: false, picked: walled ? wall : null, pick: setWall };
   /** The clean room takes the original's place, which stays underneath to switch back to. */
   const finishTrace = async () => {
     if (!walled || busy) return;
