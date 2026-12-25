@@ -16,7 +16,9 @@ import type { useWallPlacing } from "./useWallPlacing";
  * them and pressing Delete, so there is no eraser.
  */
 
-export type SheetTool = "select" | "dim" | "note";
+export type SheetTool = "select" | "dim" | "note" | "room" | "door" | "window" | "gap" | "auto";
+/** The tools that draw a room on a sheet, or on its walls: their presses are theirs (useSheetRooms, useSheetOpenings). */
+export const DRAW_TOOLS: ReadonlySet<SheetTool> = new Set<SheetTool>(["room", "door", "window", "gap", "auto"]);
 /** A press that moves less than this is a click. */
 const HOLD_PX = 4;
 const AZURE = palette.azure[600];
@@ -30,7 +32,7 @@ export const TOOLS_CSS =
   `.dots .fig:not(.text)::after,.dots .frame:has(>.fig.full):not(:has(>.legend))::before{content:"";position:absolute;z-index:1;pointer-events:none;mix-blend-mode:multiply;background:radial-gradient(${colors("light")["site-dot"]} 0.6mm,transparent 0.7mm) 0 0/${DOTS_MM}mm ${DOTS_MM}mm;}` +
   `.selecting .sh-dim{cursor:move;}.selecting .sh-dim:hover :is(.sh-line),.sh-dim.on .sh-line,.sh-ghost .sh-line{stroke:${AZURE};}.sh-dim.on text,.sh-ghost text{fill:${AZURE};}` +
   `.sh-dim.lifted{visibility:hidden;}.sh-ghost{pointer-events:none;}.sh-ghost :is(.sh-spot,.sh-along){fill:none;stroke:${AZURE};}.sh-ghost .sh-spot.exact{fill:${AZURE};}` +
-  `.dimming .fig>svg,.dimming .fig>svg *{cursor:crosshair !important;}`;
+  `.dimming .fig>svg,.dimming .fig>svg *,.drawing .fig>svg,.drawing .fig>svg *{cursor:crosshair !important;}`;
 
 /** A sheet dimensions can be put on. */
 interface Sheet {
@@ -178,8 +180,8 @@ export function useSheetTools({
     restore: (part, d) => onDims(part, (dims) => [...dims, d]),
     /** Whether the press was for a tool, and not for what is under it. */
     down: (e) => {
-      // Notes have presses of their own (useSheetNotes).
-      if (!on || e.button !== 0 || tool === "note") return false;
+      // Notes, rooms and openings have presses of their own (useSheetNotes, useSheetRooms, useSheetOpenings).
+      if (!on || e.button !== 0 || tool === "note" || DRAW_TOOLS.has(tool)) return false;
       const t = e.target as Element;
       const g = t.closest?.<SVGGElement>(".sh-dim");
       const i = Number(g?.dataset.dim);
@@ -264,6 +266,7 @@ export function useSheetTools({
       else if (dim && (key === "delete" || key === "backspace")) remove(dim.part, dim.i);
       else if (key === "v") choose("select");
       else if (key === "d") choose("dim");
+      else if (key === "r") choose("room");
       else if (key === "t" && content?.notes) choose("note");
       else return false;
       e.preventDefault();
@@ -277,7 +280,7 @@ export function useSheetTools({
     const d = frame.current?.contentDocument;
     if (!d) return;
     const { dim, tool, on } = now.current;
-    for (const [name, is] of [["selecting", on && tool === "select"], ["dimming", tool === "dim"]] as const) d.body.classList.toggle(name, is);
+    for (const [name, is] of [["selecting", on && tool === "select"], ["dimming", tool === "dim"], ["drawing", DRAW_TOOLS.has(tool)]] as const) d.body.classList.toggle(name, is);
     for (const g of d.querySelectorAll<SVGGElement>(".sh-dim")) g.classList.toggle("on", !!dim && g.dataset.dim === String(dim.i) && g.closest<HTMLElement>(".page")?.dataset.block === dim.part);
   }, []);
   useEffect(mark, [mark, dim, tool, on]);

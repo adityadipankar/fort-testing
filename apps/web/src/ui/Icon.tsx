@@ -86,6 +86,7 @@ import {
   Cursor,
   DownloadSimple,
   Eye,
+  EyeSlash,
   FlowArrow,
   Folder,
   Hand,
@@ -207,6 +208,8 @@ const ICONS = {
   alert: Warning,
   error: WarningCircle,
   eye: Eye,
+  /** Hidden. */
+  eyeOff: EyeSlash,
   list: ListBullets,
   areaPlus: SelectionPlus,
   flowArrow: FlowArrow,

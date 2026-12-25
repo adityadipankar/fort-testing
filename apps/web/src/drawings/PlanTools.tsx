@@ -13,7 +13,7 @@ import { LengthField } from "./OpeningTools";
 import { OPENING_KINDS, type OpeningKind } from "./useOpenings";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, openings, onLock, onEdit, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; openings: ReturnType<typeof useSheetOpenings>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
+export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, openings, onLock, onEdit, onReplace, onClean, onDrawing, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; openings: ReturnType<typeof useSheetOpenings>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; /** Show or hide the room drawn over the picture. */ onDrawing: (shown: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
   // A door or window picked on the sheet (Aditya, 2026-12-25).
   const picked = openings.picked?.part === part ? openings.picked : null;
   if (picked) {
@@ -55,9 +55,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
     return (
       <>
         <p>{openings.hint}</p>
-        <button type="button" className="btn" title="Stop adding (Esc)" onClick={openings.cancel}>
-          Cancel
-        </button>
+        <p className="faint">Press Esc to put the tool down.</p>
       </>
     );
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
@@ -82,15 +80,23 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       </>
     );
   const clean = isClean(plan);
-  // An architect's own lines have nothing to trace.
+  // Two layers on the sheet, the picture under the room drawn from its corners, each shown or hidden with an eye (Aditya, 2026-12-25). An architect's own lines have no room over them.
   const drawnAs = hasWalls(plan) && !plan.moreRooms?.length && (clean || !isCad(plan.name)) && (
-    <div className="seg fp-look" role="group" aria-label={`Draw the ${noun} as`}>
-      <button type="button" className={clean ? "" : "on"} aria-pressed={!clean} title="The architect's drawing, in light gray" onClick={() => clean && onClean(false)}>
-        Original
-      </button>
-      <button type="button" className={clean ? "on" : ""} aria-pressed={clean} title="A close copy of the walls, windows and doors, drawn afresh" onClick={() => !clean && onClean(true)}>
-        Trace
-      </button>
+    <div className="fp-layers-list" role="group" aria-label="Layers">
+      <h4 className="text-label">Layers</h4>
+      {(
+        [
+          { name: "Drawing", on: !plan.drawingHidden, set: onDrawing, cant: clean, why: "Show the picture first" },
+          { name: "Picture", on: !clean, set: (on: boolean) => onClean(!on), cant: !!plan.drawingHidden, why: "Show the drawing first" },
+        ] as const
+      ).map((l) => (
+        <div key={l.name} className="fp-layer-row">
+          <span>{l.name}</span>
+          <button type="button" className="icon-btn" aria-pressed={l.on} aria-label={`${l.on ? "Hide" : "Show"} ${l.name.toLowerCase()}`} title={l.cant ? l.why : `${l.on ? "Hide" : "Show"} the ${l.name.toLowerCase()}, on the sheet and in the PDF`} disabled={l.cant} onClick={() => l.set(!l.on)}>
+            <Icon name={l.on ? "eye" : "eyeOff"} size="sm" />
+          </button>
+        </div>
+      ))}
     </div>
   );
   const size = roomSize(plan);

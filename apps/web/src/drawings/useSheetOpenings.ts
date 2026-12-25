@@ -10,9 +10,12 @@ import type { usePlanPlacing } from "./usePlanPlacing";
  * sheet (Aditya, 2026-12-25): click the room, then one of the openings Rigg
  * marked in its walls, and it gets a handle at each end to drag along the
  * wall, moves from its middle, takes a typed width in the panel, and goes
- * with Delete. Door and Window in the toolbar above the room add one with two
- * clicks on a wall, and it stays picked. Every change is one the undo takes
- * back. Tracing isn't needed, and the room's other rooms are changed alike.
+ * with Delete. Door, Window and Gap are tools of the sheet's toolbar (Aditya,
+ * 2026-12-25): with one in hand, two clicks on a wall of any room add one, it
+ * stays picked, and the tool stays in hand for the next. An end snaps to the
+ * wall's ends and to the other openings on it. Every change is one the undo
+ * takes back. Tracing isn't needed, and the room's other rooms are changed
+ * alike.
  */
 
 export type OpeningKind = PlanOpening["kind"];
@@ -30,11 +33,14 @@ export interface PickedOpening {
   room: RoomAt;
   index: number;
 }
+/** A place on a wall of one of the rooms of a part. */
+type SpotOn = Spot & { part: string };
 interface Adding {
-  part: string;
+  /** The part being worked on: where the first click was, else where the pointer is. */
+  part: string | null;
   kind: OpeningKind;
-  first: Spot | null;
-  hover: Spot | null;
+  first: SpotOn | null;
+  hover: SpotOn | null;
 }
 interface Drag {
   picked: PickedOpening;
@@ -52,6 +58,8 @@ interface Drag {
 const LEAST_MM = 100;
 /** How far from a wall a click still lands on it. */
 const REACH_MM = 400;
+/** An end this close to the wall's end, or to another opening, lands on it. */
+const SNAP_PX = 8;
 const AZURE = palette.azure[600];
 
 export const OPENINGS_CSS =
@@ -68,11 +76,13 @@ function withOpenings(plan: FloorPlan, at: RoomAt, openings: PlanOpening[]): Flo
   return { ...plan, moreRooms: plan.moreRooms?.map((r, i) => (i === at - 1 ? { ...r, openings: kept } : r)) };
 }
 
-export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose drawing is picked, not only its sheet. */ held: string | null; canEdit: boolean; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void }) {
+export function useSheetOpenings({ placing, held, canEdit, tool, onChange, onPickSheet }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose drawing is picked, not only its sheet. */ held: string | null; canEdit: boolean; /** The kind of opening the sheet tool in hand adds, if one is. */ tool: OpeningKind | null; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void }) {
   const { sheetOf, svgOf, drawingBox } = placing;
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   const [picked, setPicked] = useState<PickedOpening | null>(null);
-  const [adding, setAdding] = useState<Adding | null>(null);
+  const [first, setFirst] = useState<SpotOn | null>(null);
+  const [hover, setHover] = useState<SpotOn | null>(null);
+  const adding: Adding | null = tool && canEdit ? { part: first?.part ?? hover?.part ?? null, kind: tool, first, hover } : null;
   const drag = useRef<Drag | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
   const heard = useRef<Document | null>(null);
@@ -94,10 +104,10 @@ export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet
   /** The picked opening's width, in millimetres. */
   const widthMm = now ? Math.hypot(now.on.to.x - now.on.from.x, now.on.to.y - now.on.from.y) * now.s.plan.mmPerUnit : 0;
 
-  // Let go of it when its room is.
+  // Let go of it when its room is, and of a first click when the tool is.
   useEffect(() => {
     if (picked && picked.part !== held) setPicked(null);
-    if (adding && adding.part !== held) setAdding(null);
+    if (!tool && (first || hover)) (setFirst(null), setHover(null));
   });
 
   const change = (p: PickedOpening, to: PlanOpening) => {
@@ -125,11 +135,6 @@ export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet
     onChange(picked.part, withOpenings(now.s.plan, picked.room, (r.openings ?? []).filter((_, i) => i !== picked.index)));
     setPicked(null);
   };
-  /** Start adding one: the next two clicks on a wall are its edges. */
-  const add = (part: string, kind: OpeningKind) => {
-    setPicked(null);
-    setAdding({ part, kind, first: null, hover: null });
-  };
   const hint = adding ? (adding.first ? `Now click where the ${adding.kind} ends` : `Click where the ${adding.kind} starts, on a wall`) : undefined;
 
   // ── Drawn over the sheet ────────────────────────────────────────────────
@@ -150,6 +155,18 @@ export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet
     const found = best as (Spot & { far: number; outward: number }) | null;
     // Anywhere across the wall's thickness counts (Aditya, 2026-12-25).
     return found && (room !== undefined || withinWall(found, (roomsOf(s.plan)[found.room]?.walls?.[found.wall] ?? 0) / s.plan.mmPerUnit, reach)) ? found : null;
+  };
+  /** A place on a wall, caught on the wall's ends and on the other openings there when it is close. */
+  const snapped = (s: Sheet, spot: Spot): Spot => {
+    const r = roomOf(s, spot.room);
+    const line = r && wallLine(r.room, spot.wall);
+    const b = drawingBox(s);
+    if (!r || !line || !b) return spot;
+    const reach = SNAP_PX / (b.px * s.frame.perUnit);
+    const marks = [0, line.long, ...openingsOnWalls({ room: r.room, walls: r.walls, openings: r.openings ?? [], mmPerUnit: s.plan.mmPerUnit }).flatMap((o) => (o.wall === spot.wall ? [alongWall(line, o.from), alongWall(line, o.to)] : []))];
+    let [along, far] = [spot.along, reach];
+    for (const m of marks) if (Math.abs(m - spot.along) < far) [along, far] = [m, Math.abs(m - spot.along)];
+    return { ...spot, along };
   };
   const markOf = (s: Sheet, at: RoomAt, o: PlanOpening, cls: string) => {
     const r = roomOf(s, at)!;
@@ -183,7 +200,7 @@ export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet
       const line = r && wallLine(r.room, adding.first!.wall);
       if (adding.first && line) {
         html += knob(s, onWall(line, adding.first.along), "fp-op-knob fp-op-first");
-        if (adding.hover && Math.abs(adding.hover.along - adding.first.along) * s.plan.mmPerUnit >= LEAST_MM) {
+        if (adding.hover?.part === s.part.id && adding.hover.wall === adding.first.wall && adding.hover.room === adding.first.room && Math.abs(adding.hover.along - adding.first.along) * s.plan.mmPerUnit >= LEAST_MM) {
           const [p, q] = [Math.min(adding.first.along, adding.hover.along), Math.max(adding.first.along, adding.hover.along)];
           html += markOf(s, adding.first.room, { kind: adding.kind, a: onWall(line, p), b: onWall(line, q) }, "on ghost");
         }
@@ -218,12 +235,12 @@ export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet
   // ── Presses on the sheet ────────────────────────────────────────────────
   const partOf = (e: Event) => (e.target as Element).closest<HTMLElement>(".page")?.dataset.block;
   const onKey = (e: KeyboardEvent): boolean => {
-    if ((e.target as Element | null)?.closest?.("input, textarea, select, button, [role='dialog']")) return false;
+    // A toolbar button keeps the focus after it is clicked; the keys are still for the sheet.
+    if ((e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']")) return false;
     if (e.key === "Escape") {
-      if (adding) {
-        if (adding.first) setAdding({ ...adding, first: null });
-        else setAdding(null);
-      } else if (picked) setPicked(null);
+      // Without a first click, the tool itself is let go of (useSheetTools).
+      if (adding?.first) setFirst(null);
+      else if (picked) setPicked(null);
       else return false;
     } else if ((e.key === "Delete" || e.key === "Backspace") && picked && canEdit) remove();
     else return false;
@@ -242,20 +259,22 @@ export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet
         if (!t.closest(".fp-bar-layer")) setPicked(null);
         return;
       }
-      if (adding && adding.part === part) {
-        const was = adding;
+      if (adding) {
+        const was = adding.first?.part === part ? adding.first : null;
         const p = spotAt(s, e);
-        const spot = p && (was.first ? wallAt(s, p, was.first.room) : wallAt(s, p));
+        const found = p && (was ? wallAt(s, p, was.room) : wallAt(s, p));
         e.preventDefault();
-        if (!spot) return;
-        if (!was.first || spot.wall !== was.first.wall) return setAdding({ ...was, first: spot, hover: spot });
-        if (Math.abs(spot.along - was.first.along) * s.plan.mmPerUnit < LEAST_MM) return;
+        if (!found) return;
+        const spot = snapped(s, found);
+        onPickSheet(part!);
+        if (!was || spot.wall !== was.wall) return setFirst({ ...spot, part: part! });
+        if (Math.abs(spot.along - was.along) * s.plan.mmPerUnit < LEAST_MM) return;
         const r = roomOf(s, spot.room)!;
         const line = wallLine(r.room, spot.wall)!;
-        const [p0, p1] = [Math.min(spot.along, was.first.along), Math.max(spot.along, was.first.along)];
-        const made: PlanOpening = { kind: was.kind, a: onWall(line, p0), b: onWall(line, p1) };
+        const [p0, p1] = [Math.min(spot.along, was.along), Math.max(spot.along, was.along)];
+        const made: PlanOpening = { kind: adding.kind, a: onWall(line, p0), b: onWall(line, p1) };
         onChange(part!, withOpenings(s.plan, spot.room, [...(r.openings ?? []), made]));
-        setAdding(null);
+        setFirst(null);
         setPicked({ part: part!, room: spot.room, index: r.openings?.length ?? 0 });
         return;
       }
@@ -284,11 +303,13 @@ export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet
     },
     move: (e) => {
       const t = drag.current;
-      if (adding?.part && !t) {
-        const s = sheetOf(adding.part);
+      if (adding && !t) {
+        const part = adding.first?.part ?? partOf(e);
+        const s = part ? sheetOf(part) : null;
         const p = s && spotAt(s, e);
-        const spot = p && (adding.first ? wallAt(s, p, adding.first.room) : wallAt(s, p));
-        if (spot?.room !== adding.hover?.room || spot?.wall !== adding.hover?.wall || spot?.along !== adding.hover?.along) setAdding({ ...adding, hover: spot });
+        const found = p && (adding.first ? wallAt(s, p, adding.first.room) : wallAt(s, p));
+        const spot = found && part ? { ...snapped(s, found), part } : null;
+        if (spot?.part !== hover?.part || spot?.room !== hover?.room || spot?.wall !== hover?.wall || spot?.along !== hover?.along) setHover(spot);
         return;
       }
       if (!t) return;
@@ -345,8 +366,6 @@ export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet
     become,
     flip,
     remove,
-    add,
-    cancel: () => setAdding(null),
     onKey,
     onDraw,
   };

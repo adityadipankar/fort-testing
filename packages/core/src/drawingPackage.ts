@@ -139,8 +139,10 @@ export const FloorPlan = z.object({
   fade: z.number().min(0).max(100).optional(),
   /** The same for the space shown around the room (`around`), right beside its walls: from there it goes to nothing at the edge of that space. */
   aroundFade: z.number().min(0).max(100).optional(),
-  /** Draw the room afresh from its corners, in place of the architect's drawing, which is kept. */
+  /** The picture is hidden under the room drawn from its corners: the room alone shows, the picture is kept (Aditya, 2026-12-25: two layers). */
   clean: z.boolean().optional(),
+  /** The room drawn from its corners is hidden; the picture alone shows. */
+  drawingHidden: z.boolean().optional(),
   /** Each wall's length is beside it, once there is a scale. False hides them. */
   lengths: z.boolean().optional(),
   /** Which way of the drawing the front wall is: 0 up, 1 right, 2 down, 3 left. Absent until a device tells, or someone does (planPlaces.ts). */

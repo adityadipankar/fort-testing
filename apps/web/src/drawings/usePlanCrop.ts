@@ -222,7 +222,7 @@ export function usePlanCrop({
       const f = frameBox(s.frame);
       // As much of it as can be seen.
       const [left, right] = [Math.max(0, f.x), Math.min(s.space.width, f.x + f.width)];
-      const buttons = barButtons({ open: !!s.plan.unlocked, unscaled: !!s.plan.unscaled, opens: s.plan.room.length >= 3 && !isClean(s.plan), crops: !!s.plan.page || !isClean(s.plan), cropped: s.plan.room.length >= 3 || s.plan.crop.width < s.plan.width - 1 || s.plan.crop.height < s.plan.height - 1, cleans: cleansUp(s.plan), messy: messy[s.plan.key], rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") });
+      const buttons = barButtons({ open: !!s.plan.unlocked, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), cropped: s.plan.room.length >= 3 || s.plan.crop.width < s.plan.width - 1 || s.plan.crop.height < s.plan.height - 1, cleans: cleansUp(s.plan), messy: messy[s.plan.key], rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") });
       next = { part: s.part.id, buttons, hint: s.plan.unlocked ? foundHint([s.plan, ...(s.plan.moreRooms ?? [])]) : "", room: { x: b.left + left * b.px, y: b.top + Math.max(0, f.y) * b.px, width: (right - left) * b.px }, sheet: { x: b.left, y: b.top, width: s.space.width * b.px } };
     }
     setBar((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));

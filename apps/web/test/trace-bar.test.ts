@@ -42,18 +42,18 @@ describe("the toolbar above a room", () => {
     expect(barPlace({ room: { x: 300, y: 60, width: 200 }, sheet }, { w: 100, h: 40 }).top).toBe(72);
   });
   it("offers a locked room its scale only", () => {
-    expect(barButtons({ open: false, unscaled: true, opens: true, crops: true, cropped: true, cleans: true, rooms: true }).map((b) => b.tool)).toEqual(["scale"]);
-    expect(barButtons({ open: true, unscaled: false, opens: true, crops: true, cropped: true, cleans: true, rooms: true }).map((b) => b.tool)).toEqual(["crop", "trace", "scale", "clean", "rooms", "door", "window"]);
-    expect(barButtons({ open: true, unscaled: false, opens: false, crops: true, cropped: true, cleans: true, rooms: true }).map((b) => b.tool)).toEqual(["crop", "trace", "scale", "clean", "rooms"]);
-    const crop = (cropped: boolean) => barButtons({ open: true, unscaled: false, opens: false, crops: true, cropped, cleans: false, rooms: false })[0]!.label;
+    expect(barButtons({ open: false, unscaled: true, crops: true, cropped: true, cleans: true, rooms: true }).map((b) => b.tool)).toEqual(["scale"]);
+    expect(barButtons({ open: true, unscaled: false, crops: true, cropped: true, cleans: true, rooms: true }).map((b) => b.tool)).toEqual(["crop", "scale", "clean", "rooms"]);
+    expect(barButtons({ open: true, unscaled: false, crops: true, cropped: true, cleans: false, rooms: true }).map((b) => b.tool)).toEqual(["crop", "scale", "rooms"]);
+    const crop = (cropped: boolean) => barButtons({ open: true, unscaled: false, crops: true, cropped, cleans: false, rooms: false })[0]!.label;
     expect([crop(false), crop(true)]).toEqual(["Crop", "Recrop"]);
   });
   it("offers Clean up only for lines with a room among them, and grays it out once nothing is left inside", () => {
-    const clean = (messy?: boolean) => barButtons({ open: true, unscaled: false, opens: false, crops: true, cropped: true, cleans: true, messy, rooms: false }).find((b) => b.tool === "clean");
+    const clean = (messy?: boolean) => barButtons({ open: true, unscaled: false, crops: true, cropped: true, cleans: true, messy, rooms: false }).find((b) => b.tool === "clean");
     expect(clean()).toMatchObject({ label: "Clean up", disabled: false });
     expect(clean(true)!.disabled).toBe(false);
     expect(clean(false)).toMatchObject({ disabled: true, title: "Nothing is drawn inside the room" });
-    expect(barButtons({ open: true, unscaled: false, opens: false, crops: true, cropped: false, cleans: false, rooms: false }).some((b) => b.tool === "clean")).toBe(false);
+    expect(barButtons({ open: true, unscaled: false, crops: true, cropped: false, cleans: false, rooms: false }).some((b) => b.tool === "clean")).toBe(false);
     expect(cleansUp({ key: "plans/a.svg", room: [1, 2, 3] })).toBe(true);
     expect(cleansUp({ key: "plans/a.png", room: [1, 2, 3] })).toBe(false);
     expect(cleansUp({ key: "plans/a.svg", picture: true, room: [1, 2, 3] })).toBe(false);

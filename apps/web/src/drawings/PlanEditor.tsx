@@ -25,7 +25,6 @@ export type PlanTool = "select" | "crop" | "trace" | "scale";
 const TOOLS: { id: PlanTool; icon: "select" | "crop" | "pen" | "ruler"; label: string; title: string; key: string }[] = [
   { id: "select", icon: "select", label: "Select", title: "Select (V): pick a room, or lines to delete", key: "v" },
   { id: "crop", icon: "crop", label: "Crop", title: "Crop (C): keep a part of the page", key: "c" },
-  { id: "trace", icon: "pen", label: "Trace", title: "Trace (T): draw the room afresh, over the original", key: "t" },
   { id: "scale", icon: "ruler", label: "Scale", title: "Scale (S): give the length of something on the plan", key: "s" },
 ];
 /** How long the outline holds still before its walls are measured. */

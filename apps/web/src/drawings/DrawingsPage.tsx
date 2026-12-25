@@ -42,6 +42,7 @@ import { useSketchView } from "../survey/viewPrefs";
 import { SheetToolbar } from "./SheetToolbar";
 import { CROP_CSS, usePlanCrop } from "./usePlanCrop";
 import { OPENINGS_CSS, useSheetOpenings } from "./useSheetOpenings";
+import { ROOMS_CSS, useSheetRooms } from "./useSheetRooms";
 import { MOVE_CSS, usePlanMove } from "./usePlanMove";
 import { DROP_CSS, usePlanDrop } from "./usePlanDrop";
 import { useWallPlacing } from "./useWallPlacing";
@@ -53,7 +54,7 @@ const partId = () => newId("dp");
 /** A picked sheet stands out (Aditya, 2026-12-25), but not while something on it is what is picked. */
 /** The picked sheet stands out clearly (Aditya, 2026-12-25); thinner while something on it is picked, so that it doesn't vie with that. */
 const PICKED_CSS = `.page.sel{outline:calc(2px / var(--z,1)) solid ${palette.azure[600]};}.page.sel:not(:has(.fp-tools,.fp-turn,.note.on)){outline-width:calc(4px / var(--z,1));}`;
-const SHEET_CSS = PICKED_CSS + PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS + NOTES_CSS + OPENINGS_CSS;
+const SHEET_CSS = PICKED_CSS + PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS + NOTES_CSS + OPENINGS_CSS + ROOMS_CSS;
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 /** The value already held when the new one says the same, so nothing is drawn again for it. */
 const unlessSame = <T,>(next: T) => (now: T) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
@@ -408,9 +409,6 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     return { ...plan, sheet: planInPlace(was, planSheet(was, part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor")) };
   };
   const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace: (part, next, land) => onPlace(part, { ...next, plan: land ? landed(part, next.plan) : cropped(part, next.plan) }), landedFrame: (part, plan) => (content ? planSheet(landed(part, plan), part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor").frame : undefined), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false), messy });
-  const openings = useSheetOpenings({ placing, held: cropper.held, canEdit: canEdit && !cropper.cropping, onPickSheet: pickSheet, onChange: (id, plan) => (update((d) => (d.parts.some((p) => p.id === id) ? withPlanOfPart(d, d.parts.find((p) => p.id === id)!, plan) : d)), setDropped(docNow.current)) });
-  const onOpeningsDrawn = openings.onDraw;
-  const planTool = (part: PackagePart, tool: BarTool) => tool === "cropDone" ? cropper.finish(true) : tool === "door" || tool === "window" ? openings.add(part.id, tool) : tool === "clean" ? void cleanUp(part) : tool === "rooms" ? editPlan(part, undefined, "select", true) : tool === "crop" && cropper.start(part.id) ? undefined : part.plan?.page ? workOn(part, tool) : editPlan(part, tool === "scale" ? "scale" : "room");
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean } | null>(null);
@@ -424,9 +422,17 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     setDropped(docNow.current);
   };
   const measurable = !!doc?.parts.some((p) => p.plan || p.kind === "elevations");
+  const drawable = !!doc?.parts.some((p) => p.plan);
   const toolsOn = canEdit && !planning && !cropper.cropping;
   const tools = useSheetTools({ content: drawnContent, on: toolsOn, placing, hanging, onDims, onPickSheet: pickSheet });
   const onToolsDrawn = tools.onDraw;
+  // Rooms, doors, windows and gaps are drawn right on the sheet with its tools (Aditya, 2026-12-25).
+  const changePlanOf = (id: string, plan: FloorPlan) => (update((d) => (d.parts.some((p) => p.id === id) ? withPlanOfPart(d, d.parts.find((p) => p.id === id)!, plan) : d)), setDropped(docNow.current));
+  const openings = useSheetOpenings({ placing, held: cropper.held, canEdit: canEdit && !cropper.cropping, tool: tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" ? tools.tool : null, onPickSheet: pickSheet, onChange: changePlanOf });
+  const onOpeningsDrawn = openings.onDraw;
+  const rooms = useSheetRooms({ placing, held: cropper.held, canEdit: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onPickSheet: pickSheet, onChange: changePlanOf, onDone: () => tools.choose("select") });
+  const onRoomsDrawn = rooms.onDraw;
+  const planTool = (part: PackagePart, tool: BarTool) => tool === "cropDone" ? cropper.finish(true) : tool === "clean" ? void cleanUp(part) : tool === "rooms" ? editPlan(part, undefined, "select", true) : tool === "crop" && cropper.start(part.id) ? undefined : part.plan?.page ? workOn(part, tool) : editPlan(part, "scale");
   const onNotes = (part: string | null, change: (notes: SheetNote[]) => SheetNote[]) => {
     update((d) => withNotes(d, part, change));
     setDropped(docNow.current);
@@ -464,7 +470,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const dotted = useRef(dots);
   dotted.current = dots;
   useEffect(() => void preview.current?.frame()?.contentDocument?.documentElement.classList.toggle("dots", dots), [dots]);
-  const onDraw = useCallback((el: HTMLIFrameElement) => (el.contentDocument?.documentElement.classList.toggle("dots", dotted.current), onNotesDrawn(el), onToolsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onOpeningsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el), onKeysDrawn(el)), [onKeysDrawn, onNotesDrawn, onToolsDrawn, onPlansDrawn, onWallsDrawn, onOpeningsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
+  const onDraw = useCallback((el: HTMLIFrameElement) => (el.contentDocument?.documentElement.classList.toggle("dots", dotted.current), onNotesDrawn(el), onToolsDrawn(el), onRoomsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onOpeningsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el), onKeysDrawn(el)), [onKeysDrawn, onNotesDrawn, onToolsDrawn, onRoomsDrawn, onPlansDrawn, onWallsDrawn, onOpeningsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
 
   // ── Parts ───────────────────────────────────────────────────────────────
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
@@ -541,7 +547,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const onKey = (e: KeyboardEvent) => {
       // A floor plan being added or changed has keys of its own.
       if (planning) return;
-      if (notes.onKey(e) || tools.onKey(e) || openings.onKey(e) || mover.onKey(e) || cropper.onKey(e) || placing.onKey(e) || hanging.onKey(e)) return;
+      if (notes.onKey(e) || rooms.onKey(e) || openings.onKey(e) || tools.onKey(e) || mover.onKey(e) || cropper.onKey(e) || placing.onKey(e) || hanging.onKey(e)) return;
       sheetKey(e);
     };
     window.addEventListener("keydown", onKey);
@@ -909,7 +915,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               onScroll={(by) => preview.current?.frame()?.contentWindow?.scrollBy({ top: by, behavior: "instant" })}
             />
           )}
-          {toolsOn && <SheetToolbar tools={tools} measurable={measurable} notable={!!content.notes} undo={undo} redo={redo} />}
+          {toolsOn && <SheetToolbar tools={tools} measurable={measurable} drawable={drawable} notable={!!content.notes} hint={rooms.hint || openings.hint || tools.hint} undo={undo} redo={redo} />}
           {planning && (
             <OnSheet over={() => preview.current?.frame() ?? null} partId={planning.partId} fresh={"file" in planning.source} paper={doc.paper} head={render.head} html={render.pages.find((p) => p.blockId === planning.partId && planning.partId)?.html}>
               {planning.tool && "plan" in planning.source ? (
@@ -1016,6 +1022,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     onLengths={(lengths) => changePlan(selected.id, { lengths: lengths ? undefined : false })}
                     onSpace={(change) => changePlan(selected.id, change)}
                     onClean={(clean) => cleanPlan(selected.id, clean)}
+                    onDrawing={(shown) => changePlan(selected.id, { drawingHidden: shown ? undefined : true })}
                     onReplace={() => void addPlan({ optionId: selected.optionId, name: roomOf(selected) }, selected.id)}
                   />
                 )}
