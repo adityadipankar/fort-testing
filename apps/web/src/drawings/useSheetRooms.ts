@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { alongWall, hasWalls, isOpen, keepWalls, onWall, wallLine, type FloorPlan, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
+import { hasWalls, isOpen, keepWalls, onWall, wallLine, type FloorPlan, type Point, type SnapGuide } from "@signal/core";
 import { paperToPlan, planInPlace, planToPaper, swing, wallThick } from "@signal/report";
 import { palette, radius } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
-import { findOpenings, linesBehind, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PictureLines, type PlanPage } from "./planFile";
+import { linesBehind, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PictureLines, type PlanPage } from "./planFile";
 import { resizeCursor } from "./planDrag";
 import { movedCorner, nextCorner } from "./roomSnap";
 import type { usePlanPlacing } from "./usePlanPlacing";
@@ -34,8 +34,8 @@ interface Draft {
   /** The picture's line the next corner is on. */
   caught: PictureLine | null;
   closes: boolean;
-  /** Each wall drawn so far, measured in the picture as its second corner landed (Aditya, 2026-12-25): null until it is. With the doors, windows and gaps found along it. */
-  walls: ({ thick: number | null; across: boolean; openings?: PlanOpening[] } | null)[];
+  /** Each wall drawn so far, measured in the picture as its second corner landed (Aditya, 2026-12-25): null until it is. */
+  walls: ({ thick: number | null; across: boolean } | null)[];
 }
 /** A wall of the picked drawing, picked by a click, to set its width (Aditya, 2026-12-25). */
 interface PickedWall {
@@ -69,8 +69,6 @@ interface Pull {
 }
 
 /** A click this close to a corner, in pixels, is on it. */
-/** How thick a wall is taken to be where the scale isn't known, to look for the openings in it. */
-const WALL_MM = 150;
 const NEAR_PX = 12;
 const SNAP_PX = 6;
 /** A corner this close to a wall corner or wall line in the picture lands on it (Aditya, 2026-12-25). */
@@ -90,7 +88,7 @@ export const ROOMS_CSS =
   `.fp-rm-edge{fill:none;stroke:transparent;}.fp-rm-edge-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none;}.fp-rm-w:has(.fp-rm-edge:hover) .fp-rm-edge-line{stroke-width:3;}.fp-rm-band{fill:${palette.print.ink};opacity:0.6;stroke:none;}` +
   // What a click would pick lights up under the pointer (Aditya, 2026-12-25): a corner, a wall, a door or window, or the whole drawing.
   `.fp-rm-wall{fill:transparent;cursor:pointer;}.fp-rm-wall:hover{fill:${AZURE};fill-opacity:0.3;}.fp-rm-wall.on{fill:${AZURE};fill-opacity:0.2;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}` +
-  `[data-corner]:hover .fp-rm-knob{stroke-width:3;}body:not(.drawing) .fp-found-one:hover path{stroke-width:0.8;}.fp-rm-op{stroke:none;opacity:0.5;}.fp-rm-op[data-kind=door]{fill:${palette.warning[600]};}.fp-rm-op[data-kind=window]{fill:${palette.violet[700]};}.fp-rm-op[data-kind=gap]{fill:${AZURE};}` +
+  `[data-corner]:hover .fp-rm-knob{stroke-width:3;}body:not(.drawing) .fp-found-one:hover path{stroke-width:0.8;}` +
   `.fp-lens{position:fixed;overflow:hidden;border:1px solid ${AZURE};border-radius:${radius.lg}px;background:${palette.print.paper};pointer-events:none;}` +
   `.fp-lens img{position:absolute;max-width:none;}.fp-lens svg{position:absolute;inset:0;}.fp-lens-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}`;
 
@@ -240,13 +238,8 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     if (!s || !page) return;
     const seen = await measureLone(page, scaleOf(s), wall).catch(() => null);
     if (!seen) return;
-    const put = (m: NonNullable<Draft["walls"][number]>) => setDraft((d) => (d && d.part === part && d.points[i] === wall[0] && d.points[i + 1] === wall[1] ? { ...d, walls: d.points.slice(1).map((_, k) => (k === i ? m : (d.walls[k] ?? null))) } : d));
-    put(seen);
-    // Then the doors, windows and gaps the picture shows along it (Aditya, 2026-12-25). Without a scale, the wall is taken to be as thick as walls usually are.
-    const mm = scaleOf(s) ?? (seen.thick ? WALL_MM / seen.thick : null);
-    if (!mm || !seen.thick) return;
-    const openings = await findOpenings(page, mm, seen.across ? [wall[1], wall[0]] : [wall[0], wall[1]], [seen.thick, null], [], [0]).catch(() => []);
-    if (openings.length) put({ ...seen, openings });
+    // Only its width: drawn by hand, the doors, windows and gaps are added by hand too (Aditya, 2026-12-25). Auto draw finds them.
+    setDraft((d) => (d && d.part === part && d.points[i] === wall[0] && d.points[i + 1] === wall[1] ? { ...d, walls: d.points.slice(1).map((_, k) => (k === i ? seen : (d.walls[k] ?? null))) } : d));
   };
   const finish = (closed: boolean) => {
     if (!draft || draft.points.length < (closed ? 3 : 2)) return;
@@ -254,9 +247,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     if (!s) return setDraft(null);
     const { points, part } = draft;
     setDraft(null);
-    // The doors, windows and gaps found along each wall as it landed come along (Aditya, 2026-12-25).
-    const found = draft.walls.flatMap((w) => w?.openings ?? []);
-    onChange(part, withRoom(s, points, { walls: points.map((_, i) => (!closed && i === points.length - 1 ? 0 : (draft.walls[i]?.thick ?? null))), openings: found.length ? found : undefined }));
+    onChange(part, withRoom(s, points, { walls: points.map((_, i) => (!closed && i === points.length - 1 ? 0 : (draft.walls[i]?.thick ?? null))), openings: undefined }));
     void measure(part, points, !closed);
   };
   /** Rigg draws the whole room: its outline, walls, doors and windows (Aditya, 2026-12-25). */
@@ -358,8 +349,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
           const l = m?.thick ? wallLine([points[i]!, b], 0) : null;
           if (!l || !m?.thick) return "";
           const off = m.across ? -m.thick : m.thick;
-          const band = (p: Point, q: Point, cls: string) => `<polygon class="${cls}" points="${[p, q, onWall(l, alongWall(l, q), off), onWall(l, alongWall(l, p), off)].map((r) => `${at(r).x.toFixed(2)},${at(r).y.toFixed(2)}`).join(" ")}"/>`;
-          return band(points[i]!, b, "fp-rm-band") + (m.openings ?? []).map((o) => band(o.a, o.b, `fp-rm-op" data-kind="${o.kind}`)).join("");
+          return `<polygon class="fp-rm-band" points="${[points[i]!, b, onWall(l, l.long, off), onWall(l, 0, off)].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>`;
         })
         .join("");
       html += points.map((p, i) => knob(p, i, i === 0 && draft.closes)).join("");
