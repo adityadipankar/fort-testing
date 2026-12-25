@@ -769,7 +769,8 @@ export function Stage({
             )}
             {traced && (free ? <polygon className="fp-line" points={path(traced.plan.room)} /> : <g transform={`scale(${sheetPx})`} dangerouslySetInnerHTML={{ __html: cleanRoom(traced.plan, onPaper(cropFrame(planPart(traced.plan), view.k))) }} />)}
             {traced && guideLines}
-            {traced && !ends.length && hover && <circle className="fp-corner" cx={S(hover).x} cy={S(hover).y} r={4} pointerEvents="none" />}
+            {/* The dot where an end of the measured line would land, for the second end as for the first (Aditya, 2026-12-25). */}
+            {traced && ends.length < 2 && hover && <circle className="fp-corner" cx={S(hover).x} cy={S(hover).y} r={4} pointerEvents="none" />}
             {step === "scale" && ends.length > 0 && (
               <>
                 <polyline className="fp-line" points={path(ends.length === 1 && hover ? [ends[0]!, hover] : ends)} />
