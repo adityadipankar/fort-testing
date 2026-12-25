@@ -1,7 +1,7 @@
 import { colors } from "@signal/tokens";
 import { Fragment, type ReactNode } from "react";
 import { LAUNCH_OFFER, PAID_PLANS, PLANS, TRIAL_DAYS, TRIAL_PLAN, firstYearPrice, launchOfferOn, usd, type PaidPlanId } from "@signal/core";
-import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_LEAD, HERO_LINES, HERO_NOTES, HOME_POINTS, MOBILE_APPS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
+import { COMPARE, COMPARE_CHECKED, COMPARE_CLAIMS, COMPARE_PRICE, COMPARE_TEAM, DESCRIPTION, VERDICT, FAQ, FEATURE_GROUPS, type Feature, HERO_LEAD, HERO_LINES, HERO_NOTES, HOME_POINTS, MOBILE_APPS, PACKAGE_PARTS, type Product, PRODUCTS, SITE_NAME, SITE_UPDATED, STEPS, WHY } from "./content";
 import { Lock, Apple, Arrow, ArrowUpRight, Caret, Close, PlatformIcons, Tick, PauseMark, PlayMark } from "./icons";
 import { Phone } from "./phone";
 import { TOOL_PAGES } from "./tools/pages";
@@ -394,7 +394,7 @@ export function StoreBadges({ only }: { only?: "App Store" | "Google Play" } = {
  * A short silent recording, looped by loops.ts while it is on screen. The
  * poster shows until then, and stays for visitors who ask for reduced motion.
  */
-function Loop({ name, w, h, alt }: { name: string; w: number; h: number; alt: string }) {
+export function Loop({ name, w, h, alt }: { name: string; w: number; h: number; alt: string }) {
   return <video data-loop src={`${ASSETS}/${name}.mp4`} poster={`${ASSETS}/${name}.webp`} width={w} height={h} muted loop playsInline preload="none" aria-label={alt} />;
 }
 
@@ -831,6 +831,7 @@ function Features(c: SiteConfig) {
           </h2>
           <Names c={c} items={g.features} />
           <Scenes id={g.id} plain />
+          {g.id === "drawing-package" && <Parts slug={g.id} parts={PACKAGE_PARTS} sub />}
         </section>
       ))}
       {/* Rigg next to XTEN-AV and D-Tools Cloud (Aditya, 2026-12-21): facts from their public pages, dated. */}

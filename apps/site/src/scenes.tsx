@@ -6,7 +6,7 @@
  * sample project in the website's palette.
  */
 import type { ReactNode } from "react";
-import { ASSETS, BentoWindow, bentoShot } from "./pages";
+import { ASSETS, BentoWindow, bentoShot, Loop } from "./pages";
 import { Phone, PhoneLoop } from "./phone";
 
 type Pic = { shot: string; w: number; h: number; alt: string };
@@ -88,6 +88,32 @@ function picture(s: Scene): ReactNode {
 /** A close view of one screen, drawn as a page so its text stays sharp and it reflows on a phone. */
 const part = (file: string, title: string, tall = false) => <iframe className={`part-card${tall ? " is-tall" : ""}`} src={`${ASSETS}/${file}.html`} title={title} loading="lazy" tabIndex={-1} inert />;
 
+const ROOM_ALT = "An architect's floor plan dropped on a sheet. The boardroom is clicked, then Use this room, and the sheet shows only that room, cropped to its walls.";
+const PACKAGE_ALT = "Six sheets of one drawing package: floor plan, wall elevations, signal flow, rack layout, cable schedule and site requirements, numbered AV-101 to AV-901.";
+/** content.ts's PACKAGE_PARTS. Phones get a closer view of each. */
+const PACKAGE: (() => ReactNode)[] = [
+  () => (
+    <>
+      <span className="part-shot">
+        <Loop name="floor-plan-room" w={1660} h={1320} alt={ROOM_ALT} />
+      </span>
+      <span className="part-shot is-small">
+        <Loop name="floor-plan-room-small" w={980} h={972} alt={ROOM_ALT} />
+      </span>
+    </>
+  ),
+  () => (
+    <>
+      <span className="part-shot">
+        <img src={`${ASSETS}/shot-package-light.webp`} alt={PACKAGE_ALT} width={2400} height={1387} loading="lazy" decoding="async" />
+      </span>
+      <span className="part-shot is-small">
+        <img src={`${ASSETS}/shot-package-small-light.webp`} alt={PACKAGE_ALT} width={1344} height={1745} loading="lazy" decoding="async" />
+      </span>
+    </>
+  ),
+];
+
 /** The picture beside each section of a product page, in the order of its `parts` (content.ts). None is the one the page opens with. */
 const PARTS: Record<string, (() => ReactNode)[]> = {
   "rigg-survey": [
@@ -99,8 +125,9 @@ const PARTS: Record<string, (() => ReactNode)[]> = {
     () => picture({ size: "wide", title: "", shot: "map-survey", w: 960, h: 672, alt: "A new flowmap made from a survey: a camera and an access point on the North Wall and a projector on the Ceiling, each with its ports, before any cables." }),
     cables,
     () => picture({ size: "narrow", title: "", shot: "checks", w: 300, h: 560, alt: "The Checks panel: devices with nothing connected, a cable with no type and a device with no product." }),
-    () => picture({ size: "wide", title: "", shot: "cables", w: 1200, h: 760, alt: "A cable schedule: each cable's ID, both ends, signal, type and length, with the total length." }),
+    ...PACKAGE,
   ],
+  "drawing-package": PACKAGE,
   "rigg-bom": [
     () => part("bom-swap", "The display's card on a flowmap and its lines on the linked bill of materials, before and after: NEC P501 at $2,490.00 becomes Sony FW-65BZ40L at $2,600.00, and the grand total goes from $21,690.25 to $21,800.25.", true),
     () => part("bom-margin", "A bill of materials with costs shown: unit cost, unit price and margin on each line, one line under the team's minimum margin marked in red, and the whole room's cost and margin."),
@@ -134,8 +161,9 @@ function help(name: string, w: number, h: number, alt: string): ReactNode {
   );
 }
 
-/** A product page's sections: a heading and one sentence beside one whole picture. Works for two, three or four. */
-export function Parts({ slug, parts }: { slug: string; parts: readonly { title: string; text: string }[] }) {
+/** A product page's sections: a heading and one sentence beside one whole picture. `sub`: under a heading of its own. */
+export function Parts({ slug, parts, sub = false }: { slug: string; parts: readonly { title: string; text: string }[]; sub?: boolean }) {
+  const Title = sub ? "h3" : "h2";
   return (
     <div className="parts">
       {parts.map((x, i) =>
@@ -150,7 +178,7 @@ export function Parts({ slug, parts }: { slug: string; parts: readonly { title: 
         ) : (
           <div key={x.title} className="part">
             <div className="part-copy">
-              <h2 className="section-title">{x.title}</h2>
+              <Title className="section-title">{x.title}</Title>
               <p>{x.text}</p>
             </div>
             <div className="scene-pic">{PARTS[slug]![i]!()}</div>

@@ -12,10 +12,10 @@ export const CLAUDE_LISTING = "https://claude.ai/directory/connectors/rigg";
 
 export const SITE_NAME = "RiggStudio";
 /** When the marketing pages last changed (YYYY-MM-DD): sitemap.xml's lastmod. Bump it when you change page copy. */
-export const SITE_UPDATED = "2026-12-23";
+export const SITE_UPDATED = "2026-12-25";
 export const TAGLINE = "From site survey to signed-off bill of materials";
 export const DESCRIPTION =
-  "RiggStudio is project infrastructure for AV integrators. Survey a room on your phone with Rigg Survey, design every device, port and cable in a signal flowmap, and quote and win the job from the same project.";
+  "RiggStudio is project infrastructure for AV integrators. Survey a room on your phone with Rigg Survey, design every device, port and cable in a signal flowmap, win the job, and give installers one drawing package, all from the same project.";
 
 /** A feature by name only (Aditya, 2026-12-23), linked to its help guide where one covers it. */
 export type Feature = { name: string; guide?: string };
@@ -42,6 +42,11 @@ export const STEPS = [
     n: "04",
     title: "Review and approve",
     text: "Share with the client or your team, collect comments on the drawing, and submit the BOM when everyone agrees.",
+  },
+  {
+    n: "05",
+    title: "Issue the drawing package",
+    text: "Floor plans, wall elevations, signal flow, racks and cable schedules go to the installer as one numbered set of sheets, drawn from the same flowmap.",
   },
 ] as const;
 
@@ -102,6 +107,19 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { name: "Your logo and typeface", guide: "build-a-proposal" },
       { name: "Client link", guide: "send-a-proposal" },
       { name: "Client approval", guide: "get-a-flowmap-approved" },
+    ],
+  },
+  {
+    id: "drawing-package",
+    title: "Give installers the whole picture",
+    features: [
+      { name: "Drawing packages" },
+      { name: "Floor plan import" },
+      { name: "Floor and ceiling plans" },
+      { name: "Wall elevations" },
+      { name: "Rack layouts" },
+      { name: "Site requirements" },
+      { name: "Numbered sheets and revisions" },
     ],
   },
   {
@@ -211,6 +229,15 @@ export type ProductStory = {
   chapters: readonly { title: string; text: string; shot: string; at?: string }[];
 };
 
+/**
+ * The last step of planning, on the Features page and Rigg Flowmap's (Aditya, 2026-12-25). Rooms are found on PDFs
+ * drawn with closed wall lines, not on scans: don't promise it for every file.
+ */
+export const PACKAGE_PARTS = [
+  { title: "Click a room, get its floor plan", text: "Drop in the architect's PDF and click your room. Rigg crops the sheet to its walls and hides the rest." },
+  { title: "Finish with the drawings, not just the quote", text: "Floor plans, elevations, signal flow, racks and cables, in one numbered set your installer can build from." },
+] as const;
+
 export const PRODUCTS: Product[] = [
   {
     slug: "rigg-survey",
@@ -253,16 +280,16 @@ export const PRODUCTS: Product[] = [
     line: "Map every device, port and cable back to the rack.",
     title: "Every port, every cable, on one map",
     intro:
-      "The flowmap editor is where the engineering happens. Every device from the survey becomes a card with real ports, cables run between them and back to the rack, and checks tell you what's still missing.",
+      "The flowmap editor is where the engineering happens. Every device from the survey becomes a card with real ports, cables run between them and back to the rack, and checks tell you what's still missing. Then the same design becomes the drawing package your installers work from.",
     h1: "Wire it on the drawing first",
     lede: "Connect every device, port and cable on one map your whole team can edit.",
     parts: [
       { title: "Start with the room already there", text: "The survey's devices are on the map when you open it, grouped by area." },
       { title: "Clean cabling, drawn for you", text: "Cables that run together are drawn as one bundle. Click it to see what's inside." },
       { title: "See what's missing before you quote", text: "Checks flag signal, port, power and cable problems right where they are." },
-      { title: "Hand installers a drawing they can use", text: "Cable IDs, labels and rack totals come from the same map." },
+      ...PACKAGE_PARTS,
     ],
-    included: ["Automatic cable routing", "Live co-editing", "Checks", "Racks and totals", "Cable schedule and labels", "Templates", "Options per room", "Drawing exports"],
+    included: ["Automatic cable routing", "Live co-editing", "Checks", "Racks and totals", "Cable schedule and labels", "Floor plan import", "Drawing packages", "Templates", "Options per room", "Drawing exports"],
     next: { label: "Price it with Rigg BOM", path: "/products/rigg-bom" },
     story: {
       lede: "Your engineers design the system on one canvas the whole team works in, starting from what the surveyor found. No CAD specialist needed.",
@@ -376,6 +403,7 @@ export const HERO_LINES = [
   "from site survey to signed proposal.",
   "from first sketch to priced BOM.",
   "from rack to room.",
+  "from floor plan to drawing package.",
   "from first walkthrough to final invoice.",
 ] as const;
 

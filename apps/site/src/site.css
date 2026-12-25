@@ -1264,7 +1264,7 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
   .scenes > li { padding-inline: var(--grid-half); }
   .scenes h3 { font-size: var(--text-h4-size); line-height: var(--text-h4-line); }
   .scene-pic .bento-window-bar { display: none; }
-  .scene-pic:has(> .is-small) > .bento-window { display: none; }
+  .scene-pic:has(> .is-small) > :is(.bento-window, .part-shot:not(.is-small)) { display: none; }
   .scene-pic > .is-small { display: block; width: 100%; }
 }
 .page-hero .lede + .lede { margin-top: var(--grid-half); }
@@ -1283,6 +1283,8 @@ canvas[data-living] { display: block; width: 100%; height: 100%; }
 .part .scene-pic > img { max-width: 100%; height: auto; max-height: calc(var(--grid-7) * 2); }
 .part-shot { display: grid; max-width: 100%; border-radius: var(--radius-lg); box-shadow: var(--elevation-soft); overflow: hidden; }
 .part-shot img { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(var(--grid-7) * 2); }
+.part-shot video { display: block; width: 100%; height: auto; }
+.part-shot.is-small :is(video, img) { width: 100%; max-height: none; }
 .part .scene-pic > .device :is(video, img) { width: 100%; height: auto; }
 /* One page of a proposal, landscape like the paper. */
 .part-page { display: block; width: 100%; max-width: calc(var(--grid-7) * 3); aspect-ratio: 3 / 2; border: 0; border-radius: var(--radius-lg); box-shadow: var(--elevation-soft); pointer-events: none; }
