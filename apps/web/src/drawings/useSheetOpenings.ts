@@ -87,7 +87,7 @@ function withShape(plan: FloorPlan, at: RoomAt, shape: { room: Point[]; walls: (
   return { ...plan, moreRooms: plan.moreRooms?.map((r, i) => (i === at - 1 ? { ...r, ...shape } : r)) };
 }
 
-export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChange, onPickSheet }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose doors and windows are added and changed. */ tracing: string | null; canEdit: boolean; /** The kind of opening the sheet tool in hand adds, if one is. */ tool: OpeningKind | null; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void }) {
+export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChange, onPickSheet, onEditTrace }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose doors and windows are added and changed. */ tracing: string | null; canEdit: boolean; /** The kind of opening the sheet tool in hand adds, if one is. */ tool: OpeningKind | null; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Opens Edit trace on a drawing (Aditya, 2026-12-25: a click on a door with the trace closed opens it with the door picked). */ onEditTrace?: (id: string) => void }) {
   const { sheetOf, svgOf, drawingBox } = placing;
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   const [picked, setPicked] = useState<PickedOpening | null>(null);
@@ -322,8 +322,15 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
         if (!t.closest(".fp-bar-layer")) setPicked(null);
         return;
       }
-      // Only the picture being traced takes them; a press elsewhere picks that sheet as usual.
-      if (part !== held) return setPicked(null);
+      // With the trace closed, a click on a door, window or gap of an unlocked drawing opens Edit trace with it picked (Aditya, 2026-12-25). Any other press elsewhere picks that sheet as usual.
+      if (part !== held) {
+        const one = t.closest<SVGGElement>(".fp-found-one");
+        if (!one || !s.plan.unlocked || !onEditTrace) return setPicked(null);
+        e.preventDefault();
+        setPicked({ part: part!, room: Number(one.dataset.room), index: Number(one.dataset.opening) });
+        onEditTrace(part!);
+        return;
+      }
       if (adding) {
         const was = adding.first?.part === part ? adding.first : null;
         const p = spotAt(s, e);
@@ -382,9 +389,11 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
         return;
       }
       if (!t) {
+        // On the drawing being traced, or on any unlocked one with the trace closed, where a click would open it.
         const part = canEdit ? partOf(e) : null;
-        const s = part && part === held ? sheetOf(part) : null;
-        return hovered(s, s ? openingAt(s, e.target as Element, e) : null);
+        const s = part ? sheetOf(part) : null;
+        const shown = s && (part === held || (s.plan.unlocked && !!(e.target as Element).closest?.(".fp-found-one")));
+        return hovered(shown ? s : null, shown ? openingAt(s, e.target as Element, e) : null);
       }
       const s = sheetOf(t.picked.part);
       const r = s && roomOf(s, t.picked.room);

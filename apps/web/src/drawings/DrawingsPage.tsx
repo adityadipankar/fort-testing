@@ -437,7 +437,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const onToolsDrawn = tools.onDraw;
   // Rooms, doors, windows and gaps are drawn right on the sheet with its tools (Aditya, 2026-12-25).
   const changePlanOf = (id: string, plan: FloorPlan) => (update((d) => (d.parts.some((p) => p.id === id) ? withPlanOfPart(d, d.parts.find((p) => p.id === id)!, plan) : d)), setDropped(docNow.current));
-  const openings = useSheetOpenings({ placing, tracing, canEdit: canEdit && !cropper.cropping, tool: tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" ? tools.tool : null, onPickSheet: pickSheet, onChange: changePlanOf });
+  const openings = useSheetOpenings({ placing, tracing, canEdit: canEdit && !cropper.cropping, tool: tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" ? tools.tool : null, onPickSheet: pickSheet, onChange: changePlanOf, onEditTrace: (id) => { const part = doc?.parts.find((p) => p.id === id); if (part) startTrace(part); } });
   const onOpeningsDrawn = openings.onDraw;
   const rooms = useSheetRooms({ placing, tracing, canEdit: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onPickSheet: pickSheet, onChange: changePlanOf, onDone: () => tools.choose("select"), peek: openings.peek ?? tools.peek, cut: openings.cut });
   const onRoomsDrawn = rooms.onDraw;
