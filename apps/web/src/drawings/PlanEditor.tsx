@@ -594,12 +594,8 @@ export function PlanEditor({
       if (marking !== "room" && openings.letGo()) return true;
       if (corner !== null) return setCorner(null), true;
       if (marking !== "room") return mark("room"), true;
-      if (drawn) return startOver("none"), true;
-      // Hand draw with no corner yet: back to the choice.
-      if (drawing && !room.length) return startOver("none"), true;
-      // The outline stays, and can go on later. One corner by itself is nothing yet.
-      if (drawing && walled) return setDrawing(false), true;
-      if (looking || (!walled && room.length)) return startOver("none"), true;
+      // Esc calls the whole trace off, back to Auto draw or Hand draw; Undo brings it back (Aditya, 2026-12-25).
+      if (drawn || drawing || looking || room.length) return startOver("none"), true;
       return false;
     }
     return picked.length > 0 && (setPicked(picked.slice(0, -1)), true);

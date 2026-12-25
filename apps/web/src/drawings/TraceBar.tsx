@@ -142,13 +142,10 @@ export function TraceBar({
       )}
       {!part && (
         <>
-          <ToolButton icon="tidy" text="Auto draw" on={now.way === "auto" && marking === "room"} disabled={busy || now.looking} title="Let Rigg draw the room again" onClick={onAuto} />
-          <ToolButton icon="polygon" text="Hand draw" on={now.way === "hand" && marking === "room" && !now.rooms} disabled={busy || now.looking} title={now.rooms || now.way === "auto" ? "Click the corners yourself" : now.open ? "Go on from the last corner (R)" : "Change the outline (R)"} onClick={onHand} />
+          {/* Once Auto draw or Hand draw is picked, only Door, Window, Gap and Done (Aditya, 2026-12-25); Undo steps back. */}
           {ADDS.map((m) => (
             <ToolButton key={m.id} icon={m.icon} text={m.label} on={marking === m.id} disabled={!ready || !!now.rooms} title={!ready || now.rooms ? "Draw a wall first" : marking === m.id ? "Back to the corners (Esc)" : m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
           ))}
-          <ToolSep />
-          <ToolButton icon="trash" text="Clear" disabled={busy || now.looking} title="Take the whole trace away, back to Auto draw or Hand draw (⌫)" onClick={onClear} />
         </>
       )}
       <ToolSep />
