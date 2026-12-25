@@ -45,6 +45,8 @@ interface Cropping {
   part: string;
   crop: Crop;
   view: CropView;
+  /** Afterwards the kept part goes to the middle of the sheet at the size a room lands at: a picture just dropped (Aditya, 2026-12-25). */
+  land?: boolean;
 }
 /** Nearer to the edge of the drawing's space than this, a pull zooms out. */
 const EDGE_PX = 24;
@@ -71,7 +73,8 @@ export function usePlanCrop({
   /** The part whose sheet is picked. */
   selected: string | undefined;
   canEdit: boolean;
-  onPlace: (part: PackagePart, next: Placing) => void;
+  /** With `land`, the plan is to be laid out afresh in the middle of the sheet. */
+  onPlace: (part: PackagePart, next: Placing, land?: boolean) => void;
   onLock: (part: string, locked: boolean) => void;
   /** Delete was pressed with the drawing picked: it goes, its sheet stays. */
   onRemove: (part: PackagePart) => void;
@@ -130,15 +133,16 @@ export function usePlanCrop({
     step();
   };
 
-  const start = (part: string) => {
+  const start = (part: string, land = false) => {
     const s = canEdit ? sheetOf(part) : null;
     // A traced plan has no page to crop: it is the room.
-    if (!s?.plan.unlocked || isClean(s.plan)) return;
+    if (!s?.plan.unlocked || isClean(s.plan)) return false;
     setDevice(null);
     hold(part);
     // An odd shape is changed corner by corner.
-    if (s.plan.cropShape) return onShape(s.part);
-    setCropping({ part, crop: s.plan.crop, view: viewOf(s.plan.crop, s.space) });
+    if (s.plan.cropShape) return onShape(s.part), true;
+    setCropping({ part, crop: s.plan.crop, view: viewOf(s.plan.crop, s.space), ...(land ? { land } : {}) });
+    return true;
   };
   const finish = (keep: boolean) => {
     pull.current = null;
@@ -146,7 +150,7 @@ export function usePlanCrop({
     if (!cropping) return;
     setCropping(null);
     const s = sheetOf(cropping.part);
-    if (keep && s && JSON.stringify(cropping.crop) !== JSON.stringify(s.plan.crop)) onPlace(s.part, { plan: { ...s.plan, crop: cropping.crop }, design: s.design });
+    if (keep && s && JSON.stringify(cropping.crop) !== JSON.stringify(s.plan.crop)) onPlace(s.part, { plan: { ...s.plan, crop: cropping.crop }, design: s.design }, cropping.land);
   };
   const wholePage = () => {
     const s = cropping && sheetOf(cropping.part);
@@ -158,12 +162,21 @@ export function usePlanCrop({
   // ── The toolbar above it ────────────────────────────────────────────────
   const putBar = useRef(() => {});
   putBar.current = () => {
-    const s = canEdit && !cropping && held && held === selected ? sheetOf(held) : null;
+    const s = canEdit && held && held === selected && (!cropping || cropping.part === held) ? sheetOf(held) : null;
     const b = s && drawingBox(s);
     // Out of the way while the drawing is moved, resized or turned.
     const busy = s && svgOf(s.part.id)?.matches(".moving, .spinning");
     let next: PlanBarAt | null = null;
-    if (s?.part.plan && b && !busy) {
+    if (s && b && cropping) {
+      // "Crop to this" just above the frame, or under it, as the sheet allows (Aditya, 2026-12-25).
+      const { at } = whole(s, cropping.view);
+      const c = cropping.crop;
+      const kept = { x: at.x + c.x * at.perUnit, y: at.y + c.y * at.perUnit, width: c.width * at.perUnit, height: c.height * at.perUnit };
+      const [left, right] = [Math.max(0, kept.x), Math.min(s.space.width, kept.x + kept.width)];
+      const [top, bottom] = [Math.max(0, kept.y), Math.min(s.space.height, kept.y + kept.height)];
+      const hint = cropping.land ? "Drag the edges or corners around what you need. Esc keeps the whole picture." : "Drag the edges or corners. Esc puts it back.";
+      next = { part: s.part.id, buttons: [{ tool: "cropDone", label: "Crop to this", title: "Keep what is inside the frame (Enter)", main: true }], hint, room: { x: b.left + left * b.px, y: b.top + top * b.px, width: (right - left) * b.px, bottom: b.top + bottom * b.px }, sheet: { x: b.left, y: b.top, width: s.space.width * b.px, height: s.space.height * b.px } };
+    } else if (s?.part.plan && b && !busy) {
       const f = frameBox(s.frame);
       // As much of it as can be seen.
       const [left, right] = [Math.max(0, f.x), Math.min(s.space.width, f.x + f.width)];
@@ -321,10 +334,10 @@ export function usePlanCrop({
     const to = s && p && pageAt(s, view, p.x, p.y);
     if (!p || !c || !s || !to) return;
     const [dx, dy] = [to.x - p.from.x, to.y - p.from.y];
-    if (p.side !== "slide") return setCropping({ part: c.part, view, crop: pullCrop(p.was, p.side, dx, dy, s.plan) });
+    if (p.side !== "slide") return setCropping({ ...c, view, crop: pullCrop(p.was, p.side, dx, dy, s.plan) });
     // What was taken hold of stays under the pointer, and the view goes along with the crop.
     const crop = moveCrop(c.crop, -dx, -dy, s.plan);
-    setCropping({ part: c.part, crop, view: { ...view, x: view.x + crop.x - c.crop.x, y: view.y + crop.y - c.crop.y } });
+    setCropping({ ...c, crop, view: { ...view, x: view.x + crop.x - c.crop.x, y: view.y + crop.y - c.crop.y } });
   };
   /** Held at the edge of the sheet's space, there is more of the page to come into view. */
   const zoomOut = () => {

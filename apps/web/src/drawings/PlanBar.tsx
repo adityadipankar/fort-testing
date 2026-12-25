@@ -3,7 +3,7 @@ import { ToolButton, Toolbar } from "../ui/Toolbar";
 import type { PlanTool } from "./PlanEditor";
 
 /** What a button opens: one of the plan's tools, or the whole plan to pick another room from. */
-export type BarTool = Exclude<PlanTool, "select"> | "rooms" | "clean" | "door" | "window";
+export type BarTool = Exclude<PlanTool, "select"> | "rooms" | "clean" | "door" | "window" | "cropDone";
 export interface BarButton {
   tool: BarTool;
   label: string;
@@ -19,11 +19,11 @@ export interface PlanBarAt {
   buttons: BarButton[];
   /** What was found in the room's walls, under the buttons. */
   hint?: string;
-  room: { x: number; y: number; width: number };
-  sheet: { x: number; y: number; width: number };
+  room: { x: number; y: number; width: number; /** Its bottom, when the bar can go under it instead. */ bottom?: number };
+  sheet: { x: number; y: number; width: number; height?: number };
 }
 
-const ICONS = { crop: "crop", trace: "pen", scale: "ruler", clean: "broom", rooms: "rooms", door: "door", window: "window" } as const;
+const ICONS = { crop: "crop", trace: "pen", scale: "ruler", clean: "broom", rooms: "rooms", door: "door", window: "window", cropDone: "check" } as const;
 /** How far it is from the room, past the length written along its wall. */
 const OFF = 22;
 /** From the room's top edge, where the sheet has no space above it. */
@@ -55,12 +55,14 @@ export function foundHint(rooms: readonly { openings?: readonly { kind: "door" |
   return parts.length ? `${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} marked` : "";
 }
 
-/** Over the middle of the room, or just inside its top edge where the sheet ends. */
+/** Over the middle of the room, else under it when it may go there, or just inside its top edge where the sheet ends. */
 export function barPlace({ room, sheet }: Pick<PlanBarAt, "room" | "sheet">, box: { w: number; h: number }): { left: number; top: number } {
   const above = room.y - OFF - box.h;
+  const below = room.bottom !== undefined ? room.bottom + OFF : undefined;
+  const fits = below !== undefined && sheet.height !== undefined && below + box.h <= sheet.y + sheet.height - 1;
   return {
     left: Math.min(Math.max(room.x + room.width / 2 - box.w / 2, sheet.x + 1), Math.max(sheet.x + 1, sheet.x + sheet.width - box.w - 1)),
-    top: above >= sheet.y + 1 ? above : room.y + INSIDE,
+    top: above >= sheet.y + 1 ? above : fits ? below : room.y + INSIDE,
   };
 }
 
@@ -80,7 +82,7 @@ export function PlanBar({ at, onTool, onScroll }: { at: PlanBarAt; onTool: (tool
   if (!at.buttons.length) return null;
   return (
     <div className="fp-bar-layer">
-      <Toolbar ref={ref} over label="Selected room" hint={at.hint || undefined} style={barPlace(at, box)} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
+      <Toolbar ref={ref} over label={at.buttons.some((b) => b.tool === "cropDone") ? "Crop" : "Selected room"} hint={at.hint || undefined} style={barPlace(at, box)} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
         {at.buttons.map((b) => (
           <ToolButton key={b.tool} data-tool={b.tool} icon={ICONS[b.tool]} text={b.label} title={b.title} className={b.main ? "main" : undefined} disabled={b.disabled} onClick={() => onTool(b.tool)} />
         ))}

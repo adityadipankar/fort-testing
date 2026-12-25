@@ -64,6 +64,7 @@ const SCAN_SHAPES = 150;
 export const MAX_SVG_BYTES = 12 * 1024 * 1024;
 
 export const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+export const isPicture = (file: File) => PICTURES.includes(file.type);
 export async function openPlanFile(file: File): Promise<PlanFile> {
   if (isPdf(file)) return openPdf(file);
   if (/\.(dwg|dxf)$/i.test(file.name)) return openCad(file);
