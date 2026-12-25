@@ -401,7 +401,13 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   };
   /** The kept part of a plan in the middle of its sheet, as big as a room lands (Aditya, 2026-12-25): a picture once it is cropped. */
   const landed = (part: PackagePart, plan: FloorPlan) => (content && doc ? landPlan(plan, planSheet(plan, part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor"), doc.unit) : plan);
-  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace: (part, next, land) => onPlace(part, land ? { ...next, plan: landed(part, next.plan) } : next), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false), messy });
+  /** A plan cropped on its sheet keeps its scale and place there: one that was only fitted so far is pinned where it is first. */
+  const cropped = (part: PackagePart, plan: FloorPlan) => {
+    const was = doc && planOfPart(doc, part);
+    if (plan.sheet || !was || !content) return plan;
+    return { ...plan, sheet: planInPlace(was, planSheet(was, part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor")) };
+  };
+  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace: (part, next, land) => onPlace(part, { ...next, plan: land ? landed(part, next.plan) : cropped(part, next.plan) }), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false), messy });
   const openings = useSheetOpenings({ placing, held: cropper.held, canEdit: canEdit && !cropper.cropping, onPickSheet: pickSheet, onChange: (id, plan) => (update((d) => (d.parts.some((p) => p.id === id) ? withPlanOfPart(d, d.parts.find((p) => p.id === id)!, plan) : d)), setDropped(docNow.current)) });
   const onOpeningsDrawn = openings.onDraw;
   const planTool = (part: PackagePart, tool: BarTool) => tool === "cropDone" ? cropper.finish(true) : tool === "door" || tool === "window" ? openings.add(part.id, tool) : tool === "clean" ? void cleanUp(part) : tool === "rooms" ? editPlan(part, undefined, "select", true) : tool === "crop" && (!part.plan?.page || part.plan.picture) ? cropper.start(part.id) : part.plan?.page ? workOn(part, tool) : editPlan(part, tool === "scale" ? "scale" : "room");
