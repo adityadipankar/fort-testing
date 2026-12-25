@@ -8,7 +8,7 @@ import { areaWalls, isDisplay, objectSurface, setObjectSurface, usualHeight } fr
 import { deviceSize, rackSize, type DeviceSize } from "./sizes";
 import type { FloorPlan } from "./drawingPackage";
 import type { ElevationOpening } from "./elevations";
-import { openingsOnWalls } from "./planOpenings";
+import { hasWalls, isOpen, openingsOnWalls, windingOf } from "./planOpenings";
 
 /**
  * Devices on a room's floor plan (Aditya, 2026-12-24): dragged onto it, drawn
@@ -68,12 +68,12 @@ const deg = (rad: number) => (rad * 180) / Math.PI;
 const turnOf = (out: Point) => (deg(Math.atan2(out.y, out.x)) + 90 + 360) % 360;
 
 /** The room's walls. Undefined until it is outlined. */
-export function planRoom(plan: Pick<FloorPlan, "room">): PlanRoom | undefined {
+export function planRoom(plan: Pick<FloorPlan, "room"> & Partial<Pick<FloorPlan, "walls">>): PlanRoom | undefined {
   const { room } = plan;
-  if (room.length < 3) return undefined;
-  const pairs = room.map((a, i) => ({ a, b: room[(i + 1) % room.length]! })).filter(({ a, b }) => Math.hypot(b.x - a.x, b.y - a.y) > 1e-6);
+  if (!hasWalls(plan)) return undefined;
+  const pairs = room.map((a, i) => ({ a, b: room[(i + 1) % room.length]! })).filter(({ a, b }, i) => plan.walls?.[i] !== 0 && Math.hypot(b.x - a.x, b.y - a.y) > 1e-6);
   // Which way round it was drawn.
-  const clockwise = pairs.reduce((sum, { a, b }) => sum + (a.x * b.y - b.x * a.y), 0) > 0;
+  const clockwise = windingOf(room) > 0;
   const unit = ({ a, b }: { a: Point; b: Point }) => {
     const l = Math.hypot(b.x - a.x, b.y - a.y);
     return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
@@ -151,7 +151,7 @@ export function unitOf(key: string): { id: string; unit: number } {
 }
 const UNITS_MOST = 200;
 
-type Drawn = Pick<FloorPlan, "room" | "mmPerUnit" | "front" | "placed"> & Partial<Pick<FloorPlan, "unscaled">>;
+type Drawn = Pick<FloorPlan, "room" | "mmPerUnit" | "front" | "placed"> & Partial<Pick<FloorPlan, "unscaled" | "walls">>;
 type Place = { wall?: WallSide; alongWallMm?: number };
 
 const placeOf = (o: DeviceObject, unit: number): Place => (unit === 1 ? { wall: o.wall, alongWallMm: o.alongWallMm } : (o.moreUnits?.[unit - 2] ?? {}));
@@ -284,7 +284,7 @@ const withSpot = (plan: FloorPlan, key: string, spot: PlanSpot | undefined): Flo
 const setUnit = (design: RoomDesign, id: string, unit: number, place: Place): RoomDesign => ({ ...design, objects: design.objects.map((o) => (o.id === id ? withUnitPlace(o, unit, place) : o)) });
 
 /** Where a device dragged to a spot lands: against the wall it is near, else right there. `reach` is how near, in the plan's units. */
-export function landing(plan: Pick<FloorPlan, "room" | "mmPerUnit"> & Partial<Pick<FloorPlan, "moreRooms">>, size: DeviceSize, to: PlanSpot, reach: number): PlanSpot & { edge?: Edge } {
+export function landing(plan: Pick<FloorPlan, "room" | "mmPerUnit"> & Partial<Pick<FloorPlan, "moreRooms" | "walls">>, size: DeviceSize, to: PlanSpot, reach: number): PlanSpot & { edge?: Edge } {
   const room = planRoom(plan);
   // Another room on the same drawing holds a device too, but its walls aren't ones that have an elevation.
   const others = (plan.moreRooms ?? []).flatMap((r) => planRoom(r)?.edges ?? []);
@@ -316,7 +316,9 @@ function hangs(design: RoomDesign, o: DeviceObject, product: Product | undefined
 function planLengths(plan: Drawn): Partial<Record<WallSide, number>> {
   const room = planRoom(plan);
   if (!room || plan.front === undefined || plan.unscaled) return {};
-  return Object.fromEntries(PLAN_WAYS.map(({ id }) => [sideAt(id, plan.front!), Math.round((room.ways[id].to - room.ways[id].from) * plan.mmPerUnit)]));
+  // An open outline tells only of the sides it has walls on.
+  const told = PLAN_WAYS.filter(({ id }) => !isOpen(plan) || room.edges.some((e) => e.way === id));
+  return Object.fromEntries(told.map(({ id }) => [sideAt(id, plan.front!), Math.round((room.ways[id].to - room.ways[id].from) * plan.mmPerUnit)]));
 }
 
 /** The flowmap with the plan's wall lengths, where nobody has given another: not set, or as an earlier plan had them. */

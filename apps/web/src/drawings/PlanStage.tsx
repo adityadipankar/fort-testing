@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { alongWall, areaOf, formatLength, gridStepMm, inOutline, onWall, roomMiddle, wallLine, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
-import { outerCorners, cleanRoom, planOutside, planPart, swing, wallThick, type PlanFrame } from "@signal/report";
+import { cleanRoom, planOutside, planPart, swing, wallShapes, wallThick, type PlanFrame } from "@signal/report";
 import { resizeCursor } from "../ui/resizeCursor";
 import { Lens } from "./Lens";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
@@ -89,6 +89,8 @@ const GAP = 8;
 /** How wide the strip along the back of a wall is that it can be pulled by, and the thinnest it can be pulled to. */
 const BACK_PX = 18;
 const LEAST_WALL_PX = 2;
+/** The thinnest a wall shows while tracing (Aditya, 2026-12-25), so doors and windows can be seen in it. The sheet has it as it is. */
+const LEAST_SEEN_PX = 10;
 /** A wall shorter than this on the screen has no room for how thick it is. */
 const PILL_WALL_PX = 28;
 /** How big the box is that its thickness is typed in. */
@@ -116,6 +118,8 @@ export function Stage({
   cut,
   room,
   byHand,
+  open,
+  shape = room,
   looking,
   corner,
   onCorner,
@@ -150,7 +154,12 @@ export function Stage({
   /** The shape of a crop that isn't a rectangle. */
   cut?: Point[];
   room: Point[];
+  /** Each press adds a corner to it. */
   byHand: boolean;
+  /** While tracing: whether the outline is open, with no wall from its last corner back to its first. Its walls show from the first one on. */
+  open?: boolean;
+  /** The outline as its walls go by it, where that isn't the way it was drawn: a single wall can be on either side. */
+  shape?: Point[];
   looking: boolean;
   corner: number | null;
   onCorner: (i: number | null) => void;
@@ -163,8 +172,8 @@ export function Stage({
   children: ReactNode;
   /** `mmPerUnit` is a guess: no lengths by it. */
   unscaled?: boolean;
-  /** A finished outline, with its walls and what is in them: what a press on a door or window does, the lines `behind` each wall that its back catches on, and `told` when the scale is, so that a wall can say how thick it is. */
-  marks?: { mmPerUnit: number; pick: (opening: PlanOpening) => void; behind: number[][]; onThick: (wall: number, to: number) => void; told: boolean };
+  /** A finished outline, with its walls and what is in them: what a press on a door or window does, the lines `behind` each wall that its back catches on (for a single wall, then those on its other side), `onThick` for one that is pulled, `across` when that is to its other side, and `told` when the scale is, so that a wall can say how thick it is. */
+  marks?: { mmPerUnit: number; pick: (opening: PlanOpening) => void; behind: number[][]; onThick: (wall: number, to: number, across: boolean) => void; told: boolean };
   /** The room as it was traced, to measure on: it is shown in place of the page, and the ends land on its corners, its walls and the edges of its doors and windows (`spots`). */
   traced?: { plan: FloorPlan; spots: Point[] };
   /** Show only what the sheet will: nothing outside the crop, and what is around the rooms as faded as it is there. */
@@ -349,11 +358,13 @@ export function Stage({
   };
   const letGo = () => (setGuides([]), setLens(null), taps.reset());
   /** Pull the back of a wall: it catches on the lines the drawing has there. ⌘/Ctrl puts it anywhere. */
+  const [pulled, setPulled] = useState<number | null>(null);
   const pullBack = (i: number) => (e: ReactPointerEvent) => {
-    const line = wallLine(room, i);
+    const line = wallLine(shape, i);
     if (!marks || !line) return;
     const out = (p: Point) => (p.x - line.p.x) * line.out.x + (p.y - line.p.y) * line.out.y;
-    const was = wallThick({ walls: walls.all, mmPerUnit: marks.mmPerUnit }, i);
+    const was = wallThick(seenWalls!, i);
+    const lone = open && shape.length === 2;
     follow(
       e,
       (m, from) => {
@@ -361,16 +372,20 @@ export function Stage({
         const all = box.current!.getBoundingClientRect();
         const kept = (v: number, from: number, to: number) => Math.min(to - LEAST_WALL_PX, Math.max(from + LEAST_WALL_PX, v));
         const at = toPage({ clientX: kept(m.clientX, all.left, all.right), clientY: kept(m.clientY, all.top, all.bottom) });
-        const raw = Math.max(LEAST_WALL_PX / view!.k, was + out(at) - out(from));
-        const near = m.metaKey || m.ctrlKey ? undefined : [...(marks.behind[i] ?? [])].sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw))[0];
+        const by = was + out(at) - out(from);
+        // A single wall can go over to the other side of its line.
+        const across = !!lone && by < 0;
+        const raw = Math.max(LEAST_WALL_PX / view!.k, across ? -by : by);
+        const near = m.metaKey || m.ctrlKey ? undefined : [...(marks.behind[across ? 1 : i] ?? [])].sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw))[0];
         const caught = near !== undefined && Math.abs(near - raw) * view!.k <= SNAP_PX;
         const to = caught ? near : raw;
         taps.hold(caught ? [`back-${near}`] : []);
-        marks.onThick(i, to);
-        setLens({ at: onWall(line, alongWall(line, at), to), held: true });
+        marks.onThick(i, to, across);
+        setPulled(i);
+        setLens({ at: onWall(line, alongWall(line, at), across ? -to : to), held: true });
       },
-      undefined,
-      letGo,
+      (p) => byHand && addNext(p, { metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey }),
+      () => (setPulled(null), letGo()),
     );
   };
 
@@ -380,6 +395,12 @@ export function Stage({
   const wall: Draft | null = outlining && byHand && !looking && !!mmPerUnit && room.length > 0 && hover ? { kind: "polygon", points: room.map(toMm), cursor: toMm(hover) } : null;
   const typedWall = wall && typed ? applyTyped(wall, typed, unit) : null;
   const to: Point | null = typedWall ? { x: typedWall.cursor!.x / mm, y: typedWall.cursor!.y / mm } : hover;
+  const addNext = (p: Point, keys: Keys) => {
+    const s = next(p, keys);
+    if (s.closes) onClosed();
+    else onRoom([...room, s.point]);
+    letGo();
+  };
   const place = (p: Point) => {
     onRoom([...room, p]);
     setTyped(null);
@@ -391,7 +412,8 @@ export function Stage({
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as Element).closest?.("input, select")) return;
       const now = wall ? typeLength(typed, e, TYPED_LABELS.polygon.length) : undefined;
-      const enter = e.key === "Enter" && (typed ? to : room.length >= 3);
+      // While tracing, Enter is Done, and the outline stays as open as it is.
+      const enter = e.key === "Enter" && (typed ? to : open === undefined && room.length >= 3);
       if (now === undefined && !enter) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -470,19 +492,16 @@ export function Stage({
           if (corner !== null) return onCorner(null);
           if (!byHand) onInside(p);
           else if (typedWall && to) place(to);
-          else {
-            const s = next(p, keys);
-            if (s.closes) onClosed();
-            else onRoom([...room, s.point]);
-            letGo();
-          }
+          else addNext(p, keys);
         }
       },
     );
   };
   /** The wall's own thickness counts as on it, however small it is drawn. */
   const reach = () => ({ wall: Math.max(WALL_PX / view!.k, WALL_REACH_MM / mm), edge: EDGE_PX / view!.k });
-  const pullEdge = (end: "from" | "to") => (e: ReactPointerEvent) => follow(e, (m) => openings.pull(end, toPage(m), reach(), m.metaKey || m.ctrlKey));
+  /** The edge of an opening that is being pulled. */
+  const [edge, setEdge] = useState<"from" | "to" | null>(null);
+  const pullEdge = (end: "from" | "to") => (e: ReactPointerEvent) => follow(e, (m) => (setEdge(end), openings.pull(end, toPage(m), reach(), m.metaKey || m.ctrlKey)), undefined, () => setEdge(null));
   const resize = (side: CropSide) => (e: ReactPointerEvent) => {
     const was = crop;
     follow(e, (m, from) => {
@@ -531,10 +550,25 @@ export function Stage({
   ];
   const drawing = (step === "scale" && ends.length === 1) || (outlining && byHand && room.length > 0);
   const path = (pts: Point[]) => pts.map((p) => `${S(p).x},${S(p).y}`).join(" ");
+  /** The walls as they show while tracing: never so thin that what is in them can't be seen. The one that is pulled is as thick as it is. */
+  const seenWalls = marks && view ? { mmPerUnit: marks.mmPerUnit, walls: shape.map((_, i) => { const t = wallThick({ walls: walls.all, mmPerUnit: marks.mmPerUnit }, i); return t && (i === pulled ? t : Math.max(t, LEAST_SEEN_PX / view.k)); }) } : null;
   const back = walls.picked !== null && mmPerUnit ? wallBand({ room, walls: walls.all, mmPerUnit }, walls.picked) : null;
-  const outlined = outlining && room.length >= 3 && !byHand;
+  const outlined = outlining && (open === undefined ? room.length >= 3 && !byHand : room.length >= (open ? 2 : 3));
   /** Across the whole drawing area, so they show beyond the wall that lies on them, and turned with the page. */
-  const shell = view && outlined && marks && [room, outerCorners({ room, walls: walls.all, mmPerUnit: marks.mmPerUnit })].map((r) => `M${path(r).replace(/ /g, "L")}z`).join("");
+  const cutOut = openings.drawing ? [...openings.placed, openings.drawing] : openings.placed;
+  const shellOf = (all: (number | null)[]) => {
+    const { face, back, fill } = wallShapes({ room: shape, walls: all, mmPerUnit: marks!.mmPerUnit }, cutOut, S, view!.k);
+    return (
+      <>
+        <path className="fp-shell" fillRule="evenodd" d={fill} />
+        <path className="fp-shell-back" d={back} />
+        <path className="fp-shell-face" d={face} />
+      </>
+    );
+  };
+  const sideAt = (i: number) => open && i === room.length - 1;
+  // Where the drawing is seen closer: what is being put or pulled, whatever that is.
+  const spot = edge && openings.picked ? { at: openings.picked[edge], held: true } : marks && step === "openings" && openings.hover ? { at: openings.pointAt(openings.hover), held: true } : lens && (lens.held || (outlining && byHand)) ? lens : null;
   const guideLines = guides.map((l, i) => {
     const far = (size.w + size.h) / view!.k;
     const [a, b] = l.axis === "x" ? [S({ x: l.at, y: l.from - far }), S({ x: l.at, y: l.to + far })] : [S({ x: l.from - far, y: l.at }), S({ x: l.to + far, y: l.at })];
@@ -686,17 +720,18 @@ export function Stage({
             )}
             {step === "openings" && mmPerUnit && (
               <>
-                <OpeningMarks openings={openings} walls={walls} room={room} S={S} unitPx={view.k} mmPerUnit={mmPerUnit} unit={unscaled ? null : unit} onPick={(o, e) => !walls.on && !openings.first && follow(e, () => undefined, () => openings.pick(o.opening))} />
+                {marks && <g className="fp-trace">{shellOf(seenWalls!.walls)}</g>}
+                <OpeningMarks bare={!!marks} openings={openings} walls={seenWalls ? { ...walls, all: seenWalls.walls } : walls} room={shape} S={S} unitPx={view.k} mmPerUnit={mmPerUnit} unit={unscaled ? null : unit} onPick={(o, e) => !walls.on && !openings.first && follow(e, () => undefined, () => openings.pick(o.opening))} />
                 {openings.picked && !openings.first && (["from", "to"] as const).map((end) => <Knob key={end} at={S(openings.picked![end])} onPointerDown={pullEdge(end)} />)}
               </>
             )}
             {outlining && room.length > 0 && (
               <>
-                {shell && <path className="fp-shell" fillRule="evenodd" d={shell} />}
-                {outlined && marks && room.map((_, i) => {
-                  const band = wallBand({ room, walls: walls.all, mmPerUnit: marks.mmPerUnit }, i);
-                  const line = wallLine(room, i);
-                  if (!band || !line) return null;
+                {outlined && marks && <g className="fp-trace">{shellOf(seenWalls!.walls)}</g>}
+                {outlined && marks && shape.map((_, i) => {
+                  const band = wallBand({ room: shape, ...seenWalls! }, i);
+                  const line = wallLine(shape, i);
+                  if (!band || !line || sideAt(i)) return null;
                   const [a, b] = [S(band[3]), S(band[2])];
                   const out = swing(line.out, deg);
                   // Mostly beyond the wall: on its other side, the face is there to be pressed.
@@ -709,11 +744,12 @@ export function Stage({
                     </g>
                   );
                 })}
-                {outlined ? <polygon className="fp-room" points={path(room)} /> : <polyline className="fp-line" points={path(to ? [...room, to] : room)} />}
+                {outlined && !byHand && <polygon className={`fp-room${marks ? " floor" : ""}`} points={path(room)} />}
+                {(byHand || !outlined) && <polyline className="fp-line" points={path(!to ? room : outlined ? [room[room.length - 1]!, to] : [...room, to])} />}
                 {guideLines}
                 {!looking &&
                   room.map((p, i) => {
-                    if (!outlined && i === room.length - 1) return null;
+                    if ((open ?? !outlined) && i === room.length - 1) return null;
                     const [a, b] = [S(p), S(room[(i + 1) % room.length]!)];
                     // A small dot halfway shows that a wall can be pressed, where there is room for one.
                     const dot = Math.hypot(b.x - a.x, b.y - a.y) > 5 * NEAR_PX;
@@ -726,12 +762,12 @@ export function Stage({
                       </g>
                     );
                   })}
-                {step === "room" && marks && <OpeningMarks bare openings={openings} walls={walls} room={room} S={S} unitPx={view.k} mmPerUnit={marks.mmPerUnit} unit={null} onPick={(o, e) => follow(e, () => undefined, () => marks.pick(o.opening))} />}
+                {step === "room" && marks && <OpeningMarks bare openings={openings} walls={{ ...walls, all: seenWalls!.walls }} room={shape} S={S} unitPx={view.k} mmPerUnit={marks.mmPerUnit} unit={null} onPick={(o, e) => follow(e, () => undefined, () => marks.pick(o.opening))} />}
                 {room.map((p, i) => (
                   <Knob key={i} at={S(p)} on={i === corner} first={byHand && i === 0 && room.length >= 3} onPointerDown={dragCorner(i)} />
                 ))}
                 {typedWall && typed && to && <TypedBox draft={typedWall} typed={typed} v={{ scale: view.k / mm, tx: S(to).x - to.x * view.k, ty: S(to).y - to.y * view.k }} />}
-                {mmPerUnit && <Lengths room={outlined || !to ? room : [...room, to]} open={!outlined} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}
+                {mmPerUnit && <Lengths room={byHand && to ? [...room, to] : room} open={open ?? !outlined} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}
               </>
             )}
           </svg>
@@ -741,16 +777,16 @@ export function Stage({
               {children}
             </LengthBox>
           )}
-          {marks?.told && (outlined || step === "openings") && !lens && room.map((_, i) => (
-            <WallPill key={i} room={room} wall={i} thick={wallThick({ walls: walls.all, mmPerUnit: marks.mmPerUnit }, i)} size={size} S={S} k={view.k} deg={deg} text={(t) => formatLength(t * marks.mmPerUnit, unit)} editing={walls.picked === i} onEdit={(on) => walls.pick(on ? i : null)}>
+          {marks?.told && (outlined || step === "openings") && !spot?.held && shape.map((_, i) => !sideAt(i) && (
+            <WallPill key={i} still={byHand} room={shape} wall={i} thick={wallThick({ walls: walls.all, mmPerUnit: marks.mmPerUnit }, i)} size={size} S={S} k={view.k} deg={deg} text={(t) => formatLength(t * marks.mmPerUnit, unit)} editing={walls.picked === i} onEdit={(on) => walls.pick(on ? i : null)}>
               {children}
             </WallPill>
           ))}
-          {lens && (lens.held || (outlining && byHand)) && (
-            <Lens at={S(lens.at)} size={size} src={page.url} image={{ x: view.x, y: view.y, width: page.width * view.k, height: page.height * view.k, deg }}>
-              {shell && <path className="fp-shell" fillRule="evenodd" d={shell} />}
-              {outlined ? <polygon className="fp-lens-line" points={path(room)} /> : <polyline className="fp-lens-line" points={path([...room, lens.at])} />}
-              {!lens.held && <path className="fp-lens-line" d={`M${S(lens.at).x - 3} ${S(lens.at).y}h6M${S(lens.at).x} ${S(lens.at).y - 3}v6`} />}
+          {spot && (
+            <Lens at={S(spot.at)} size={size} src={page.url} image={{ x: view.x, y: view.y, width: page.width * view.k, height: page.height * view.k, deg }}>
+              {marks ? shellOf(walls.all) : !byHand && <polygon className="fp-lens-line" points={path(room)} />}
+              {byHand && room.length > 0 && <polyline className="fp-lens-line" points={path([room[room.length - 1]!, spot.at])} />}
+              {(!lens || !lens.held || spot !== lens) && <path className="fp-lens-line" d={`M${S(spot.at).x - 3} ${S(spot.at).y}h6M${S(spot.at).x} ${S(spot.at).y - 3}v6`} />}
             </Lens>
           )}
           {step === "scale" && ends.length === 2 && (
@@ -761,7 +797,7 @@ export function Stage({
         </>
       )}
       {view && step === "lines" && offers?.rooms.map((r, i) => <RoomButton key={i} wide={sideways(r, middles[i]!) * view.k > ROOM_BTN_PX} at={S(middles[i]!)} on={offers.picked.includes(i)} onHover={(on) => setHoverRoom(on ? i : null)} onClick={() => (lines.letGo(), offers.pick(i))} />)}
-      {view && above && above.over.length > 0 && <Above over={above.over.map(S)} by={above.bar ? 6 * GAP : 2 * GAP} size={size} bar={above.bar}>{above.children}</Above>}
+      {view && above && above.over.length > 0 && <Above over={above.over.map(S)} by={above.bar ? 6 * GAP : 2 * GAP} size={size} stage={above.bar ? box.current : null}>{above.children}</Above>}
       {desk && createPortal(tools, desk)}
       {looking && (
         <div className="fp-looking">
@@ -812,25 +848,37 @@ function RoomButton({ wide, at, on, onHover, onClick }: { wide: boolean; at: Poi
   );
 }
 
-/** Right above what it is about, or just inside its top when that is at the edge of the sheet. */
-function Above({ over, by, size, bar, children }: { bar?: boolean; over: Point[]; /** How far above it: clear of what is written there. */ by: number; size: { w: number; h: number }; children: ReactNode }) {
+/**
+ * Right above what it is about, or just inside its top when that is at the edge
+ * of the sheet. A toolbar may go out over the sheet's edge, as far as the screen
+ * has room: the walls under it have to be reached for their doors and windows.
+ */
+function Above({ over, by, size, stage, children }: { /** A toolbar's own, as the stage cuts off what is beyond it. */ stage?: Element | null; over: Point[]; /** How far above it: clear of what is written there. */ by: number; size: { w: number; h: number }; children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  /** Room over the stage, up to the top of the desk. */
+  const [out, setOut] = useState(0);
   useLayoutEffect(() => {
     const [w, h] = [el.current!.offsetWidth, el.current!.offsetHeight];
     if (w !== box.w || h !== box.h) setBox({ w, h });
   });
+  useLayoutEffect(() => {
+    const desk = stage?.closest(".fp-desk");
+    setOut(stage && desk ? Math.max(0, stage.getBoundingClientRect().top - desk.getBoundingClientRect().top) : 0);
+  }, [stage, size.w, size.h]);
   const [xs, ys] = [over.map((p) => p.x), over.map((p) => p.y)];
-  const keep = (v: number, most: number) => Math.min(Math.max(v, GAP), Math.max(GAP, most - GAP));
-  return (
-    <div ref={el} className={`fp-above${bar ? " bar" : ""}`} style={{ left: keep((Math.min(...xs) + Math.max(...xs) - box.w) / 2, size.w - box.w), top: keep(Math.min(...ys) - box.h - by, size.h - box.h) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+  const keep = (v: number, most: number, least = GAP) => Math.min(Math.max(v, least), Math.max(least, most - GAP));
+  const top = Math.min(...ys) - box.h - by;
+  const it = (
+    <div ref={el} className={`fp-above${stage ? " bar" : ""}`} style={{ left: keep((Math.min(...xs) + Math.max(...xs) - box.w) / 2, size.w - box.w), top: keep(top, size.h - box.h, top >= GAP - out ? GAP - out : GAP) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       {children}
     </div>
   );
+  return stage?.parentElement ? createPortal(it, stage.parentElement) : it;
 }
 
 /** How thick a wall is, in a small pill beyond its back (Aditya, 2026-12-25). Pressed, it opens into the box to type it in (`children`). */
-function WallPill({ room, wall, thick, size, S, k, deg, text, editing, onEdit, children }: { room: Point[]; wall: number; thick: number; size: { w: number; h: number }; S: (p: Point) => Point; k: number; deg: number; text: (units: number) => string; editing: boolean; onEdit: (on: boolean) => void; children: ReactNode }) {
+function WallPill({ still: idle, room, wall, thick, size, S, k, deg, text, editing, onEdit, children }: { /** Not to be pressed: the outline is being drawn. */ still?: boolean; room: Point[]; wall: number; thick: number; size: { w: number; h: number }; S: (p: Point) => Point; k: number; deg: number; text: (units: number) => string; editing: boolean; onEdit: (on: boolean) => void; children: ReactNode }) {
   const line = wallLine(room, wall);
   if (!line || line.long * k < PILL_WALL_PX) return null;
   const label = text(thick);
@@ -845,7 +893,7 @@ function WallPill({ room, wall, thick, size, S, k, deg, text, editing, onEdit, c
   const still = { onPointerDown: (e: ReactPointerEvent) => e.stopPropagation(), onDoubleClick: (e: { stopPropagation: () => void }) => e.stopPropagation() };
   if (!editing)
     return (
-      <button type="button" className="fp-pill" style={style} title="How thick this wall is. Click to type it" {...still} onClick={() => onEdit(true)}>
+      <button type="button" className={`fp-pill${idle ? " idle" : ""}`} style={style} title="How thick this wall is. Click to type it" {...still} onClick={() => onEdit(true)}>
         {label}
       </button>
     );

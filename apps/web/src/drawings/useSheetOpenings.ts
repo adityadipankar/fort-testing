@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { alongWall, nearestWall, onWall, openingsOnWalls, wallLine, type FloorPlan, type OpeningOnWall, type PlanOpening, type Point } from "@signal/core";
+import { alongWall, hasWalls, nearestWall, onWall, openingsOnWalls, wallLine, type FloorPlan, type OpeningOnWall, type PlanOpening, type Point } from "@signal/core";
 import { openingShape, paperToPlan, planToPaper, wallThick, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
@@ -81,7 +81,7 @@ export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet
   const roomOf = (s: Sheet, at: RoomAt) => roomsOf(s.plan)[at];
   const onWallOf = (s: Sheet, at: RoomAt, o: PlanOpening): OpeningOnWall | undefined => {
     const r = roomOf(s, at);
-    return r && openingsOnWalls({ room: r.room, openings: [o], mmPerUnit: s.plan.mmPerUnit })[0];
+    return r && openingsOnWalls({ room: r.room, walls: r.walls, openings: [o], mmPerUnit: s.plan.mmPerUnit })[0];
   };
   const pickedOn = (p: PickedOpening | null) => {
     if (!p || !canEdit) return null;
@@ -143,7 +143,7 @@ export function useSheetOpenings({ placing, held, canEdit, onChange, onPickSheet
     let best: (Spot & { far: number }) | null = null;
     roomsOf(s.plan).forEach((r, at) => {
       if (room !== undefined && at !== room) return;
-      const near = r.room.length >= 3 ? nearestWall(r.room, p) : null;
+      const near = hasWalls(r) ? nearestWall(r.room, p, r.walls) : null;
       if (near && (!best || near.far < best.far)) best = { room: at, ...near };
     });
     const reach = REACH_MM / s.plan.mmPerUnit;

@@ -1,4 +1,4 @@
-import { formatLength, ON_WALL, openingsOnWalls, unitKey, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
+import { formatLength, hasWalls, isOpen, ON_WALL, openingsOnWalls, unitKey, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import type { ElevationFrame } from "./elevation";
 import { outerCorners, paperToPlan, planToPaper, swing, type PlanFrame } from "./floorPlan";
@@ -81,7 +81,7 @@ export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDev
     const [cos, sin] = [Math.cos((d.angle * Math.PI) / 180), Math.sin((d.angle * Math.PI) / 180)];
     return { ...planToPaper(plan, f, { x: d.x + w * cos - h * sin, y: d.y + w * sin + h * cos }), ...guess, ...(d.size.typical && (e.x || e.y) ? { typical: true } : {}) };
   };
-  const inside = plan.room.length >= 3 ? plan.room : [];
+  const inside = hasWalls(plan) ? plan.room : [];
   const outside = inside.length ? outerCorners(plan) : [];
   const edges = inside.length ? openingsOnWalls(plan).flatMap((o) => [o.from, o.to]) : [];
   return {
@@ -91,7 +91,7 @@ export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDev
     ...(f.angle ? { angle: f.angle } : {}),
     ...(layer === "ceiling" ? { wall: layer } : {}),
     points: [...[...inside, ...edges, ...outside].map((p) => ({ at: planToPaper(plan, f, p), end: { x: p.x, y: p.y } })), ...placed.flatMap((d) => handles(d.key, spot, d.size.round))],
-    lines: [inside, outside].flatMap((ring) => ring.map((p, i) => ({ a: planToPaper(plan, f, p), b: planToPaper(plan, f, ring[(i + 1) % ring.length]!), end: free }))),
+    lines: [inside, outside].flatMap((ring) => (isOpen(plan) ? ring.slice(0, -1) : ring).map((p, i) => ({ a: planToPaper(plan, f, p), b: planToPaper(plan, f, ring[(i + 1) % ring.length]!), end: free }))),
   };
 }
 

@@ -117,7 +117,7 @@ export function keepWalls<T>(was: readonly Point[], now: readonly Point[], walls
   const near = (p: Point) => nearestWall(was, p);
   return now.map((_, wall) => {
     const line = wallLine(now, wall);
-    if (!line || was.length < 3) return undefined;
+    if (!line || was.length < 2) return undefined;
     const mid = near(onWall(line, line.long / 2));
     const along = mid && wallLine(was, mid.wall)!;
     const off = line.long * MOVED;

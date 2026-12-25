@@ -1,4 +1,4 @@
-import { DEFAULT_AROUND_FADE, DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
+import { DEFAULT_AROUND_FADE, DEFAULT_FADE, formatLength, hasWalls, type FloorPlan, type LengthUnit } from "@signal/core";
 import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
 import { isClean, planScales, roomSize } from "@signal/report";
@@ -83,7 +83,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
     );
   const clean = isClean(plan);
   // An architect's own lines have nothing to trace.
-  const drawnAs = plan.room.length >= 3 && !plan.moreRooms?.length && (clean || !isCad(plan.name)) && (
+  const drawnAs = hasWalls(plan) && !plan.moreRooms?.length && (clean || !isCad(plan.name)) && (
     <div className="seg fp-look" role="group" aria-label={`Draw the ${noun} as`}>
       <button type="button" className={clean ? "" : "on"} aria-pressed={!clean} title="The architect's drawing, in light gray" onClick={() => clean && onClean(false)}>
         Original

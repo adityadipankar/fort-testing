@@ -23,12 +23,25 @@ export interface Tracing {
   corner: boolean;
   openings: Pick<Openings, "picked" | "first" | "kind">;
   unscaled?: boolean;
+  /** The outline isn't closed. */
+  open?: boolean;
+  /** It goes on from its last corner. */
+  drawing?: boolean;
+  /** How many corners it has. */
+  corners?: number;
+  /** Rigg couldn't find the walls, so the corners are marked. */
+  notFound?: boolean;
 }
 
 /** What to do next, in one short line. */
-export function traceHint({ marking, doors, corner, openings, unscaled }: Tracing): string {
+export function traceHint({ marking, doors, corner, openings, unscaled, open, drawing, corners = 0, notFound }: Tracing): string {
   if (marking === "room") {
     if (corner) return "Drag the corner to move it.";
+    if (drawing) {
+      if (corners < 2) return `${notFound && !corners ? "Rigg couldn't find the walls. " : ""}Click each corner, then the first one again.`;
+      return corners < 3 ? "Click the next corner, or Done if this is all." : "Click the first corner to close the room, or Done to leave it open.";
+    }
+    if (open) return "Drag the corners and the walls' outer edges. Outline goes on from the last corner.";
     return `${doors ? `Rigg marked ${doors === 1 ? "a door" : `${doors} doors`}. ` : ""}Drag the corners and the walls' outer edges. Press Delete to start over.`;
   }
   const one = OPENING_KINDS.find((k) => k.id === openings.kind)!.label.toLowerCase();
@@ -38,15 +51,11 @@ export function traceHint({ marking, doors, corner, openings, unscaled }: Tracin
 
 /** How the room's corners get there, and how far that is. */
 export interface Starting {
-  /** What was picked. Null while Trace still asks. */
-  way: "auto" | "hand" | null;
+  /** Whether Rigg finds them. Null while Trace still asks. */
+  way: "auto" | null;
   /** What Rigg makes of the room. Null until it has looked. */
   look: RoomLook | null;
   looking: boolean;
-  /** Rigg couldn't find its walls, so its corners are marked. */
-  notFound: boolean;
-  /** How many corners are marked. */
-  corners: number;
 }
 
 const WHY: Record<RoomLook, string> = {
@@ -57,16 +66,12 @@ const WHY: Record<RoomLook, string> = {
 };
 
 /** Which way suits this room better and why, then what to do next. */
-export function startHint({ way, look, looking, notFound, corners }: Starting): { head?: string; text: string } {
+export function startHint({ way, look, looking }: Starting): { head?: string; text: string } {
   if (way === "auto") return { text: looking ? "Finding the walls…" : "Click inside your room." };
-  if (way === "hand") {
-    if (corners >= 3) return { text: "Click the first corner again to finish." };
-    return { head: notFound && !corners ? "Rigg couldn't find the walls" : undefined, text: "Click each corner, then the first one again." };
-  }
   return look ? { head: `Recommended: ${look === "clear" ? "Auto detect" : "Mark corners"}`, text: WHY[look] } : { text: "Looking at the room…" };
 }
 
-/** Trace starts with how the room's corners get there, and stays that until the room is outlined (Aditya, 2026-12-25). */
+/** Trace starts with how the room's corners get there (Aditya, 2026-12-25). */
 export function TraceStart({ now, onAuto, onMark }: { now: Starting; onAuto: () => void; onMark: () => void }) {
   const { way, look } = now;
   const { head, text } = startHint(now);
@@ -85,15 +90,18 @@ export function TraceStart({ now, onAuto, onMark }: { now: Starting; onAuto: () 
 }
 
 /**
- * Everything there is to do with an outlined room, right above it (Aditya,
- * 2026-12-25): what to mark, what can be done to the part that is picked, and
- * what to do next.
+ * Trace is one step (Aditya, 2026-12-25): the outline, windows, doors and gaps
+ * are all there from the start, in any order, and Done ends it at any point
+ * from the first wall on. Above that, what can be done to the part that is
+ * picked, and what to do next.
  */
 export function TraceBar({
   now,
   openings,
   unit,
   busy,
+  ready,
+  onOutline,
   onMark,
   onRemoveCorner,
   canRemoveCorner,
@@ -104,6 +112,9 @@ export function TraceBar({
   openings: Openings;
   unit: LengthUnit;
   busy: boolean;
+  /** There is a wall, for the rest to go in. */
+  ready: boolean;
+  onOutline: () => void;
   onMark: (to: Marking) => void;
   onRemoveCorner: () => void;
   canRemoveCorner: boolean;
@@ -124,7 +135,7 @@ export function TraceBar({
   return (
     <Toolbar over label="Trace" hint={traceHint(now)}>
       {part && back}
-      {part === "corner" && <ToolButton icon="trash" text="Remove corner" title={canRemoveCorner ? "Remove this corner (⌫)" : "A room needs three corners"} disabled={!canRemoveCorner} onClick={onRemoveCorner} />}
+      {part === "corner" && <ToolButton icon="trash" text="Remove corner" title={canRemoveCorner ? "Remove this corner (⌫)" : now.open ? "A wall needs two corners" : "A closed room needs three corners"} disabled={!canRemoveCorner} onClick={onRemoveCorner} />}
       {part === "opening" && picked && (
         <>
           <Select value={picked.opening.kind} aria-label="What this opening is" onChange={(e) => openings.become(e.target.value as OpeningKind)}>
@@ -142,13 +153,14 @@ export function TraceBar({
       )}
       {!part && (
         <>
+          <ToolButton icon="polygon" text="Outline" on={marking === "room" && (!!now.drawing || !now.open)} title={now.open ? "Go on from the last corner (R)" : "Change the outline (R)"} onClick={onOutline} />
           {ADDS.map((m) => (
-            <ToolButton key={m.id} icon={m.icon} text={m.label} on={marking === m.id} title={marking === m.id ? "Back to the corners (Esc)" : m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
+            <ToolButton key={m.id} icon={m.icon} text={m.label} on={marking === m.id} disabled={!ready} title={!ready ? "Draw a wall first" : marking === m.id ? "Back to the corners (Esc)" : m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
           ))}
         </>
       )}
       <ToolSep />
-      <button type="button" className="btn primary dock-cta" disabled={busy} title="Draw the clean room (Enter)" onClick={onDone}>
+      <button type="button" className="btn primary dock-cta" disabled={busy || !ready} title={ready ? "Draw the clean room (Enter)" : "Draw a wall first"} onClick={onDone}>
         Done
       </button>
     </Toolbar>

@@ -87,7 +87,7 @@ export function OnSheet({
     const onWheel = (e: WheelEvent) => {
       const at = e.target as Element;
       // The drawing pans by itself when zoomed in, and lists on the sheet scroll by themselves.
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || (at.closest(".fp-paper") && !at.closest(".fp-stage"))) return;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || (at.closest(".fp-paper") && !at.closest(".fp-stage, .fp-above.bar"))) return;
       win?.scrollBy({ top: e.deltaMode ? e.deltaY * LINE_PX : e.deltaY, behavior: "instant" });
       measure();
     };

@@ -455,6 +455,17 @@ export async function measureWalls(page: PlanPage, mmPerUnit: number | null, roo
   return room.map((_, i) => best[i] ?? usual);
 }
 
+/** The same for a single wall, which has no room to be on the outside of: it is on the side where the drawing shows it, `across` when that is the other one. */
+export async function measureLone(page: PlanPage, mmPerUnit: number | null, wall: Point[]): Promise<{ thick: number | null; across: boolean }> {
+  const long = Math.hypot(wall[1]!.x - wall[0]!.x, wall[1]!.y - wall[0]!.y);
+  for (const mm of mmPerUnit ? [mmPerUnit] : LIKELY_MM.map((size) => size / long)) {
+    // There and back, each with its own side.
+    const [here, there] = await wallsAt(page, mm, wall);
+    if (here || there) return { thick: here ?? there!, across: !here };
+  }
+  return { thick: mmPerUnit ? null : long * USUAL_WALL, across: false };
+}
+
 /** How far behind a wall's face its back may be, and how near each other two lines are one, of the room's longest side. */
 const [BEHIND, ONE_LINE] = [0.15, 0.003];
 

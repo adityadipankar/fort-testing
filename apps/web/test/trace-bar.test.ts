@@ -9,6 +9,14 @@ describe("the line under the tracing buttons", () => {
     expect(traceHint(now({ doors: 2 }))).toBe("Rigg marked 2 doors. Drag the corners and the walls' outer edges. Press Delete to start over.");
     expect(traceHint(now({ corner: true }))).toBe("Drag the corner to move it.");
   });
+  it("says while it is drawn that it can close or stay open", () => {
+    const drawn = (corners: number, to: Partial<Tracing> = {}) => traceHint(now({ open: true, drawing: true, corners, ...to }));
+    expect(drawn(0)).toBe("Click each corner, then the first one again.");
+    expect(drawn(0, { notFound: true })).toBe("Rigg couldn't find the walls. Click each corner, then the first one again.");
+    expect(drawn(2)).toBe("Click the next corner, or Done if this is all.");
+    expect(drawn(3)).toBe("Click the first corner to close the room, or Done to leave it open.");
+    expect(drawn(3, { drawing: false })).toBe("Drag the corners and the walls' outer edges. Outline goes on from the last corner.");
+  });
   it("tells which edge comes next, by what is marked", () => {
     const openings = { picked: undefined, first: null, kind: "door" as const };
     expect(traceHint(now({ marking: "door", openings }))).toBe("Click one edge of a door on a wall.");
@@ -16,7 +24,7 @@ describe("the line under the tracing buttons", () => {
   });
 });
 
-const start = (to: Partial<Starting> = {}): Starting => ({ way: null, look: null, looking: false, notFound: false, corners: 0, ...to });
+const start = (to: Partial<Starting> = {}): Starting => ({ way: null, look: null, looking: false, ...to });
 
 describe("the line under the two ways to start", () => {
   it("recommends one, and says why", () => {
@@ -28,9 +36,6 @@ describe("the line under the two ways to start", () => {
   it("then says what to do, for the one that is picked", () => {
     expect(startHint(start({ way: "auto", looking: true })).text).toBe("Finding the walls…");
     expect(startHint(start({ way: "auto", look: "several" })).text).toBe("Click inside your room.");
-    expect(startHint(start({ way: "hand" }))).toEqual({ head: undefined, text: "Click each corner, then the first one again." });
-    expect(startHint(start({ way: "hand", notFound: true })).head).toBe("Rigg couldn't find the walls");
-    expect(startHint(start({ way: "hand", notFound: true, corners: 3 }))).toEqual({ text: "Click the first corner again to finish." });
   });
 });
 

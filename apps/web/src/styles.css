@@ -2733,19 +2733,22 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-handle.nw, .fp-handle.se { cursor: nwse-resize; }
 .fp-handle.ne, .fp-handle.sw { cursor: nesw-resize; }
 /* The walls round the outline, as thick as the drawing shows them. */
-.fp-shell { fill: var(--border-canvas); fill-opacity: 0.3; stroke: var(--border-canvas); pointer-events: none; }
+.fp-shell { fill: var(--border-canvas); fill-opacity: 0.3; pointer-events: none; }
+.fp-shell-back, .fp-shell-face { fill: none; stroke: var(--border-canvas); pointer-events: none; }
+.fp-shell-face { stroke-width: 2; }
 /* The back of a wall, to be pulled. */
 .fp-back-line { stroke: var(--border-canvas); stroke-width: 3; opacity: 0; pointer-events: none; }
 .fp-back:hover .fp-back-line { opacity: 1; }
 .fp-pill, .fp-pill-box { position: absolute; transform: translate(-50%, -50%); }
 .fp-pill { padding: 0 var(--inset-xs); border: 1px solid var(--border-canvas); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--text-canvas); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); white-space: nowrap; cursor: var(--cursor-arrow); }
+.fp-pill.idle { pointer-events: none; }
 .fp-pill:hover { background: var(--bg-canvas); }
 .fp-pill-box { z-index: 1; border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--elevation-1); }
 /* The drawing seen closer, beside the pointer. */
 .fp-lens { position: absolute; overflow: hidden; border: 1px solid var(--border-canvas); border-radius: var(--radius-lg); background: var(--bg-page); box-shadow: var(--elevation-2); pointer-events: none; }
 .fp-lens img { position: absolute; max-width: none; }
 .fp-lens svg { position: absolute; inset: 0; }
-.fp-lens .fp-shell, .fp-lens-line { vector-effect: non-scaling-stroke; }
+.fp-lens .fp-shell-back, .fp-lens .fp-shell-face, .fp-lens-line { vector-effect: non-scaling-stroke; }
 .fp-lens-line { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; }
 .fp-walls { fill: none; stroke: var(--border-canvas); pointer-events: none; }
 .fp-wall-gone { stroke: var(--icon-warning); stroke-width: 5; }
@@ -2759,6 +2762,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-mark path { fill: none; stroke: currentColor; stroke-width: 2; pointer-events: none; }
 .fp-mark .fp-mark-in { fill: color-mix(in srgb, currentColor 32%, transparent); }
 .fp-mark-hit { fill: color-mix(in srgb, currentColor 32%, var(--bg-page)); stroke: transparent; stroke-width: 12; }
+/* The wall is cut there already: a gap is just that. */
+.fp-mark.gap .fp-mark-hit { fill: transparent; }
 .fp-mark.on path { stroke-width: 3; }
 .fp-mark .fp-len { fill: currentColor; }
 .fp-mark-tag { fill: currentColor; }
@@ -2770,6 +2775,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 /* Where the next corner is held: level or plumb with the last one, or in line with an earlier one. Dashed, so it tells apart from the wall it may lie along. */
 .fp-guide { stroke-dasharray: var(--space-2) var(--space-2); }
 .fp-room { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
+/* Its walls draw their own lines, with the doors and windows cut out. */
+.fp-room.floor { stroke: none; }
 .fp-len { fill: var(--border-canvas); stroke: var(--bg-page); stroke-width: 3; paint-order: stroke; font-family: var(--font-mono); font-size: var(--text-caption-size); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .fp-looking { position: absolute; top: var(--gap-md); left: 50%; transform: translateX(-50%); padding: var(--inset-sm) var(--inset-md); border-radius: var(--radius-md); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); }
 .fp-looks { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-lg); padding: var(--inset-md); }

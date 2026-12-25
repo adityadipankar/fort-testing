@@ -29,7 +29,8 @@ const LEAST_MM = 100;
  * 2026-12-24). An edge lands on what the drawing shows across the wall, and a
  * door takes its hinge and swing from the one drawn there.
  */
-export function useOpenings({ active, page, crop, mmPerUnit, room, stored }: { active: boolean; page: PlanPage | null; crop: Crop | null; mmPerUnit: number | null; room: Point[]; stored: PlanOpening[] }) {
+export function useOpenings({ active, page, crop, mmPerUnit, room, open, stored }: { active: boolean; page: PlanPage | null; crop: Crop | null; mmPerUnit: number | null; room: Point[]; /** Nothing goes in the way back from its last corner to its first. */ open?: boolean; stored: PlanOpening[] }) {
+  const sides = useMemo(() => (open ? room.map((_, i) => (i === room.length - 1 ? 0 : null)) : undefined), [open, room]);
   const [list, setList] = useState(stored);
   const [kind, setKind] = useState<OpeningKind>("window");
   const [picked, setPicked] = useState<number | null>(null);
@@ -41,7 +42,7 @@ export function useOpenings({ active, page, crop, mmPerUnit, room, stored }: { a
   const drawn = useRef<{ picture: PlanPicture; k: number } | null>(null);
   const [edges, setEdges] = useState<number[][]>([]);
   useEffect(() => {
-    if (!active || !page || !crop || !mmPerUnit || room.length < 3) return;
+    if (!active || !page || !crop || !mmPerUnit || room.length < 2) return;
     let on = true;
     drawn.current = null;
     setEdges([]);
@@ -53,7 +54,7 @@ export function useOpenings({ active, page, crop, mmPerUnit, room, stored }: { a
     return () => void (on = false);
   }, [active, page, crop, mmPerUnit, room]);
 
-  const placed = useMemo(() => (mmPerUnit ? openingsOnWalls({ room, openings: list, mmPerUnit }) : []), [room, list, mmPerUnit]);
+  const placed = useMemo(() => (mmPerUnit ? openingsOnWalls({ room, walls: sides, openings: list, mmPerUnit }) : []), [room, sides, list, mmPerUnit]);
   const least = LEAST_MM / (mmPerUnit ?? 1);
   const spotOn = (wall: number, at: Point, reach: Reach, free: boolean, but?: PlanOpening): WallSpot => {
     const line = wallLine(room, wall)!;
@@ -68,7 +69,7 @@ export function useOpenings({ active, page, crop, mmPerUnit, room, stored }: { a
   /** Where a press at `at` lands: the second edge stays on the first one's wall. */
   const spotAt = (at: Point, reach: Reach, free: boolean): WallSpot | null => {
     if (first) return spotOn(first.wall, at, reach, free);
-    const near = nearestWall(room, at);
+    const near = nearestWall(room, at, sides);
     return near && near.far <= reach.wall ? spotOn(near.wall, at, reach, free) : null;
   };
   /** Between two places on a wall, in the order the wall runs. */
@@ -142,7 +143,7 @@ export function useOpenings({ active, page, crop, mmPerUnit, room, stored }: { a
     first,
     hover,
     /** The one being marked, as it would be. */
-    drawing: first && hover && hover.wall === first.wall && Math.abs(hover.along - first.along) >= least && mmPerUnit ? openingsOnWalls({ room, mmPerUnit, openings: [between(kind, first, hover.along)] })[0] : undefined,
+    drawing: first && hover && hover.wall === first.wall && Math.abs(hover.along - first.along) >= least && mmPerUnit ? openingsOnWalls({ room, walls: sides, mmPerUnit, openings: [between(kind, first, hover.along)] })[0] : undefined,
     pointAt: (s: WallSpot) => onWall(wallLine(room, s.wall)!, s.along),
     move: (p: Point | null, reach: Reach, free: boolean) => setHover(p && spotAt(p, reach, free)),
     press,

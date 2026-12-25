@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { designLookup, formatRotation, landing, normaliseDeg, placeOnPlan, planOfPart, prunePlan, SHEET_SIZES, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type FloorPlan, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanLayer, type PlanSpot, type SnapGuide } from "@signal/core";
+import { designLookup, formatRotation, hasWalls, landing, normaliseDeg, placeOnPlan, planOfPart, prunePlan, SHEET_SIZES, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type FloorPlan, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanLayer, type PlanSpot, type SnapGuide } from "@signal/core";
 import { floorPlanSvg, paperToPlan, planOutline, planSheet, planToPaper, swing } from "@signal/report";
 import { palette, print } from "@signal/tokens";
 import { PX_PER_MM } from "../ui/PageView";
@@ -223,7 +223,7 @@ export function usePlanPlacing({
     if (!px) return { to, guides: [] };
     const mm = s.frame.perUnit / s.plan.mmPerUnit;
     const boxOf = (at: PlanSpot, size: DeviceSize) => turnedBox(planToPaper(s.plan, s.frame, at), size.widthMm * mm, size.depthMm * mm, at.angle + (s.frame.angle ?? 0));
-    const corners = s.plan.room.length >= 3 ? s.plan.room.map((p) => planToPaper(s.plan, s.frame, p)) : [];
+    const corners = hasWalls(s.plan) ? s.plan.room.map((p) => planToPaper(s.plan, s.frame, p)) : [];
     const [xs, ys] = [corners.map((p) => p.x), corners.map((p) => p.y)];
     const [left, top] = [Math.min(...xs), Math.min(...ys)];
     const others = [

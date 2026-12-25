@@ -10,7 +10,7 @@ import { useExitAnimation } from "../ui/useExitAnimation";
 const KNOWN_MS = 5000;
 
 const WORDS: Record<TipId, string> = {
-  trace_mark: "Mark the corners right inside the walls for best results. You can add doors, windows and wall gaps after drawing the basic shape.",
+  trace_mark: "Mark the corners right inside the walls for best results. You can add doors, windows and gaps at any time.",
   trace_found: "Drag the corners into place, and delete any you don't need. The room closes by itself.",
 };
 
