@@ -31,7 +31,7 @@ export interface PlanBarAt {
   sheet: { x: number; y: number; width: number; height?: number };
 }
 
-const ICONS = { crop: "crop", scale: "ruler", clean: "broom", rooms: "rooms", cropDone: "check", trace: "pen", editTrace: "pen", wall: "wall", door: "door", window: "window", gap: "wallGap", auto: "tidy", done: "check" } as const;
+const ICONS = { crop: "crop", scale: "ruler", clean: "broom", rooms: "rooms", cropDone: "check", trace: "pen", editTrace: "pencil", wall: "wall", door: "door", window: "window", gap: "wallGap", auto: "tidy", done: "check" } as const;
 /** How far it is from the room, past the length written along its wall. */
 const OFF = 8;
 /** From the room's top edge, where the sheet has no space above it. */
