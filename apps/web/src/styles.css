@@ -2687,8 +2687,10 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-offer.over { fill: color-mix(in srgb, var(--border-canvas) 18%, transparent); stroke-opacity: 1; }
 .fp-offer.on { fill: color-mix(in srgb, var(--border-canvas) 32%, transparent); stroke-width: 2.5; stroke-opacity: 1; }
 .btn.fp-use { position: absolute; transform: translate(-50%, -50%); cursor: var(--cursor-arrow); white-space: nowrap; box-shadow: var(--elevation-1); }
-.btn.fp-use, .btn.fp-use:active:not(:disabled) { background: var(--border-canvas); color: var(--text-on-primary); }
-.btn.fp-use:hover:not(:disabled), .btn.fp-use.on { background: var(--text-canvas); }
+/* Plain until it is added, then the blue of the room (Aditya, 2026-12-25). */
+.btn.fp-use:not(.on) { background: var(--bg-surface); }
+.btn.fp-use:not(.on):hover { background: var(--bg-action-secondary-hover); }
+.btn.fp-use.on, .btn.fp-use.on:is(:hover, :active):not(:disabled) { background: var(--text-canvas); color: var(--text-on-primary); }
 .btn.fp-use.small { padding: 0; width: var(--size-control-sm); min-width: 0; height: var(--size-control-sm); min-height: 0; justify-content: center; }
 .fp-above { position: absolute; cursor: var(--cursor-arrow); box-shadow: var(--elevation-2); border-radius: var(--radius-md); }
 .fp-above.bar { box-shadow: none; }
