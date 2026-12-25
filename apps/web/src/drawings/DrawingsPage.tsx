@@ -358,10 +358,10 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, clean: clean || undefined, sheet: p.plan.sheet ?? (s ? planInPlace(s.plan, s) : undefined) } } : p)) }));
   };
   const changePlan = (id: string, change: Partial<FloorPlan>) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id && p.plan ? { ...p, plan: { ...p.plan, ...change } } : p)) }));
-  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onPickSheet: pickSheet, onLock: lockPlan, onTool: (part, tool) => (part.plan?.page ? workOn(part, tool) : tool === "crop" ? cropper.start(part.id) : editPlan(part, tool === "scale" ? "scale" : "room")), onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false) });
+  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onPickSheet: pickSheet, onLock: lockPlan, onTool: (part, tool) => (tool === "rooms" ? editPlan(part, undefined, "select", true) : part.plan?.page ? workOn(part, tool) : tool === "crop" ? cropper.start(part.id) : editPlan(part, tool === "scale" ? "scale" : "room")), onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false) });
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
-  const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool } | null>(null);
+  const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean } | null>(null);
   const onDims = (id: string, change: (dims: SheetDim[]) => SheetDim[]) => {
     update((d) => {
       const part = d.parts.find((p) => p.id === id);
@@ -546,9 +546,9 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const file = await pickFile(PLAN_FILES);
     if (file) planFor(id, file);
   };
-  const editPlan = (part: PackagePart, start?: PlanStep, tool?: PlanTool) => {
+  const editPlan = (part: PackagePart, start?: PlanStep, tool?: PlanTool, rooms?: boolean) => {
     const source = stored(part);
-    if (source) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source, partId: part.id, start, tool });
+    if (source) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source, partId: part.id, start, tool, rooms });
     else toast("The floor plan is still loading. Try again in a moment.");
   };
   /** An architect's PDF is worked on with tools, right on its sheet. A CAD drawing or a picture still goes step by step. */
@@ -825,6 +825,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   unit={doc.unit}
                   source={planning.source}
                   start={planning.tool}
+                  rooms={planning.rooms}
                   noun={nounOf(planningPart)}
                   panel={panel}
                   sheetOf={(plan) => planSheet(plan, planning.optionId, content, planningPart?.kind === "ceiling" || planningPart?.kind === "page" ? planningPart.kind : "floor")}
@@ -918,7 +919,6 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     onLock={(locked) => lockPlan(selected.id, locked)}
                     onEdit={(step) => editPlan(selected, step)}
                     onTool={(tool) => workOn(selected, tool)}
-                    onFade={(fade) => changePlan(selected.id, { fade })}
                     onLengths={(lengths) => changePlan(selected.id, { lengths: lengths ? undefined : false })}
                     onSpace={(change) => changePlan(selected.id, change)}
                     onClean={(clean) => cleanPlan(selected.id, clean)}

@@ -60,6 +60,29 @@ describe("the rooms around the one the sheet is for", () => {
     expect(faded({ clean: true })).toBeUndefined();
     expect(faded({}, { fades: undefined })).toBeUndefined();
   });
+  it("are gray, and the space shown around the room goes to nothing at its edge", () => {
+    const drawn = (change: Partial<FloorPlan> = {}, more: Partial<PackageContent> = {}) => {
+      const c = { ...content(), ...more };
+      c.doc.parts[0]!.plan = { ...c.doc.parts[0]!.plan!, ...change };
+      return sheet(c);
+    };
+    const around = 1200 / plan.mmPerUnit;
+    /** How much of the drawing shows at each step, from the edge in to the walls. */
+    const shown = (html: string) => {
+      let veil = 1;
+      return [...html.matchAll(/stroke-opacity="([\d.]+)" stroke-width/g)].map((m) => 1 - (veil *= 1 - Number(m[1])));
+    };
+    expect(drawn()).toContain("mix-blend-mode:saturation");
+    expect(drawn({}, { softens: undefined })).not.toContain("mix-blend-mode");
+    expect(drawn({ around }, { softens: undefined })).not.toContain("mix-blend-mode");
+    const steps = shown(drawn({ around, aroundFade: 20, fade: 100 }));
+    expect(steps[0]).toBeLessThan(0.05);
+    expect(steps.at(-1)).toBeGreaterThan(0.75);
+    expect(steps.every((v, i) => !i || v > steps[i - 1]!)).toBe(true);
+    expect(Math.max(...shown(drawn({ around, aroundFade: 100 })))).toBe(0);
+    // Up to its walls only, there is nothing to go to nothing.
+    expect(shown(drawn({ around: 0 }))).toEqual([]);
+  });
 });
 
 describe("a crop that isn't a rectangle", () => {
@@ -270,8 +293,8 @@ describe("several rooms as one drawing, and one without a scale", () => {
   });
   it("shows as much around the rooms as was set, whatever their walls", () => {
     const { html } = drawn({ moreRooms, around: 40 });
-    // 400 mm on either side of the outline, at 1:50.
-    expect(html).toContain('stroke="black" stroke-width="16"');
+    // Up to 400 mm from the outline, at 1:50: 5 mm of paper on either side of its 150 mm walls.
+    expect(html).toContain('stroke-opacity="0.0125" stroke-width="10"');
     expect(drawn({ moreRooms }).html).not.toContain('stroke="black"');
   });
   it("isn't drawn afresh, as a trace has one room", () => expect(drawn({ moreRooms, clean: true }).html).not.toContain("fp-clean"));

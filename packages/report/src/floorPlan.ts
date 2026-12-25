@@ -1,4 +1,4 @@
-import { DEFAULT_FADE, designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot } from "@signal/core";
+import { DEFAULT_AROUND_FADE, DEFAULT_FADE, designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { dimsSvg, planDims } from "./dims";
 import { sheetDrawingArea, type SheetLegend } from "./export";
@@ -270,8 +270,42 @@ export function planCut(plan: Shown, f: PlanFrame): string {
   return `<path class="fp-cut" fill="${P.white}" fill-rule="evenodd" pointer-events="none" d="M${n2(x)} ${n2(y)}h${n2(w)}v${n2(h)}h${n2(-w)}z${ring(plan.cropShape.map((p) => planToPaper(plan, f, p)))}"/>`;
 }
 
+/** How many steps the space around a room goes to nothing in. */
+const SOFT_STEPS = 32;
+/**
+ * What is outside the room and its walls, in gray (Aditya, 2026-12-25). The
+ * space shown around it is strongest beside the walls and gone at its edge. The
+ * color goes with a blend and the rest with lines ever closer to the walls, not
+ * with filters: those would print as pixels.
+ */
+function planSoft(plan: Shown & Pick<FloorPlan, "fade" | "aroundFade">, f: PlanFrame): string {
+  if (plan.room.length < 3) return "";
+  // Well past the frame: a mask is soft at its own edge when it prints, and the drawing would show there as a line.
+  const v = { ...f, x: f.x - 1, y: f.y - 1, width: f.width + 2, height: f.height + 2 };
+  const all = [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...r, mmPerUnit: plan.mmPerUnit }))];
+  const d = all.map((r) => ring(outerCorners(r).map((p) => planToPaper(plan, f, p)))).join("");
+  const thick = Math.max(...all.flatMap((r) => r.room.map((_, i) => wallThick(r, i))));
+  const far = ((plan.around ?? 0) - thick) * f.perUnit;
+  const box = `x="${n2(v.x)}" y="${n2(v.y)}" width="${n2(v.width)}" height="${n2(v.height)}"`;
+  const id = `fp-soft-${hashOf(`${d}${n2(far)}|${plan.aroundFade ?? ""}|${box}`)}`;
+  const mask = (name: string, inner: string) => `<mask id="${id}${name}" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="white"/>${inner}<path d="${d}" fill="black" stroke="none"/></mask>`;
+  const gray = `${mask("g", "")}<rect ${box} fill="${P.white}" style="mix-blend-mode:saturation" mask="url(#${id}g)"/>`;
+  if (plan.around === undefined) return `<g class="fp-gray" pointer-events="none">${gray}</g>${planFade(plan, f)}`;
+  // No further than its walls: they show as far as that goes, and nothing beyond.
+  if (far <= 0) return planFade({ ...plan, fade: 100 }, f);
+  const strong = 1 - (plan.aroundFade ?? DEFAULT_AROUND_FADE) / 100;
+  // From the edge in, each taking away some of what the last left of the veil.
+  const veil = (i: number) => (i < 0 ? 1 : 1 - (strong * (i + 0.5)) / SOFT_STEPS);
+  const steps = Array.from({ length: SOFT_STEPS }, (_, i) => `<path d="${d}" stroke-opacity="${+(1 - veil(i) / veil(i - 1)).toFixed(4)}" stroke-width="${n2(2 * far * (1 - i / SOFT_STEPS))}"/>`).join("");
+  return `<g class="fp-gray" pointer-events="none">${gray}</g><g class="fp-fade" pointer-events="none">${mask("", `<g fill="none" stroke="black" stroke-linejoin="round">${steps}</g>`)}<rect ${box} fill="${P.white}" mask="url(#${id})"/></g>`;
+}
+const hashOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+
+/** What lies over the drawing outside the room. `soft`: as it is now, and not as in a package issued before. */
+export const planOutside = (plan: Shown & Pick<FloorPlan, "fade" | "aroundFade">, f: PlanFrame, soft = true) => (soft ? planSoft(plan, f) : planFade(plan, f));
+
 /** A veil over everything but the room and its walls, so the rooms next door stay in sight without competing with it. */
-export function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
+function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
   const fade = plan.fade ?? DEFAULT_FADE;
   if (plan.room.length < 3 || !fade) return "";
   // A hair past the frame, or the drawing would show along its edge.
@@ -288,7 +322,7 @@ export function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): s
 function fadeAround(rooms: Pt[][], f: PlanFrame, fade: number, by = 0): string {
   const d = rooms.map(ring).join("");
   // The same sheet is on the page more than once, with the same mask under the same name.
-  const id = `fp-rooms-${[...`${d}${by ? n2(by) : ""}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
+  const id = `fp-rooms-${hashOf(`${d}${by ? n2(by) : ""}`)}`;
   const box = `x="${n2(f.x)}" y="${n2(f.y)}" width="${n2(f.width)}" height="${n2(f.height)}"`;
   return `<g class="fp-fade" pointer-events="none"><mask id="${id}" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="white"/><path d="${d}" fill="black"${by ? ` stroke="black" stroke-width="${n2(2 * by)}" stroke-linejoin="miter" stroke-miterlimit="2"` : ""}/></mask><rect ${box} fill="${P.white}" fill-opacity="${n2(fade / 100)}" mask="url(#${id})"/></g>`;
 }
@@ -460,7 +494,7 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { widt
 }
 
 /** The plan as it prints. `href` is a link to the stored drawing. One that was put somewhere runs on for `below` mm, under the legend, down to the title block. */
-export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades, fills, lengths }: Pick<PackageContent, "outlines" | "fades" | "fills" | "lengths"> = {}, below = 0, layer: PlanLayer = "floor"): string {
+export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades, softens, fills, lengths }: Pick<PackageContent, "outlines" | "fades" | "softens" | "fills" | "lengths"> = {}, below = 0, layer: PlanLayer = "floor"): string {
   const f = planFrame(plan, space, unit, fills);
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
   const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer), unit) : "";
@@ -475,7 +509,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   return (
     open +
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
-    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planFade(plan, f) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, f)}</svg>` : ""}${planCut(plan, f)}${walls}${devicesSvg(plan, f, space, placed)}${dims}</svg>`
+    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planOutside(plan, f, !!softens) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, f)}</svg>` : ""}${planCut(plan, f)}${walls}${devicesSvg(plan, f, space, placed)}${dims}</svg>`
   );
 }
 

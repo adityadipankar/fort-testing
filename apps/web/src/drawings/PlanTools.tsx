@@ -1,4 +1,4 @@
-import { DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
+import { DEFAULT_AROUND_FADE, DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
 import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
 import { isClean, planScales, roomSize } from "@signal/report";
@@ -10,7 +10,7 @@ import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, onLock, onEdit, onTool, onReplace, onClean, onFade, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onTool: (tool: PlanTool) => void; onReplace: () => void; onClean: (clean: boolean) => void; onFade: (fade: number) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
+export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, onLock, onEdit, onTool, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onTool: (tool: PlanTool) => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
@@ -59,12 +59,13 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
   ) : (
     !plan.unscaled && <p className="faint">Pick or trace the room to see its size and wall lengths.</p>
   );
-  const fade = plan.fade ?? DEFAULT_FADE;
+  const spaced = plan.around !== undefined;
+  const fade = spaced ? (plan.aroundFade ?? DEFAULT_AROUND_FADE) : (plan.fade ?? DEFAULT_FADE);
   const around = plan.room.length >= 3 && !clean && (
     <>
       <RoomSpace plan={plan} unit={unit} onChange={onSpace} />
       <Field label="Fade around">
-        <input type="range" className="plan-range" min={0} max={100} step={5} value={fade} title="How far the rooms next door fade" aria-valuetext={`${fade}%`} aria-label="Fade the rooms around this one" onChange={(e) => onFade(Number(e.target.value))} />
+        <input type="range" className="plan-range" min={0} max={100} step={5} value={fade} title={spaced ? "How light the space around the room is, beside its walls" : "How far the rooms next door fade"} aria-valuetext={`${fade}%`} aria-label="Fade the rooms around this one" onChange={(e) => onSpace({ [spaced ? "aroundFade" : "fade"]: Number(e.target.value) })} />
       </Field>
     </>
   );

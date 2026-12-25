@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { areaOf, formatLength, gridStepMm, inOutline, roomMiddle, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
-import { planFade } from "@signal/report";
+import { planOutside } from "@signal/report";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
@@ -523,7 +523,7 @@ export function Stage({
           {grid && prefs.showGrid && <div className="fp-grid" style={{ backgroundSize: `${grid.step * view.k}px ${grid.step * view.k}px`, backgroundPosition: `${S(grid.origin).x - (grid.step * view.k) / 2}px ${S(grid.origin).y - (grid.step * view.k) / 2}px` }} />}
           <svg className="fp-over" width={size.w} height={size.h} aria-hidden="true">
             {/* As the sheet shows it: this veil is the sheet's own. */}
-            {kept && !whole && <g dangerouslySetInnerHTML={{ __html: planFade({ ...kept, clean: undefined }, { ...S(crop), width: crop.width * view.k, height: crop.height * view.k, perUnit: view.k, scaleLabel: "" }) }} />}
+            {kept && !whole && <g dangerouslySetInnerHTML={{ __html: planOutside({ ...kept, clean: undefined }, { ...S(crop), width: crop.width * view.k, height: crop.height * view.k, perUnit: view.k, scaleLabel: "" }) }} />}
             {(step !== "lines" || kept) && <path
               className={kept && !whole ? "fp-outside gone" : "fp-outside"}
               fillRule="evenodd"

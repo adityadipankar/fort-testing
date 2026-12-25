@@ -60,7 +60,7 @@ export function cropToRooms(plan: Pick<FloorPlan, "room" | "walls" | "moreRooms"
 /** Whether a spot on the page can be seen on the sheet: it is in the crop, and not in what is hidden around the rooms. */
 export function isShown(plan: Pick<FloorPlan, "room" | "walls" | "moreRooms" | "around" | "fade" | "mmPerUnit">, crop: Crop, p: Point): boolean {
   if (p.x < crop.x || p.y < crop.y || p.x > crop.x + crop.width || p.y > crop.y + crop.height) return false;
-  if ((plan.fade ?? DEFAULT_FADE) < 100 || plan.room.length < 3) return true;
+  if ((plan.around === undefined && (plan.fade ?? DEFAULT_FADE) < 100) || plan.room.length < 3) return true;
   const near = (a: Point, b: Point) => {
     const [dx, dy] = [b.x - a.x, b.y - a.y];
     const t = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));

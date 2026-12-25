@@ -135,6 +135,8 @@ export const FloorPlan = z.object({
   around: z.number().min(0).max(1_000_000).optional(),
   /** How far what is outside the room fades, from 0, not at all, to 100, gone. */
   fade: z.number().min(0).max(100).optional(),
+  /** The same for the space shown around the room (`around`), right beside its walls: from there it goes to nothing at the edge of that space. */
+  aroundFade: z.number().min(0).max(100).optional(),
   /** Draw the room afresh from its corners, in place of the architect's drawing, which is kept. */
   clean: z.boolean().optional(),
   /** Each wall's length is beside it, once there is a scale. False hides them. */
@@ -153,6 +155,7 @@ export const FloorPlan = z.object({
 export type FloorPlan = z.infer<typeof FloorPlan>;
 /** The rooms next door stay in sight, but clearly aren't the room the sheet is about. */
 export const DEFAULT_FADE = 65;
+export const DEFAULT_AROUND_FADE = 20;
 
 /**
  * A note in a box, put anywhere on a sheet (Aditya, 2026-12-25), such as to
@@ -262,6 +265,8 @@ export interface PackageContent {
   outlines?: boolean;
   /** What is outside the room fades on its floor plan. The same goes for packages issued before. */
   fades?: boolean;
+  /** What is outside the room is gray, and the space around it goes to nothing at its edge. The same goes for packages issued before. */
+  softens?: boolean;
   /** Floor plans fill their sheet, up to its frame and the title block. The same goes for packages issued before. */
   fills?: boolean;
   /** Each wall's length is on the architect's drawing too. The same goes for packages issued before. */
@@ -325,6 +330,7 @@ export function packageContent(src: PackageSource): PackageContent {
     sizes: true,
     outlines: true,
     fades: true,
+    softens: true,
     fills: true,
     lengths: true,
     ceilings: true,

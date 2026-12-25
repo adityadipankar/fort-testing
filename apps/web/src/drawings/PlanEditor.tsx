@@ -56,6 +56,7 @@ export function PlanEditor({
   unit,
   source,
   start = "select",
+  rooms = false,
   noun = "floor plan",
   panel,
   sheetOf,
@@ -69,6 +70,8 @@ export function PlanEditor({
   unit: LengthUnit;
   source: StoredPlan;
   start?: PlanTool;
+  /** Opened from its sheet to pick another room: done with that, it goes back there. */
+  rooms?: boolean;
   noun?: "floor plan" | "ceiling plan" | "drawing";
   /** Where what can be done goes: the settings beside the sheet. */
   panel: HTMLElement | null;
@@ -161,7 +164,7 @@ export function PlanEditor({
   const [offered, setOffered] = useState<Point[][] | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
   /** Choosing among them, on the whole page: from the start, and again when asked for. */
-  const [choosing, setChoosing] = useState(!source.plan.room.length);
+  const [choosing, setChoosing] = useState(rooms || !source.plan.room.length);
   const shapes = lines.lines;
   useEffect(() => {
     if (!choosing || offered || !page || !shapes) return;
@@ -172,13 +175,13 @@ export function PlanEditor({
   }, [choosing, offered, page, shapes]);
   const offers = choosing && tool === "select" && offered?.length ? { rooms: offered, picked, pick: (i: number) => setPicked((was) => (was.includes(i) ? was.filter((k) => k !== i) : [...was, i])) } : undefined;
   const useRooms = async () => {
-    const rooms = picked.map((i) => offered![i]!);
-    if (!rooms.length || !page || busy) return;
+    const chosen = picked.map((i) => offered![i]!);
+    if (!chosen.length || !page || busy) return;
     setBusy(true);
-    const walls = await Promise.all(rooms.map((r) => measureWalls(page, mm, r).catch(() => undefined)));
+    const walls = await Promise.all(chosen.map((r) => measureWalls(page, mm, r).catch(() => undefined)));
     if (!live.current) return;
-    const [first, ...more] = rooms.map((room, i) => ({ room, walls: walls[i] }));
-    const next = { around: undefined, room: first!.room, walls: first!.walls, moreRooms: more.length ? more : undefined };
+    const [first, ...more] = chosen.map((room, i) => ({ room, walls: walls[i] }));
+    const next = { around: undefined, aroundFade: undefined, room: first!.room, walls: first!.walls, moreRooms: more.length ? more : undefined };
     // Everything else on the page is hidden, up to the back of the walls. The slider for what is around the room brings it back.
     save({ ...next, crop: cropToRooms({ ...now.current, ...next }), cropShape: undefined, openings: undefined, clean: undefined, fade: 100, sheet: undefined });
     // Trace starts from the outline that was picked.
@@ -187,7 +190,8 @@ export function PlanEditor({
     setWalls(more.length ? [] : (next.walls ?? []));
     setBusy(false);
     setPicked([]);
-    setChoosing(false);
+    if (rooms) await leave();
+    else setChoosing(false);
   };
 
   // ── Crop ────────────────────────────────────────────────────────────────
@@ -352,7 +356,7 @@ export function PlanEditor({
           return choose("select", false);
         }
         if (tool !== "select") choose("select");
-        else if (choosing && plan.room.length) setChoosing(false);
+        else if (choosing && plan.room.length && !rooms) setChoosing(false);
         else void leave();
       } else if (key === "delete" || key === "backspace") {
         if (tool === "trace" && marking === "room") corner !== null ? removeCorner() : byHand && setRoom(room.slice(0, -1));

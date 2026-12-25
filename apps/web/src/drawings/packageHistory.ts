@@ -27,7 +27,7 @@ export const NO_HISTORY: History = { past: [], future: [] };
 const MOST = 100;
 const TOGETHER_MS = 1000;
 /** What a slider changes on a plan. */
-const SLID = new Set(["around", "crop", "cropShape", "fade"]);
+const SLID = new Set(["around", "crop", "cropShape", "fade", "aroundFade"]);
 
 /** What makes a change one of a run. Undefined for one that stands by itself. */
 export function runTag(before: PackageDoc, after: PackageDoc): string | undefined {
@@ -41,7 +41,7 @@ export function runTag(before: PackageDoc, after: PackageDoc): string | undefine
   if (!was.plan || !now.plan) return undefined;
   const [a, b] = [was.plan as Record<string, unknown>, now.plan as Record<string, unknown>];
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
-  return keys.some((k) => k === "around" || k === "fade") && keys.every((k) => SLID.has(k)) ? `slide:${now.id}` : undefined;
+  return keys.some((k) => k === "around" || k === "aroundFade" || k === "fade") && keys.every((k) => SLID.has(k)) ? `slide:${now.id}` : undefined;
 }
 
 const merged = (a: Record<string, PlacesPatch>, b: Record<string, PlacesPatch>) => {

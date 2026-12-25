@@ -3,9 +3,8 @@ import type { FloorPlan, PackagePart, Placing } from "@signal/core";
 import { isClean, planOutline, planRoom, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R, ROTATE_HANDLE_R } from "../ui/selectionStyle";
-import { BAR_CSS, barButtons, planBar } from "./planBar";
+import { BAR_CSS, barButtons, planBar, type BarTool } from "./planBar";
 import { CORNERS } from "./planDrag";
-import type { PlanTool } from "./PlanEditor";
 import { CROP_SIDES, handleAt, leastView, moveCrop, pullCrop, viewOf, type Crop, type CropSide, type CropView } from "./crop";
 import type { usePlanPlacing } from "./usePlanPlacing";
 
@@ -70,7 +69,7 @@ export function usePlanCrop({
   onPlace: (part: PackagePart, next: Placing) => void;
   onLock: (part: string, locked: boolean) => void;
   /** Asked for from the toolbar above a plan. */
-  onTool: (part: PackagePart, tool: PlanTool) => void;
+  onTool: (part: PackagePart, tool: BarTool) => void;
   /** Crop a plan that isn't cropped to a rectangle. */
   onShape: (part: PackagePart) => void;
   /** Double-clicked. False when it is cropped right here. */
@@ -210,7 +209,7 @@ export function usePlanCrop({
       const inside = (at: number, long: number) => (at < -1 || at > long + 1 ? at : Math.min(Math.max(at, CORNER_HANDLE_R + 1), long - CORNER_HANDLE_R - 1));
       // As much of it as can be seen.
       const left = Math.max(0, f.x) * b.px;
-      const bar = planBar(barButtons({ open, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan) }), { x: left, y: Math.max(0, f.y) * b.px, width: Math.min(s.space.width, f.x + f.width) * b.px - left }, { width: s.space.width * b.px });
+      const bar = planBar(barButtons({ open, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") }), { x: left, y: Math.max(0, f.y) * b.px, width: Math.min(s.space.width, f.x + f.width) * b.px - left }, { width: s.space.width * b.px });
       const y = Math.max(f.y * b.px + r + (beside || !open ? 0 : 16), r + 1);
       html =
         `<g transform="scale(${px})">${open ? `<rect class="fp-open" x="${f.x * b.px}" y="${f.y * b.px}" width="${f.width * b.px}" height="${f.height * b.px}"/>${CORNERS.map((side) => {
@@ -341,7 +340,7 @@ export function usePlanCrop({
       const t = e.target as Element;
       const part = t.closest<HTMLElement>(".page")?.dataset.block;
       if (!part || ended.current || cropping || !canEdit) return;
-      const tool = t.closest<SVGGElement>(".fp-bar [data-tool]")?.dataset.tool as PlanTool | undefined;
+      const tool = t.closest<SVGGElement>(".fp-bar [data-tool]")?.dataset.tool as BarTool | undefined;
       const s = tool && sheetOf(part);
       if (s && tool) onTool(s.part, tool);
       else if (t.closest(".fp-lock")) onLock(part, !!sheetOf(part)?.plan.unlocked);
