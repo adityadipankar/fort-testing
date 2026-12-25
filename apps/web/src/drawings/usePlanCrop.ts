@@ -167,7 +167,7 @@ export function usePlanCrop({
       const f = frameBox(s.frame);
       // As much of it as can be seen.
       const [left, right] = [Math.max(0, f.x), Math.min(s.space.width, f.x + f.width)];
-      const buttons = barButtons({ open: !!s.plan.unlocked, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), cropped: s.plan.room.length >= 3 || s.plan.crop.width < s.plan.width - 1 || s.plan.crop.height < s.plan.height - 1, cleans: cleansUp(s.plan), messy: messy[s.plan.key], rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") });
+      const buttons = barButtons({ open: !!s.plan.unlocked, unscaled: !!s.plan.unscaled, opens: s.plan.room.length >= 3 && !isClean(s.plan), crops: !!s.plan.page || !isClean(s.plan), cropped: s.plan.room.length >= 3 || s.plan.crop.width < s.plan.width - 1 || s.plan.crop.height < s.plan.height - 1, cleans: cleansUp(s.plan), messy: messy[s.plan.key], rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") });
       next = { part: s.part.id, buttons, hint: s.plan.unlocked ? foundHint([s.plan, ...(s.plan.moreRooms ?? [])]) : "", room: { x: b.left + left * b.px, y: b.top + Math.max(0, f.y) * b.px, width: (right - left) * b.px }, sheet: { x: b.left, y: b.top, width: s.space.width * b.px } };
     }
     setBar((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
@@ -283,7 +283,7 @@ export function usePlanCrop({
     }
     if ((e.target as Element | null)?.closest?.("input, textarea, select, button, [role='dialog']")) return false;
     if (!cropping) {
-      if (e.key !== "Escape" || !held || placing.device) return false;
+      if (e.key !== "Escape" || !held || placing.device || e.defaultPrevented) return false;
       hold(null);
       e.preventDefault();
       return true;
@@ -350,6 +350,8 @@ export function usePlanCrop({
       ended.current = false;
       if (e.button !== 0) return;
       if (!cropping) {
+        // A press on a door or window, or its handles, is theirs (useSheetOpenings.ts); the drawing stays held.
+        if (e.defaultPrevented) return;
         const part = pressed(e);
         hold(part);
         if (part && part !== selected) onPickSheet(part);
@@ -422,5 +424,5 @@ export function usePlanCrop({
     putBar.current();
   }, []);
 
-  return { cropping, bar, hold, start, finish, wholePage, onKey, onDraw };
+  return { cropping, bar, held, hold, start, finish, wholePage, onKey, onDraw };
 }

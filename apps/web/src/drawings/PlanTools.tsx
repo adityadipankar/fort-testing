@@ -8,9 +8,58 @@ import { AngleField } from "./AngleField";
 import { RoomSpace } from "./RoomSpace";
 import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
+import type { useSheetOpenings } from "./useSheetOpenings";
+import { LengthField } from "./OpeningTools";
+import { OPENING_KINDS, type OpeningKind } from "./useOpenings";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, onLock, onEdit, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
+export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, openings, onLock, onEdit, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; openings: ReturnType<typeof useSheetOpenings>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
+  // A door or window picked on the sheet (Aditya, 2026-12-25).
+  const picked = openings.picked?.part === part ? openings.picked : null;
+  if (picked) {
+    const { opening } = picked;
+    return (
+      <>
+        <Field label="Opening">
+          <Select value={opening.kind} aria-label="What this opening is" onChange={(e) => openings.become(e.target.value as OpeningKind)}>
+            {OPENING_KINDS.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {!plan.unscaled && (
+          <Field label="Width">
+            <LengthField mm={openings.widthMm} unit={unit} label="Width of this opening" title="Its width. You can type the unit too: 900 mm, 3 ft" onSet={openings.setWidth} />
+          </Field>
+        )}
+        {opening.kind === "door" && (
+          <div className="btn-row">
+            <button type="button" className="btn" title="Put the hinge at the other edge" onClick={() => openings.flip("flipX")}>
+              <Icon name="flipH" size="sm" /> Swap hinge
+            </button>
+            <button type="button" className="btn" title="Open to the other side of the wall" onClick={() => openings.flip("flipY")}>
+              <Icon name="flipV" size="sm" /> {opening.flipY ? "Open in" : "Open out"}
+            </button>
+          </div>
+        )}
+        <button type="button" className="btn" title="Delete (⌫)" onClick={openings.remove}>
+          <Icon name="trash" size="sm" /> Delete
+        </button>
+        <p className="faint">Drag either end along the wall to resize it, or drag it from its middle to move it. Esc leaves it.</p>
+      </>
+    );
+  }
+  if (openings.adding?.part === part)
+    return (
+      <>
+        <p>{openings.hint}</p>
+        <button type="button" className="btn" title="Stop adding (Esc)" onClick={openings.cancel}>
+          Cancel
+        </button>
+      </>
+    );
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
