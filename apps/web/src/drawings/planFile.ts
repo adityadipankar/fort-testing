@@ -4,6 +4,7 @@ import type { CadAnswer } from "./cad.worker";
 import { cropAround } from "./crop";
 import { pageSvg } from "./planSvg";
 import { turnedSize } from "./planTurn";
+import { outerCorners } from "@signal/report";
 
 /*
  * A floor plan file (Aditya, 2026-12-24): a PDF, whose pages keep their own
@@ -386,7 +387,7 @@ async function roomAt(page: PlanPage, crop: Crop, mmPerUnit: number, at: Point):
  * corners in the page's units (Aditya, 2026-12-25: Auto draw shows all the
  * rooms, to pick from). Without a scale, the size that shows the most rooms.
  */
-export async function findAllRooms(page: PlanPage, crop: Crop, mmPerUnit: number | null): Promise<Point[][]> {
+export async function findAllRooms(page: PlanPage, crop: Crop, mmPerUnit: number | null, every = false): Promise<Point[][]> {
   const tries = mmPerUnit ? [mmPerUnit] : LIKELY_MM.map((long) => long / Math.max(crop.width, crop.height));
   const found = await Promise.all(
     tries.map(async (mm) => {
@@ -397,7 +398,8 @@ export async function findAllRooms(page: PlanPage, crop: Crop, mmPerUnit: number
       return rooms.map((room) => room.map((p) => ({ x: crop.x + p.x / k, y: crop.y + p.y / k })));
     }),
   );
-  // The size that shows the most rooms; with the plainest outlines, when two sizes show as many.
+  // What every size shows, to catch on; else the size that shows the most rooms, with the plainest outlines when two sizes show as many.
+  if (every) return found.flat();
   const corners = (rooms: Point[][]) => rooms.reduce((sum, r) => sum + r.length, 0);
   return found.reduce((best, rooms) => (rooms.length > best.length || (rooms.length === best.length && corners(rooms) < corners(best)) ? rooms : best), []);
 }
@@ -490,6 +492,38 @@ export async function measureLone(page: PlanPage, mmPerUnit: number | null, wall
     if (here || there) return { thick: here ?? there!, across: !here };
   }
   return { thick: mmPerUnit ? null : long * USUAL_WALL, across: false };
+}
+
+/** A straight line the picture has: a wall's face, from one corner to the next. */
+export interface PictureLine {
+  a: Point;
+  b: Point;
+}
+/** What a corner placed on the sheet catches on (Aditya, 2026-12-25): the corners and faces of the walls the picture shows, in the page's units. */
+export interface PictureLines {
+  corners: Point[];
+  lines: PictureLine[];
+}
+
+/** The walls of every room Rigg can make out in what was kept of the page, both faces, as corners and lines to catch on. Empty when it can't make out any. */
+export async function pictureLines(page: PlanPage, crop: Crop, mmPerUnit: number | null): Promise<PictureLines> {
+  const rooms = await findAllRooms(page, crop, mmPerUnit, true);
+  const faces = await Promise.all(
+    rooms.map(async (room) => {
+      const walls = await measureWalls(page, mmPerUnit, room).catch(() => room.map(() => null));
+      return [room, outerCorners({ room, walls, mmPerUnit: mmPerUnit ?? LIKELY_MM[1]! / Math.max(crop.width, crop.height) })];
+    }),
+  );
+  const corners: Point[] = [];
+  const lines: PictureLine[] = [];
+  for (const shape of faces.flat()) {
+    shape.forEach((p, i) => {
+      corners.push({ x: p.x, y: p.y });
+      const q = shape[(i + 1) % shape.length]!;
+      if (Math.hypot(q.x - p.x, q.y - p.y) > 1e-6) lines.push({ a: { x: p.x, y: p.y }, b: { x: q.x, y: q.y } });
+    });
+  }
+  return { corners, lines };
 }
 
 /** How far behind a wall's face its back may be, and how near each other two lines are one, of the room's longest side. */
