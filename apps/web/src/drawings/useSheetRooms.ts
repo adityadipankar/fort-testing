@@ -4,7 +4,7 @@ import { outerCorners, paperToPlan, planInPlace, planToPaper, swing, wallThick }
 import { palette, radius } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
-import { linesBehind, lookAtRoom, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PictureLines, type PlanPage } from "./planFile";
+import { linesBehind, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PictureLines, type PlanPage } from "./planFile";
 import { movedCorner, nextCorner } from "./roomSnap";
 import type { usePlanPlacing } from "./usePlanPlacing";
 import type { SheetTool } from "./useSheetTools";
@@ -33,6 +33,13 @@ interface Draft {
   /** The picture's line the next corner is on. */
   caught: PictureLine | null;
   closes: boolean;
+  /** Each wall drawn so far, measured in the picture as its second corner landed (Aditya, 2026-12-25): null until it is. */
+  walls: ({ thick: number | null; across: boolean } | null)[];
+}
+/** A wall of the picked drawing, picked by a click, to set its width (Aditya, 2026-12-25). */
+interface PickedWall {
+  part: string;
+  wall: number;
 }
 interface Picked {
   part: string;
@@ -72,11 +79,15 @@ const [LENS_WIDE, LENS_CLOSER, LENS_OFF] = [144, 4, 28];
 /** A press that moves less than this is a click. */
 const HOLD_PX = 3;
 const AZURE = palette.azure[600];
+const LOCKED = "The drawing is locked. Unlock it in Layers first.";
 
 export const ROOMS_CSS =
   `.fp-rm-line{fill:none;stroke:${AZURE};}.fp-rm-guide{fill:none;stroke:${AZURE};stroke-dasharray:4 3;opacity:0.7;}` +
   `.fp-rm-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;cursor:move;}.fp-rm-knob.on{fill:${AZURE};}.fp-rm-hit{fill:transparent;}` +
-  `.fp-rm-edge{fill:none;stroke:transparent;cursor:move;}` +
+  `.fp-rm-edge{fill:none;stroke:transparent;cursor:move;}.fp-rm-band{fill:${AZURE};opacity:0.18;stroke:none;}` +
+  // What a click would pick lights up under the pointer (Aditya, 2026-12-25): a corner, a wall, a door or window, or the whole drawing.
+  `.fp-rm-wall{fill:transparent;cursor:pointer;}.fp-rm-wall:hover,.fp-rm-wall.on{fill:${AZURE};fill-opacity:0.12;}.fp-rm-wall.on{stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}` +
+  `[data-corner]:hover .fp-rm-knob{stroke-width:3;}body:not(.drawing) .fp-found-one:hover path{stroke-width:0.8;}.fp-rm-hover{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none;}` +
   `.fp-lens{position:fixed;overflow:hidden;border:1px solid ${AZURE};border-radius:${radius.lg}px;background:${palette.print.paper};pointer-events:none;}` +
   `.fp-lens img{position:absolute;max-width:none;}.fp-lens svg{position:absolute;inset:0;}.fp-lens-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}`;
 
@@ -87,10 +98,13 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [pickedWall, setPickedWall] = useState<PickedWall | null>(null);
   /** The part Rigg is drawing the room of. */
   const [busy, setBusy] = useState<string | null>(null);
   const drag = useRef<Drag | null>(null);
   const pull = useRef<Pull | null>(null);
+  /** The sheet whose whole drawing a click would pick, under the pointer. */
+  const hovered = useRef<string | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
   const heard = useRef<Document | null>(null);
   const pages = useRef(new Map<string, Promise<PlanPage>>());
@@ -100,10 +114,12 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
   const behind = useRef(new Map<string, number[][] | "loading">());
 
   // A drawing whose corners can be worked on: one room of its own, not several picked from a plan.
-  const ownRoom = (s: Sheet) => hasWalls(s.plan) && !s.plan.moreRooms?.length && !s.plan.drawingHidden;
+  const ownRoom = (s: Sheet) => hasWalls(s.plan) && !s.plan.moreRooms?.length && !s.plan.drawingHidden && !s.plan.drawingLocked;
   const corners = picked && picked.part === held && canEdit && tool === "select" ? picked : null;
+  const wallOn = pickedWall && pickedWall.part === held && canEdit && tool === "select" ? pickedWall : null;
   useEffect(() => {
     if (picked && picked.part !== held) setPicked(null);
+    if (pickedWall && (pickedWall.part !== held || tool !== "select")) setPickedWall(null);
     if (draft && tool !== "room") setDraft(null);
   });
 
@@ -147,7 +163,7 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     }
     return best;
   };
-  const nextAt = (s: Sheet, points: Point[], at: Point, e: Keys): Omit<Draft, "part" | "points" | "hover"> & { point: Point } => {
+  const nextAt = (s: Sheet, points: Point[], at: Point, e: Keys): Omit<Draft, "part" | "points" | "hover" | "walls"> & { point: Point } => {
     const px = pxOf(s);
     const prev = points[points.length - 1];
     if (isFree(e)) return { point: at, guides: [], caught: null, closes: false };
@@ -211,7 +227,17 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     const walls = await measureWalls(page, scaleOf(s), room).catch(() => null);
     const now = sheetOf(part);
     if (!walls || !now || JSON.stringify(now.plan.room) !== JSON.stringify(room)) return;
-    onChange(part, { ...now.plan, walls: walls.map((w, i) => (open && i === room.length - 1 ? 0 : w)) });
+    // The walls measured as they were drawn are kept; the rest are filled in.
+    onChange(part, { ...now.plan, walls: walls.map((w, i) => (open && i === room.length - 1 ? 0 : (now.plan.walls?.[i] ?? w))) });
+  };
+  /** A wall just drawn is measured in the picture, so it shows at the picture's thickness at once (Aditya, 2026-12-25). */
+  const measureNew = async (part: string, i: number, wall: [Point, Point]) => {
+    const s = sheetOf(part);
+    const page = s && (await pageOf(s)?.catch(() => null));
+    if (!s || !page) return;
+    const seen = await measureLone(page, scaleOf(s), wall).catch(() => null);
+    if (!seen) return;
+    setDraft((d) => (d && d.part === part && d.points[i] === wall[0] && d.points[i + 1] === wall[1] ? { ...d, walls: d.points.slice(1).map((_, k) => (k === i ? seen : (d.walls[k] ?? null))) } : d));
   };
   const finish = (closed: boolean) => {
     if (!draft || draft.points.length < (closed ? 3 : 2)) return;
@@ -219,7 +245,7 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     if (!s) return setDraft(null);
     const { points, part } = draft;
     setDraft(null);
-    onChange(part, withRoom(s, points, { walls: points.map((_, i) => (!closed && i === points.length - 1 ? 0 : null)), openings: undefined, drawingHidden: undefined }));
+    onChange(part, withRoom(s, points, { walls: points.map((_, i) => (!closed && i === points.length - 1 ? 0 : (draft.walls[i]?.thick ?? null))), openings: undefined, drawingHidden: undefined }));
     onPickSheet(part);
     void measure(part, points, !closed);
   };
@@ -263,6 +289,12 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     const walls = keepWalls(room, to, s.plan.walls ?? []).map((w, i) => (i === to.length - 1 ? 0 : (w ?? null)));
     onChange(corners.part, { ...s.plan, room: to, walls });
   };
+  /** The picked wall's thickness is typed in the panel. */
+  const setWall = (thick: number) => {
+    const s = wallOn && sheetOf(wallOn.part);
+    if (!s || !(thick > 0)) return;
+    onChange(wallOn.part, { ...s.plan, walls: s.plan.room.map((_, i) => (i === wallOn.wall ? thick : (s.plan.walls?.[i] ?? null))) });
+  };
   /** The arrow keys move the picked corners: 1 mm of the room, 10 with Shift; before the scale is set, 1 or 10 pixels. */
   const nudge = (d: Point, shift: boolean) => {
     const s = corners && sheetOf(corners.part);
@@ -279,7 +311,7 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     const d = frame.current?.contentDocument;
     d?.querySelectorAll(".fp-room-tools, .fp-lens").forEach((g) => g.remove());
     const t = drag.current;
-    const part = draft?.part ?? t?.part ?? corners?.part;
+    const part = draft?.part ?? t?.part ?? corners?.part ?? wallOn?.part;
     const s = part && canEdit ? sheetOf(part) : null;
     const svg = s && svgOf(s.part.id);
     const b = s && drawingBox(s);
@@ -308,6 +340,17 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
       const { points, hover } = draft;
       html += points.slice(1).map((p, i) => line(points[i]!, p, "fp-rm-line")).join("");
       if (hover && points.length) html += line(points[points.length - 1]!, hover, "fp-rm-line") + guides(draft.guides, draft.caught);
+      // Each wall at the thickness the picture shows there, as soon as it is measured.
+      html += points
+        .slice(1)
+        .map((b, i) => {
+          const m = draft.walls[i];
+          const l = m?.thick ? wallLine([points[i]!, b], 0) : null;
+          if (!l || !m?.thick) return "";
+          const off = m.across ? -m.thick : m.thick;
+          return `<polygon class="fp-rm-band" points="${[points[i]!, b, onWall(l, l.long, off), onWall(l, 0, off)].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>`;
+        })
+        .join("");
       html += points.map((p, i) => knob(p, i, i === 0 && draft.closes)).join("");
       if (hover && !draft.closes) html += knob(hover, -1, false);
       if (hover) spot = { at: hover, lines: points.length ? [[points[points.length - 1]!, hover]] : [] };
@@ -325,12 +368,15 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
         spot = { at: onWall(l, pulled.along, pulled.now), lines: [e, [onWall(l, 0), onWall(l, l.long)]] };
       }
     } else if (corners && ownRoom(s)) {
-      // Each wall's outer edge can be taken hold of, to pull the wall to its thickness.
+      // Each wall can be picked, and its outer edge taken hold of, to pull the wall to its thickness.
       const open = isOpen(s.plan);
       html += s.plan.room
-        .map((_, i) => {
+        .map((a, i) => {
           const e = open && i === s.plan.room.length - 1 ? null : edge(s.plan.room, i, wallThick(s.plan, i));
-          return e ? `<line class="fp-rm-edge" data-wall="${i}" x1="${at(e[0]).x.toFixed(2)}" y1="${at(e[0]).y.toFixed(2)}" x2="${at(e[1]).x.toFixed(2)}" y2="${at(e[1]).y.toFixed(2)}" stroke-width="${w(10)}"/>` : "";
+          if (!e) return "";
+          const b = s.plan.room[(i + 1) % s.plan.room.length]!;
+          const band = `<polygon class="fp-rm-wall${wallOn?.wall === i ? " on" : ""}" data-wall="${i}" data-band="1" points="${[a, b, e[1], e[0]].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>`;
+          return band + `<line class="fp-rm-edge" data-wall="${i}" x1="${at(e[0]).x.toFixed(2)}" y1="${at(e[0]).y.toFixed(2)}" x2="${at(e[1]).x.toFixed(2)}" y2="${at(e[1]).y.toFixed(2)}" stroke-width="${w(10)}"/>`;
         })
         .join("");
       html += s.plan.room.map((p, i) => knob(p, i, corners.corners.includes(i))).join("");
@@ -341,6 +387,21 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     g.innerHTML = html;
     svg.append(g);
     if (spot) lens(s, b, spot.at, spot.lines);
+  };
+  /** The whole drawing lights up under the pointer, where a click would pick it: its kept frame, or the room's outside once the picture is hidden. */
+  const paintHover = (part: string | null) => {
+    if (hovered.current === part) return;
+    hovered.current = part;
+    frame.current?.contentDocument?.querySelectorAll(".fp-rm-hover").forEach((g) => g.remove());
+    const s = part ? sheetOf(part) : null;
+    const svg = s && svgOf(s.part.id);
+    if (!s || !svg) return;
+    const { crop } = s.plan;
+    const shape = s.plan.clean && hasWalls(s.plan) ? outerCorners(s.plan) : [{ x: crop.x, y: crop.y }, { x: crop.x + crop.width, y: crop.y }, { x: crop.x + crop.width, y: crop.y + crop.height }, { x: crop.x, y: crop.y + crop.height }];
+    const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "polygon");
+    g.setAttribute("class", "fp-rm-hover");
+    g.setAttribute("points", shape.map((p) => planToPaper(s.plan, s.frame, p)).map((q) => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join(" "));
+    svg.append(g);
   };
   /** The picture seen closer, beside the pointer, where a corner or a wall's edge is put (Aditya, 2026-12-25). In the window's pixels; the sheet may be zoomed, so what is laid out is divided by that. */
   const lens = (s: Sheet, b: { left: number; top: number; px: number }, spotAt: Point, shown: Point[][]) => {
@@ -394,7 +455,9 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     const t = e.target as Element | null;
     if (t?.closest?.("input, textarea, select, [role='dialog']") || (e.key === "Enter" && t?.closest?.("button"))) return false;
     if (e.key === "Escape") {
-      if (draft) setDraft(null);
+      // Esc keeps the walls drawn so far, as an open outline (Aditya, 2026-12-25); with one corner there is none to keep.
+      if (draft?.points.length) draft.points.length >= 2 ? finish(false) : setDraft(null);
+      else if (wallOn) setPickedWall(null);
       else if (corners?.corners.length) setPicked({ ...corners, corners: [] });
       else return false;
     } else if (e.key === "Enter" && draft) finish(false);
@@ -413,6 +476,9 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
         const s = sheetUnder(e);
         if (!s) return;
         e.preventDefault();
+        // The keys that follow, Esc and Enter, are for the sheet.
+        t.ownerDocument.defaultView?.focus();
+        if (s.plan.drawingLocked) return toast(LOCKED);
         if (tool === "auto") return void (busy || autoDraw(s.part.id));
         const p = spotAt(s, e);
         if (!p) return;
@@ -420,10 +486,22 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
         const next = nextAt(s, points, p, e);
         if (next.closes && points.length >= 3) return finish(true);
         onPickSheet(s.part.id);
-        setDraft({ part: s.part.id, points: [...points, next.point], hover: null, guides: [], caught: null, closes: false });
+        const now = [...points, next.point];
+        setDraft({ part: s.part.id, points: now, hover: null, guides: [], caught: null, closes: false, walls: draft?.part === s.part.id ? draft.walls : [] });
+        if (now.length >= 2) void measureNew(s.part.id, now.length - 2, [now[now.length - 2]!, now[now.length - 1]!]);
         return;
       }
       if (tool !== "select") return;
+      // A wall of the picked drawing: a click picks it, to set its width in the panel.
+      const band = t.closest<SVGElement>("[data-band]");
+      const bandPart = partOf(e);
+      if (band && bandPart && bandPart === held && band.closest(".fp-room-tools")) {
+        e.preventDefault();
+        t.ownerDocument.defaultView?.focus();
+        setPickedWall({ part: bandPart, wall: Number(band.dataset.wall) });
+        return;
+      }
+      if (wallOn && !t.closest("[data-wall], [data-corner]")) setPickedWall(null);
       // A wall's outer edge of the picked drawing: pulled to the wall's thickness.
       const w = t.closest<SVGLineElement>("[data-wall]");
       const wallAt = Number(w?.dataset.wall);
@@ -487,6 +565,11 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
         pl.along = Math.min(l.long, Math.max(0, (p.x - l.p.x) * l.u.x + (p.y - l.p.y) * l.u.y));
         return paint.current();
       }
+      if (tool === "select" && canEdit) {
+        const s = sheetUnder(e);
+        const t = e.target as Element;
+        paintHover(s && s.plan && !t.closest("[data-corner], [data-wall], .fp-found-one, .fp-op-knob") ? s.part.id : null);
+      } else paintHover(null);
       if (tool !== "room") return;
       // Before the first corner, the pointer can go from sheet to sheet; the zoomed-in view follows it.
       const s = draft?.points.length ? sheetOf(draft.part) : sheetUnder(e);
@@ -497,7 +580,7 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
       const points = draft?.part === s.part.id ? draft.points : [];
       const next = nextAt(s, points, p, e);
       const closes = next.closes && points.length >= 3;
-      if (!draft || draft.part !== s.part.id) return setDraft({ part: s.part.id, points: [], hover: next.point, guides: next.guides, caught: next.caught, closes: false });
+      if (!draft || draft.part !== s.part.id) return setDraft({ part: s.part.id, points: [], hover: next.point, guides: next.guides, caught: next.caught, closes: false, walls: [] });
       if (draft.hover?.x !== next.point.x || draft.hover?.y !== next.point.y || draft.closes !== closes || draft.caught !== next.caught) setDraft({ ...draft, hover: next.point, guides: next.guides, caught: next.caught, closes });
     },
     up: (e) => {
@@ -506,6 +589,8 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
       if (pl) {
         const s = sheetOf(pl.part);
         if (s && pl.now !== undefined) onChange(pl.part, { ...s.plan, walls: s.plan.room.map((_, i) => (i === pl.wall ? pl.now! : (s.plan.walls?.[i] ?? null))) });
+        // A click on the edge, without a pull, picks the wall as a click on it does.
+        else if (s) setPickedWall({ part: pl.part, wall: pl.wall });
         return paint.current();
       }
       const t = drag.current;
@@ -532,7 +617,8 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
       d.addEventListener("pointermove", (e) => act.current.move(e));
       d.addEventListener("pointerup", (e) => act.current.up(e));
       d.addEventListener("pointercancel", () => act.current.up(null));
-      d.addEventListener("keydown", (e) => void act.current.onKey(e));
+      // Ahead of the sheet tools' own keys, so Esc finishes the walls before it puts the tool down.
+      d.addEventListener("keydown", (e) => act.current.onKey(e) && e.stopImmediatePropagation(), true);
       d.defaultView?.addEventListener("resize", () => setTimeout(() => paint.current(), 60));
     }
     paint.current();
@@ -541,10 +627,10 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
   const hint =
     tool === "room"
       ? !draft || !draft.points.length
-        ? "Click the first corner of the room, on the drawing"
+        ? "Click where the wall starts, on the drawing"
         : draft.points.length < 3
-          ? "Click the next corner"
-          : "Click the next corner, the first one again to close the room, or press Enter to leave it open"
+          ? "Click the next corner, or press Esc to keep the wall as it is"
+          : "Click the next corner, the first one again to close the room, or press Esc to leave it open"
       : tool === "auto"
         ? busy
           ? "Rigg is drawing the room…"
@@ -555,6 +641,9 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     corners: corners?.corners ?? [],
     busy,
     hint,
+    /** The wall picked on the selected drawing, with its thickness in the plan's units. */
+    wall: wallOn && sheetOf(wallOn.part) ? { part: wallOn.part, wall: wallOn.wall, thick: wallThick(sheetOf(wallOn.part)!.plan, wallOn.wall) } : null,
+    setWall,
     removePicked,
     onKey,
     onDraw,

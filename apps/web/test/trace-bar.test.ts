@@ -34,7 +34,7 @@ describe("the line under the tracing buttons", () => {
 describe("the toolbar above a room", () => {
   const sheet = { x: 100, y: 50, width: 800 };
   it("sits over its middle, within the sheet", () => {
-    expect(barPlace({ room: { x: 300, y: 300, width: 200 }, sheet }, { w: 100, h: 40 })).toEqual({ left: 350, top: 238 });
+    expect(barPlace({ room: { x: 300, y: 300, width: 200 }, sheet }, { w: 100, h: 40 })).toEqual({ left: 350, top: 252 });
     expect(barPlace({ room: { x: 100, y: 300, width: 20 }, sheet }, { w: 100, h: 40 }).left).toBe(101);
     expect(barPlace({ room: { x: 880, y: 300, width: 20 }, sheet }, { w: 100, h: 40 }).left).toBe(799);
   });

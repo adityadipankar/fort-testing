@@ -143,6 +143,8 @@ export const FloorPlan = z.object({
   clean: z.boolean().optional(),
   /** The room drawn from its corners is hidden; the picture alone shows. */
   drawingHidden: z.boolean().optional(),
+  /** The room drawn from its corners is locked: its corners, walls, doors and windows stay as they are. */
+  drawingLocked: z.boolean().optional(),
   /** Each wall's length is beside it, once there is a scale. False hides them. */
   lengths: z.boolean().optional(),
   /** Which way of the drawing the front wall is: 0 up, 1 right, 2 down, 3 left. Absent until a device tells, or someone does (planPlaces.ts). */

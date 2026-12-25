@@ -470,7 +470,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const dotted = useRef(dots);
   dotted.current = dots;
   useEffect(() => void preview.current?.frame()?.contentDocument?.documentElement.classList.toggle("dots", dots), [dots]);
-  const onDraw = useCallback((el: HTMLIFrameElement) => (el.contentDocument?.documentElement.classList.toggle("dots", dotted.current), onNotesDrawn(el), onToolsDrawn(el), onRoomsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onOpeningsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el), onKeysDrawn(el)), [onKeysDrawn, onNotesDrawn, onToolsDrawn, onRoomsDrawn, onPlansDrawn, onWallsDrawn, onOpeningsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
+  const onDraw = useCallback((el: HTMLIFrameElement) => (el.contentDocument?.documentElement.classList.toggle("dots", dotted.current), onNotesDrawn(el), onRoomsDrawn(el), onOpeningsDrawn(el), onToolsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el), onKeysDrawn(el)), [onKeysDrawn, onNotesDrawn, onToolsDrawn, onRoomsDrawn, onPlansDrawn, onWallsDrawn, onOpeningsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
 
   // ── Parts ───────────────────────────────────────────────────────────────
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
@@ -1017,7 +1017,9 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     cropper={cropper}
                     mover={mover}
                     openings={openings}
+                    rooms={rooms}
                     onLock={(locked) => lockPlan(selected.id, locked)}
+                    onDrawingLock={(locked) => changePlan(selected.id, { drawingLocked: locked || undefined })}
                     onEdit={(step) => editPlan(selected, step)}
                     onLengths={(lengths) => changePlan(selected.id, { lengths: lengths ? undefined : false })}
                     onSpace={(change) => changePlan(selected.id, change)}

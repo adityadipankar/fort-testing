@@ -25,7 +25,7 @@ export interface PlanBarAt {
 
 const ICONS = { crop: "crop", scale: "ruler", clean: "broom", rooms: "rooms", cropDone: "check" } as const;
 /** How far it is from the room, past the length written along its wall. */
-const OFF = 22;
+const OFF = 8;
 /** From the room's top edge, where the sheet has no space above it. */
 const INSIDE = 12;
 

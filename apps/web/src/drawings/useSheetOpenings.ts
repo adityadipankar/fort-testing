@@ -3,6 +3,7 @@ import { alongWall, hasWalls, nearestWall, onWall, openingsOnWalls, wallLine, wi
 import { openingShape, paperToPlan, planToPaper, wallThick, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
+import { toast } from "../ui/Toast";
 import type { usePlanPlacing } from "./usePlanPlacing";
 
 /*
@@ -259,6 +260,12 @@ export function useSheetOpenings({ placing, held, canEdit, tool, onChange, onPic
         if (!t.closest(".fp-bar-layer")) setPicked(null);
         return;
       }
+      // A locked drawing keeps its doors and windows as they are (Aditya, 2026-12-25).
+      if (s.plan.drawingLocked) {
+        if (adding) (e.preventDefault(), toast("The drawing is locked. Unlock it in Layers first."));
+        setPicked(null);
+        return;
+      }
       if (adding) {
         const was = adding.first?.part === part ? adding.first : null;
         const p = spotAt(s, e);
@@ -350,7 +357,8 @@ export function useSheetOpenings({ placing, held, canEdit, tool, onChange, onPic
       d.addEventListener("pointermove", (e) => act.current.move(e));
       d.addEventListener("pointerup", () => act.current.up());
       d.addEventListener("pointercancel", () => act.current.up());
-      d.addEventListener("keydown", (e) => void act.current.onKey(e));
+      // Ahead of the sheet tools' own keys, so Esc leaves a picked opening before it puts the tool down.
+      d.addEventListener("keydown", (e) => act.current.onKey(e) && e.stopImmediatePropagation(), true);
       d.defaultView?.addEventListener("resize", () => setTimeout(() => paint.current(), 60));
     }
     paint.current();

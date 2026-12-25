@@ -109,6 +109,7 @@ import {
   WarningCircle,
   X,
   PenNib,
+  Wall,
   FlipHorizontal,
   FlipVertical,
   type Icon as PhosphorIcon,
@@ -227,6 +228,8 @@ const ICONS = {
   rooms: SquaresFour,
   /** The pen (polygon) drawing tool, like its cursor. */
   pen: PenNib,
+  /** The wall drawing tool. */
+  wall: Wall,
   flipH: FlipHorizontal,
   flipV: FlipVertical,
   line: LineSegment,

@@ -266,7 +266,7 @@ export function useSheetTools({
       else if (dim && (key === "delete" || key === "backspace")) remove(dim.part, dim.i);
       else if (key === "v") choose("select");
       else if (key === "d") choose("dim");
-      else if (key === "r") choose("room");
+      else if (key === "w") choose("room");
       else if (key === "t" && content?.notes) choose("note");
       else return false;
       e.preventDefault();

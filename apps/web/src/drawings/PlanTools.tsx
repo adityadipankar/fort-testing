@@ -9,11 +9,12 @@ import { RoomSpace } from "./RoomSpace";
 import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
 import type { useSheetOpenings } from "./useSheetOpenings";
+import type { useSheetRooms } from "./useSheetRooms";
 import { LengthField } from "./OpeningTools";
 import { OPENING_KINDS, type OpeningKind } from "./useOpenings";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, openings, onLock, onEdit, onReplace, onClean, onDrawing, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; openings: ReturnType<typeof useSheetOpenings>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; /** Show or hide the room drawn over the picture. */ onDrawing: (shown: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
+export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, openings, rooms, onLock, onDrawingLock, onEdit, onReplace, onClean, onDrawing, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; openings: ReturnType<typeof useSheetOpenings>; rooms: ReturnType<typeof useSheetRooms>; onLock: (locked: boolean) => void; /** Lock or unlock the room drawn over the picture. */ onDrawingLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; /** Show or hide the room drawn over the picture. */ onDrawing: (shown: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
   // A door or window picked on the sheet (Aditya, 2026-12-25).
   const picked = openings.picked?.part === part ? openings.picked : null;
   if (picked) {
@@ -51,6 +52,17 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       </>
     );
   }
+  // A wall picked on the sheet, to set its width (Aditya, 2026-12-25).
+  const wall = rooms.wall?.part === part ? rooms.wall : null;
+  if (wall)
+    return (
+      <>
+        <Field label="Wall width">
+          {plan.unscaled ? <p className="faint">Set the scale to type it. Drag its outer edge meanwhile.</p> : <LengthField mm={wall.thick * plan.mmPerUnit} unit={unit} label="Width of this wall" title="How thick the wall is. You can type the unit too: 230 mm, 9 in" onSet={(mm) => rooms.setWall(mm / plan.mmPerUnit)} />}
+        </Field>
+        <p className="faint">Drag its outer edge to set it by eye. Esc leaves it.</p>
+      </>
+    );
   if (openings.adding?.part === part)
     return (
       <>
@@ -80,21 +92,26 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       </>
     );
   const clean = isClean(plan);
-  // Two layers on the sheet, the picture under the room drawn from its corners, each shown or hidden with an eye (Aditya, 2026-12-25). An architect's own lines have no room over them.
-  const drawnAs = hasWalls(plan) && !plan.moreRooms?.length && (clean || !isCad(plan.name)) && (
+  // Two layers on the sheet, the picture under the room drawn from its corners, each shown or hidden with an eye and locked at the end of its row, as in Figma (Aditya, 2026-12-25). An architect's own lines have no room over them.
+  const drawn = hasWalls(plan) && !plan.moreRooms?.length && (clean || !isCad(plan.name));
+  const file = plan.picture ? "Picture" : "Page";
+  const drawnAs = (
     <div className="fp-layers-list" role="group" aria-label="Layers">
       <h4 className="text-label">Layers</h4>
-      {(
-        [
-          { name: "Drawing", on: !plan.drawingHidden, set: onDrawing, cant: clean, why: "Show the picture first" },
-          { name: "Picture", on: !clean, set: (on: boolean) => onClean(!on), cant: !!plan.drawingHidden, why: "Show the drawing first" },
-        ] as const
-      ).map((l) => (
+      {[
+        ...(drawn ? [{ name: "Drawing", on: !plan.drawingHidden, set: onDrawing, cant: clean, why: "Show the picture first", locked: !!plan.drawingLocked, lock: onDrawingLock, keeps: "its corners, walls, doors and windows" }] : []),
+        { name: file, on: !clean, set: (on: boolean) => onClean(!on), cant: !drawn || !!plan.drawingHidden, why: drawn ? "Show the drawing first" : "There is nothing else to show", locked: !plan.unlocked, lock: onLock, keeps: "its place, size and crop" },
+      ].map((l) => (
         <div key={l.name} className="fp-layer-row">
           <span>{l.name}</span>
-          <button type="button" className="icon-btn" aria-pressed={l.on} aria-label={`${l.on ? "Hide" : "Show"} ${l.name.toLowerCase()}`} title={l.cant ? l.why : `${l.on ? "Hide" : "Show"} the ${l.name.toLowerCase()}, on the sheet and in the PDF`} disabled={l.cant} onClick={() => l.set(!l.on)}>
-            <Icon name={l.on ? "eye" : "eyeOff"} size="sm" />
-          </button>
+          <span className="fp-layer-btns">
+            <button type="button" className="icon-btn" aria-pressed={l.on} aria-label={`${l.on ? "Hide" : "Show"} ${l.name.toLowerCase()}`} title={l.cant ? l.why : `${l.on ? "Hide" : "Show"} the ${l.name.toLowerCase()}, on the sheet and in the PDF`} disabled={l.cant} onClick={() => l.set(!l.on)}>
+              <Icon name={l.on ? "eye" : "eyeOff"} size="sm" />
+            </button>
+            <button type="button" className="icon-btn" aria-pressed={l.locked} aria-label={`${l.locked ? "Unlock" : "Lock"} ${l.name.toLowerCase()}`} title={l.locked ? `Unlock the ${l.name.toLowerCase()}, to change ${l.keeps}` : `Lock the ${l.name.toLowerCase()}, so ${l.keeps} stay as they are`} onClick={() => l.lock(!l.locked)}>
+              <Icon name={l.locked ? "lock" : "unlock"} size="sm" />
+            </button>
+          </span>
         </div>
       ))}
     </div>
@@ -140,10 +157,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
         {drawnAs}
         {sizes}
         {around}
-        <button className="btn" onClick={() => onLock(false)}>
-          <Icon name="unlock" size="sm" /> Unlock {noun}
-        </button>
-        <p className="faint">{noun === "drawing" ? "Locked." : "Locked, so only devices move."} Unlock it to move or resize it, or to change {clean ? "its outline, doors and windows" : "its crop or its length"}.</p>
+        <p className="faint">{noun === "drawing" ? "Locked." : "Locked, so only devices move."} Unlock it in Layers to move or resize it, or to change {clean ? "its outline, doors and windows" : "its crop or its length"}.</p>
       </>
     );
   const scales = planScales(unit);
@@ -181,9 +195,6 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
         )}
         <button className="btn" onClick={onReplace}>
           <Icon name="upload" size="sm" /> Replace file
-        </button>
-        <button className="btn" onClick={() => onLock(true)}>
-          <Icon name="lock" size="sm" /> Lock
         </button>
       </div>
     </>
