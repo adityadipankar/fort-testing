@@ -124,7 +124,7 @@ export function TraceBar({
   return (
     <Toolbar over label="Trace" hint={traceHint(now) || undefined}>
       {part && back}
-      {part === "corner" && <ToolButton icon="trash" text="Remove corner" title={canRemoveCorner ? (now.open ? "Remove this corner (⌫)" : "Remove this corner, and open the room there (⌫)") : "A wall needs two corners"} disabled={!canRemoveCorner} onClick={onRemoveCorner} />}
+      {part === "corner" && <ToolButton icon="trash" aria-label="Remove corner" title={canRemoveCorner ? (now.open ? "Remove corner (⌫)" : "Remove corner, and open the room there (⌫)") : "A wall needs two corners"} disabled={!canRemoveCorner} onClick={onRemoveCorner} />}
       {part === "opening" && picked && (
         <>
           <Select value={picked.opening.kind} aria-label="What this opening is" onChange={(e) => openings.become(e.target.value as OpeningKind)}>
@@ -135,16 +135,16 @@ export function TraceBar({
             ))}
           </Select>
           {!now.unscaled && <OpeningWidth openings={openings} unit={unit} />}
-          {door && <ToolButton icon="flipH" text="Swap hinge" title="Put the hinge at the other edge" onClick={() => openings.flip("flipX")} />}
-          {door && <ToolButton icon="flipV" text={picked.opening.flipY ? "Open in" : "Open out"} title="Open to the other side of the wall" onClick={() => openings.flip("flipY")} />}
-          <ToolButton icon="trash" text="Remove" title="Remove (⌫)" onClick={openings.remove} />
+          {door && <ToolButton icon="flipH" aria-label="Swap hinge" title="Swap hinge: put it at the other edge" onClick={() => openings.flip("flipX")} />}
+          {door && <ToolButton icon="flipV" aria-label={picked.opening.flipY ? "Open in" : "Open out"} title={`${picked.opening.flipY ? "Open in" : "Open out"}: to the other side of the wall`} onClick={() => openings.flip("flipY")} />}
+          <ToolButton icon="trash" aria-label="Remove" title="Remove (⌫)" onClick={openings.remove} />
         </>
       )}
       {!part && (
         <>
-          {/* Once Auto draw or Hand draw is picked, only Door, Window, Gap and Done (Aditya, 2026-12-25); Undo steps back. */}
+          {/* Once Auto draw or Hand draw is picked, only Door, Window, Gap and Done, as icons with their names in the tooltips (Aditya, 2026-12-25); Undo steps back. */}
           {ADDS.map((m) => (
-            <ToolButton key={m.id} icon={m.icon} text={m.label} on={marking === m.id} disabled={!ready || !!now.rooms} title={!ready || now.rooms ? "Draw a wall first" : marking === m.id ? "Back to the corners (Esc)" : m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
+            <ToolButton key={m.id} icon={m.icon} aria-label={m.label} on={marking === m.id} disabled={!ready || !!now.rooms} title={!ready || now.rooms ? `${m.label}: draw a wall first` : marking === m.id ? `${m.label}: back to the corners (Esc)` : m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
           ))}
         </>
       )}
