@@ -160,8 +160,9 @@ export function usePlanCrop({
     const s = sheetOf(cropping.part);
     if (!s) return;
     const changed = JSON.stringify(cropping.crop) !== JSON.stringify(s.plan.crop);
-    // A picture that just landed is laid out in the middle of the sheet either way: cropped, or whole when Esc keeps all of it (Aditya, 2026-12-25).
-    if (cropping.land || (keep && changed)) onPlace(s.part, { plan: { ...s.plan, crop: keep ? cropping.crop : s.plan.crop }, design: s.design }, cropping.land);
+    // A picture that just landed and is kept whole stays at the size and place it was shown at; a cropped part is laid out in the middle of the sheet (Aditya, 2026-12-25).
+    if (keep && changed) onPlace(s.part, { plan: { ...s.plan, crop: cropping.crop }, design: s.design }, cropping.land);
+    else if (cropping.land) onPlace(s.part, { plan: s.plan, design: s.design }, false);
   };
   /** A step back or forward while cropping. */
   const travel = (back: boolean) => {
