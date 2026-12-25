@@ -196,6 +196,9 @@ export function Stage({
     if (v) setView(v);
   }, [fitted]);
 
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  const still = !!kept;
   const zoom = useCallback(
     (by: number, at?: Point) =>
       setView((v) => {
@@ -210,6 +213,9 @@ export function Stage({
   useEffect(() => {
     const el = box.current!;
     const onWheel = (e: WheelEvent) => {
+      const fit = fitted()?.k;
+      // Not zoomed in, there is nothing to pan to: the sheets scroll instead (OnSheet).
+      if (still && !e.ctrlKey && !e.metaKey && fit && Math.abs(viewNow.current!.k / fit - 1) < 0.001) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) zoom(Math.exp(-e.deltaY / 200), { x: e.clientX - r.left, y: e.clientY - r.top });
@@ -217,7 +223,7 @@ export function Stage({
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [zoom]);
+  }, [zoom, fitted, still]);
 
   const toPage = (e: { clientX: number; clientY: number }): Point => {
     const r = box.current!.getBoundingClientRect();

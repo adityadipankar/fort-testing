@@ -460,8 +460,9 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     else update((d) => ({ ...d, parts: was ? d.parts.map((p) => (p.id === id ? { ...p, plan } : p)) : insertParts(d.parts, added) }));
     return id;
   };
+  /** Select a plan's sheet. A new one is brought into view; one worked on in place stays where it is. */
   const showPlan = (id: string) => {
-    showNext.current = id;
+    if (!planning?.partId) showNext.current = id;
     setSel({ kind: "block", id });
   };
   const planDone = (made: FloorPlan, blob?: Blob) => {
@@ -698,7 +699,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
           <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} css={SHEET_CSS} onDraw={onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
           {toolsOn && <SheetToolbar tools={tools} />}
           {planning && (
-            <OnSheet paper={doc.paper} head={render.head} html={render.pages.find((p) => p.blockId === planning.partId && planning.partId)?.html}>
+            <OnSheet over={() => preview.current?.frame() ?? null} partId={planning.partId} fresh={"file" in planning.source} paper={doc.paper} head={render.head} html={render.pages.find((p) => p.blockId === planning.partId && planning.partId)?.html}>
               {planning.tool && "plan" in planning.source ? (
                 <PlanEditor
                   packageId={packageId}
@@ -711,7 +712,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   onSave={putPlan}
                   onStraighten={() => planningPart && editPlan(planningPart, "crop")}
                   onReplace={() => void addPlan({ optionId: planning.optionId, name: planning.roomName }, planning.partId)}
-                  onClose={() => (setPlanning(null), planning.partId && showPlan(planning.partId))}
+                  onClose={() => (setPlanning(null), planning.partId && setSel({ kind: "block", id: planning.partId }))}
                 />
               ) : "file" in planning.source && !planning.source.old && isPdf(planning.source.file) ? (
                 <PlanLanding packageId={packageId} roomName={planning.roomName} file={planning.source.file} panel={panel} onClose={() => setPlanning(null)} onLanded={planLanded} />

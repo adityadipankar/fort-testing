@@ -2626,8 +2626,11 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .size-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--gap-xs); }
 .size-field .input { min-width: 0; padding-inline: var(--inset-xs); }
 /* A floor plan being added or changed, on its own sheet. */
-.fp-desk { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg-desk); }
-.fp-sheet { position: relative; box-shadow: var(--elevation-2); }
+.fp-desk { position: absolute; inset: 0; overflow: hidden; background: var(--bg-desk); }
+.fp-sheet { position: absolute; box-shadow: var(--elevation-2); }
+/* Right on its page in the preview, which stays in view around it. */
+.fp-desk.over { background: none; }
+.fp-desk.over > .fp-sheet { box-shadow: none; }
 .fp-sheet > .pp-thumb { border-radius: 0; background: var(--bg-page); }
 .fp-paper { position: absolute; display: flex; flex-direction: column; background: var(--bg-page); }
 .fp-sheet.bare > .fp-paper { box-shadow: 0 0 0 1px var(--border-default); }

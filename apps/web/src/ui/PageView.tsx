@@ -172,6 +172,8 @@ export function Thumb({ head, html, pxW, pxH, width }: { head: string; html: str
 
 export interface PreviewHandle {
   scrollTo(page: number): void;
+  /** The window the pages are drawn in, to put something right on one of them. */
+  frame(): HTMLIFrameElement | null;
 }
 
 /** Make `was` the same as `now`, touching only what differs: a picture that stays is not loaded again. */
@@ -268,6 +270,7 @@ export const Preview = function Preview({
         const d = frame.current?.contentDocument;
         d?.querySelectorAll(".page")[page]?.scrollIntoView({ block: "start", behavior: "smooth" });
       },
+      frame: () => frame.current,
     };
     if (typeof ref === "function") ref(h);
     else if (ref) (ref as React.RefObject<PreviewHandle | null>).current = h;
