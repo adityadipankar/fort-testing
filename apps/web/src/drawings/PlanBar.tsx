@@ -64,17 +64,6 @@ export function traceButtons(on: TraceTool | null): BarButton[] {
   ];
 }
 
-/** "2 doors and 3 windows": what Rigg marked in the room's walls (Aditya, 2026-12-25). Empty when nothing was. */
-export function foundHint(rooms: readonly { openings?: readonly { kind: "door" | "window" | "gap" }[] }[]): string {
-  const all = rooms.flatMap((r) => r.openings ?? []);
-  const some = (kind: "door" | "window" | "gap", one: string) => {
-    const n = all.filter((o) => o.kind === kind).length;
-    return n ? [`${n} ${one}${n === 1 ? "" : "s"}`] : [];
-  };
-  const parts = [...some("door", "door"), ...some("window", "window"), ...some("gap", "opening")];
-  return parts.length ? `${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} marked` : "";
-}
-
 /** Over the middle of the room, else under it when it may go there, or just inside its top edge where the sheet ends. */
 export function barPlace({ room, sheet }: Pick<PlanBarAt, "room" | "sheet">, box: { w: number; h: number }): { left: number; top: number } {
   const above = room.y - OFF - box.h;

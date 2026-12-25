@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { hasWalls, isOpen, keepWalls, onWall, wallLine, type FloorPlan, type Point, type SnapGuide } from "@signal/core";
+import { alongWall, hasWalls, isOpen, keepWalls, onWall, openingsOnWalls, wallLine, type FloorPlan, type Point, type SnapGuide } from "@signal/core";
 import { paperToPlan, planInPlace, planToPaper, swing, wallThick } from "@signal/report";
 import { palette, radius } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
@@ -525,6 +525,17 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     };
     return room.map((c, k) => (k === i || k === (i + 1) % n ? (meet(k) ?? { x: c.x + l.out.x * by, y: c.y + l.out.y * by }) : c));
   };
+  /** Whether a door, window or gap of wall `wall` lies under `p`: a press there picks it, not the wall (Aditya, 2026-12-25). */
+  const openingUnder = (s: Sheet, wall: number, p: Point): boolean => {
+    const l = wallLine(s.plan.room, wall);
+    if (!l) return false;
+    const [along, tol] = [alongWall(l, p), 2 / pxOf(s)];
+    return openingsOnWalls(s.plan).some((o) => {
+      if (o.wall !== wall) return false;
+      const [f, t] = [alongWall(l, o.from), alongWall(l, o.to)];
+      return along >= Math.min(f, t) - tol && along <= Math.max(f, t) + tol;
+    });
+  };
   /** A wall's face of the picked drawing under the pointer is taken hold of, to pull the wall to its thickness. */
   const grabEdge = (e: PointerEvent, t: Element): boolean => {
     const w = t.closest<SVGLineElement>(".fp-rm-edge[data-wall]");
@@ -533,7 +544,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     const ws = w && wallPart && wallPart === held && wallAt >= 0 ? sheetOf(wallPart) : null;
     const l = ws && wallLine(ws.plan.room, wallAt);
     const held0 = ws && spotAt(ws, e);
-    if (!w || !ws || !l || !held0 || !w.closest(".fp-room-tools")) return false;
+    if (!w || !ws || !l || !held0 || !w.closest(".fp-room-tools") || openingUnder(ws, wallAt, held0)) return false;
     e.preventDefault();
     t.ownerDocument.defaultView?.focus();
     svgOf(wallPart!)?.setPointerCapture(e.pointerId);
@@ -586,6 +597,9 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       // A wall of the picked drawing: a click picks it, to set its width in the panel.
       const band = t.closest<SVGElement>("[data-band]");
       const bandPart = partOf(e);
+      const bandS = band && bandPart === held ? sheetOf(bandPart) : null;
+      const bandP = bandS && spotAt(bandS, e);
+      if (band && bandS && bandP && openingUnder(bandS, Number(band.dataset.wall), bandP)) return;
       if (band && bandPart === held && band.closest(".fp-room-tools")) {
         e.preventDefault();
         t.ownerDocument.defaultView?.focus();

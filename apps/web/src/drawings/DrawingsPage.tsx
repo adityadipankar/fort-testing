@@ -466,7 +466,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     if (tracing && (!canEdit || planning || sel?.kind !== "block" || sel.id !== tracing)) endTrace(false);
   });
   const traceToolOn: TraceTool | null = tools.tool === "room" ? "wall" : tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" || tools.tool === "auto" ? tools.tool : null;
-  const bar = cropper.bar && tracing === cropper.bar.part ? { ...cropper.bar, buttons: traceButtons(traceToolOn), hint: openings.hint || cropper.bar.hint } : cropper.bar && openings.hint ? { ...cropper.bar, hint: openings.hint } : cropper.bar;
+  // No count of what was marked under the buttons (Aditya, 2026-12-25): only what the tool in hand asks for next.
+  const bar = cropper.bar && tracing === cropper.bar.part ? { ...cropper.bar, buttons: traceButtons(traceToolOn), hint: openings.hint } : cropper.bar && openings.hint ? { ...cropper.bar, hint: openings.hint } : cropper.bar;
   const planTool = (part: PackagePart, tool: BarTool) => {
     if (tool === "trace" || tool === "editTrace") return startTrace(part);
     if (tool === "done") return endTrace(true);

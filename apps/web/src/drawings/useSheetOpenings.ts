@@ -294,7 +294,25 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
       // A handle of the picked one, or the picked one itself from its middle.
       const end = t.closest<SVGGElement>("[data-end]")?.dataset.end as "from" | "to" | undefined;
       const one = t.closest<SVGGElement>(".fp-found-one");
-      const at = one ? { room: Number(one.dataset.room), index: Number(one.dataset.opening) } : null;
+      // Under the wall's own handles (useSheetRooms), the opening at the point is the one picked (Aditya, 2026-12-25).
+      const under = (): { room: RoomAt; index: number } | null => {
+        const wall = t.closest<SVGElement>(".fp-room-tools [data-wall]");
+        const p = wall && spotAt(s, e);
+        const spot = p && wallAt(s, p);
+        if (!spot) return null;
+        const r = roomOf(s, spot.room);
+        const l = r && wallLine(r.room, spot.wall);
+        if (!r || !l) return null;
+        const tol = 2 / ((drawingBox(s)?.px ?? 1) * s.frame.perUnit);
+        const index = (r.openings ?? []).findIndex((o) => {
+          const on = onWallOf(s, spot.room, o);
+          if (!on || on.wall !== spot.wall) return false;
+          const [f, g] = [alongWall(l, on.from), alongWall(l, on.to)];
+          return spot.along >= Math.min(f, g) - tol && spot.along <= Math.max(f, g) + tol;
+        });
+        return index >= 0 ? { room: spot.room, index } : null;
+      };
+      const at = one ? { room: Number(one.dataset.room), index: Number(one.dataset.opening) } : under();
       if (picked && picked.part === part && now && (end || (at && at.room === picked.room && at.index === picked.index))) {
         const p = spotAt(s, e);
         const line = wallLine(roomOf(s, picked.room)!.room, now.on.wall);
