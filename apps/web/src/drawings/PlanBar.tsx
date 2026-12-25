@@ -37,7 +37,7 @@ export function barButtons({ open, unscaled, opens, crops, cropped, cleans, mess
   return [
     ...(open && crops ? [{ tool: "crop" as const, label: cropped ? "Recrop" : "Crop", title: "Choose what the sheet shows" }] : []),
     ...(open ? [{ tool: "trace" as const, label: "Trace", title: "Draw the room afresh, over the original" }] : []),
-    ...(unscaled ? [{ tool: "scale" as const, label: "Set scale", title: "Say how long something on it is", main: true }] : open ? [{ tool: "scale" as const, label: "Scale", title: "Check or change the scale" }] : []),
+    ...(unscaled ? [{ tool: "scale" as const, label: "Set scale", title: "Say how long something on it is" }] : open ? [{ tool: "scale" as const, label: "Scale", title: "Check or change the scale" }] : []),
     ...(open && cleans ? [{ tool: "clean" as const, label: "Clean up", title: messy === false ? "Nothing is drawn inside the room" : "Remove everything drawn inside the room, but its walls, doors and windows", disabled: messy === false }] : []),
     ...(open && rooms ? [{ tool: "rooms" as const, label: "View other rooms", title: "Go back to the whole plan and pick a different room" }] : []),
     ...(open && opens ? [{ tool: "door" as const, label: "Door", title: "Add a door: click where it starts on a wall, then where it ends" }, { tool: "window" as const, label: "Window", title: "Add a window: click where it starts on a wall, then where it ends" }] : []),
@@ -80,11 +80,13 @@ export function PlanBar({ at, onTool, onScroll }: { at: PlanBarAt; onTool: (tool
     if (w !== box.w || h !== box.h) setBox({ w, h });
   });
   if (!at.buttons.length) return null;
+  const cropping = at.buttons.some((b) => b.tool === "cropDone");
   return (
     <div className="fp-bar-layer">
-      <Toolbar ref={ref} over label={at.buttons.some((b) => b.tool === "cropDone") ? "Crop" : "Selected room"} hint={at.hint || undefined} style={barPlace(at, box)} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
+      <Toolbar ref={ref} over label={cropping ? "Crop" : "Selected room"} hint={at.hint || undefined} style={barPlace(at, box)} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
         {at.buttons.map((b) => (
-          <ToolButton key={b.tool} data-tool={b.tool} icon={ICONS[b.tool]} text={b.label} title={b.title} className={b.main ? "main" : undefined} disabled={b.disabled} onClick={() => onTool(b.tool)} />
+          // A plain row of icons over the room, none of them first among the rest; the name comes up on hovering (Aditya, 2026-12-25). Crop keeps its one labeled button.
+          <ToolButton key={b.tool} data-tool={b.tool} icon={ICONS[b.tool]} text={cropping ? b.label : undefined} aria-label={b.label} title={cropping ? b.title : `${b.label}. ${b.title}`} className={b.main ? "main" : undefined} disabled={b.disabled} onClick={() => onTool(b.tool)} />
         ))}
       </Toolbar>
     </div>
