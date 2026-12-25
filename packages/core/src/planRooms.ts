@@ -69,6 +69,9 @@ function withoutParts(all: Sized[]): Sized[] {
   return out;
 }
 
+/** Whether two outlines are the same room, corner for corner, as one found again on the same page may be rounded a little differently. `near` is in the outlines' units. */
+export const sameOutline = (a: readonly Point[], b: readonly Point[], near = 1) => a.length === b.length && a.every((p) => b.some((q) => Math.hypot(p.x - q.x, p.y - q.y) <= near));
+
 export const areaOf = (pts: readonly Point[]) => Math.abs(pts.reduce((sum, a, i) => sum + a.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * a.y, 0)) / 2;
 
 /** Whether a point is inside an outline. */

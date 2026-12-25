@@ -1,5 +1,6 @@
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
+import { ToolButton, Toolbar, ToolSep } from "../ui/Toolbar";
 import type { SheetTool, useSheetTools } from "./useSheetTools";
 
 const TOOLS: { id: SheetTool; icon: "select" | "ruler" | "text"; label: string; title: string }[] = [
@@ -12,9 +13,9 @@ const TOOLS: { id: SheetTool; icon: "select" | "ruler" | "text"; label: string; 
 export function DotGridSwitch() {
   const [{ showGrid }, set] = useSketchView();
   return (
-    <button type="button" className={`icon-btn${showGrid ? " on" : ""}`} aria-pressed={showGrid} title={showGrid ? "Hide dot grid" : "Show dot grid"} aria-label="Dot grid" onClick={() => set({ showGrid: !showGrid })}>
+    <ToolButton on={showGrid} title={showGrid ? "Hide dot grid" : "Show dot grid"} aria-label="Dot grid" onClick={() => set({ showGrid: !showGrid })}>
       <Icon name="gridDots" size="lg" />
-    </button>
+    </ToolButton>
   );
 }
 
@@ -27,22 +28,22 @@ export function SheetToolbar({ tools, measurable, notable, undo, redo }: { tools
           {tools.hint}
         </div>
       )}
-      <div className="toolbar" role="toolbar" aria-label="Sheet tools">
+      <Toolbar label="Sheet tools">
         {TOOLS.filter((t) => (t.id === "dim" ? measurable : t.id === "note" ? notable : true)).map((t) => (
-          <button key={t.id} type="button" className={`icon-btn${tools.tool === t.id ? " on" : ""}`} aria-pressed={tools.tool === t.id} title={t.title} aria-label={t.label} onClick={() => tools.choose(t.id)}>
+          <ToolButton key={t.id} on={tools.tool === t.id} title={t.title} aria-label={t.label} onClick={() => tools.choose(t.id)}>
             <Icon name={t.icon} size="lg" />
-          </button>
+          </ToolButton>
         ))}
-        <span className="sep" />
+        <ToolSep />
         <DotGridSwitch />
-        <span className="sep" />
-        <button type="button" className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!undo} onClick={undo}>
+        <ToolSep />
+        <ToolButton title="Undo (⌘Z)" aria-label="Undo" disabled={!undo} onClick={undo}>
           <Icon name="undo" size="lg" />
-        </button>
-        <button type="button" className="icon-btn" title="Redo (⌘⇧Z)" aria-label="Redo" disabled={!redo} onClick={redo}>
+        </ToolButton>
+        <ToolButton title="Redo (⌘⇧Z)" aria-label="Redo" disabled={!redo} onClick={redo}>
           <Icon name="redo" size="lg" />
-        </button>
-      </div>
+        </ToolButton>
+      </Toolbar>
     </>
   );
 }

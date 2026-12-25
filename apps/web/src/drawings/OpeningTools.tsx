@@ -119,7 +119,7 @@ export function OpeningTools({ openings, walls, onWalls, onAll, unit, unscaled }
               </option>
             ))}
           </Select>
-          {!unscaled && <Width openings={openings} unit={unit} />}
+          {!unscaled && <OpeningWidth openings={openings} unit={unit} />}
           {picked.opening.kind === "door" && (
             <>
               <button type="button" className="btn" title="Put the hinge at the other edge" onClick={() => openings.flip("flipX")}>
@@ -141,7 +141,7 @@ export function OpeningTools({ openings, walls, onWalls, onAll, unit, unscaled }
   );
 }
 
-const Width = ({ openings, unit }: { openings: Openings; unit: LengthUnit }) => <LengthField mm={openings.widthMm} unit={unit} label="Width of this opening" title="Its width. You can type the unit too: 900 mm, 3 ft" onSet={openings.setWidth} />;
+export const OpeningWidth = ({ openings, unit }: { openings: Openings; unit: LengthUnit }) => <LengthField mm={openings.widthMm} unit={unit} label="Width of this opening" title="Its width. You can type the unit too: 900 mm, 3 ft" onSet={openings.setWidth} />;
 
 /** A length that is known already, to be typed over. */
 export function LengthField({ mm: known, unit, label, title, focus, onSet }: { mm: number; unit: LengthUnit; label: string; title: string; focus?: boolean; onSet: (mm: number) => void }) {

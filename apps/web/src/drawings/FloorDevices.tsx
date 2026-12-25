@@ -5,6 +5,7 @@ import { DeviceIcon } from "../ui/DeviceIcon";
 import { Icon } from "../ui/Icon";
 import { LengthField } from "../ui/LengthField";
 import { Select } from "../ui/Select";
+import { AngleField, deviceAngleId } from "./AngleField";
 import type { usePlanPlacing } from "./usePlanPlacing";
 
 const wallLabel = (side: WallSide) => WALL_SIDES.find((w) => w.id === side)!.label;
@@ -52,6 +53,7 @@ export function FloorDevices({ part, unit, placing }: { part: string; unit: Leng
             </Field>
           )}
           {now.side && <p className="faint">On the {wallLabel(now.side).toLowerCase()}. Its elevation moves with it.</p>}
+          {!now.side && <AngleField id={deviceAngleId({ part, key: now.key })} value={now.angle} title="How far it is turned in the room, clockwise" back="Back to how it was placed" onTurn={(deg) => placing.turn({ part, key: now.key }, deg)} />}
           <div className="btn-row">
             {!now.side && (
               <button className="btn" title="Turn a quarter (R)" onClick={() => placing.turn({ part, key: now.key })}>

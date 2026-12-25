@@ -1,4 +1,4 @@
-import { quarterCircle, type PlanArc, type Point } from "@signal/core";
+import { pointInPolygon, quarterCircle, type PlanArc, type Point } from "@signal/core";
 import { CAD_LINE, type Crop } from "./crop";
 
 /**
@@ -320,16 +320,17 @@ export function closedShapes({ shapes, steps, width, height }: PlanShapes): Poin
 }
 
 /** The quarter circles among the lines that are left, as doors swing, in page units. However they are drawn: as a curve, as many short lines, or in dashes. */
-export function quarterCircles({ shapes, steps }: PlanShapes, gone: ReadonlySet<number>): PlanArc[] {
-  const out: PlanArc[] = [];
+export function quarterCircles({ shapes, steps }: PlanShapes, gone: ReadonlySet<number>): (PlanArc & { /** The shapes it is drawn with. */ of: number[] })[] {
+  const out: (PlanArc & { of: number[] })[] = [];
   const straight: { a: Point; b: Point }[] = [];
   let run: Point[] = [];
+  let of = new Set<number>();
   let [way, style] = [0, ""];
   const end = () => {
     const arc = quarterCircle(run);
     // The smallest are corners of furniture and parts of symbols.
-    if (arc && Math.hypot(arc.ends[0].x - arc.center.x, arc.ends[0].y - arc.center.y) > SMALLEST_SWING * steps) out.push(arc);
-    [run, way] = [[], 0];
+    if (arc && Math.hypot(arc.ends[0].x - arc.center.x, arc.ends[0].y - arc.center.y) > SMALLEST_SWING * steps) out.push({ ...arc, of: [...of] });
+    [run, way, of] = [[], 0, new Set()];
   };
   for (const [i, s] of shapes.entries()) {
     if (s.words || s.style === null || gone.has(i)) continue;
@@ -357,16 +358,98 @@ export function quarterCircles({ shapes, steps }: PlanShapes, gone: ReadonlySet<
         else way = side || way;
         if (!run.length) run.push(a);
         run.push(b);
+        of.add(i);
       }
     }
   }
   end();
   const toPage = (p: Point) => ({ x: p.x / steps, y: p.y / steps });
-  return out.map(({ center, ends }) => {
+  return out.map(({ center, ends, of }) => {
     // The open leaf is drawn from the hinge to one end; the wall's opening is at the other.
     const leaf = ends.map((e) => drawnAlong(straight, center, e) > 0.8);
-    return { center: toPage(center), ends: ends.map(toPage) as PlanArc["ends"], ...(leaf[0] !== leaf[1] ? { open: leaf[0] ? (0 as const) : (1 as const) } : {}) };
+    return { center: toPage(center), ends: ends.map(toPage) as PlanArc["ends"], of, ...(leaf[0] !== leaf[1] ? { open: leaf[0] ? (0 as const) : (1 as const) } : {}) };
   });
+}
+
+/** How near a room's outline a point may be and still be on it, of the room's size: traced corners are only so exact, and a wall's inside face is drawn right along it. */
+const ON_OUTLINE = 0.01;
+/** How far into the wall a door's hinge may be, of its swing: in the wall, however thick. */
+const HINGE = 0.4;
+/** How far off a door's leaf may start and end, of its swing. */
+const LEAF_OFF = 0.08;
+
+/** How far a point is from the nearest edge of a ring. */
+function offRing(p: Point, ring: readonly Point[]): number {
+  let least = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const [a, b] = [ring[i]!, ring[(i + 1) % ring.length]!];
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const t = dx || dy ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))) : 0;
+    least = Math.min(least, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+  }
+  return least;
+}
+
+/**
+ * Everything drawn wholly inside a room (Aditya, 2026-12-25): its furniture,
+ * words, hatching and dimensions. The walls stay, as their inside faces lie on
+ * the outline; so do the doors, which swing from a hinge in a wall, and anything
+ * that reaches out of the room. Things that belong together go together. `rooms`
+ * are outlines in page units.
+ */
+export function shapesInside(lines: PlanShapes, gone: ReadonlySet<number>, rooms: readonly (readonly Point[])[]): number[] {
+  const { shapes, steps } = lines;
+  const rings = rooms.filter((r) => r.length >= 3).map((r) => {
+    const ring = r.map((p) => ({ x: p.x * steps, y: p.y * steps }));
+    const box = ring.reduce((b, p) => join(b, [p.x, p.y, p.x, p.y]), EMPTY);
+    return { ring, box, near: ON_OUTLINE * Math.min(box[2] - box[0], box[3] - box[1]) };
+  });
+  if (!rings.length) return [];
+  // A door is a quarter circle hinged on a wall, with its leaf drawn from the hinge.
+  const doors = new Set<number>();
+  const arcs = quarterCircles(lines, gone).map((arc) => ({ center: { x: arc.center.x * steps, y: arc.center.y * steps }, ends: arc.ends.map((e) => ({ x: e.x * steps, y: e.y * steps })), of: arc.of }));
+  const hinged = arcs.filter(({ center, ends }) => rings.some(({ ring, near }) => offRing(center, ring) <= Math.max(near, HINGE * Math.hypot(ends[0]!.x - center.x, ends[0]!.y - center.y))));
+  for (const { of } of hinged) for (const i of of) doors.add(i);
+  /** Where it is drawn: the ends of each of its lines, or a box's corners. With `between`, the middle of each too: a line from one wall to another crosses the room, though neither end is in it. */
+  const pointsOf = (s: Shape, between = false): Point[] => {
+    if (s.style === null || s.words) return [{ x: s.box[0], y: s.box[1] }, { x: s.box[2], y: s.box[1] }, { x: s.box[2], y: s.box[3] }, { x: s.box[0], y: s.box[3] }, ...(between ? [{ x: (s.box[0] + s.box[2]) / 2, y: (s.box[1] + s.box[3]) / 2 }] : [])];
+    const out: Point[] = [];
+    for (const { a, b, closing } of piecesOf(s.d)) {
+      if (!out.length) out.push(a);
+      if (closing) continue;
+      if (between) out.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      out.push(b);
+    }
+    return out;
+  };
+  for (const [i, s] of shapes.entries()) {
+    if (gone.has(i) || doors.has(i) || s.style === null || s.words) continue;
+    const ends = pointsOf(s);
+    if (ends.length !== 2) continue;
+    const r = Math.hypot(ends[1]!.x - ends[0]!.x, ends[1]!.y - ends[0]!.y);
+    if (hinged.some(({ center, ends: [p, q] }) => [ends, [ends[1]!, ends[0]!]].some(([c, e]) => Math.hypot(c!.x - center.x, c!.y - center.y) <= LEAF_OFF * r && [p!, q!].some((end) => Math.hypot(e!.x - end.x, e!.y - end.y) <= LEAF_OFF * r)))) doors.add(i);
+  }
+  // Each thing as a whole: a block's pieces together.
+  const things = new Map<string, number[]>();
+  for (const [i, s] of shapes.entries()) if (!gone.has(i)) things.set(s.group ?? `#${i}`, [...(things.get(s.group ?? `#${i}`) ?? []), i]);
+  const out: number[] = [];
+  for (const members of things.values()) {
+    if (members.some((i) => doors.has(i))) continue;
+    const box = members.reduce((b, i) => join(b, shapes[i]!.box), EMPTY);
+    const inside = rings.some(({ ring, box: rb, near }) => {
+      if (box[0] < rb[0] - near || box[1] < rb[1] - near || box[2] > rb[2] + near || box[3] > rb[3] + near) return false;
+      let within = false;
+      for (const i of members)
+        for (const p of pointsOf(shapes[i]!, true)) {
+          const [on, in_] = [offRing(p, ring) <= near, pointInPolygon(p, ring)];
+          if (!on && !in_) return false;
+          if (!on && in_) within = true;
+        }
+      return within;
+    });
+    if (inside) out.push(...members);
+  }
+  return out.sort((a, b) => a - b);
 }
 /** How much of the way from one point to another has a line drawn along it, 0 to 1. */
 function drawnAlong(lines: readonly { a: Point; b: Point }[], p: Point, q: Point): number {

@@ -6,6 +6,7 @@ import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed 
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
 import { snapKeys, useSnapTaps } from "../ui/snapTaps";
+import { ToolButton, Toolbar, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { besideLine } from "./besideLine";
 import { CROP_SIDES, handleAt, isShown, pullCrop, type Crop, type CropSide } from "./crop";
 import { OpeningMarks, wallBand, type PlanWalls } from "./OpeningTools";
@@ -159,7 +160,7 @@ export function Stage({
   /** Rooms to pick from, on the "lines" step. */
   offers?: { rooms: Point[][]; picked: readonly number[]; /** Adds a room, or takes it out again. */ pick: (i: number) => void };
   /** Something to press right above a part of the drawing. */
-  above?: { over: Point[]; children: ReactNode };
+  above?: { over: Point[]; children: ReactNode; /** A toolbar, which has a look of its own. */ bar?: boolean };
   /** Tools of its own, ahead of the ones to look around with. */
   toolbar?: ReactNode;
 }) {
@@ -480,46 +481,44 @@ export function Stage({
   };
   /** The same toolbar as the sketch and the flowmap have, at the bottom of the stage and not on the sheet. */
   const tools = (
-    <div className="toolbar" role="toolbar" aria-label="Floor plan tools" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+    <Toolbar label="Floor plan tools" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       {toolbar}
       {!toolbar && step === "lines" && lines.lines && (
         <>
-          <div className="tool-grid">
-            <button type="button" className="icon-btn on" aria-pressed title="Select" aria-label="Select">
-              <Icon name="select" size="lg" />
-            </button>
-            <button type="button" className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!lines.undo} onClick={lines.undo}>
+          <ToolGroup>
+            <ToolButton on icon="select" title="Select" aria-label="Select" />
+            <ToolButton title="Undo (⌘Z)" aria-label="Undo" disabled={!lines.undo} onClick={lines.undo}>
               <Icon name="undo" size="lg" />
-            </button>
-          </div>
-          <span className="sep" />
+            </ToolButton>
+          </ToolGroup>
+          <ToolSep />
         </>
       )}
       {(grid || kept) && (
         <>
-          <div className="tool-grid">
+          <ToolGroup>
             <DotGridSwitch />
             {grid && (
-              <button type="button" className={`icon-btn${prefs.snapGrid ? " on" : ""}`} aria-pressed={prefs.snapGrid} title="Snap to grid" aria-label="Snap to grid" onClick={() => setPrefs({ snapGrid: !prefs.snapGrid })}>
+              <ToolButton on={prefs.snapGrid} title="Snap to grid" aria-label="Snap to grid" onClick={() => setPrefs({ snapGrid: !prefs.snapGrid })}>
                 <Icon name="magnet" size="lg" />
-              </button>
+              </ToolButton>
             )}
-          </div>
-          <span className="sep" />
+          </ToolGroup>
+          <ToolSep />
         </>
       )}
-      <div className="tool-grid">
-        <button type="button" className="icon-btn" title="Zoom out" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
+      <ToolGroup>
+        <ToolButton title="Zoom out" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
           <Icon name="zoomOut" size="lg" />
-        </button>
-        <button type="button" className="icon-btn" title="Zoom to fit" aria-label="Zoom to fit" onClick={() => setView(fitted())}>
+        </ToolButton>
+        <ToolButton title="Zoom to fit" aria-label="Zoom to fit" onClick={() => setView(fitted())}>
           <Icon name="fit" size="lg" />
-        </button>
-        <button type="button" className="icon-btn" title="Zoom in" aria-label="Zoom in" onClick={() => zoom(1.5)}>
+        </ToolButton>
+        <ToolButton title="Zoom in" aria-label="Zoom in" onClick={() => zoom(1.5)}>
           <Icon name="zoomIn" size="lg" />
-        </button>
-      </div>
-    </div>
+        </ToolButton>
+      </ToolGroup>
+    </Toolbar>
   );
   return (
     <div
@@ -657,7 +656,7 @@ export function Stage({
         </>
       )}
       {view && step === "lines" && offers?.rooms.map((r, i) => <RoomButton key={i} wide={sideways(r, middles[i]!) * view.k > ROOM_BTN_PX} at={S(middles[i]!)} on={offers.picked.includes(i)} onHover={(on) => setHoverRoom(on ? i : null)} onClick={() => (lines.letGo(), offers.pick(i))} />)}
-      {view && above && above.over.length > 0 && <Above over={above.over.map(S)} by={step === "openings" ? 6 * GAP : 2 * GAP} size={size}>{above.children}</Above>}
+      {view && above && above.over.length > 0 && <Above over={above.over.map(S)} by={above.bar ? 6 * GAP : 2 * GAP} size={size} bar={above.bar}>{above.children}</Above>}
       {desk && createPortal(tools, desk)}
       {looking && (
         <div className="fp-looking">
@@ -709,7 +708,7 @@ function RoomButton({ wide, at, on, onHover, onClick }: { wide: boolean; at: Poi
 }
 
 /** Right above what it is about, or just inside its top when that is at the edge of the sheet. */
-function Above({ over, by, size, children }: { over: Point[]; /** How far above it: clear of what is written there. */ by: number; size: { w: number; h: number }; children: ReactNode }) {
+function Above({ over, by, size, bar, children }: { bar?: boolean; over: Point[]; /** How far above it: clear of what is written there. */ by: number; size: { w: number; h: number }; children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -719,7 +718,7 @@ function Above({ over, by, size, children }: { over: Point[]; /** How far above 
   const [xs, ys] = [over.map((p) => p.x), over.map((p) => p.y)];
   const keep = (v: number, most: number) => Math.min(Math.max(v, GAP), Math.max(GAP, most - GAP));
   return (
-    <div ref={el} className="fp-above" style={{ left: keep((Math.min(...xs) + Math.max(...xs) - box.w) / 2, size.w - box.w), top: keep(Math.min(...ys) - box.h - by, size.h - box.h) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+    <div ref={el} className={`fp-above${bar ? " bar" : ""}`} style={{ left: keep((Math.min(...xs) + Math.max(...xs) - box.w) / 2, size.w - box.w), top: keep(Math.min(...ys) - box.h - by, size.h - box.h) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       {children}
     </div>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedShapes, extrasOf, goneFrom, keptPart, shapesIn, shapesLike, splitPath, writePlanShapes, type PlanShapes } from "../src/drawings/planShapes";
+import { closedShapes, extrasOf, goneFrom, keptPart, quarterCircles, shapesIn, shapesInside, shapesLike, splitPath, writePlanShapes, type PlanShapes } from "../src/drawings/planShapes";
 
 describe("a page's lines, one by one", () => {
   it("takes a path apart where each shape starts, and lines further, at every move", () => {
@@ -72,5 +72,53 @@ describe("a page's lines, one by one", () => {
       [{ x: 10, y: 10 }, { x: 30, y: 10 }, { x: 30, y: 30 }, { x: 10, y: 30 }],
       [{ x: 40, y: 10 }, { x: 60, y: 10 }, { x: 60, y: 30 }, { x: 40, y: 30 }],
     ]);
+  });
+
+  describe("cleaning up a room", () => {
+    // A room 60 by 40 page units, its inside faces from (10,10) to (70,50), on a page in tenths.
+    const ring = [{ x: 10, y: 10 }, { x: 70, y: 10 }, { x: 70, y: 50 }, { x: 10, y: 50 }];
+    const shape = (d: string, more: Partial<PlanShapes["shapes"][number]> = {}): PlanShapes["shapes"][number] => {
+      const box = splitPath(d, false).reduce((b, s) => [Math.min(b[0], s.box[0]), Math.min(b[1], s.box[1]), Math.max(b[2], s.box[2]), Math.max(b[3], s.box[3])] as typeof s.box, [Infinity, Infinity, -Infinity, -Infinity] as PlanShapes["shapes"][number]["box"]);
+      return { style: 'fill="none" stroke-width="1"', d, wrap: "", box, look: "thin", line: 1, words: false, ...more };
+    };
+    // A door swinging into the room from a hinge on the top wall: a quarter circle in short lines, and its leaf.
+    const swing = Array.from({ length: 11 }, (_, i) => ({ x: 300 + 90 * Math.cos((Math.PI / 2) * (1 - i / 10)), y: 100 + 90 * Math.sin((Math.PI / 2) * (1 - i / 10)) }));
+    const arc = `M${swing[0]!.x} ${swing[0]!.y}` + swing.slice(1).map((p, i) => `l${(p.x - swing[i]!.x).toFixed(3)} ${(p.y - swing[i]!.y).toFixed(3)}`).join("");
+    const shapes = [
+      shape("M100 100l600 0"), // 0 the top wall's inside face
+      shape("M100 100l0 400l600 0l0-400"), // 1 the other three
+      shape("M300 250l100 0l0 60l-100 0z"), // 2 a table
+      shape("M100 300l60 0l0 80l-60 0z"), // 3 a cabinet against the left wall
+      shape("M50 480l170 0", { look: "dim" }), // 4 a dimension line that runs out through the wall
+      shape("M120 480l580 0", { look: "dim" }), // 5 one that stays within
+      shape("M120 480l0 100", { look: "dim" }), // 6 one that runs out
+      { ...shape("M400 400l40 0l0 20l-40 0z"), style: null, words: true }, // 7 the room's name
+      shape(arc), // 8 the door's swing
+      shape("M300 100l0 90"), // 9 its leaf
+      shape("M500 200l20 0", { group: "chair", nth: 0 }), // 10 a chair block, in pieces
+      shape("M500 200l0 20", { group: "chair", nth: 1 }), // 11
+      shape("M650 450l40 0", { group: "plant", nth: 0 }), // 12 a block that reaches out through the wall
+      shape("M650 450l0 60", { group: "plant", nth: 1 }), // 13
+      shape("M800 200l50 0l0 50l-50 0z"), // 14 next door
+      shape("M100 400l100 100"), // 15 a hatch line across the corner, from one wall to the next
+    ];
+    const page: PlanShapes = { width: 100, height: 80, steps: 10, open: "<svg>", defs: "", shapes };
+    it("finds the door's swing with the shapes that draw it", () => {
+      const doors = quarterCircles(page, new Set());
+      expect(doors).toHaveLength(1);
+      expect(doors[0]!.of).toEqual([8]);
+      expect(doors[0]!.center.x).toBeCloseTo(30, 2);
+      expect(doors[0]!.center.y).toBeCloseTo(10, 2);
+    });
+    it("takes what lies wholly inside, and leaves the walls, the door and what reaches out", () => {
+      expect(shapesInside(page, new Set(), [ring])).toEqual([2, 3, 5, 7, 10, 11, 15]);
+    });
+    it("leaves alone what is gone already, and finds nothing without a room", () => {
+      expect(shapesInside(page, new Set([2, 3, 5, 7, 10, 11, 15]), [ring])).toEqual([]);
+      expect(shapesInside(page, new Set(), [])).toEqual([]);
+    });
+    it("cleans each of several rooms", () => {
+      expect(shapesInside(page, new Set(), [ring, [{ x: 78, y: 18 }, { x: 87, y: 18 }, { x: 87, y: 27 }, { x: 78, y: 27 }]])).toEqual([2, 3, 5, 7, 10, 11, 14, 15]);
+    });
   });
 });

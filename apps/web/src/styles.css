@@ -261,6 +261,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .field:last-child { margin-bottom: 0; }
 .field > label { color: var(--text-secondary); }
 .field-note { display: block; margin-top: var(--gap-xs); color: var(--text-error); }
+/* An "i" beside a field, with how it works in its tooltip (Aditya, 2026-12-25). */
+.field-help { display: inline-flex; flex: none; color: var(--text-tertiary); }
+.field-help:hover { color: var(--text-secondary); }
 .empty { padding: var(--inset-xl) var(--inset-lg); color: var(--text-secondary); text-align: center; }
 .empty.page { padding: var(--inset-2xl) var(--inset-xl); }
 .hint { font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-tertiary); margin-top: var(--gap-sm); }
@@ -609,6 +612,17 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 .toolbar .icon-btn { width: var(--size-dock-btn); height: var(--size-dock-btn); border-radius: var(--radius-md); }
 .toolbar .dock-cta { height: var(--size-dock-btn); padding: 0 var(--inset-lg); }
 .toolbar .icon-btn:hover:not(:disabled):not(.on), .toolbar .tool-caret .caret-btn:hover:not(:disabled) { background: var(--bg-toolbar-hover); }
+/* A tool with its name written beside the icon. */
+.toolbar .icon-btn.labeled { display: inline-flex; align-items: center; gap: var(--gap-sm); width: auto; padding: 0 var(--inset-md) 0 var(--inset-sm); font-weight: var(--weight-medium); white-space: nowrap; }
+/* The one to do next. */
+.toolbar .icon-btn.main { background: var(--bg-action-primary); color: var(--text-on-primary); }
+.toolbar .icon-btn.main:hover:not(:disabled):not(.on) { background: var(--bg-action-primary-hover); }
+/* Above what is selected, where its own style puts it. */
+.toolbar.over { bottom: auto; left: auto; transform: none; padding: var(--inset-xs); cursor: var(--cursor-arrow); transition: opacity var(--motion-fast); }
+.toolbar.hinted { flex-direction: column; align-items: stretch; gap: 0; }
+.toolbar-row { display: flex; align-items: center; gap: 2px; }
+.toolbar-row > .dock-cta { margin-left: auto; }
+.toolbar-hint { margin: 0; padding: var(--inset-xs) var(--inset-sm) var(--inset-sm); color: var(--text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); text-align: center; white-space: nowrap; }
 .zoom { font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); color: var(--text-secondary); width: var(--size-control-lg); text-align: center; }
 .tool-caret { display: inline-flex; align-items: center; }
 .tool-caret .caret-btn { display: inline-grid; place-items: center; width: var(--size-icon-sm); height: var(--size-dock-btn); border: 0; border-radius: var(--radius-sm); background: none; color: var(--icon-muted); cursor: var(--cursor-arrow); padding: 0; }
@@ -1405,9 +1419,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .sketch-canvas.turn-handle { cursor: grab; }
 .sketch-canvas.turning { cursor: grabbing; }
 /* The selected item's buttons, floating above it. */
-.sk-menu { --cursor-arrow: default; position: absolute; display: flex; align-items: center; gap: var(--gap-xs); padding: var(--inset-xs); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-1); cursor: var(--cursor-arrow); transition: opacity var(--motion-fast); }
-.sk-menu.hidden { opacity: 0; pointer-events: none; transition: none; }
-.sk-menu .icon-btn { width: var(--size-dock-btn); height: var(--size-dock-btn); }
+.toolbar.over.hidden { opacity: 0; pointer-events: none; transition: none; }
 .sk-dim-input { text-align: center; }
 .sk-scale-box { fill: none; stroke: var(--border-selected); stroke-width: 1; pointer-events: none; }
 .sk-scale-corner { fill: var(--bg-surface); stroke: var(--border-selected); stroke-width: 1.5; }
@@ -2678,10 +2690,17 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-offer.over { fill: color-mix(in srgb, var(--border-canvas) 18%, transparent); stroke-opacity: 1; }
 .fp-offer.on { fill: color-mix(in srgb, var(--border-canvas) 32%, transparent); stroke-width: 2.5; stroke-opacity: 1; }
 .btn.fp-use { position: absolute; transform: translate(-50%, -50%); cursor: var(--cursor-arrow); white-space: nowrap; box-shadow: var(--elevation-1); }
-.btn.fp-use, .btn.fp-use:active:not(:disabled) { background: var(--border-canvas); color: var(--text-on-primary); }
-.btn.fp-use:hover:not(:disabled), .btn.fp-use.on { background: var(--text-canvas); }
+/* Plain until it is added, then the blue of the room (Aditya, 2026-12-25). */
+.btn.fp-use:not(.on) { background: var(--bg-surface); }
+.btn.fp-use:not(.on):hover { background: var(--bg-action-secondary-hover); }
+.btn.fp-use.on, .btn.fp-use.on:is(:hover, :active):not(:disabled) { background: var(--text-canvas); color: var(--text-on-primary); }
 .btn.fp-use.small { padding: 0; width: var(--size-control-sm); min-width: 0; height: var(--size-control-sm); min-height: 0; justify-content: center; }
 .fp-above { position: absolute; cursor: var(--cursor-arrow); box-shadow: var(--elevation-2); border-radius: var(--radius-md); }
+.fp-above.bar { box-shadow: none; }
+.fp-above.bar > .toolbar { position: static; }
+/* Over the sheets, for the toolbar above a plan that is picked. */
+.fp-bar-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.fp-bar-layer > .toolbar { pointer-events: auto; }
 .fp-frame { fill: none; stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
 .fp-hit { fill: transparent; }
 .fp-knob { fill: var(--bg-page); stroke: var(--border-canvas); stroke-width: 2; }
