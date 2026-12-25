@@ -25,7 +25,8 @@ import { Select } from "../ui/Select";
 import { toast } from "../ui/Toast";
 import { useDocSave } from "../ui/useDocSave";
 import { deleteDrawings } from "./actions";
-import { PlanBar, type BarTool } from "./PlanBar";
+import { cleansUp, PlanBar, type BarTool } from "./PlanBar";
+import { cleanedUp, insideOf } from "./planClean";
 import { PlanEditor, type PlanTool } from "./PlanEditor";
 import { PlanLanding } from "./PlanLanding";
 import { FloorPlanSteps, type PlanSource, type PlanStep } from "./FloorPlanSteps";
@@ -367,8 +368,37 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     update((d) => ({ ...d, parts: d.parts.map(({ plan, ...p }) => (p.id === part.id || !plan ? p : { ...p, plan })) }));
     setDropped(docNow.current);
   };
-  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false) });
-  const planTool = (part: PackagePart, tool: BarTool) => tool === "rooms" ? editPlan(part, undefined, "select", true) : part.plan?.page ? workOn(part, tool) : tool === "crop" ? cropper.start(part.id) : editPlan(part, tool === "scale" ? "scale" : "room");
+  // ── Clean up: everything drawn inside the room goes, but its walls (Aditya, 2026-12-25) ──
+  /** Whether anything is drawn inside a plan's room, by its key, once looked at. */
+  const [messy, setMessy] = useState<Record<string, boolean>>({});
+  const cleaning = useRef(false);
+  const cleanUp = async (part: PackagePart) => {
+    const s = stored(part);
+    if (!s || cleaning.current) return;
+    cleaning.current = true;
+    try {
+      const made = await cleanedUp(packageId, s);
+      if (!made) {
+        setMessy((m) => ({ ...m, [s.plan.key]: false }));
+        toast("Nothing is drawn inside the room.");
+        return;
+      }
+      ownLink(made.key, made.blob);
+      setMessy((m) => ({ ...m, [s.plan.key]: true, [made.key]: false }));
+      update((d) => {
+        const p = d.parts.find((x) => x.id === part.id);
+        const plan = p && planOfPart(d, p);
+        return p && plan && plan.key === s.plan.key ? withPlanOfPart(d, p, { ...plan, key: made.key, full: made.full }) : d;
+      });
+      setDropped(docNow.current);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "The clean-up failed. Try again.");
+    } finally {
+      cleaning.current = false;
+    }
+  };
+  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, onPlace, onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page ? (workOn(part), true) : false), messy });
+  const planTool = (part: PackagePart, tool: BarTool) => tool === "clean" ? void cleanUp(part) : tool === "rooms" ? editPlan(part, undefined, "select", true) : part.plan?.page ? workOn(part, tool) : tool === "crop" ? cropper.start(part.id) : editPlan(part, tool === "scale" ? "scale" : "room");
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean } | null>(null);
@@ -538,6 +568,18 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const naming = useRef<string | null>(null);
   /** The plan a part shows, to edit it or to line up the one that replaces it. */
   const stored = (part: PackagePart, plan = doc ? planOfPart(doc, part) : undefined) => (plan && links[plan.key] ? { plan, link: links[plan.key]!, full: plan.full ? links[plan.full] : undefined } : undefined);
+  // Once a room is selected, look whether there is anything inside it to clean up, so the button can say.
+  const barPart = cropper.bar && doc?.parts.find((p) => p.id === cropper.bar!.part);
+  const barPlan = barPart && stored(barPart);
+  const barKey = barPlan && cleansUp(barPlan.plan) && (!barPlan.plan.full || barPlan.full) ? barPlan.plan.key : undefined;
+  useEffect(() => {
+    if (!barKey || !barPlan || barKey in messy) return;
+    let live = true;
+    insideOf(barPlan).then((found) => live && found && setMessy((m) => (barKey in m ? m : { ...m, [barKey]: found.inside.length > 0 })), () => undefined);
+    return () => void (live = false);
+    // Looked at once for each stored file.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [barKey]);
   /** What a new file is lined up with. A page nobody has done anything with yet just makes way. */
   const replaced = (part?: PackagePart) => {
     const old = part && stored(part);

@@ -1,6 +1,7 @@
 import { forwardRef, type ComponentProps, type ReactElement } from "react";
 import {
   Books,
+  Broom,
   DotsThree,
   Prohibit,
   UploadSimple,
@@ -229,6 +230,7 @@ const ICONS = {
   window: WindowGlyph,
   text: TextT,
   info: Info,
+  broom: Broom,
   lock: LockSimple,
   unlock: LockSimpleOpen,
   copy: Copy,

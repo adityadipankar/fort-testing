@@ -3,13 +3,15 @@ import { ToolButton, Toolbar } from "../ui/Toolbar";
 import type { PlanTool } from "./PlanEditor";
 
 /** What a button opens: one of the plan's tools, or the whole plan to pick another room from. */
-export type BarTool = Exclude<PlanTool, "select"> | "rooms";
+export type BarTool = Exclude<PlanTool, "select"> | "rooms" | "clean";
 export interface BarButton {
   tool: BarTool;
   label: string;
   title: string;
   /** The one to do next. */
   main?: boolean;
+  /** Nothing for it to do just now. */
+  disabled?: boolean;
 }
 /** Where the toolbar goes, in pixels: above what can be seen of the room, within the sheet. */
 export interface PlanBarAt {
@@ -19,18 +21,22 @@ export interface PlanBarAt {
   sheet: { x: number; y: number; width: number };
 }
 
-const ICONS = { crop: "crop", trace: "pen", scale: "ruler", rooms: "rooms" } as const;
+const ICONS = { crop: "crop", trace: "pen", scale: "ruler", clean: "broom", rooms: "rooms" } as const;
 /** How far it is from the room, past the length written along its wall. */
 const OFF = 22;
 /** From the room's top edge, where the sheet has no space above it. */
 const INSIDE = 12;
 
+/** Whether a plan is one whose room can be cleaned up: lines of its own, and a room among them. */
+export const cleansUp = (plan: { key: string; picture?: boolean; room: readonly unknown[] }) => plan.key.endsWith(".svg") && !plan.picture && plan.room.length >= 3;
+
 /** What a room can have done to it from there. A locked one only gets its scale. */
-export function barButtons({ open, unscaled, crops, cropped, rooms }: { open: boolean; unscaled: boolean; crops: boolean; /** Part of the page is chosen already, as a room or by a crop. */ cropped: boolean; /** It was picked from a drawing with more of them. */ rooms: boolean }): BarButton[] {
+export function barButtons({ open, unscaled, crops, cropped, cleans, messy, rooms }: { open: boolean; unscaled: boolean; crops: boolean; /** Part of the page is chosen already, as a room or by a crop. */ cropped: boolean; /** It has lines of its own, with a room among them, that can be cleaned up. */ cleans: boolean; /** Whether anything is drawn inside the room, once that is known. */ messy?: boolean; /** It was picked from a drawing with more of them. */ rooms: boolean }): BarButton[] {
   return [
     ...(open && crops ? [{ tool: "crop" as const, label: cropped ? "Recrop" : "Crop", title: "Choose what the sheet shows" }] : []),
     ...(open ? [{ tool: "trace" as const, label: "Trace", title: "Draw the room afresh, over the original" }] : []),
     ...(unscaled ? [{ tool: "scale" as const, label: "Set scale", title: "Say how long something on it is", main: true }] : open ? [{ tool: "scale" as const, label: "Scale", title: "Check or change the scale" }] : []),
+    ...(open && cleans ? [{ tool: "clean" as const, label: "Clean up", title: messy === false ? "Nothing is drawn inside the room" : "Remove everything drawn inside the room, but its walls, doors and windows", disabled: messy === false }] : []),
     ...(open && rooms ? [{ tool: "rooms" as const, label: "View other rooms", title: "Go back to the whole plan and pick a different room" }] : []),
   ];
 }
@@ -62,7 +68,7 @@ export function PlanBar({ at, onTool, onScroll }: { at: PlanBarAt; onTool: (tool
     <div className="fp-bar-layer">
       <Toolbar ref={ref} over label="Selected room" style={barPlace(at, box)} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
         {at.buttons.map((b) => (
-          <ToolButton key={b.tool} data-tool={b.tool} icon={ICONS[b.tool]} text={b.label} title={b.title} className={b.main ? "main" : undefined} onClick={() => onTool(b.tool)} />
+          <ToolButton key={b.tool} data-tool={b.tool} icon={ICONS[b.tool]} text={b.label} title={b.title} className={b.main ? "main" : undefined} disabled={b.disabled} onClick={() => onTool(b.tool)} />
         ))}
       </Toolbar>
     </div>

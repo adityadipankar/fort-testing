@@ -61,11 +61,21 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
   );
   const spaced = plan.around !== undefined;
   const fade = spaced ? (plan.aroundFade ?? DEFAULT_AROUND_FADE) : (plan.fade ?? DEFAULT_FADE);
+  // What can be done to the drawing, behind an "i" beside the sliders rather than under them (Aditya, 2026-12-25).
+  const tools = !!plan.page;
+  const help = plan.unlocked ? `Drag the drawing to move it, or a corner to resize it, with Alt from its middle. Drag from just outside a corner to turn it. Click it for Crop, Trace and Scale.${tools ? (plan.picture ? " Double-click it to change it." : " Double-click it to select lines and delete them.") : clean ? "" : " Double-click it to crop."}` : undefined;
   const around = plan.room.length >= 3 && !clean && (
     <>
       <RoomSpace plan={plan} unit={unit} onChange={onSpace} />
       <Field label="Fade around">
-        <input type="range" className="plan-range" min={0} max={100} step={5} value={fade} title={spaced ? "How light the space around the room is, beside its walls" : "How far the rooms next door fade"} aria-valuetext={`${fade}%`} aria-label="Fade the rooms around this one" onChange={(e) => onSpace({ [spaced ? "aroundFade" : "fade"]: Number(e.target.value) })} />
+        <div className="row">
+          <input type="range" className="plan-range" min={0} max={100} step={5} value={fade} title={spaced ? "How light the space around the room is, beside its walls" : "How far the rooms next door fade"} aria-valuetext={`${fade}%`} aria-label="Fade the rooms around this one" onChange={(e) => onSpace({ [spaced ? "aroundFade" : "fade"]: Number(e.target.value) })} />
+          {help && (
+            <span className="field-help" title={help} aria-label="How to work with the drawing" role="img">
+              <Icon name="info" size="sm" />
+            </span>
+          )}
+        </div>
       </Field>
     </>
   );
@@ -81,8 +91,6 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
         <p className="faint">{noun === "drawing" ? "Locked." : "Locked, so only devices move."} Unlock it to move or resize it, or to change {clean ? "its outline, doors and windows" : "its crop or its length"}.</p>
       </>
     );
-  // A page of a PDF has tools of its own on the sheet.
-  const tools = !!plan.page;
   const scales = planScales(unit);
   const fits = mover.fitLabel(part);
   return (
@@ -90,7 +98,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       {drawnAs}
       {sizes}
       {around}
-      <p className="faint">Drag the drawing to move it, or a corner to resize it, with Alt from its middle. Drag from just outside a corner to turn it. Click it for Crop, Trace and Scale.{tools ? (plan.picture ? " Double-click it to change it." : " Double-click it to select lines and delete them.") : clean ? "" : " Double-click it to crop."}</p>
+      {!around && <p className="faint">{help}</p>}
       {plan.unscaled && <p className="faint">Not to scale yet: click the drawing, then Set scale, to say how long something on it is.</p>}
       <Field label="Scale">
         <Select value={plan.sheet ? String(plan.sheet.scale) : ""} aria-label="Scale on the sheet" onChange={(e) => mover.scaleTo(part, e.target.value ? Number(e.target.value) : null)}>

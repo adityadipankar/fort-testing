@@ -4,7 +4,7 @@ import { frameBox, isClean, paperToPlan, planOutline, planPart, planRoom, turned
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R, ROTATE_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
-import { barButtons, type PlanBarAt } from "./PlanBar";
+import { barButtons, cleansUp, type PlanBarAt } from "./PlanBar";
 import { CORNERS, resizeCursor, TURN_PX } from "./planDrag";
 import { rotateCursor } from "../ui/rotateCursor";
 import { CROP_SIDES, handleAt, leastView, moveCrop, pullCrop, viewOf, type Crop, type CropSide, type CropView } from "./crop";
@@ -63,8 +63,11 @@ export function usePlanCrop({
   onShape,
   onOpen,
   onPickSheet,
+  messy,
 }: {
   placing: ReturnType<typeof usePlanPlacing>;
+  /** Whether anything is drawn inside a plan's room, by its key, once that is known. */
+  messy: Record<string, boolean>;
   /** The part whose sheet is picked. */
   selected: string | undefined;
   canEdit: boolean;
@@ -164,7 +167,7 @@ export function usePlanCrop({
       const f = frameBox(s.frame);
       // As much of it as can be seen.
       const [left, right] = [Math.max(0, f.x), Math.min(s.space.width, f.x + f.width)];
-      const buttons = barButtons({ open: !!s.plan.unlocked, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), cropped: s.plan.room.length >= 3 || s.plan.crop.width < s.plan.width - 1 || s.plan.crop.height < s.plan.height - 1, rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") });
+      const buttons = barButtons({ open: !!s.plan.unlocked, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), cropped: s.plan.room.length >= 3 || s.plan.crop.width < s.plan.width - 1 || s.plan.crop.height < s.plan.height - 1, cleans: cleansUp(s.plan), messy: messy[s.plan.key], rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") });
       next = { part: s.part.id, buttons, room: { x: b.left + left * b.px, y: b.top + Math.max(0, f.y) * b.px, width: (right - left) * b.px }, sheet: { x: b.left, y: b.top, width: s.space.width * b.px } };
     }
     setBar((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
