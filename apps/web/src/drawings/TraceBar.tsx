@@ -37,6 +37,8 @@ export interface Tracing {
   rooms?: { found: number; picked: number };
   /** Nothing is drawn yet: Auto draw or Hand draw is the choice (Aditya, 2026-12-25). */
   starting?: boolean;
+  /** Which of the two was picked. */
+  way?: "auto" | "hand" | null;
 }
 
 const WHY = { busy: "This room has a lot drawn in it. ", unclear: "Rigg couldn't make out the walls. " };
@@ -72,7 +74,6 @@ export function TraceBar({
   unit,
   busy,
   ready,
-  onOutline,
   onClear,
   onHand,
   onAuto,
@@ -88,10 +89,9 @@ export function TraceBar({
   busy: boolean;
   /** There is a wall, for the rest to go in, or a room is picked to be drawn. */
   ready: boolean;
-  onOutline: () => void;
   /** Take all of it away, back to the choice of Auto draw or Hand draw. */
   onClear: () => void;
-  /** Click the corners by hand. */
+  /** Click the corners by hand; with a room drawn, change its outline. */
   onHand: () => void;
   /** Have Rigg draw the room. */
   onAuto: () => void;
@@ -141,7 +141,8 @@ export function TraceBar({
       )}
       {!part && (
         <>
-          <ToolButton icon="polygon" text="Outline" on={marking === "room" && !now.looking && !now.picks && !now.rooms && (!!now.drawing || !now.open)} title={now.open ? "Go on from the last corner (R)" : "Change the outline (R)"} onClick={onOutline} />
+          <ToolButton icon="tidy" text="Auto draw" on={now.way === "auto" && marking === "room"} disabled={busy || now.looking} title="Let Rigg draw the room again" onClick={onAuto} />
+          <ToolButton icon="polygon" text="Hand draw" on={now.way === "hand" && marking === "room" && !now.rooms} disabled={busy || now.looking} title={now.rooms || now.way === "auto" ? "Click the corners yourself" : now.open ? "Go on from the last corner (R)" : "Change the outline (R)"} onClick={onHand} />
           {ADDS.map((m) => (
             <ToolButton key={m.id} icon={m.icon} text={m.label} on={marking === m.id} disabled={!ready || !!now.rooms} title={!ready || now.rooms ? "Draw a wall first" : marking === m.id ? "Back to the corners (Esc)" : m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
           ))}

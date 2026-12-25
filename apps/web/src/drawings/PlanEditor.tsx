@@ -255,6 +255,8 @@ export function PlanEditor({
   const wallsNow = room.map((_, i) => (i === openSide ? 0 : walls[i] === undefined ? usual.current : walls[i]!));
   /** Rigg finds the corners, or waits for a click in the room to find. */
   const [auto, setAuto] = useState(false);
+  /** Which of the two was picked, shown as the one that is on until Clear (Aditya, 2026-12-25). */
+  const [way, setWay] = useState<"auto" | "hand" | null>(source.plan.room.length ? "hand" : null);
   /** What Rigg makes of the room, looked at once for as long as what is kept of the page stays the same. */
   const lookOnce = useMemo(() => {
     let seen: Promise<RoomSeen> | undefined;
@@ -388,6 +390,7 @@ export function PlanEditor({
     setOpen(way === "hand");
     setDrawing(way === "hand");
     setAuto(way === "auto");
+    setWay(way === "none" ? null : way);
     setTip(way === "hand" ? "trace_mark" : null);
     newOutline();
     putRoom([]);
@@ -665,14 +668,13 @@ export function PlanEditor({
               <>
                 {tip && <TraceTip key={tip} id={tip} onClose={() => setTip(null)} />}
                 <TraceBar
-                  now={{ marking, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, looking, picks: auto && !drawn, why, rooms: drawn ? { found: drawn.length, picked: picked.length } : undefined, starting }}
+                  now={{ marking, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, looking, picks: auto && !drawn, why, rooms: drawn ? { found: drawn.length, picked: picked.length } : undefined, starting, way }}
                   openings={openings}
                   unit={unit}
                   busy={busy}
                   ready={drawn ? picked.length > 0 : walled}
-                  onOutline={() => (auto ? startOver("hand") : goOn())}
                   onClear={() => startOver("none")}
-                  onHand={() => startOver("hand")}
+                  onHand={() => (auto || !room.length ? startOver("hand") : (setWay("hand"), goOn()))}
                   onAuto={() => startOver("auto")}
                   onMark={mark}
                   onRemoveCorner={removeCorner}
