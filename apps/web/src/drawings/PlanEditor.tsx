@@ -625,6 +625,8 @@ export function PlanEditor({
           return choose("select", false);
         }
         if (tool === "trace" && !room.length && cameFor.current === "trace") void leave();
+        // Opened from the sheet to set the scale, Esc calls that off and goes back to the sheet as it was (Aditya, 2026-12-25), never to the page's lines under the trace.
+        else if (tool === "scale" && cameFor.current === "scale") void leave();
         else if (tool !== "select") choose("select");
         else if (choosing && plan.room.length && !rooms) setChoosing(false);
         else void leave();
