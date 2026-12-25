@@ -108,6 +108,8 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
   const [busy, setBusy] = useState<string | null>(null);
   const drag = useRef<Drag | null>(null);
   const pull = useRef<Pull | null>(null);
+  /** The wall face under the pointer, for the zoomed-in view before it is taken hold of (Aditya, 2026-12-25). */
+  const over = useRef<{ part: string; at: Point; lines: Point[][] } | null>(null);
   /** The sheet whose whole drawing a click would pick, under the pointer. */
   const hovered = useRef<string | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
@@ -331,7 +333,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     const d = frame.current?.contentDocument;
     d?.querySelectorAll(".fp-room-tools, .fp-lens").forEach((g) => g.remove());
     const t = drag.current;
-    const part = draft?.part ?? t?.part ?? pull.current?.part ?? corners?.part ?? wallOn?.part ?? peek?.part ?? (tool === "room" ? held : null);
+    const part = draft?.part ?? t?.part ?? pull.current?.part ?? corners?.part ?? wallOn?.part ?? peek?.part ?? over.current?.part ?? (tool === "room" ? held : null);
     const s = part && canEdit ? sheetOf(part) : null;
     const svg = s && svgOf(s.part.id);
     const b = s && drawingBox(s);
@@ -437,6 +439,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       svg.append(g);
     }
     if (!spot && peek && peek.part === s.part.id) spot = { at: peek.at, lines: peek.lines };
+    if (!spot && over.current && over.current.part === s.part.id) spot = over.current;
     if (spot) lens(s, b, spot.at, spot.lines);
   };
   /** The picture seen closer, beside the pointer, where a corner or a wall's edge is put (Aditya, 2026-12-25). In the window's pixels; the sheet may be zoomed, so what is laid out is divided by that. */
@@ -608,6 +611,26 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       pictureOf(s);
     },
     move: (e) => {
+      // The zoomed-in view shows over a wall face as soon as the pointer is on it.
+      const face = (e.target as Element).closest?.<SVGLineElement>(".fp-rm-edge");
+      const fs = face && partOf(e) === held ? sheetOf(held) : null;
+      const fp = fs && spotAt(fs, e);
+      let seen: typeof over.current = null;
+      if (face && fs && fp) {
+        const di = face.dataset.draftEdge;
+        const wi = Number(di ?? face.dataset.wall);
+        const pts = di !== undefined && draft?.part === fs.part.id ? [draft.points[wi]!, draft.points[wi + 1]!] : fs.plan.room;
+        const thick = di !== undefined ? (draft?.walls[wi]?.thick ?? 0) * (draft?.walls[wi]?.across ? -1 : 1) : wallThick(fs.plan, wi);
+        const l = pts[0] && pts[1] ? wallLine(pts, di !== undefined ? 0 : wi) : null;
+        if (l) {
+          const along = Math.min(l.long, Math.max(0, (fp.x - l.p.x) * l.u.x + (fp.y - l.p.y) * l.u.y));
+          const off = face.dataset.side === "in" ? 0 : thick;
+          seen = { part: fs.part.id, at: onWall(l, along, off), lines: [[onWall(l, 0), onWall(l, l.long)], [onWall(l, 0, thick), onWall(l, l.long, thick)]] };
+        }
+      }
+      const was = over.current;
+      over.current = seen;
+      if ((was || seen) && !pull.current && !drag.current) paintLater();
       const t = drag.current;
       if (t) {
         const s = sheetOf(t.part);

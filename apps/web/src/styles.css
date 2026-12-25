@@ -2708,6 +2708,10 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 /* Over the sheets, for the toolbar above a plan that is picked. */
 .fp-bar-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .fp-bar-layer > .toolbar { pointer-events: auto; }
+/* The grip the toolbar over an object is dragged by (Aditya, 2026-12-25). */
+.toolbar.over .bar-grip { display: inline-flex; align-items: center; align-self: stretch; padding: 0 var(--inset-xs); margin-right: var(--gap-xs); color: var(--text-tertiary); cursor: grab; touch-action: none; }
+.toolbar.over .bar-grip:hover { color: var(--text-secondary); }
+.toolbar.over .bar-grip:active { cursor: grabbing; }
 .fp-frame { fill: none; stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
 .fp-hit { fill: transparent; }
 .fp-knob { fill: var(--bg-page); stroke: var(--border-canvas); stroke-width: 2; }

@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { TipId } from "@signal/core";
+import { Icon } from "../ui/Icon";
 import { ToolButton, Toolbar, ToolSep } from "../ui/Toolbar";
 import type { PlanTool } from "./PlanEditor";
 import { TraceTip } from "./TraceTip";
@@ -93,6 +94,9 @@ export function barPlace({ room, sheet }: Pick<PlanBarAt, "room" | "sheet">, box
 export function PlanBar({ at, tip, onTool, onScroll, onTipClose }: { at: PlanBarAt; /** A tip shown above it, the first time with "Got it". */ tip?: TipId | null; onTool: (tool: BarTool) => void; /** A wheel over it scrolls the sheets under it. */ onScroll: (by: number) => void; onTipClose?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  // Dragged by its grip, it keeps that distance from its usual spot while the same object stays selected (Aditya, 2026-12-25); the next object gets it at the usual spot again.
+  const [shift, setShift] = useState<{ part: string; dx: number; dy: number } | null>(null);
+  const grab = useRef<{ id: number; x: number; y: number; dx: number; dy: number } | null>(null);
   useLayoutEffect(() => {
     if (!ref.current) return;
     const { offsetWidth: w, offsetHeight: h } = ref.current;
@@ -101,9 +105,32 @@ export function PlanBar({ at, tip, onTool, onScroll, onTipClose }: { at: PlanBar
   if (!at.buttons.length) return null;
   const cropping = at.buttons.some((b) => b.tool === "cropDone");
   const tracing = at.buttons.some((b) => b.tool === "done");
+  const usual = barPlace(at, box);
+  const moved = shift?.part === at.part ? shift : null;
+  // Never out of the window it lies over.
+  const layer = ref.current?.parentElement;
+  const keep = (v: number, long: number | undefined, size: number) => (long === undefined ? v : Math.min(Math.max(v, 0), Math.max(0, long - size)));
+  const place = { left: keep(usual.left + (moved?.dx ?? 0), layer?.clientWidth, box.w), top: keep(usual.top + (moved?.dy ?? 0), layer?.clientHeight, box.h) };
+  const gripDown = (e: ReactPointerEvent<HTMLSpanElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    grab.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: moved?.dx ?? 0, dy: moved?.dy ?? 0 };
+  };
+  const gripMove = (e: ReactPointerEvent<HTMLSpanElement>) => {
+    const g = grab.current;
+    if (!g || g.id !== e.pointerId) return;
+    setShift({ part: at.part, dx: g.dx + e.clientX - g.x, dy: g.dy + e.clientY - g.y });
+  };
+  const gripUp = (e: ReactPointerEvent<HTMLSpanElement>) => {
+    if (grab.current?.id === e.pointerId) grab.current = null;
+  };
   return (
     <div className="fp-bar-layer">
-      <Toolbar ref={ref} over label={cropping ? "Crop" : tracing ? "Trace" : "Selected room"} hint={at.hint || undefined} style={barPlace(at, box)} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
+      <Toolbar ref={ref} over label={cropping ? "Crop" : tracing ? "Trace" : "Selected room"} hint={at.hint || undefined} style={place} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
+        <span className="bar-grip" title="Drag to move the toolbar" onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={gripUp} onPointerCancel={gripUp} onClick={(e) => e.stopPropagation()}>
+          <Icon name="grip" size="sm" />
+        </span>
         {at.buttons.map((b) => (
           // A plain row of icons over the room, none of them first among the rest; the name comes up on hovering (Aditya, 2026-12-25). Crop keeps its one labeled button, and so does Done.
           <span key={b.tool} className="contents">
