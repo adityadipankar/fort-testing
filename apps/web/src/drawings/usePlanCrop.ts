@@ -177,8 +177,8 @@ export function usePlanCrop({
       const kept = { x: at.x + c.x * at.perUnit, y: at.y + c.y * at.perUnit, width: c.width * at.perUnit, height: c.height * at.perUnit };
       const [left, right] = [Math.max(0, kept.x), Math.min(s.space.width, kept.x + kept.width)];
       const [top, bottom] = [Math.max(0, kept.y), Math.min(s.space.height, kept.y + kept.height)];
-      const hint = cropping.land ? "Drag the edges or corners around what you need. Esc keeps the whole picture." : "Drag the edges or corners. Esc puts it back.";
-      next = { part: s.part.id, buttons: [{ tool: "cropDone", label: "Crop to this", title: "Keep what is inside the frame (Enter)", main: true }], hint, room: { x: b.left + left * b.px, y: b.top + top * b.px, width: (right - left) * b.px, bottom: b.top + bottom * b.px }, sheet: { x: b.left, y: b.top, width: s.space.width * b.px, height: s.space.height * b.px } };
+      // Just the button, like the other toolbars over a selected object (Aditya, 2026-12-25): no words under it.
+      next = { part: s.part.id, buttons: [{ tool: "cropDone", label: "Crop to this", title: cropping.land ? "Keep what is inside the frame (Enter). Esc keeps the whole picture" : "Keep what is inside the frame (Enter). Esc puts it back", main: true }], room: { x: b.left + left * b.px, y: b.top + top * b.px, width: (right - left) * b.px, bottom: b.top + bottom * b.px }, sheet: { x: b.left, y: b.top, width: s.space.width * b.px, height: s.space.height * b.px } };
     } else if (s?.part.plan && b && !busy) {
       const f = frameBox(s.frame);
       // As much of it as can be seen.
