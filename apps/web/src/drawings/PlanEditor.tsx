@@ -9,7 +9,7 @@ import { ToolButton, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { cropToRooms, type Crop } from "./crop";
 import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { LengthField, type PlanWalls } from "./OpeningTools";
-import { findRoom, findRooms, linesPage, measureWalls, openStoredPlan, uploadPackagePlan, type PlanPage } from "./planFile";
+import { findOpenings, findRoom, findRooms, linesPage, measureWalls, openStoredPlan, uploadPackagePlan, type PlanPage } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
 import { closedShapes, goneFrom, quarterCircles, readPlanShapes } from "./planShapes";
@@ -187,11 +187,14 @@ export function PlanEditor({
     if (!chosen.length || !page || busy) return;
     setBusy(true);
     const walls = await Promise.all(chosen.map((r) => measureWalls(page, mm, r).catch(() => undefined)));
+    // Its doors from their swings, and its windows and gaps from the breaks in its walls (Aditya, 2026-12-25): marked now, to be checked on the sheet.
+    const arcs = shapes ? quarterCircles(shapes, lines.gone) : [];
+    const openings = await Promise.all(chosen.map((r, i) => findOpenings(page, mm, r, walls[i] ?? [], doorsInWalls(arcs, r, mm)).catch(() => undefined)));
     if (!live.current) return;
-    const [first, ...more] = chosen.map((room, i) => ({ room, walls: walls[i] }));
-    const picks = { around: undefined, aroundFade: undefined, room: first!.room, walls: first!.walls, moreRooms: more.length ? more : undefined };
+    const [first, ...more] = chosen.map((room, i) => ({ room, walls: walls[i], openings: openings[i]?.length ? openings[i] : undefined }));
+    const picks = { around: undefined, aroundFade: undefined, room: first!.room, walls: first!.walls, openings: first!.openings, moreRooms: more.length ? more : undefined };
     // Everything else on the page is hidden, up to the back of the walls. The slider for what is around the room brings it back.
-    const next: FloorPlan = { ...now.current, ...picks, crop: cropToRooms({ ...now.current, ...picks }), cropShape: undefined, openings: undefined, clean: undefined, fade: 100, sheet: undefined };
+    const next: FloorPlan = { ...now.current, ...picks, crop: cropToRooms({ ...now.current, ...picks }), cropShape: undefined, clean: undefined, fade: 100, sheet: undefined };
     save(planLanded(next, sheetOf(next), unit));
     // Trace starts from the outline that was picked.
     newOutline();

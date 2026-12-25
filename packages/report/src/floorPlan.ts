@@ -339,6 +339,27 @@ export function roomSize(plan: Pick<FloorPlan, "room" | "moreRooms" | "unscaled"
 export const planRoom = (plan: Shown, f: PlanFrame) =>
   plan.room.length < 3 ? "" : `<path class="fp-walls" d="${[plan, ...(plan.moreRooms ?? [])].map(({ room: r }) => ring(r.map((p) => planToPaper(plan, f, p)))).join("")}" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
 
+/**
+ * The doors, windows and gaps found in a picked room's walls, marked over the
+ * architect's lines on the screen for checking (Aditya, 2026-12-25): a tinted
+ * band across the wall, with a door's leaf and swing or a window's panes. Each
+ * knows its room and its place, for the sheet to pick it. Never printed: the
+ * drawing shows them already.
+ */
+export function foundOpenings(plan: Shown, f: PlanFrame): string {
+  const rooms = [plan, ...(plan.moreRooms ?? [])];
+  const marks = rooms.flatMap((r, i) => {
+    const of = { room: r.room, walls: r.walls, openings: r.openings, mmPerUnit: plan.mmPerUnit };
+    return openingsOnWalls(of).map((o) => {
+      const thick = wallThick(of, o.wall) * f.perUnit;
+      const { kind, wide, spot, jambs, thin } = openingShape(o, r.room, (p) => planToPaper(plan, f, p), thick);
+      const band = [spot(0, 0), spot(wide, 0), spot(wide, thick), spot(0, thick)];
+      return `<g class="fp-found-one" data-room="${i}" data-opening="${r.openings!.indexOf(o.opening)}" data-kind="${kind}"><path class="fp-found-band" d="${ring(band)}"/><path d="${jambs}" fill="none" stroke-width="0.5" stroke-linecap="square"/>${thin && `<path class="fp-found-in" d="${thin}" stroke-width="0.35"/>`}</g>`;
+    });
+  });
+  return marks.length ? `<g class="fp-found">${marks.join("")}</g>` : "";
+}
+
 /** What of an odd-shaped crop's frame isn't in it, as blank paper. */
 export function planCut(plan: Shown, f: PlanFrame): string {
   if (!plan.cropShape) return "";
@@ -590,7 +611,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   const kept = `x="${n(f.x - 1)}" y="${n(f.y - 1)}" width="${n(f.width + 2)}" height="${n(f.height + 2)}"`;
   const drawing =
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
-    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}`;
+    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}${plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden">${foundOpenings(plan, flat)}</svg>` : ""}`;
   return `${open}<g class="fp-drawing"${f.angle ? ` transform="${turnOf(f)}"` : ""}>${drawing}</g>${walls}${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
 }
 

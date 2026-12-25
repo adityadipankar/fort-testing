@@ -17,6 +17,8 @@ export interface BarButton {
 export interface PlanBarAt {
   part: string;
   buttons: BarButton[];
+  /** What was found in the room's walls, under the buttons. */
+  hint?: string;
   room: { x: number; y: number; width: number };
   sheet: { x: number; y: number; width: number };
 }
@@ -39,6 +41,17 @@ export function barButtons({ open, unscaled, crops, cropped, cleans, messy, room
     ...(open && cleans ? [{ tool: "clean" as const, label: "Clean up", title: messy === false ? "Nothing is drawn inside the room" : "Remove everything drawn inside the room, but its walls, doors and windows", disabled: messy === false }] : []),
     ...(open && rooms ? [{ tool: "rooms" as const, label: "View other rooms", title: "Go back to the whole plan and pick a different room" }] : []),
   ];
+}
+
+/** "2 doors and 3 windows": what Rigg marked in the room's walls (Aditya, 2026-12-25). Empty when nothing was. */
+export function foundHint(rooms: readonly { openings?: readonly { kind: "door" | "window" | "gap" }[] }[]): string {
+  const all = rooms.flatMap((r) => r.openings ?? []);
+  const some = (kind: "door" | "window" | "gap", one: string) => {
+    const n = all.filter((o) => o.kind === kind).length;
+    return n ? [`${n} ${one}${n === 1 ? "" : "s"}`] : [];
+  };
+  const parts = [...some("door", "door"), ...some("window", "window"), ...some("gap", "opening")];
+  return parts.length ? `${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} marked` : "";
 }
 
 /** Over the middle of the room, or just inside its top edge where the sheet ends. */
@@ -66,7 +79,7 @@ export function PlanBar({ at, onTool, onScroll }: { at: PlanBarAt; onTool: (tool
   if (!at.buttons.length) return null;
   return (
     <div className="fp-bar-layer">
-      <Toolbar ref={ref} over label="Selected room" style={barPlace(at, box)} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
+      <Toolbar ref={ref} over label="Selected room" hint={at.hint || undefined} style={barPlace(at, box)} onWheel={(e) => !e.ctrlKey && !e.metaKey && onScroll(e.deltaY)}>
         {at.buttons.map((b) => (
           <ToolButton key={b.tool} data-tool={b.tool} icon={ICONS[b.tool]} text={b.label} title={b.title} className={b.main ? "main" : undefined} disabled={b.disabled} onClick={() => onTool(b.tool)} />
         ))}

@@ -128,7 +128,7 @@ export const FloorPlan = z.object({
   /** The room's corners, in order. Empty when nobody has outlined it. */
   room: z.array(z.object({ x: at, y: at })).max(500).default([]),
   /** The other rooms on it, when the sheet shows several as one drawing, each like `room` and `walls`. Those are the one the elevations go by. */
-  moreRooms: z.array(z.object({ room: z.array(z.object({ x: at, y: at })).min(3).max(500), walls: z.array(z.number().positive().max(1_000_000).nullable()).max(500).optional() })).max(100).optional(),
+  moreRooms: z.array(z.object({ room: z.array(z.object({ x: at, y: at })).min(3).max(500), walls: z.array(z.number().positive().max(1_000_000).nullable()).max(500).optional(), openings: z.array(PlanOpening).max(200).optional() })).max(100).optional(),
   /** How thick each wall is, from its corner to the next, in the file's units like the corners. Null where the drawing doesn't tell. */
   walls: z.array(z.number().positive().max(1_000_000).nullable()).max(500).optional(),
   /** Doors, windows and gaps in the room's walls. */

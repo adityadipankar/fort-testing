@@ -1,4 +1,4 @@
-import { roomsAmong, wallThickness, type FloorPlan, type PlanPicture, type Point } from "@signal/core";
+import { roomsAmong, wallThickness, windowsInWalls, type FloorPlan, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
 import { api } from "../api";
 import type { CadAnswer } from "./cad.worker";
 import { cropAround } from "./crop";
@@ -391,6 +391,18 @@ export async function measureWalls(page: PlanPage, mmPerUnit: number, room: Poin
   if (!seen) return room.map(() => null);
   const { picture, k } = seen;
   return wallThickness(picture, mmPerUnit / k, room.map((p) => ({ x: (p.x - part.x) * k, y: (p.y - part.y) * k }))).map((t) => t && t / k);
+}
+
+/** The windows and gaps the drawing shows in the room's walls, in the page's units, after the doors found from their swings. */
+export async function findOpenings(page: PlanPage, mmPerUnit: number, room: Point[], walls: readonly (number | null | undefined)[], doors: readonly PlanOpening[]): Promise<PlanOpening[]> {
+  const part = cropAround(room, mmPerUnit, page);
+  const seen = await wallsPicture(page, part, mmPerUnit, 2);
+  if (!seen) return [...doors];
+  const { picture, k } = seen;
+  const to = (p: Point): Point => ({ x: (p.x - part.x) * k, y: (p.y - part.y) * k });
+  const from = (p: Point): Point => ({ x: part.x + p.x / k, y: part.y + p.y / k });
+  const found = windowsInWalls(picture, mmPerUnit / k, room.map(to), walls.map((w) => (w == null ? w : w * k)), doors.map((d) => ({ ...d, a: to(d.a), b: to(d.b) })));
+  return [...doors, ...found.map((o) => ({ ...o, a: from(o.a), b: from(o.b) }))];
 }
 
 /** Store a floor plan for a package; its key goes in the package's document. */

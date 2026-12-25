@@ -74,6 +74,7 @@ export * from "./planWallThickness";
 export * from "./planPlaces";
 export * from "./planOpenings";
 export * from "./planWallEdges";
+export * from "./planWindows";
 export * from "./changeOrder";
 export * from "./choice";
 export * from "./invoice";
