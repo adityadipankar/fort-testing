@@ -286,14 +286,32 @@ export function planOnSheet(plan: FloorPlan, space: { width: number; height: num
 
 /** Of the sheet, how much a room that was just picked takes. */
 const LANDS_AT = 0.6;
+/**
+ * How far the middle of the room itself, inside its walls, is from the middle
+ * of its frame on the paper. The frame takes in the walls and the space around,
+ * which aren't the same on every side, and it is the room that should sit in
+ * the middle of the sheet (Aditya, 2026-12-25). Nothing without an outline.
+ */
+export function middleOff(plan: Shown, f: PlanFrame): Pt {
+  const all = [plan.room, ...(plan.moreRooms ?? []).map((r) => r.room)].flat();
+  if (plan.room.length < 3) return { x: 0, y: 0 };
+  const on = all.map((p) => planToPaper(plan, f, p));
+  const [xs, ys] = [on.map((p) => p.x), on.map((p) => p.y)];
+  const c = middleOf(f);
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2 - c.x, y: (Math.min(...ys) + Math.max(...ys)) / 2 - c.y };
+}
+
 /** A room as it lands on its sheet (Aditya, 2026-12-25): in the middle, with space around it to move and resize it, and to a standard scale once it has one. `sheet` is how it fills it. */
 export function planLanded(plan: FloorPlan, { frame, fit, kept }: Pick<ReturnType<typeof planSheet>, "frame" | "fit" | "kept">, unit: LengthUnit): FloorPlan {
   const full = plan.mmPerUnit / frame.perUnit;
   const wanted = full / LANDS_AT;
   const off = (n: number) => Math.abs(Math.log(n / wanted));
   const scale = plan.unscaled ? wanted : planScales(unit).map((s) => s.n).filter((n) => n > full).sort((a, b) => off(a) - off(b))[0] ?? wanted;
-  const [width, height] = [(frame.width * full) / scale, (frame.height * full) / scale];
-  return planOnSheet(plan, kept, { x: (fit.width - width) / 2, y: (fit.height - height) / 2 }, scale);
+  const by = full / scale;
+  const [width, height] = [frame.width * by, frame.height * by];
+  // The room itself in the middle: its frame goes the other way by as much as the room is off the frame's middle.
+  const room = middleOff(plan, frame);
+  return planOnSheet(plan, kept, { x: (fit.width - width) / 2 - room.x * by, y: (fit.height - height) / 2 - room.y * by }, scale);
 }
 
 /** The same plan turned around the middle of what the sheet shows of it, which stays where it is and as big. */

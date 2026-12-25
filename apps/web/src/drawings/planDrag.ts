@@ -31,9 +31,9 @@ const NEAR = 0.015;
 const LEAST_SCALE = 5000;
 
 /** A plan moved this far on the paper. */
-export function moveOnSheet(was: Box, dx: number, dy: number, space: { width: number; height: number }, free: boolean): Box {
-  const to = (at: number, long: number, room: number) => (!free && Math.abs(at - (room - long) / 2) < MIDDLE_MM ? (room - long) / 2 : at);
-  return { ...was, x: to(was.x + dx, was.width, space.width), y: to(was.y + dy, was.height, space.height) };
+export function moveOnSheet(was: Box, dx: number, dy: number, space: { width: number; height: number }, free: boolean, /** How far what should be in the middle, the room itself, is from the middle of the box. */ off = { x: 0, y: 0 }): Box {
+  const to = (at: number, long: number, room: number, o: number) => (!free && Math.abs(at + long / 2 + o - room / 2) < MIDDLE_MM ? room / 2 - long / 2 - o : at);
+  return { ...was, x: to(was.x + dx, was.width, space.width, off.x), y: to(was.y + dy, was.height, space.height, off.y) };
 }
 
 /**

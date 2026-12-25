@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insideOf, inOutline, roomsAmong, type PlanPicture, type Point } from "../src";
+import { insideOf, inOutline, roomsAmong, sameOutline, type PlanPicture, type Point } from "../src";
 
 const W = 1200;
 const H = 900;
@@ -35,4 +35,15 @@ it("finds a point inside an outline that bends around its own middle", () => {
   const u = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 100 }, { x: 90, y: 100 }, { x: 90, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 110 }, { x: 0, y: 110 }];
   expect(inOutline(u, insideOf(u))).toBe(true);
   expect(inOutline(u, { x: 50, y: 50 })).toBe(false);
+});
+
+describe("the same outline, found again", () => {
+  const a = box(100, 100, 400, 300);
+  it("matches corner for corner, a little rounding aside, and nothing else", () => {
+    expect(sameOutline(a, box(100.4, 99.7, 400.2, 300.5))).toBe(true);
+    expect(sameOutline(a, [a[2]!, a[3]!, a[0]!, a[1]!])).toBe(true);
+    expect(sameOutline(a, box(100, 100, 400, 310))).toBe(false);
+    expect(sameOutline(a, [...a, { x: 300, y: 400 }])).toBe(false);
+    expect(sameOutline(a, box(102, 100, 400, 300), 0.5)).toBe(false);
+  });
 });

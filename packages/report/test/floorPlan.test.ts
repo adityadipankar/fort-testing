@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FloorPlan, PackageDoc, packageContent, placeOnPlan, Product, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
-import { floorPlanSvg, frameBox, planInPlace, planLanded, planScales, planTurned, roomSize, outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
+import { floorPlanSvg, frameBox, middleOff, planInPlace, planLanded, planScales, planTurned, roomSize, outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: `Name ${id}`, objectType, placement: { kind: "room" as const }, ...x });
@@ -322,6 +322,14 @@ describe("a room that lands on its sheet", () => {
     expect(after.frame.width / before.frame.width).toBeCloseTo(0.6);
     expect(middle(after.frame)[0]).toBeCloseTo(before.fit.width / 2);
     expect(middle(after.frame)[1]).toBeCloseTo(before.fit.height / 2);
+  });
+  it("puts the room itself in the middle, not its crop, which has more wall and space on one side", () => {
+    const { before, plan, after } = of({ crop: { x: 180, y: 80, width: 680, height: 480 } });
+    const c = planToPaper(plan, after.frame, { x: 500, y: 300 });
+    expect(c.x).toBeCloseTo(before.fit.width / 2);
+    expect(c.y).toBeCloseTo(before.fit.height / 2);
+    expect(middle(after.frame)[0]).toBeGreaterThan(before.fit.width / 2);
+    expect(middleOff(plan, after.frame).x).toBeLessThan(0);
   });
   it("goes to a standard scale once it has one", () => {
     const { before, plan, after } = of({ unscaled: undefined });

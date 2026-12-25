@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { formatRotation, normaliseDeg, type PackagePart, type Placing } from "@signal/core";
-import { middleOf, paperToPlan, planOnSheet, planPart, planScales, planTurned, turnOf } from "@signal/report";
+import { middleOf, middleOff, paperToPlan, planOnSheet, planPart, planScales, planTurned, turnOf } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { rotateCursor } from "../ui/rotateCursor";
 import { bearing } from "../ui/selectionStyle";
@@ -160,12 +160,13 @@ export function usePlanMove({
     const b = drawingBox(s);
     if (!b) return;
     if (!d.corner) {
-      // In the middle of the sheet, a line shows it.
-      const mid = (from: number, long: number, room: number) => Math.abs(from + long / 2 - room / 2) < 0.01;
+      // With the room in the middle of the sheet, a line shows it.
+      const off = middleOff(s.plan, s.frame);
+      const mid = (from: number, long: number, o: number, room: number) => Math.abs(from + long / 2 + o - room / 2) < 0.01;
       const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
       g.setAttribute("class", "fp-centered");
       g.setAttribute("transform", `translate(${at.x} ${at.y})`);
-      g.innerHTML = guideLines([...(mid(d.to.x, d.to.width, width) ? [{ axis: "x" as const, at: width / 2, from: 0, to: s.fit.height }] : []), ...(mid(d.to.y, d.to.height, s.fit.height) ? [{ axis: "y" as const, at: s.fit.height / 2, from: 0, to: width }] : [])], 1 / b.px);
+      g.innerHTML = guideLines([...(mid(d.to.x, d.to.width, off.x, width) ? [{ axis: "x" as const, at: width / 2, from: 0, to: s.fit.height }] : []), ...(mid(d.to.y, d.to.height, off.y, s.fit.height) ? [{ axis: "y" as const, at: s.fit.height / 2, from: 0, to: width }] : [])], 1 / b.px);
       svg.append(g);
       return;
     }
@@ -255,7 +256,7 @@ export function usePlanMove({
         // Not before: a pointer that is held sends its clicks elsewhere, and two of those crop.
         svgOf(d.part)?.setPointerCapture(e.pointerId);
       }
-      d.to = d.corner ? resizeTurned(d.was, d.scale, d.corner, dx / b.px, dy / b.px, planScales(s.unit), !!s.plan.unscaled || e.metaKey || e.ctrlKey, e.altKey, s.frame.angle) : { ...moveOnSheet(d.was, dx / b.px, dy / b.px, s.fit, e.metaKey || e.ctrlKey), scale: d.scale };
+      d.to = d.corner ? resizeTurned(d.was, d.scale, d.corner, dx / b.px, dy / b.px, planScales(s.unit), !!s.plan.unscaled || e.metaKey || e.ctrlKey, e.altKey, s.frame.angle) : { ...moveOnSheet(d.was, dx / b.px, dy / b.px, s.fit, e.metaKey || e.ctrlKey, middleOff(s.plan, s.frame)), scale: d.scale };
       preview(s, d);
     },
     held: (e) => {

@@ -11,6 +11,11 @@ describe("a floor plan dragged on its sheet", () => {
     expect(moveOnSheet(was, 48.5, 31, space, false)).toEqual({ ...was, x: 150, y: 80 });
     expect(moveOnSheet(was, 48.5, 31, space, true)).toEqual({ ...was, x: 148.5, y: 81 });
   });
+  it("stops with the room itself in the middle, however its walls and the space around lie", () => {
+    // The room's middle is 10 right and 4 up of the box's.
+    expect(moveOnSheet(was, 40, 34, space, false, { x: 10, y: -4 })).toEqual({ ...was, x: 140, y: 84 });
+    expect(moveOnSheet(was, 48.5, 31, space, false, { x: 10, y: -4 })).toEqual({ ...was, x: 148.5, y: 81 });
+  });
   it("follows the pointer, with the opposite corner staying put", () => {
     const at = resizeOnSheet(was, 100, "se", 25, 20, scales);
     expect(at).toMatchObject({ x: 100, y: 50, scale: 80 });

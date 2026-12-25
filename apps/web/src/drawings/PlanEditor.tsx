@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { doorsInWalls, formatLength, keepWalls, LENGTH_UNITS, lengthFieldValue, parseLength, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point } from "@signal/core";
+import { doorsInWalls, formatLength, keepWalls, LENGTH_UNITS, lengthFieldValue, parseLength, sameOutline, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point } from "@signal/core";
 import { planInPlace, planLanded, planToPaper, wallThick, type planSheet } from "@signal/report";
 import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
@@ -165,7 +165,20 @@ export function PlanEditor({
     if (!choosing || offered || !page || !shapes) return;
     let on = true;
     // Let the page be drawn first.
-    const timer = setTimeout(() => void findRooms(page, now.current.mmPerUnit, closedShapes(shapes)).then((all) => on && setOffered(all), () => on && setOffered([])), 50);
+    const timer = setTimeout(
+      () =>
+        void findRooms(page, now.current.mmPerUnit, closedShapes(shapes)).then(
+          (all) => {
+            if (!on) return;
+            setOffered(all);
+            // Opened to pick other rooms, it starts with the ones on the sheet marked as added (Aditya, 2026-12-25).
+            const had = rooms ? [now.current.room, ...(now.current.moreRooms ?? []).map((r) => r.room)] : [];
+            setPicked(had.flatMap((r) => (r.length >= 3 ? all.findIndex((o) => sameOutline(o, r)) : -1)).filter((i) => i >= 0));
+          },
+          () => on && setOffered([]),
+        ),
+      50,
+    );
     return () => ((on = false), clearTimeout(timer));
   }, [choosing, offered, page, shapes]);
   const offers = choosing && tool === "select" && offered?.length ? { rooms: offered, picked, pick: (i: number) => setPicked((was) => (was.includes(i) ? was.filter((k) => k !== i) : [...was, i])) } : undefined;
