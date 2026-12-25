@@ -649,7 +649,7 @@ export function PlanEditor({
           </Stage>
         </div>
       ) : (
-        <div className="fp-wait">{!error && <Waiting>Reading the page</Waiting>}</div>
+        <div className="fp-wait over">{!error && <Waiting>Reading the page</Waiting>}</div>
       )}
       {panel && createPortal(settings, panel)}
     </>

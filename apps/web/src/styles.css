@@ -2645,9 +2645,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-desk.over > .fp-sheet { box-shadow: none; }
 .fp-sheet > .pp-thumb { border-radius: 0; background: var(--bg-page); }
 .fp-paper { position: absolute; display: flex; flex-direction: column; background: var(--bg-page); }
-/* Until the page is read, the sheet beneath shows through, so opening a tool over a drawing changes nothing on the screen. The spinner comes only when the wait is long. */
-.fp-paper:has(> .fp-wait) { background: none; }
-.fp-wait > .fp-waiting { animation: fade-in var(--motion-normal) var(--motion-spin) both; }
+/* Until the drawing on it is read, the sheet beneath shows through, so opening a tool over it changes nothing on the screen. The spinner comes only when the wait is long. An empty sheet's own words are covered: a new file says there how far it is. */
+.fp-paper:has(> .fp-wait.over) { background: none; }
+.fp-wait.over > .fp-waiting { animation: fade-in var(--motion-normal) var(--motion-spin) both; }
 .fp-sheet.bare > .fp-paper { box-shadow: 0 0 0 1px var(--border-default); }
 .fp-settings .btn-row { flex-wrap: wrap; }
 .fp-now { display: flex; flex-direction: column; gap: var(--gap-lg); }
