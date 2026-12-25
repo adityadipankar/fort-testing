@@ -35,13 +35,16 @@ export interface Tracing {
   why?: "busy" | "unclear" | null;
   /** Rigg drew every room it could find, for them to pick from: how many, and how many are picked. */
   rooms?: { found: number; picked: number };
+  /** Nothing is drawn yet: Auto draw or Hand draw is the choice (Aditya, 2026-12-25). */
+  starting?: boolean;
 }
 
 const WHY = { busy: "This room has a lot drawn in it. ", unclear: "Rigg couldn't make out the walls. " };
 
 /** What to do next, in one short line. */
-export function traceHint({ marking, doors, corner, openings, unscaled, open, drawing, corners = 0, looking, picks, why, rooms }: Tracing): string {
+export function traceHint({ marking, doors, corner, openings, unscaled, open, drawing, corners = 0, looking, picks, why, rooms, starting }: Tracing): string {
   if (looking) return "Finding the walls…";
+  if (starting) return `${why ? WHY[why] : ""}Let Rigg draw the room, or click its corners yourself.`;
   if (rooms) return rooms.picked ? `${rooms.picked === 1 ? "1 room" : `${rooms.picked} rooms`} picked. Pick more, or press Done.` : `Rigg found ${rooms.found} rooms. Click Use this room in each one you want, then Done.`;
   if (picks) return "There is more than one room here. Click inside yours.";
   if (marking === "room") {
@@ -72,6 +75,7 @@ export function TraceBar({
   ready,
   onOutline,
   onClear,
+  onHand,
   onAuto,
   onMark,
   onRemoveCorner,
@@ -86,9 +90,11 @@ export function TraceBar({
   /** There is a wall, for the rest to go in, or a room is picked to be drawn. */
   ready: boolean;
   onOutline: () => void;
-  /** Take all of it away, to mark the corners by hand. */
+  /** Take all of it away, back to the choice of Auto draw or Hand draw. */
   onClear: () => void;
-  /** Have Rigg trace the room. */
+  /** Click the corners by hand. */
+  onHand: () => void;
+  /** Have Rigg draw the room. */
   onAuto: () => void;
   onMark: (to: Marking) => void;
   onRemoveCorner: () => void;
@@ -107,6 +113,14 @@ export function TraceBar({
       <ToolSep />
     </>
   );
+  // Two plain buttons to begin with, neither picked (Aditya, 2026-12-25).
+  if (now.starting)
+    return (
+      <Toolbar over label="Trace" hint={traceHint(now)}>
+        <ToolButton icon="tidy" text="Auto draw" disabled={busy} title="Let Rigg draw the room: its outline, walls, doors and windows" onClick={onAuto} />
+        <ToolButton icon="polygon" text="Hand draw" disabled={busy} title="Click each corner of the room yourself" onClick={onHand} />
+      </Toolbar>
+    );
   return (
     <Toolbar over label="Trace" hint={traceHint(now)}>
       {part && back}
@@ -133,11 +147,7 @@ export function TraceBar({
             <ToolButton key={m.id} icon={m.icon} text={m.label} on={marking === m.id} disabled={!ready || !!now.rooms} title={!ready || now.rooms ? "Draw a wall first" : marking === m.id ? "Back to the corners (Esc)" : m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
           ))}
           <ToolSep />
-          {now.corners || now.looking ? (
-            <ToolButton icon="trash" text="Clear" disabled={busy || now.looking} title="Take the whole trace away, and click the corners yourself (⌫)" onClick={onClear} />
-          ) : (
-            <ToolButton icon="tidy" text="Auto draw" on={now.picks || !!now.rooms} title="Let Rigg draw the rooms" onClick={onAuto} />
-          )}
+          <ToolButton icon="trash" text="Clear" disabled={busy || now.looking} title="Take the whole trace away, back to Auto draw or Hand draw (⌫)" onClick={onClear} />
         </>
       )}
       <ToolSep />

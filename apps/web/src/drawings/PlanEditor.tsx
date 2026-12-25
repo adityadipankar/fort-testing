@@ -175,19 +175,16 @@ export function PlanEditor({
   /** Choosing among them, on the whole page: from the start, and again when asked for. */
   const [choosing, setChoosing] = useState(rooms || !source.plan.room.length);
   const shapes = lines.lines;
-  /** A picture is looked through for its rooms as soon as it lands, like a PDF (Aditya, 2026-12-25). */
-  const picturing = !!plan.picture && !shapes;
+  // A picture is cropped to its room first, then traced: its rooms are not offered on landing (Aditya, 2026-12-25).
   useEffect(() => {
-    if (!choosing || offered || !page || (!shapes && !picturing)) return;
+    if (!choosing || offered || !page || !shapes) return;
     let on = true;
     // Let the page be drawn first.
     const timer = setTimeout(
       () =>
-        void (shapes ? findRooms(page, now.current.mmPerUnit, closedShapes(shapes)) : findAllRooms(page, { x: 0, y: 0, width: page.width, height: page.height }, now.current.unscaled ? null : now.current.mmPerUnit)).then(
+        void findRooms(page, now.current.mmPerUnit, closedShapes(shapes)).then(
           (all) => {
             if (!on) return;
-            // A picture that just landed and shows no rooms stays whole on the sheet, with Crop and Trace above it.
-            if (!all.length && picturing && !now.current.room.length) return void leave();
             setOffered(all);
             // Opened to pick other rooms, it starts with the ones on the sheet marked as added (Aditya, 2026-12-25).
             const had = rooms ? [now.current.room, ...(now.current.moreRooms ?? []).map((r) => r.room)] : [];
@@ -198,7 +195,7 @@ export function PlanEditor({
       50,
     );
     return () => ((on = false), clearTimeout(timer));
-  }, [choosing, offered, page, shapes, picturing]);
+  }, [choosing, offered, page, shapes]);
   /** The rooms Rigg drew on a picture with Auto draw, to pick from (Aditya, 2026-12-25). */
   const [drawn, setDrawn] = useState<Point[][] | null>(null);
   const offering = tool === "select" ? (choosing && offered?.length ? offered : null) : tool === "trace" ? drawn : null;
@@ -382,8 +379,8 @@ export function PlanEditor({
       // Around several rooms, that is the building or the page's own frame.
       return found && !isJagged(found) && roomsIn(found, rooms) < 2 ? { look: "clear", room: found } : { look: "unclear", room: null };
     }, true);
-  /** Start the outline over: Rigg traces the room, or its corners are marked. */
-  const startOver = (way: "auto" | "hand", asked = true) => {
+  /** Start the outline over: Rigg traces the room (Auto draw), its corners are clicked (Hand draw), or the choice between the two is put again. */
+  const startOver = (way: "auto" | "hand" | "none", asked = true) => {
     search.current++;
     mark("room");
     setLooking(false);
@@ -436,11 +433,8 @@ export function PlanEditor({
     setPicked([]);
     void findBy(async () => ({ look: "clear", room: one }), true);
   };
-  // Trace starts by itself: there is nothing to choose (Aditya, 2026-12-25).
-  const starts = tool === "trace" && !!lookOnce && read && !room.length && !drawing && !auto;
-  useEffect(() => {
-    if (starts) startOver("auto", false);
-  }, [starts]);
+  /** Trace begins with a choice of two plain buttons, Auto draw and Hand draw, neither picked (Aditya, 2026-12-25). */
+  const starting = tool === "trace" && !room.length && !drawing && !auto && !looking && !drawn;
   const mark = (to: Marking) => {
     if (to !== "room" && !walled) return;
     openings.letGo();
@@ -573,10 +567,12 @@ export function PlanEditor({
       if (marking !== "room" && openings.letGo()) return true;
       if (corner !== null) return setCorner(null), true;
       if (marking !== "room") return mark("room"), true;
-      if (drawn) return startOver("hand"), true;
+      if (drawn) return startOver("none"), true;
+      // Hand draw with no corner yet: back to the choice.
+      if (drawing && !room.length) return startOver("none"), true;
       // The outline stays, and can go on later. One corner by itself is nothing yet.
       if (drawing && walled) return setDrawing(false), true;
-      if (looking || (!walled && room.length)) return startOver("hand"), true;
+      if (looking || (!walled && room.length)) return startOver("none"), true;
       return false;
     }
     return picked.length > 0 && (setPicked(picked.slice(0, -1)), true);
@@ -608,7 +604,7 @@ export function PlanEditor({
           if (corner !== null) removeCorner();
           else if (drawing) setRoom(room.slice(0, -1));
           // Not while the key is held down, which is still for the corner before.
-          else if (walled && !e.repeat) startOver("hand");
+          else if (walled && !e.repeat) startOver("none");
         }
         else if (tool === "trace") openings.remove();
       } else if (key === "enter" && !(e.target as Element).closest?.("button")) {
@@ -669,13 +665,14 @@ export function PlanEditor({
               <>
                 {tip && <TraceTip key={tip} id={tip} onClose={() => setTip(null)} />}
                 <TraceBar
-                  now={{ marking, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, looking, picks: auto && !drawn, why, rooms: drawn ? { found: drawn.length, picked: picked.length } : undefined }}
+                  now={{ marking, doors: openings.placed.length ? doors : 0, corner: corner !== null, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, looking, picks: auto && !drawn, why, rooms: drawn ? { found: drawn.length, picked: picked.length } : undefined, starting }}
                   openings={openings}
                   unit={unit}
                   busy={busy}
                   ready={drawn ? picked.length > 0 : walled}
                   onOutline={() => (auto ? startOver("hand") : goOn())}
-                  onClear={() => startOver("hand")}
+                  onClear={() => startOver("none")}
+                  onHand={() => startOver("hand")}
                   onAuto={() => startOver("auto")}
                   onMark={mark}
                   onRemoveCorner={removeCorner}

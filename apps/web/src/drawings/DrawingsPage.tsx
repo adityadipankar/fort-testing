@@ -653,13 +653,26 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     setPlanning(null);
     if (id) showPlan(id);
   };
-  /** A page just dropped is on its sheet; the tools for it are at hand, and its rooms are offered at once, a picture's too (Aditya, 2026-12-25). */
-  const planLanded = (plan: FloorPlan, blob: Blob) => {
+  /** A page just dropped is on its sheet; the tools for it are at hand. A picture is cropped to the room right away instead (Aditya, 2026-12-25). */
+  const planLanded = (plan: FloorPlan, blob: Blob, picture: boolean) => {
     const id = putPlan(plan, blob);
     if (!id || !planning) return;
     showPlan(id);
-    setPlanning({ ...planning, partId: id, source: { plan, link: URL.createObjectURL(blob) }, tool: "select" });
+    // What says it is loading stays until the picture is on the sheet, so the empty page never shows again in between.
+    if (picture) setCropNext(id);
+    else setPlanning({ ...planning, partId: id, source: { plan, link: URL.createObjectURL(blob) }, tool: "select" });
   };
+  /** A picture that just landed, to open in crop mode once its sheet is drawn. */
+  const [cropNext, setCropNext] = useState<string | null>(null);
+  useEffect(() => {
+    if (!cropNext) return;
+    const part = doc?.parts.find((p) => p.id === cropNext);
+    if (part && placing.sheetOf(cropNext) && preview.current?.frame()?.contentDocument?.querySelector(`.page[data-block="${cropNext}"] .fig > svg`)) {
+      setCropNext(null);
+      setPlanning(null);
+      cropper.start(cropNext, true);
+    }
+  });
   /** Draw a ceiling plan on its room's floor plan again, with its devices where they are. */
   const onFloorPlan = (part: PackagePart) => {
     const f = content?.flowmaps[part.optionId];
