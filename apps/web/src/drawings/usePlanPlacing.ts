@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { flushSync } from "react-dom";
 import { designLookup, formatRotation, landing, normaliseDeg, placeOnPlan, planOfPart, prunePlan, SHEET_SIZES, takeOffPlan, turnOnPlan, type DeviceIconKind, type DeviceSize, type PackageContent, type PackagePart, type Placing, type PlanDevice, type PlanLayer, type PlanSpot, type SnapGuide } from "@signal/core";
 import { paperToPlan, planOutline, planSheet, planToPaper } from "@signal/report";
 import { palette, print } from "@signal/tokens";
@@ -189,11 +190,12 @@ export function usePlanPlacing({
     const t = spin.current;
     spin.current = null;
     if (!t) return;
+    const s = sheetOf(t.part);
+    // Drawn again before what was dragged goes, so it doesn't show where it came from in between.
+    if (s && drop && t.moved && t.to !== t.from) flushSync(() => commit(s, turnOnPlan(s, t.key, t.to)));
     clearGhost();
     lifted(t.part, t.key, false);
     svgOf(t.part)?.style.removeProperty("cursor");
-    const s = sheetOf(t.part);
-    if (s && drop && t.moved && t.to !== t.from) commit(s, turnOnPlan(s, t.key, t.to));
     mark();
   };
   /** On the ceiling no wall takes hold of a device. */
@@ -261,12 +263,12 @@ export function usePlanPlacing({
     const l = lift.current;
     lift.current = null;
     setCarried(null);
-    clearGhost();
     taps.reset();
+    const s = l && sheetOf(l.part);
+    if (drop && l?.moved && l.to && s) flushSync(() => put(s, l.key, l.to!));
+    clearGhost();
     if (!l) return;
     lifted(l.part, l.key, false);
-    const s = sheetOf(l.part);
-    if (drop && l.moved && l.to && s) put(s, l.key, l.to);
     mark();
   };
 

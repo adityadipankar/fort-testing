@@ -289,7 +289,10 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   };
 
   // ── Draw ────────────────────────────────────────────────────────────────
-  const shownDoc = useDeferredValue(doc);
+  // Typing stays quick while the sheets are drawn a moment later. What was dropped on one is drawn at once, so it never shows where it came from.
+  const [dropped, setDropped] = useState<PackageDoc | null>(null);
+  const later = useDeferredValue(doc);
+  const shownDoc = dropped === doc ? doc : later;
   const draft = useMemo(() => {
     if (!shownDoc || !content || !pkg) return null;
     const input: PackageRenderInput = { content: { ...content, doc: shownDoc }, name, issues: pkg.issues, draft: true, logoUrl: pkg.logoUrl, locale: navigator.language, date: new Date().toISOString(), waiting: mayEdit, plans: links };
@@ -330,6 +333,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       if (!content?.flowmaps[part.optionId]) return;
       onMove(part.optionId, next.design);
       update((d) => withPlanOfPart(d, part, next.plan));
+      setDropped(docNow.current);
     },
     [content, onMove, update],
   );
@@ -352,13 +356,15 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool } | null>(null);
-  const onDims = (id: string, change: (dims: SheetDim[]) => SheetDim[]) =>
+  const onDims = (id: string, change: (dims: SheetDim[]) => SheetDim[]) => {
     update((d) => {
       const part = d.parts.find((p) => p.id === id);
       const plan = part && planOfPart(d, part);
       if (part && plan) return withPlanOfPart(d, part, { ...plan, dims: change(plan.dims ?? []) });
       return { ...d, parts: d.parts.map((p) => (p.id === id ? { ...p, dims: change(p.dims ?? []) } : p)) };
     });
+    setDropped(docNow.current);
+  };
   const measurable = !!doc?.parts.some((p) => p.plan || p.kind === "elevations");
   const toolsOn = canEdit && !planning && !cropper.cropping;
   const tools = useSheetTools({ content: drawnContent, on: toolsOn, placing, hanging, onDims, onPickSheet: pickSheet });
@@ -423,6 +429,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     history.current = to.history;
     setHistory(to.history);
     if (next !== was) put(next);
+    setDropped(next);
     if (Object.keys(places).length) {
       setContent((c) => (c ? withMoves(c, places) : c));
       queue({ places });

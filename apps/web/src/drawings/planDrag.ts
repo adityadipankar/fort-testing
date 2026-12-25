@@ -27,10 +27,12 @@ export function moveOnSheet(was: Box, dx: number, dy: number, space: { width: nu
 /**
  * A plan with one corner pulled this far on the paper, the opposite one staying
  * put. It follows the pointer, and holds on to a standard scale it comes close
- * to, as what prints is easiest to measure at one.
+ * to, as what prints is easiest to measure at one. From the middle (Aditya,
+ * 2026-12-25), that stays put instead, and every side moves as much.
  */
-export function resizeOnSheet(was: Box, scale: number, corner: Corner, dx: number, dy: number, scales: readonly { n: number }[], free = false): Box & { scale: number } {
-  const [w, h] = [Math.max(1, was.width + (corner.includes("e") ? dx : -dx)), Math.max(1, was.height + (corner.includes("s") ? dy : -dy))];
+export function resizeOnSheet(was: Box, scale: number, corner: Corner, dx: number, dy: number, scales: readonly { n: number }[], free = false, middle = false): Box & { scale: number } {
+  const each = middle ? 2 : 1;
+  const [w, h] = [Math.max(1, was.width + (corner.includes("e") ? dx : -dx) * each), Math.max(1, was.height + (corner.includes("s") ? dy : -dy) * each)];
   // Along the diagonal, so either side can lead.
   const by = (w * was.width + h * was.height) / (was.width ** 2 + was.height ** 2);
   const off = (n: number) => Math.abs(Math.log(scale / n / by));
@@ -38,5 +40,6 @@ export function resizeOnSheet(was: Box, scale: number, corner: Corner, dx: numbe
   // As it is written, so a length measured on paper comes out right.
   const next = near?.n ?? Math.min(LEAST_SCALE, Math.max(1, +(scale / by).toFixed(1)));
   const [width, height] = [(was.width * scale) / next, (was.height * scale) / next];
+  if (middle) return { x: was.x + (was.width - width) / 2, y: was.y + (was.height - height) / 2, width, height, scale: next };
   return { x: corner.includes("w") ? was.x + was.width - width : was.x, y: corner.includes("n") ? was.y + was.height - height : was.y, width, height, scale: next };
 }

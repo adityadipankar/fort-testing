@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { planOfPart, SHEET_SIZES, type PackageContent, type PackagePart, type SheetDim, type SheetDimEnd } from "@signal/core";
 import { dimsSvg, elevationFrame, elevationLayout, planDims, wallDims, type DimSheet, type Pt } from "@signal/report";
 import { colors, palette } from "@signal/tokens";
@@ -155,9 +156,10 @@ export function useSheetTools({
   const endDrag = (drop: boolean) => {
     const d = drag.current;
     drag.current = null;
+    // Drawn again before the one that was dragged goes.
+    if (d && drop && d.off !== undefined) flushSync(() => onDims(d.part, (dims) => dims.map((x, i) => (i === d.i ? { ...x, off: d.off! } : x))));
     clearGhost();
     lifted(d, false);
-    if (d && drop && d.off !== undefined) onDims(d.part, (dims) => dims.map((x, i) => (i === d.i ? { ...x, off: d.off! } : x)));
   };
   const lifted = (d: PickedDim | null, yes: boolean) => d && els(d).forEach((g) => g.classList.toggle("lifted", yes));
   const els = (d: PickedDim) => [...(frame.current?.contentDocument?.querySelectorAll<SVGGElement>(".sh-dim") ?? [])].filter((g) => g.dataset.dim === String(d.i) && !g.closest(".sh-ghost") && g.closest<HTMLElement>(".page")?.dataset.block === d.part);
@@ -196,7 +198,7 @@ export function useSheetTools({
       if (draft && (draft.part !== s.part.id || draft.page !== s.page)) stop();
       else if (draft?.b) {
         const made = drafted(s, draft, p, e.metaKey || e.ctrlKey);
-        if (made) onDims(s.part.id, (dims) => [...dims, made]);
+        if (made) flushSync(() => onDims(s.part.id, (dims) => [...dims, made]));
         stop();
         return true;
       } else if (draft) {

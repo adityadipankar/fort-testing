@@ -6,7 +6,7 @@ import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { cropToRooms, type Crop } from "./crop";
-import { lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
+import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { LengthField, OpeningTools, type PlanWalls } from "./OpeningTools";
 import { findRoom, findRooms, linesPage, measureWalls, openStoredPlan, uploadPackagePlan, type PlanPage } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
@@ -293,7 +293,7 @@ export function PlanEditor({
     setPickedUnit(u);
     rememberLengthUnit(u);
     if (known && !told && ends.length === 2) setLength(lengthFieldValue(distance(ends) * known, u));
-    else if (lengthMm > 0) setLength(lengthFieldValue(lengthMm, u));
+    else setLength(inUnit(length, lengthUnit, u));
   };
 
   // ── Going from one to the next ──────────────────────────────────────────

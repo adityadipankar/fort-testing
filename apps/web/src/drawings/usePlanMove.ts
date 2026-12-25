@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import type { PackagePart, Placing } from "@signal/core";
 import { planOnSheet, planScales } from "@signal/report";
 import { palette } from "@signal/tokens";
@@ -9,7 +10,7 @@ import type { usePlanPlacing } from "./usePlanPlacing";
 /*
  * An unlocked floor plan is moved by dragging it on its sheet, and resized by
  * its corners, smoothly (Aditya, 2026-12-25), holding on to the standard scales
- * it passes. The devices belong to the plan, so they go along. While it is dragged the sheet
+ * it passes. With Alt held it grows from its middle. The devices belong to the plan, so they go along. While it is dragged the sheet
  * only looks at it from elsewhere; it is drawn again once it is let go of.
  */
 
@@ -34,6 +35,8 @@ interface Drag {
   from: { x: number; y: number };
   was: Box;
   scale: number;
+  /** Where the pointer was last, for a key pressed or let go of while it rests. */
+  last?: Pick<PointerEvent, "clientX" | "clientY" | "pointerId">;
   to?: Box & { scale: number };
 }
 
@@ -111,9 +114,10 @@ export function usePlanMove({
     const s = d && sheetOf(d.part);
     if (!d || !s) return;
     const to = d.to;
+    // The sheet with the plan in its new place takes over from the one that only looked that way, in one go.
+    if (drop && to) return flushSync(() => put(s, to, to.scale));
     d.to = undefined;
     preview(s, d);
-    if (drop && to) put(s, to, to.scale);
   };
   const onKey = (e: KeyboardEvent): boolean => {
     if (e.key !== "Escape" || !drag.current?.to) return false;
@@ -122,7 +126,8 @@ export function usePlanMove({
     return true;
   };
 
-  const act = useRef({ down: (_: PointerEvent) => {}, move: (_: PointerEvent) => {}, end, onKey });
+  type Held = Pick<PointerEvent, "clientX" | "clientY" | "pointerId" | "altKey" | "metaKey" | "ctrlKey">;
+  const act = useRef({ down: (_: PointerEvent) => {}, move: (_: Held) => {}, held: (_: KeyboardEvent) => {}, end, onKey });
   act.current = {
     down: (e) => {
       const t = e.target as Element;
@@ -144,14 +149,22 @@ export function usePlanMove({
       const s = d && sheetOf(d.part);
       const b = s && drawingBox(s);
       if (!d || !s || !b) return;
+      d.last = { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId };
       const [dx, dy] = [e.clientX - d.from.x, e.clientY - d.from.y];
       if (!d.to) {
         if (Math.hypot(dx, dy) < HOLD_PX) return;
         // Not before: a pointer that is held sends its clicks elsewhere, and two of those crop.
         svgOf(d.part)?.setPointerCapture(e.pointerId);
       }
-      d.to = d.corner ? resizeOnSheet(d.was, d.scale, d.corner, dx / b.px, dy / b.px, planScales(s.unit), !!s.plan.unscaled || e.metaKey || e.ctrlKey) : { ...moveOnSheet(d.was, dx / b.px, dy / b.px, s.fit, e.metaKey || e.ctrlKey), scale: d.scale };
+      d.to = d.corner ? resizeOnSheet(d.was, d.scale, d.corner, dx / b.px, dy / b.px, planScales(s.unit), !!s.plan.unscaled || e.metaKey || e.ctrlKey, e.altKey) : { ...moveOnSheet(d.was, dx / b.px, dy / b.px, s.fit, e.metaKey || e.ctrlKey), scale: d.scale };
       preview(s, d);
+    },
+    held: (e) => {
+      const d = drag.current;
+      if (e.key !== "Alt" || !d?.to || !d.last) return;
+      // Or it would open the browser's menu.
+      e.preventDefault();
+      act.current.move({ ...d.last, altKey: e.type === "keydown", metaKey: e.metaKey, ctrlKey: e.ctrlKey });
     },
     end,
     onKey,
@@ -170,6 +183,8 @@ export function usePlanMove({
     d.addEventListener("pointermove", (e) => act.current.move(e));
     d.addEventListener("pointerup", () => act.current.end(true));
     d.addEventListener("pointercancel", () => act.current.end(false));
+    d.addEventListener("keydown", (e) => act.current.held(e));
+    d.addEventListener("keyup", (e) => act.current.held(e));
     // Ahead of the others: Esc here only calls off the drag.
     d.addEventListener("keydown", (e) => act.current.onKey(e) && e.stopImmediatePropagation(), true);
   }, []);

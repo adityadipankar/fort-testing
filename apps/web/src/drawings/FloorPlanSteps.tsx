@@ -5,7 +5,7 @@ import { Select } from "../ui/Select";
 import { createPortal } from "react-dom";
 import { cropAround, type Crop } from "./crop";
 import { findRoom, linesPage, measureWalls, openPlanFile, openStoredPlan, MAX_SVG_BYTES, turnedPicture, uploadPackagePlan, type PageFile, type PlanFile, type PlanPage } from "./planFile";
-import { lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
+import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { PlanLayers } from "./PlanLayers";
 import { LengthField, OpeningTools, type PlanWalls } from "./OpeningTools";
 import { PlanLooks } from "./PlanLooks";
@@ -438,8 +438,7 @@ export function FloorPlanSteps({
     setPickedUnit(u);
     rememberLengthUnit(u);
     if (span && known && !measured) return setLength(lengthFieldValue(span * known, u));
-    // A bare number is now in this unit; one typed with its unit is converted to it.
-    if (typed && lengthMm > 0) setLength(u === "ft-in" ? lengthFieldValue(lengthMm, u) : String(+(lengthMm / parseLength("1", u)!).toFixed(3)));
+    setLength(inUnit(length, lengthUnit, u));
   };
   /** The scale before the line at hand: what the file says, or what an earlier line set. */
   const known = base ?? stored?.mmPerUnit ?? says.mmPerUnit ?? null;

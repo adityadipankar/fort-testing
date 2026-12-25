@@ -23,6 +23,11 @@ describe("a floor plan dragged on its sheet", () => {
     expect(resizeOnSheet(was, 100, "se", 99, 79, scales)).toEqual({ x: 100, y: 50, width: 200, height: 160, scale: 50 });
     expect(resizeOnSheet(was, 100, "nw", 50, 40, scales)).toEqual({ x: 150, y: 90, width: 50, height: 40, scale: 200 });
   });
+  it("grows and shrinks around its middle with Alt, whichever corner is pulled", () => {
+    const bigger = { x: 50, y: 10, width: 200, height: 160, scale: 50 };
+    expect(resizeOnSheet(was, 100, "se", 50, 40, scales, false, true)).toEqual(bigger);
+    expect(resizeOnSheet(was, 100, "nw", -50, -40, scales, false, true)).toEqual(bigger);
+  });
   it("never turns over when pulled past its other corner", () => {
     expect(resizeOnSheet(was, 100, "se", -500, -500, scales).scale).toBe(5000);
   });

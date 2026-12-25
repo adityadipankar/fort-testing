@@ -72,7 +72,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
     <>
       {drawnAs}
       {around}
-      <p className="faint">Drag the drawing to move it, or a corner to resize it.{tools ? " Double-click it to change it." : clean ? "" : " Double-click it to crop."}</p>
+      <p className="faint">Drag the drawing to move it, or a corner to resize it, with Alt from its middle.{tools ? " Double-click it to change it." : clean ? "" : " Double-click it to crop."}</p>
       {plan.unscaled && <p className="faint">Not to scale yet: use Scale to say how long something on it is.</p>}
       <Field label="Scale">
         <Select value={plan.sheet ? String(plan.sheet.scale) : ""} aria-label="Scale on the sheet" onChange={(e) => mover.scaleTo(part, e.target.value ? Number(e.target.value) : null)}>
