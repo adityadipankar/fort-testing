@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { areaOf, formatLength, gridStepMm, inOutline, roomMiddle, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
-import { cleanRoom, planOutside, planPart, swing, type PlanFrame } from "@signal/report";
+import { outerCorners, cleanRoom, planOutside, planPart, swing, type PlanFrame } from "@signal/report";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
@@ -650,6 +650,7 @@ export function Stage({
             )}
             {outlining && room.length > 0 && (
               <>
+                {outlined && marks && <path className="fp-shell" fillRule="evenodd" d={[room, outerCorners({ room, walls: walls.all, mmPerUnit: marks.mmPerUnit })].map((r) => `M${path(r).replace(/ /g, "L")}z`).join("")} />}
                 {outlined ? <polygon className="fp-room" points={path(room)} /> : <polyline className="fp-line" points={path(to ? [...room, to] : room)} />}
                 {guideLines}
                 {!looking &&

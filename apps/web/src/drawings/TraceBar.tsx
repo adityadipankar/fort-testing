@@ -8,9 +8,10 @@ import { OPENING_KINDS, type OpeningKind, type Openings } from "./useOpenings";
 
 /** What Trace marks: the room first, as the rest goes in its walls. */
 export type Marking = "room" | OpeningKind;
-const ADDS: { id: OpeningKind; icon: "window" | "door"; label: string; title: string }[] = [
-  { id: "window", icon: "window", label: "Add window", title: "Add a window (W)" },
-  { id: "door", icon: "door", label: "Add door", title: "Add a door (D)" },
+const ADDS: { id: OpeningKind; icon: "window" | "door" | "wallGap"; label: string; title: string }[] = [
+  { id: "door", icon: "door", label: "Door", title: "Add a door (D)" },
+  { id: "window", icon: "window", label: "Window", title: "Add a window (W)" },
+  { id: "gap", icon: "wallGap", label: "Gap", title: "Add an opening with nothing in it (G)" },
 ];
 
 /** A room that is outlined. */
@@ -62,7 +63,7 @@ export function startHint({ way, look, looking, notFound, corners }: Starting): 
   if (way === "auto") return { text: looking ? "Finding the walls…" : "Click inside your room." };
   if (way === "hand") {
     if (corners >= 3) return { text: "Click the first corner again to finish." };
-    return { head: notFound && !corners ? "Rigg couldn't find the walls" : undefined, text: "Mark the corners on the inside of the walls for best results." };
+    return { head: notFound && !corners ? "Rigg couldn't find the walls" : undefined, text: "Click each corner, then the first one again." };
   }
   return look ? { head: `Recommended: ${look === "clear" ? "Auto detect" : "Mark corners"}`, text: WHY[look] } : { text: "Looking at the room…" };
 }
@@ -78,7 +79,7 @@ export function TraceStart({ now, onAuto, onMark }: { now: Starting; onAuto: () 
     </button>
   );
   return (
-    <Toolbar over label="Start the trace" className="trace-start" hint={<>{head && <strong>{head}</strong>}{text}</>}>
+    <Toolbar over label="Start the trace" className={`trace-start${way ? "" : " asks"}`} hint={<>{head && <strong>{head}</strong>}{text}</>}>
       {button("auto", "Auto detect corners", look === "clear", onAuto)}
       {button("hand", "Mark corners", !!look && look !== "clear", onMark)}
     </Toolbar>

@@ -1,4 +1,4 @@
-import type { ChoiceChange, ChoiceOffer, ChoicePicks, Money, NotificationPrefs, NotificationReason, PageFooter, PageHeader, PricedSnapshot, RoomType, SeatRights, TourId } from "@signal/core";
+import type { ChoiceChange, ChoiceOffer, ChoicePicks, Money, NotificationPrefs, NotificationReason, PageFooter, PageHeader, PricedSnapshot, RoomType, SeatRights, SeenId } from "@signal/core";
 import { relations } from "drizzle-orm";
 import {
   bigint,
@@ -93,7 +93,7 @@ export const users = pgTable(
     /** When the welcome email went out (once, after sign-up). Null = not yet. */
     welcomeSentAt: timestamp("welcome_sent_at", { withTimezone: true }),
     /** The guided tours RiggStudio has shown them (each shows by itself once; the ? menu replays it). */
-    toursSeen: jsonb("tours_seen").$type<TourId[]>().notNull().default([]),
+    toursSeen: jsonb("tours_seen").$type<SeenId[]>().notNull().default([]),
     /** Profile picture in the media store (avatars/<userId>/…), or a built-in one (preset:<id>, core DEFAULT_AVATARS). Null = initials. */
     avatarKey: text("avatar_key"),
     /** Settings > Notifications. Missing keys take the defaults in @signal/core (notifications.ts). */

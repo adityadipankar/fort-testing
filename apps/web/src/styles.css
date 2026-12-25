@@ -627,8 +627,13 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 /* The other choice is as good a button: gray beside the green one looked switched off. */
 .trace-start .dock-cta:not(.primary) { background: var(--bg-selected); color: var(--text-selected); }
 .trace-start .dock-cta:not(.primary):hover { border-color: var(--border-selected); }
-/* The two buttons set the width, and the words wrap inside it. Two lines from the start, so nothing jumps once Rigg has looked. */
-.trace-start .toolbar-hint { box-sizing: border-box; width: 0; min-width: 100%; min-height: calc(var(--text-caption-line) * 2 + var(--inset-xs) + var(--inset-sm)); white-space: normal; }
+/* What helps with the next step, over the toolbar. */
+.trace-tip { position: fixed; z-index: var(--layer-float); display: grid; gap: var(--gap-sm); justify-items: end; width: var(--size-popover-w); max-width: calc(100vw - 2 * var(--gap-sm)); padding: var(--inset-md); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); animation: rise-in var(--motion-slow) var(--ease-out); }
+.trace-tip p { margin: 0; justify-self: start; }
+.trace-tip.exit-ghost { animation: fade-out var(--motion-normal) var(--ease-standard) forwards; }
+/* The two buttons set the width, and the words wrap inside it. While it asks there are two lines from the start, so nothing jumps once Rigg has looked. */
+.trace-start .toolbar-hint { box-sizing: border-box; width: 0; min-width: 100%; white-space: normal; }
+.trace-start.asks .toolbar-hint { min-height: calc(var(--text-caption-line) * 2 + var(--inset-xs) + var(--inset-sm)); }
 .trace-start .toolbar-hint strong { display: block; color: var(--text-selected); font-weight: var(--weight-medium); }
 .toolbar-hint { margin: 0; padding: var(--inset-xs) var(--inset-sm) var(--inset-sm); color: var(--text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); text-align: center; white-space: nowrap; }
 .zoom { font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); color: var(--text-secondary); width: var(--size-control-lg); text-align: center; }
@@ -1281,7 +1286,7 @@ button.auth-google { cursor: pointer; }
 .tip.above { transform: translate(-50%, -100%); }
 .tip-key { color: color-mix(in srgb, var(--text-tertiary) 60%, transparent); font-weight: var(--weight-regular); }
 @media (prefers-reduced-motion: reduce) {
-  .popover, .account-menu, .tip, .modal, .modal-scrim, .tour-pop, .tour-ring { animation: none; }
+  .popover, .account-menu, .tip, .modal, .modal-scrim, .tour-pop, .tour-ring, .trace-tip { animation: none; }
   *, *::before, *::after { transition-duration: 0s !important; }
 }
 
@@ -2727,6 +2732,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-handle.e, .fp-handle.w { cursor: ew-resize; }
 .fp-handle.nw, .fp-handle.se { cursor: nwse-resize; }
 .fp-handle.ne, .fp-handle.sw { cursor: nesw-resize; }
+/* The walls round the outline, as thick as the drawing shows them. */
+.fp-shell { fill: var(--border-canvas); fill-opacity: 0.3; stroke: var(--border-canvas); pointer-events: none; }
 .fp-walls { fill: none; stroke: var(--border-canvas); pointer-events: none; }
 .fp-wall-gone { stroke: var(--icon-warning); stroke-width: 5; }
 .fp-band { fill: var(--border-canvas); fill-opacity: 0.12; stroke: transparent; stroke-width: 10; cursor: var(--cursor-arrow); }

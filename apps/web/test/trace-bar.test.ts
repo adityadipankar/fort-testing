@@ -29,7 +29,7 @@ describe("the line under the two ways to start", () => {
   it("then says what to do, for the one that is picked", () => {
     expect(startHint(start({ way: "auto", looking: true })).text).toBe("Finding the walls…");
     expect(startHint(start({ way: "auto", look: "several" })).text).toBe("Click inside your room.");
-    expect(startHint(start({ way: "hand" }))).toEqual({ head: undefined, text: "Mark the corners on the inside of the walls for best results." });
+    expect(startHint(start({ way: "hand" }))).toEqual({ head: undefined, text: "Click each corner, then the first one again." });
     expect(startHint(start({ way: "hand", notFound: true })).head).toBe("Rigg couldn't find the walls");
     expect(startHint(start({ way: "hand", notFound: true, corners: 3 }))).toEqual({ text: "Click the first corner again to finish." });
   });
