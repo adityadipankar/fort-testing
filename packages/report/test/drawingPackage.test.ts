@@ -200,8 +200,8 @@ describe("drawing package", () => {
     const c = content();
     const room = [{ x: 100, y: 100 }, { x: 700, y: 100 }, { x: 700, y: 500 }, { x: 100, y: 500 }];
     const openings = [{ kind: "door" as const, a: { x: 200, y: 100 }, b: { x: 290, y: 100 } }];
-    const plan = { key: "plans/p/a.svg", width: 1000, height: 800, crop: { x: 0, y: 0, width: 1000, height: 800 }, mmPerUnit: 10, room, front: 0 as const, openings };
-    const at = (p: object) => renderPackage({ content: { ...c, doc: { ...c.doc, parts: [{ id: "f", kind: "floor", optionId: "o0", plan: p }, ...c.doc.parts] } }, name: "Drawings", issues: [], draft: true, plans: { [plan.key]: "x" } });
+    const plan = { key: "plans/p/a.svg", name: "a.pdf", width: 1000, height: 800, crop: { x: 0, y: 0, width: 1000, height: 800 }, mmPerUnit: 10, room, front: 0 as const, openings };
+    const at = (p: Omit<typeof plan, "front"> & { front?: 0 }) => renderPackage({ content: { ...c, doc: { ...c.doc, parts: [{ id: "f", kind: "floor", optionId: "o0", plan: p }, ...c.doc.parts] } }, name: "Drawings", issues: [], draft: true, plans: { [plan.key]: "x" } });
     const front = (r: ReturnType<typeof at>) => r.pages.find((x) => x.kind === "elevations" && x.title.includes("Front"))!.html;
     expect(front(at(plan))).toContain('class="el-opening" data-kind="door"');
     expect(front(at({ ...plan, front: undefined }))).not.toContain("el-opening");

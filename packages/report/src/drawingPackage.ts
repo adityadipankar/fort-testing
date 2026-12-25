@@ -423,13 +423,16 @@ const css = `
 .plan-drop { height: 100%; display: flex; align-items: center; justify-content: center; padding: ${print.space[13]}mm; text-align: center; background: ${palette.neutral[75]}; }
 .plan-drop p { margin: 0; color: ${palette.neutral[500]}; font-family: ${fontFamily.sans}; font-size: ${textStyle["body-sm"].size}px; line-height: ${textStyle["body-sm"].lineHeight}px; font-weight: ${fontWeight.regular}; letter-spacing: ${letterSpacing.ui}; zoom: var(--ui-zoom, 1); overflow-wrap: anywhere; }
 @media print { .plan-drop { visibility: hidden; } }
-.fp-found { color: ${palette.azure[600]}; }
-.fp-found [data-kind=door] { color: ${palette.warning[600]}; }
-.fp-found [data-kind=window] { color: ${palette.violet[700]}; }
+/* Doors and windows draw in the plan's own ink; one being edited (.on, or .ghost while it moves or is added) is amber, violet, or blue for a gap (Aditya, 2026-12-25). */
+.fp-found { color: ${P.ink}; }
 .fp-found path { stroke: currentColor; fill: none; }
-.fp-found .fp-found-band { fill: currentColor; fill-opacity: 0.22; stroke: none; }
-.fp-found .fp-found-in { fill: currentColor; fill-opacity: 0.18; }
-@media print { .fp-found { display: none; } }
+.fp-found .fp-found-band { fill: currentColor; fill-opacity: 0; stroke: none; }
+.fp-found .fp-found-in { fill: currentColor; fill-opacity: 0; }
+.fp-found .fp-found-one.on, .fp-found .fp-found-one.ghost { color: ${palette.azure[600]}; }
+.fp-found .fp-found-one.on[data-kind=door], .fp-found .fp-found-one.ghost[data-kind=door] { color: ${palette.warning[600]}; }
+.fp-found .fp-found-one.on[data-kind=window], .fp-found .fp-found-one.ghost[data-kind=window] { color: ${palette.violet[700]}; }
+.fp-found .fp-found-one.on .fp-found-band, .fp-found .fp-found-one.ghost .fp-found-band { fill-opacity: 0.3; }
+.fp-found .fp-found-one.on .fp-found-in, .fp-found .fp-found-one.ghost .fp-found-in { fill-opacity: 0.18; }
 .plan-drop button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
 .sched { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type.body}pt; line-height: ${print.line.normal}; }
 .sched th, .sched td { padding: ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; vertical-align: top; overflow-wrap: anywhere; }

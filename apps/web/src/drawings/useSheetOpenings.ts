@@ -55,7 +55,7 @@ const REACH_MM = 400;
 const AZURE = palette.azure[600];
 
 export const OPENINGS_CSS =
-  `.fp-found-one{cursor:pointer;}.fp-found-one.on .fp-found-band{fill-opacity:0.45;}.fp-found-one.on path{stroke-width:0.8;}.fp-found-one.ghost{cursor:grabbing;}` +
+  `.fp-found-one{cursor:pointer;}.fp-found-one.on path{stroke-width:0.8;}.fp-found-one.ghost{cursor:grabbing;}` +
   `.fp-op-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;cursor:grab;}.fp-op-knob:active{cursor:grabbing;}.fp-op-hit{fill:transparent;}.fp-op-first{fill:${AZURE};}` +
   `.adding .fig>svg,.adding .fig>svg *{cursor:crosshair !important;}`;
 
