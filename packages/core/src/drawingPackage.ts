@@ -154,6 +154,26 @@ export type FloorPlan = z.infer<typeof FloorPlan>;
 /** The rooms next door stay in sight, but clearly aren't the room the sheet is about. */
 export const DEFAULT_FADE = 65;
 
+/**
+ * A note in a box, put anywhere on a sheet (Aditya, 2026-12-25), such as to
+ * say what changed since the last issue. Its place and
+ * width are shares of the sheet, and its text grows with it, so it looks the
+ * same on any paper size.
+ */
+export const SheetNote = z.object({
+  id,
+  /** Which of its part's sheets it is on, from 0. */
+  page: z.number().int().min(0).max(500),
+  /** Its top left corner, from 0 to 1 across the sheet and down it. */
+  x: z.number().finite().min(0).max(1),
+  y: z.number().finite().min(0).max(1),
+  width: z.number().finite().min(0.01).max(1),
+  text: z.string().min(1).max(4000),
+});
+export type SheetNote = z.infer<typeof SheetNote>;
+/** A new one's width. */
+export const NOTE_WIDTH = 0.2;
+
 /** One part: a flowmap's sheets of one kind. It can take several sheets, one a wall for elevations. */
 export const PackagePart = z.object({
   id,
@@ -165,6 +185,7 @@ export const PackagePart = z.object({
   plan: FloorPlan.optional(),
   /** On elevations: the dimensions put on the walls by hand. A floor plan's are with the plan. */
   dims: z.array(SheetDim).max(500).optional(),
+  notes: z.array(SheetNote).max(200).optional(),
 });
 export type PackagePart = z.infer<typeof PackagePart>;
 
@@ -179,8 +200,20 @@ export const PackageDoc = z.object({
   floors: z.boolean().optional(),
   /** The same for its ceiling plan. */
   ceilings: z.boolean().optional(),
+  /** On the cover and the sheets of its index. Any other sheet's are with its part. */
+  notes: z.array(SheetNote).max(200).optional(),
 });
 export type PackageDoc = z.infer<typeof PackageDoc>;
+
+/** The package with a part's notes changed, or the cover's when `part` is null. */
+export function withNotes(doc: PackageDoc, part: string | null, change: (notes: SheetNote[]) => SheetNote[]): PackageDoc {
+  const put = <T extends { notes?: SheetNote[] }>(on: T): T => {
+    const { notes, ...rest } = on;
+    const next = change(notes ?? []);
+    return (next.length ? { ...rest, notes: next } : rest) as T;
+  };
+  return part === null ? put(doc) : { ...doc, parts: doc.parts.map((p) => (p.id === part ? put(p) : p)) };
+}
 
 /** What an issue is for. */
 export const ISSUE_PURPOSES = [
@@ -237,6 +270,8 @@ export interface PackageContent {
   ceilings?: boolean;
   /** Drawing pages can be added. The same goes for an earlier server. */
   pages?: boolean;
+  /** Notes can be put on the sheets. The same goes for an earlier server, which would drop them. */
+  notes?: boolean;
 }
 
 /**
@@ -294,6 +329,7 @@ export function packageContent(src: PackageSource): PackageContent {
     lengths: true,
     ceilings: true,
     pages: true,
+    notes: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),
   };

@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withPlanOfPart, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
+import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
 import { changedSheets, isClean, planInPlace, planSheet, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
@@ -41,11 +41,12 @@ import { CROP_CSS, usePlanCrop } from "./usePlanCrop";
 import { MOVE_CSS, usePlanMove } from "./usePlanMove";
 import { DROP_CSS, usePlanDrop } from "./usePlanDrop";
 import { useWallPlacing } from "./useWallPlacing";
+import { NOTES_CSS, useSheetNotes } from "./useSheetNotes";
 import { TOOLS_CSS, useSheetTools } from "./useSheetTools";
 import { ExportElevations, WallSheets } from "./WallSheets";
 
 const partId = () => newId("dp");
-const SHEET_CSS = PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS;
+const SHEET_CSS = PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS + NOTES_CSS;
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 /** The value already held when the new one says the same, so nothing is drawn again for it. */
 const unlessSame = <T,>(next: T) => (now: T) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
@@ -374,6 +375,24 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const toolsOn = canEdit && !planning && !cropper.cropping;
   const tools = useSheetTools({ content: drawnContent, on: toolsOn, placing, hanging, onDims, onPickSheet: pickSheet });
   const onToolsDrawn = tools.onDraw;
+  const onNotes = (part: string | null, change: (notes: SheetNote[]) => SheetNote[]) => {
+    update((d) => withNotes(d, part, change));
+    setDropped(docNow.current);
+  };
+  const notes = useSheetNotes({
+    doc,
+    on: toolsOn && !!content?.notes,
+    tool: tools.tool,
+    onPlaced: () => tools.choose("select"),
+    onNotes,
+    onPick: () => {
+      tools.unpick();
+      placing.setDevice(null);
+      hanging.setDevice(null);
+      cropper.hold(null);
+    },
+  });
+  const onNotesDrawn = notes.onDraw;
   const [onPlansDrawn, onWallsDrawn, onCropDrawn, onMoveDrawn] = [placing.onDraw, hanging.onDraw, cropper.onDraw, mover.onDraw];
   const onDropDrawn = usePlanDrop({
     onFile: (id, file) => planFor(id, file),
@@ -393,7 +412,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const dotted = useRef(dots);
   dotted.current = dots;
   useEffect(() => void preview.current?.frame()?.contentDocument?.documentElement.classList.toggle("dots", dots), [dots]);
-  const onDraw = useCallback((el: HTMLIFrameElement) => (el.contentDocument?.documentElement.classList.toggle("dots", dotted.current), onToolsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el), onKeysDrawn(el)), [onKeysDrawn, onToolsDrawn, onPlansDrawn, onWallsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
+  const onDraw = useCallback((el: HTMLIFrameElement) => (el.contentDocument?.documentElement.classList.toggle("dots", dotted.current), onNotesDrawn(el), onToolsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el), onKeysDrawn(el)), [onKeysDrawn, onNotesDrawn, onToolsDrawn, onPlansDrawn, onWallsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
 
   // ── Parts ───────────────────────────────────────────────────────────────
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
@@ -470,7 +489,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const onKey = (e: KeyboardEvent) => {
       // A floor plan being added or changed has keys of its own.
       if (planning) return;
-      if (tools.onKey(e) || mover.onKey(e) || cropper.onKey(e) || placing.onKey(e) || hanging.onKey(e)) return;
+      if (notes.onKey(e) || tools.onKey(e) || mover.onKey(e) || cropper.onKey(e) || placing.onKey(e) || hanging.onKey(e)) return;
       sheetKey(e);
     };
     window.addEventListener("keydown", onKey);
@@ -796,7 +815,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
             </div>
           )}
           <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} css={SHEET_CSS} onDraw={onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
-          {toolsOn && <SheetToolbar tools={tools} measurable={measurable} undo={undo} redo={redo} />}
+          {toolsOn && <SheetToolbar tools={tools} measurable={measurable} notable={!!content.notes} undo={undo} redo={redo} />}
           {planning && (
             <OnSheet over={() => preview.current?.frame() ?? null} partId={planning.partId} fresh={"file" in planning.source} paper={doc.paper} head={render.head} html={render.pages.find((p) => p.blockId === planning.partId && planning.partId)?.html}>
               {planning.tool && "plan" in planning.source ? (

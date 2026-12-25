@@ -16,7 +16,7 @@ import type { useWallPlacing } from "./useWallPlacing";
  * them and pressing Delete, so there is no eraser.
  */
 
-export type SheetTool = "select" | "dim";
+export type SheetTool = "select" | "dim" | "note";
 /** A press that moves less than this is a click. */
 const HOLD_PX = 4;
 const AZURE = palette.azure[600];
@@ -178,7 +178,8 @@ export function useSheetTools({
     restore: (part, d) => onDims(part, (dims) => [...dims, d]),
     /** Whether the press was for a tool, and not for what is under it. */
     down: (e) => {
-      if (!on || e.button !== 0) return false;
+      // Notes have presses of their own (useSheetNotes).
+      if (!on || e.button !== 0 || tool === "note") return false;
       const t = e.target as Element;
       const g = t.closest?.<SVGGElement>(".sh-dim");
       const i = Number(g?.dataset.dim);
@@ -263,6 +264,7 @@ export function useSheetTools({
       else if (dim && (key === "delete" || key === "backspace")) remove(dim.part, dim.i);
       else if (key === "v") choose("select");
       else if (key === "d") choose("dim");
+      else if (key === "t" && content?.notes) choose("note");
       else return false;
       e.preventDefault();
       return true;
@@ -319,6 +321,6 @@ export function useSheetTools({
     [mark],
   );
 
-  const hint = tool !== "dim" ? "" : !draft ? "Click the first point" : !draft.b ? "Click the second point" : "Click where the line goes";
-  return { tool, choose, hint, onKey: (e: KeyboardEvent) => act.current.onKey(e), onDraw };
+  const hint = tool === "note" ? "Click where the note goes" : tool !== "dim" ? "" : !draft ? "Click the first point" : !draft.b ? "Click the second point" : "Click where the line goes";
+  return { tool, choose, unpick: () => setDim(null), hint, onKey: (e: KeyboardEvent) => act.current.onKey(e), onDraw };
 }

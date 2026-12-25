@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillRack, packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, withFloorParts, type PackageContent } from "@signal/core";
+import { fillRack, packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, withFloorParts, withNotes, type PackageContent } from "@signal/core";
 import { changedSheets, planSheet, rackSvg, renderPackage, type PackageIssueRow } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
@@ -210,5 +210,23 @@ describe("drawing package", () => {
     expect(changedSheets(printed, editing)).toEqual({ changed: [], removed: [] });
     // They are the room's floor plan's only by name: its devices stay on that.
     expect(planSheet(plan, "o0", { ...c, sizes: true }, "page").devices).toBeUndefined();
+  });
+
+  it("puts notes on the sheet they were written on, the cover too, and says which sheets that changes", () => {
+    const c = content();
+    const note = { id: "n", page: 0, x: 0.5, y: 0.25, width: 0.2, text: "Moved <b>\nto the left" };
+    const draw = (doc: PackageContent["doc"]) => renderPackage({ content: { ...c, doc }, name: "D", issues: [], draft: true });
+    const on = c.doc.parts.find((p) => p.kind === "flowmap")!;
+    const [was, now, cover] = [draw(c.doc), draw(withNotes(c.doc, on.id, (n) => [...n, note])), draw(withNotes(c.doc, null, () => [note]))];
+    const html = '<div class="note" data-note="n" style="left:50%;top:25%;width:20%">Moved &lt;b&gt;\nto the left</div>';
+    expect(now.pages.filter((p) => p.html.includes(html)).map((p) => p.number)).toEqual(["AV-401"]);
+    expect(now.html).toContain(html);
+    expect(changedSheets(was, now).changed).toEqual(["AV-401"]);
+    expect(cover.pages[0]!.html).toContain(html);
+    // With fewer sheets than there were, it is on the last one.
+    expect(draw(withNotes(c.doc, on.id, () => [{ ...note, page: 4 }])).pages.filter((p) => p.html.includes(html)).map((p) => p.number)).toEqual(["AV-401"]);
+    const both = withNotes(withNotes(c.doc, on.id, () => [note]), null, () => [note]);
+    expect(PackageDoc.parse(both)).toEqual(both);
+    expect(withNotes(withNotes(both, on.id, () => []), null, () => [])).toEqual(c.doc);
   });
 });

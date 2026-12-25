@@ -111,6 +111,8 @@ export interface DrawingSheetInput {
   legend?: SheetLegend;
   /** The drawing goes right up to the frame and what stands above the title block. */
   full?: boolean;
+  /** Put over the whole sheet: its notes. */
+  over?: string;
 }
 
 export interface SheetLegend {
@@ -181,7 +183,7 @@ export function sheetPage(input: DrawingSheetInput, part?: string): string {
   // The drawing gives up the height of what stands above the title block.
   return `<div class="page"${part ? ` data-block="${esc(part)}"` : ""}><div class="frame"><div class="fig${input.text ? " text" : input.full ? " full" : ""}" style="bottom:${19 + (input.full ? 0 : FIG_GAP_MM) + stripHeight(input)}mm">${input.svg}</div>${input.legend ? legendHtml(input.legend, revs.length > 0) : ""}${
     revs.length ? revisionTableHtml(revs, input.locale ?? "en-US") : ""
-  }<div class="tb${input.scale ? " scaled" : ""}${input.status ? " issued" : ""}">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div></div>`;
+  }<div class="tb${input.scale ? " scaled" : ""}${input.status ? " issued" : ""}">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div>${input.over ?? ""}</div>`;
 }
 
 function legendHtml(l: SheetLegend, narrow: boolean): string {

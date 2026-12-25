@@ -176,12 +176,12 @@ export interface PreviewHandle {
   frame(): HTMLIFrameElement | null;
 }
 
-/** Make `was` the same as `now`, touching only what differs: a picture that stays is not loaded again. */
+/** Make `was` the same as `now`, touching only what differs: a picture that stays is not loaded again. What is marked `data-keep` isn't of the pages, and is left alone: a note being typed. */
 function redraw(was: Element, now: Element) {
   if (was.isEqualNode(now)) return;
   for (const { name } of [...was.attributes]) if (!now.hasAttribute(name)) was.removeAttribute(name);
   for (const { name, value } of [...now.attributes]) if (was.getAttribute(name) !== value) was.setAttribute(name, value);
-  const [old, next] = [[...was.childNodes], [...now.childNodes]];
+  const [old, next] = [[...was.childNodes].filter((n) => !(n as HTMLElement).dataset?.keep), [...now.childNodes]];
   next.forEach((n, i) => {
     const o = old[i];
     if (!o) was.append(n);
