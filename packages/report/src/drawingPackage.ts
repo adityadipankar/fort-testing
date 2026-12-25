@@ -467,11 +467,11 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     if (part.kind === "floor" && !part.plan) {
       if (!input.waiting) continue;
       const room = f.roomCode ? `${f.roomName} (${f.roomCode})` : f.roomName;
-      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(`the ${f.roomName} floor plan`), text: true, kind: "Floor plan", name: "", room, over: notesHtml(notesOn(part.notes, 0, 1)) }, part.id), drawing: "", waiting: true });
+      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(`the ${f.roomName} floor plan`), text: true, full: true, kind: "Floor plan", name: "", room, over: notesHtml(notesOn(part.notes, 0, 1)) }, part.id), drawing: "", waiting: true });
       continue;
     }
     // An added page is a sheet of its own from the start, with room to draw on when it is printed.
-    const drawn = part.kind === "page" && !part.plan ? [{ svg: input.waiting ? planDrop("a drawing") : "", text: true, kind: partLabel(part), name: "" }] : drawPart(part, f, content, { paper: doc.paper });
+    const drawn = part.kind === "page" && !part.plan ? [{ svg: input.waiting ? planDrop("a drawing") : "", text: true, full: true, kind: partLabel(part), name: "" }] : drawPart(part, f, content, { paper: doc.paper });
     if (!drawn.length) empty.push(part);
     drawn.forEach((d, i) => {
       const { hundred } = packagePart(part.kind);
