@@ -1,4 +1,6 @@
 import type { Point } from "./model";
+import { across, close, drawnNear, isSquareTo, linesAlong, pieceAt, type Run, type Ways } from "./planLines";
+import { wallsAlone } from "./planWalls";
 
 /**
  * The walls around a point on a floor plan, from the plan as a picture, so it
@@ -29,20 +31,23 @@ const FURNITURE_MM = 6000;
 const ROOM_M2 = 1.5;
 /** Lines closer together than this are one wall. */
 const SLIT_MM = 120;
-const DIRECTIONS = 60;
-/** What counts as drawn: strong lines first, so a tinted floor isn't taken for a wall, then fainter ones. */
+/** What counts as drawn, from strong lines to faint ones. */
 const DARK = [170, 225, 246];
+/** More of the picture than this isn't wall. */
+const MOST_WALL = 0.2;
 
 /** The room around `at`, as corners in the picture's pixels, or null when no walls close around it. */
 export function outlineRoom(picture: PlanPicture, mmPerPx: number, at: Point): Point[] | null {
   const { width: w, height: h } = picture;
   const [sx, sy] = [Math.floor(at.x), Math.floor(at.y)];
   if (sx < 0 || sy < 0 || sx >= w || sy >= h || !(mmPerPx > 0)) return null;
+  // Strong lines first, so a tinted floor isn't taken for a wall, then fainter ones. Where walls cover much of the picture, a floor's pattern is among them.
+  const found = DARK.flatMap((dark) => wallsAlone(picture, dark, mmPerPx) ?? []).filter(({ walls }) => walls.reduce((sum, on) => sum + on, 0) <= MOST_WALL * w * h);
   const drawn: ReturnType<typeof wallLines>[] = [];
   // The long walls by themselves first. Closing more finds more rooms, but may cut a corner off one that has none.
   for (const which of ["long", "closed"] as const) {
-    for (const [i, dark] of DARK.entries()) {
-      const walls = (drawn[i] ??= wallLines(picture, dark, mmPerPx))[which];
+    for (const [i, { walls: alone, ways }] of found.entries()) {
+      const walls = (drawn[i] ??= wallLines(drawnNear(alone.map((on) => 1 - on), w, h, 1), w, h, mmPerPx, ways))[which];
       // Without the furniture first. If the room then runs out of the picture, some of it was wall after all.
       for (const from of [withoutFurniture(walls, w, h, FURNITURE_MM / mmPerPx, sx, sy), walls]) {
         // A click on a table lands inside its outline: lift what is around it out and look again.
@@ -63,7 +68,7 @@ function corners(room: Uint8Array, w: number, h: number, mmPerPx: number): Point
   const solid = close(room, w, h, Math.max(1, Math.round(SLIT_MM / mmPerPx / 2)));
   const edge = trace(solid, w, h);
   if (edge.length < 4) return null;
-  const found = square(simplify(edge, Math.max(1.5, 80 / mmPerPx)), 60 / mmPerPx);
+  const found = square(straight(simplify(edge, Math.max(1.5, 80 / mmPerPx)), edge, 170 / mmPerPx), 60 / mmPerPx);
   // Lines were read with a pixel of slack, which the room is short of all round.
   return found.length >= 3 ? grown(found, 1) : null;
 }
@@ -89,76 +94,20 @@ function grown(pts: Point[], by: number): Point[] {
  * short lengths between them, and each wall that stops in the open carried
  * across the opening to the wall it faces.
  */
-function wallLines({ width: w, height: h, light }: PlanPicture, darkest: number, mmPerPx: number): { long: Uint8Array; closed: Uint8Array } {
+function wallLines(near: Uint8Array, w: number, h: number, mmPerPx: number, { ways, main }: Ways): { long: Uint8Array; closed: Uint8Array } {
   const [longest, shortest, opening] = [WALL_MM / mmPerPx, SHORT_MM / mmPerPx, OPENING_MM / mmPerPx];
-  // A pixel of slack either side, for lines that aren't quite straight.
-  const near = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++)
-      if (light[y * w + x]! < darkest) for (let v = Math.max(0, y - 1); v <= Math.min(h - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(w - 1, x + 1); u++) near[v * w + u] = 1;
-
-  interface Run {
-    /** Which line it is on, how far the picture goes along that, and where the run starts and stops. */
-    c: number;
-    from: number;
-    to: number;
-    start: number;
-    stop: number;
-  }
-  const direction = (k: number) => {
-    const angle = (k * Math.PI) / DIRECTIONS;
-    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-    const flat = Math.abs(cos) >= Math.abs(sin);
-    const slope = flat ? sin / cos : cos / sin;
-    const cell = (c: number, i: number) => {
-      const j = Math.round(c + slope * i);
-      return flat ? j * w + i : i * w + j;
-    };
-    return { flat, slope, step: Math.hypot(1, slope), cell };
-  };
-  /** Every length drawn in one direction, going over each line a pixel at a time along its longer way. */
-  const sweep = (k: number, least: number, each: (run: Run) => void) => {
-    const { flat, slope, step, cell } = direction(k);
-    const [along, across] = flat ? [w, h] : [h, w];
-    for (let c = Math.floor(Math.min(0, -slope * along)); c <= Math.ceil(Math.max(across, across - slope * along)); c++) {
-      // Where this line is on the picture.
-      const ends = slope ? [(-0.5 - c) / slope, (across - 0.5 - c) / slope].sort((a, b) => a - b) : c >= 0 && c < across ? [0, along] : [0, -1];
-      const [from, to] = [Math.max(0, Math.ceil(ends[0]! + 0.001)), Math.min(along, Math.floor(ends[1]! - 0.001) + 1)];
-      let start = -1;
-      for (let i = from; i <= to; i++) {
-        if (i < to && near[cell(c, i)]) {
-          if (start < 0) start = i;
-          continue;
-        }
-        if (start >= 0 && i - start >= least / step) each({ c, from, to, start, stop: i });
-        start = -1;
-      }
-    }
-  };
-  // A thick wall also holds slanted lines: only the directions that stand out are walls.
-  const totals = Array.from({ length: DIRECTIONS }, (_, k) => {
-    let total = 0;
-    const { step } = direction(k);
-    sweep(k, longest, (r) => (total += (r.stop - r.start) * step));
-    return total;
-  });
-  const top = Math.max(...totals);
-  const ways = totals.flatMap((t, k) => {
-    const beside = [-3, -2, -1, 1, 2, 3].map((d) => totals[(k + d + DIRECTIONS) % DIRECTIONS]!);
-    return t > 0 && t >= top * 0.04 && beside.every((b) => b <= t) ? [k] : [];
-  });
-
+  const lines = new Map(ways.map((k) => [k, linesAlong(near, w, h, k)]));
+  const direction = (k: number) => lines.get(k)!;
   // The building's own two directions. A floor's pattern has lines that stop side by side too.
-  const main = totals.indexOf(top);
-  const square = (k: number) => [0, DIRECTIONS / 2].some((turn) => k === (main + turn) % DIRECTIONS);
+  const square = (k: number) => isSquareTo(main, k);
 
   const long = new Uint8Array(w * h);
   const short: Run[][] = ways.map(() => []);
   const all: Run[][] = ways.map(() => []);
   ways.forEach((k, n) => {
-    const { step, cell } = direction(k);
+    const { step, cell, runs } = direction(k);
     let last: Run | null = null;
-    sweep(k, square(k) ? shortest : longest, (r) => {
+    runs(square(k) ? shortest : longest, (r) => {
       if (square(k)) all[n]!.push(r);
       if (r.stop - r.start < longest / step) return void short[n]!.push(r);
       const from = last && last.c === r.c && r.start - last.stop <= opening / step ? last.stop : r.start;
@@ -261,35 +210,6 @@ function flood(walls: Uint8Array, w: number, h: number, sx: number, sy: number):
   return { mask, count };
 }
 
-interface Piece {
-  pixels: number[];
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
-
-/** All the lines that join up with one pixel. */
-function pieceAt(walls: Uint8Array, seen: Uint8Array, w: number, h: number, from: number): Piece {
-  const piece: Piece = { pixels: [from], x0: w, y0: h, x1: 0, y1: 0 };
-  seen[from] = 1;
-  for (let i = 0; i < piece.pixels.length; i++) {
-    const x = piece.pixels[i]! % w;
-    const y = (piece.pixels[i]! - x) / w;
-    piece.x0 = Math.min(piece.x0, x);
-    piece.y0 = Math.min(piece.y0, y);
-    piece.x1 = Math.max(piece.x1, x);
-    piece.y1 = Math.max(piece.y1, y);
-    for (let v = Math.max(0, y - 1); v <= Math.min(h - 1, y + 1); v++)
-      for (let u = Math.max(0, x - 1); u <= Math.min(w - 1, x + 1); u++) {
-        const q = v * w + u;
-        if (walls[q] && !seen[q]) (seen[q] = 1), piece.pixels.push(q);
-      }
-  }
-  return piece;
-}
-const across = (p: Piece) => Math.max(p.x1 - p.x0, p.y1 - p.y0);
-
 /** The lines without the small free-standing pieces, except any that may be the room itself, around the click. */
 function withoutFurniture(walls: Uint8Array, w: number, h: number, size: number, sx: number, sy: number): Uint8Array {
   const out = walls.slice();
@@ -318,25 +238,6 @@ function liftAround(walls: Uint8Array, area: Uint8Array, w: number, h: number, s
     }
   }
   return lifted;
-}
-
-/** Grow then shrink by `r`, so gaps up to twice that fill in. */
-function close(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
-  const spread = (src: Uint8Array, on: 0 | 1) => {
-    let cur = src;
-    for (const [n, m, at] of [[h, w, (a: number, b: number) => a * w + b], [w, h, (a: number, b: number) => b * w + a]] as const) {
-      const next = new Uint8Array(cur);
-      for (let a = 0; a < n; a++) {
-        let until = -1;
-        for (let b = 0; b < m; b++) (cur[at(a, b)] === on && (until = b + r), b <= until && (next[at(a, b)] = on));
-        until = m;
-        for (let b = m - 1; b >= 0; b--) (cur[at(a, b)] === on && (until = b - r), b >= until && (next[at(a, b)] = on));
-      }
-      cur = next;
-    }
-    return cur;
-  };
-  return spread(spread(mask, 1), 0);
 }
 
 /** The outer edge of a filled shape, corner by corner along the pixels' sides. */
@@ -383,6 +284,25 @@ function simplify(points: Point[], slack: number): Point[] {
     return at < 0 ? [ring[from]!] : [...part(from, at), ...part(at, to)];
   };
   return [...part(0, b - a), ...part(b - a, ring.length)];
+}
+
+/** A side that leans because of a jamb or a niche too shallow to be a corner goes back to where most of its wall is. One that leans all along stays. */
+function straight(pts: Point[], edge: readonly Point[], lean: number): Point[] {
+  const at = new Map(edge.map((p, i) => [p, i]));
+  const out = pts.map((p) => ({ ...p }));
+  pts.forEach((a, n) => {
+    const b = pts[(n + 1) % pts.length]!;
+    for (const [on, off] of [["x", "y"], ["y", "x"]] as const) {
+      const leans = Math.abs(a[off] - b[off]);
+      if (!leans || leans > lean || Math.abs(a[on] - b[on]) < 4 * leans) continue;
+      const [from, to] = [at.get(a)!, at.get(b)!];
+      const between = Array.from({ length: ((to - from + edge.length) % edge.length) + 1 }, (_, i) => edge[(from + i) % edge.length]![off]).sort((p, q) => p - q);
+      const most = between[Math.floor(between.length / 2)]!;
+      if (between.filter((v) => Math.abs(v - most) <= 1.5).length < between.length / 2) continue;
+      out[n]![off] = out[(n + 1) % pts.length]![off] = most;
+    }
+  });
+  return out;
 }
 
 function square(pts: Point[], level: number): Point[] {

@@ -133,7 +133,7 @@ export function TraceBar({
           {now.corners || now.looking ? (
             <ToolButton icon="trash" text="Clear" disabled={busy || now.looking} title="Take the whole trace away, and click the corners yourself (⌫)" onClick={onClear} />
           ) : (
-            <ToolButton icon="tidy" text="Auto detect" on={now.picks} title="Let Rigg trace the room" onClick={onAuto} />
+            <ToolButton icon="tidy" text="Auto draw" on={now.picks} title="Let Rigg draw the room" onClick={onAuto} />
           )}
         </>
       )}
