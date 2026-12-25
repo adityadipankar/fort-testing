@@ -88,6 +88,9 @@ export function useSheetTools({
   const tool = on ? picked : "select";
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dim, setDim] = useState<PickedDim | null>(null);
+  /** Where a dimension's point is about to land on a plan, for the zoomed-in view (Aditya, 2026-12-25). */
+  const [peek, setPeekState] = useState<{ part: string; at: Pt; lines: Pt[][] } | null>(null);
+  const setPeek = (next: typeof peek) => setPeekState((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
   const drag = useRef<Drag | null>(null);
   const press = useRef<{ x: number; y: number; first: boolean } | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
@@ -127,7 +130,10 @@ export function useSheetTools({
     return sheetAt(id, [...el.ownerDocument.querySelectorAll<HTMLElement>(".page")].filter((p) => p.dataset.block === id).indexOf(el));
   };
 
-  const clearGhost = () => frame.current?.contentDocument?.querySelectorAll(".sh-ghost").forEach((g) => g.remove());
+  const clearGhost = () => {
+    frame.current?.contentDocument?.querySelectorAll(".sh-ghost").forEach((g) => g.remove());
+    setPeek(null);
+  };
   const ghost = (s: Sheet, inner: string) => {
     clearGhost();
     const g = s.svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -243,6 +249,11 @@ export function useSheetTools({
       const from = draft && s.dims.spot(draft.a);
       const wall = s.dims.wall ? { wall: s.dims.wall } : {};
       ghost(s, (from ? spot(s, from, true) + dimsSvg([{ a: draft!.a, b: to.end, off: 0, ...wall }], s.dims, unit) : "") + spot(s, to.at, to.exact));
+      // On a plan, `free` gives the place in the plan's own units, which the zoomed-in view works in.
+      if (s.part.kind !== "elevations") {
+        const at = s.dims.free(to.at);
+        setPeek({ part: s.part.id, at: { x: at.x, y: at.y }, lines: from ? [[{ x: s.dims.free(from).x, y: s.dims.free(from).y }, { x: at.x, y: at.y }]] : [] });
+      }
     },
     up: (e) => {
       if (drag.current) return endDrag(!!e);
@@ -339,5 +350,8 @@ export function useSheetTools({
   );
 
   const hint = tool === "note" ? "Click where the note goes" : tool !== "dim" ? "" : !draft ? "Click the first point" : !draft.b ? "Click the second point" : "Click where the line goes";
-  return { tool, choose, unpick: () => setDim(null), hint, onKey: (e: KeyboardEvent) => act.current.onKey(e), onDraw };
+  useEffect(() => {
+    if (tool !== "dim") setPeek(null);
+  }, [tool]);
+  return { tool, choose, unpick: () => setDim(null), hint, peek, onKey: (e: KeyboardEvent) => act.current.onKey(e), onDraw };
 }

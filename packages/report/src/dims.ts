@@ -1,7 +1,7 @@
-import { formatLength, hasWalls, isOpen, ON_WALL, openingsOnWalls, unitKey, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
+import { formatLength, hasWalls, isOpen, ON_WALL, onWall, openingsOnWalls, unitKey, wallLine, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import type { ElevationFrame } from "./elevation";
-import { outerCorners, paperToPlan, planToPaper, swing, type PlanFrame } from "./floorPlan";
+import { outerCorners, paperToPlan, planToPaper, swing, wallThick, type PlanFrame } from "./floorPlan";
 import { esc } from "./svg";
 
 /*
@@ -86,9 +86,34 @@ export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDev
     const [cos, sin] = [Math.cos((d.angle * Math.PI) / 180), Math.sin((d.angle * Math.PI) / 180)];
     return { ...planToPaper(plan, f, { x: d.x + w * cos - h * sin, y: d.y + w * sin + h * cos }), ...guess, ...(d.size.typical && (e.x || e.y) ? { typical: true } : {}) };
   };
-  const inside = hasWalls(plan) ? plan.room : [];
-  const outside = inside.length ? outerCorners(plan) : [];
-  const edges = inside.length ? openingsOnWalls(plan).flatMap((o) => [o.from, o.to]) : [];
+  // Every room drawn on the plan (Aditya, 2026-12-25: the tool takes hold of all corners, ends and edges): the corners of both faces of its walls, the middle of each face, the ends of its openings on both faces; its faces and the jambs as lines.
+  const rooms = [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...r, mmPerUnit: plan.mmPerUnit }))].filter((r) => hasWalls(r));
+  const points: Pt[] = [];
+  const edges: { a: Pt; b: Pt }[] = [];
+  for (const r of rooms) {
+    const inside = r.room;
+    const outside = outerCorners(r);
+    points.push(...inside, ...outside);
+    const n = isOpen(r) ? inside.length - 1 : inside.length;
+    for (let i = 0; i < n; i++) {
+      for (const ring of [inside, outside]) {
+        const [a, b] = [ring[i], ring[(i + 1) % ring.length]];
+        if (!a || !b) continue;
+        edges.push({ a, b });
+        points.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      }
+    }
+    for (const o of openingsOnWalls(r)) {
+      const l = wallLine(r.room, o.wall);
+      if (!l) continue;
+      const thick = wallThick(r, o.wall);
+      for (const e of [o.from, o.to]) {
+        const back = onWall({ ...l, p: e }, 0, thick);
+        points.push(e, back);
+        edges.push({ a: e, b: back });
+      }
+    }
+  }
   return {
     spot,
     free,
@@ -96,8 +121,8 @@ export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDev
     ...(f.angle ? { angle: f.angle } : {}),
     ...(layer === "ceiling" ? { wall: layer } : {}),
     ...(width ? { size: lengthSize(width) } : {}),
-    points: [...[...inside, ...edges, ...outside].map((p) => ({ at: planToPaper(plan, f, p), end: { x: p.x, y: p.y } })), ...placed.flatMap((d) => handles(d.key, spot, d.size.round))],
-    lines: [inside, outside].flatMap((ring) => (isOpen(plan) ? ring.slice(0, -1) : ring).map((p, i) => ({ a: planToPaper(plan, f, p), b: planToPaper(plan, f, ring[(i + 1) % ring.length]!), end: free }))),
+    points: [...points.map((p) => ({ at: planToPaper(plan, f, p), end: { x: p.x, y: p.y } })), ...placed.flatMap((d) => handles(d.key, spot, d.size.round))],
+    lines: edges.map((e) => ({ a: planToPaper(plan, f, e.a), b: planToPaper(plan, f, e.b), end: free })),
   };
 }
 
