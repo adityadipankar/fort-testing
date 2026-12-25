@@ -42,9 +42,8 @@ export interface Tracing {
 const WHY = { busy: "This room has a lot drawn in it. ", unclear: "Rigg couldn't make out the walls. " };
 
 /** What to do next, in one short line. */
-export function traceHint({ marking, doors, corner, openings, unscaled, open, drawing, corners = 0, looking, picks, why, rooms, starting }: Tracing): string {
+export function traceHint({ marking, doors, corner, openings, unscaled, open, drawing, corners = 0, looking, picks, why, rooms }: Tracing): string {
   if (looking) return "Finding the walls…";
-  if (starting) return `${why ? WHY[why] : ""}Let Rigg draw the room, or click its corners yourself.`;
   if (rooms) return rooms.picked ? `${rooms.picked === 1 ? "1 room" : `${rooms.picked} rooms`} picked. Pick more, or press Done.` : `Rigg found ${rooms.found} rooms. Click Use this room in each one you want, then Done.`;
   if (picks) return "There is more than one room here. Click inside yours.";
   if (marking === "room") {
@@ -113,10 +112,10 @@ export function TraceBar({
       <ToolSep />
     </>
   );
-  // Two plain buttons to begin with, neither picked (Aditya, 2026-12-25).
+  // Two plain buttons to begin with, neither picked, and no words under them (Aditya, 2026-12-25).
   if (now.starting)
     return (
-      <Toolbar over label="Trace" hint={traceHint(now)}>
+      <Toolbar over label="Trace">
         <ToolButton icon="tidy" text="Auto draw" disabled={busy} title="Let Rigg draw the room: its outline, walls, doors and windows" onClick={onAuto} />
         <ToolButton icon="polygon" text="Hand draw" disabled={busy} title="Click each corner of the room yourself" onClick={onHand} />
       </Toolbar>
