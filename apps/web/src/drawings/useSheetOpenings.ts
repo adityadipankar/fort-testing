@@ -67,7 +67,9 @@ export const OPENINGS_CSS =
   // Hovered, an opening shows in its own colour, clearly (Aditya, 2026-12-25): a window violet, a door amber.
   `.fp-found .fp-found-one.hover{color:${AZURE};}.fp-found .fp-found-one.hover[data-kind=door]{color:${palette.warning[600]};}.fp-found .fp-found-one.hover[data-kind=window]{color:${palette.violet[700]};}` +
   `.fp-found .fp-found-one.hover .fp-found-band{fill-opacity:0.5;}.fp-found .fp-found-one.hover .fp-found-in{fill-opacity:0.3;}` +
-  `.fp-op-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;cursor:grab;}.fp-op-knob:active{cursor:grabbing;}.fp-op-hit{fill:transparent;}.fp-op-first{fill:${AZURE};}` +
+  `.fp-op-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;cursor:grab;}.fp-op-knob:active{cursor:grabbing;}.fp-op-hit{fill:transparent;cursor:grab;}.fp-op-first{fill:${AZURE};}` +
+  // An end lights up under the pointer, to say it can be dragged (Aditya, 2026-12-25).
+  `.fp-op-tools [data-end]:hover .fp-op-knob{fill:${AZURE};}` +
   `.adding .fig>svg,.adding .fig>svg *{cursor:crosshair !important;}`;
 
 /** The plan's rooms as the sheet marks them. */

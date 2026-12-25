@@ -247,7 +247,7 @@ export function usePlanCrop({
     const page = cropping && d?.querySelector<SVGSVGElement>(".fp-crop-page");
     d?.querySelectorAll(".fp-tools").forEach((g) => g.remove());
     if (!cropping) d?.querySelectorAll(".fp-crop-page").forEach((g) => g.remove());
-    d?.querySelectorAll(".page.unlocked").forEach((p) => p.classList.remove("unlocked"));
+    d?.querySelectorAll(".page.unlocked, .page.held").forEach((p) => p.classList.remove("unlocked", "held"));
     const s = canEdit && selected ? sheetOf(selected) : null;
     const svg = s && svgOf(s.part.id);
     const b = s && drawingBox(s);
@@ -292,6 +292,7 @@ export function usePlanCrop({
       const f = frameBox(s.frame);
       const open = !!s.plan.unlocked;
       svg.closest(".page")?.classList.toggle("unlocked", open);
+      svg.closest(".page")?.classList.toggle("held", held === s.part.id);
       // Being traced, it is held still: no handles or lock to take hold of.
       if (held !== s.part.id || tracing === s.part.id) return;
       // Beside the drawing's top corner, or in it where the drawing fills the sheet.

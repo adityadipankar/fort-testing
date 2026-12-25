@@ -477,6 +477,8 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       g.setAttribute("class", "fp-room-tools");
       g.innerHTML = html;
       svg.append(g);
+      // A picked door's or window's handles (useSheetOpenings) stay on top, so its ends can be taken hold of (Aditya, 2026-12-25).
+      svg.querySelectorAll(".fp-op-tools").forEach((o) => svg.append(o));
     }
     if (!spot && peek && peek.part === s.part.id) spot = { at: peek.at, lines: peek.lines };
     if (!spot && over.current && over.current.part === s.part.id) spot = over.current;

@@ -32,7 +32,7 @@ export const TOOLS_CSS =
   `.dots .fig:not(.text)::after,.dots .frame:has(>.fig.full):not(:has(>.legend))::before{content:"";position:absolute;z-index:1;pointer-events:none;mix-blend-mode:multiply;background:radial-gradient(${colors("light")["site-dot"]} 0.6mm,transparent 0.7mm) 0 0/${DOTS_MM}mm ${DOTS_MM}mm;}` +
   `.selecting .sh-dim{cursor:move;}.selecting .sh-dim:hover :is(.sh-line),.sh-dim.on .sh-line,.sh-ghost .sh-line{stroke:${AZURE};}.sh-dim.on text,.sh-ghost text{fill:${AZURE};}` +
   // Every dimension has a box: hovering anywhere inside it shows the box, and a click inside picks it, as in Figma (Aditya, 2026-12-25).
-  `.sh-box{fill:transparent;stroke:none;}.selecting .sh-dim:hover .sh-box{stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}` +
+  `.sh-hit{stroke-width:12px;vector-effect:non-scaling-stroke;}.sh-box{fill:transparent;stroke:none;}.selecting .sh-dim:hover .sh-box{stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}` +
   `.sh-dim.lifted{visibility:hidden;}.sh-ghost{pointer-events:none;}.sh-ghost :is(.sh-spot,.sh-along){fill:none;stroke:${AZURE};}.sh-ghost .sh-spot.exact{fill:${AZURE};}` +
   `.dimming .fig>svg,.dimming .fig>svg *,.drawing .fig>svg,.drawing .fig>svg *{cursor:crosshair !important;}`;
 

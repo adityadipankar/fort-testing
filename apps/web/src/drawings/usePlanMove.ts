@@ -23,7 +23,8 @@ const HOLD_PX = 4;
 const AZURE = palette.azure[600];
 
 export const MOVE_CSS =
-  `.unlocked .fig>svg{cursor:move;}` +
+  // The move cursor only once the drawing is selected (Aditya, 2026-12-25); before that, the arrow.
+  `.unlocked.held .fig>svg{cursor:move;}` +
   `.fp-scale{pointer-events:none;font-family:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,monospace;font-size:12px;}.fp-scale rect{fill:${palette.print.paper};stroke:${AZURE};}.fp-scale text{fill:${palette.print.ink};text-anchor:middle;dominant-baseline:central;}`;
 
 interface Box {
