@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { barButtons, barPlace, cleansUp } from "../src/drawings/PlanBar";
-import { traceHint, type Tracing } from "../src/drawings/TraceBar";
+import { startHint, traceHint, type Tracing } from "../src/drawings/TraceBar";
 
 const now = (to: Partial<Tracing> = {}): Tracing => ({ marking: "room", closed: true, byHand: false, looking: false, notFound: false, doors: 0, corner: false, openings: { picked: undefined, first: null, kind: "window" }, walls: { on: false, picked: null }, ...to });
 
@@ -17,6 +17,15 @@ describe("the line under the tracing buttons", () => {
     expect(traceHint(now({ marking: "door", openings }))).toBe("Click one edge of a door on a wall.");
     expect(traceHint(now({ marking: "door", openings: { ...openings, first: { wall: 0, along: 1 } } }))).toBe("Now click the door's other edge.");
     expect(traceHint(now({ marking: "window", walls: { on: true, picked: 1 } }))).toMatch(/^Type how thick/);
+  });
+});
+
+describe("the line under the two ways to start", () => {
+  it("recommends one, and says why", () => {
+    expect(startHint(null)).toBe("Looking at the room…");
+    expect(startHint("clear")).toBe("Recommended: Auto detect. The room looks empty.");
+    expect(startHint("busy")).toBe("Recommended: Mark corners. The room has a lot drawn in it.");
+    expect(startHint("unclear")).toMatch(/^Recommended: Mark corners\./);
   });
 });
 

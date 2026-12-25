@@ -3,7 +3,7 @@
  * sketch does it. In units of the page; `tol` and `closeTol` are a few screen
  * pixels in those units, so it feels the same at every zoom.
  */
-import { snapBox, snapPolygonPoint, snapToGrid, type Point, type SnapGuide } from "@signal/core";
+import { snapBox, snapOrthogonal, snapPolygonPoint, snapToGrid, type Point, type SnapGuide } from "@signal/core";
 
 /** The grid corners land on: how far apart its lines are, and a point on it. */
 export interface PlanGrid {
@@ -41,4 +41,32 @@ export function movedCorner(corners: Point[], i: number, at: Point, tol: number,
   const g = onGrid(at, grid);
   const held = (axis: "x" | "y") => s.guides.some((l) => l.axis === axis);
   return { point: { x: held("x") ? at.x + s.dx : g.x, y: held("y") ? at.y + s.dy : g.y }, guides: s.guides, closes: false };
+}
+
+/**
+ * Where an end of a measured line lands on a traced room: on a corner or the
+ * edge of a door or window (`spots`), else on a wall, else level, plumb or in
+ * line with a corner. `from` is the line's other end, once there is one.
+ */
+export function measuredEnd(room: Point[], spots: Point[], at: Point, from: Point | undefined, tol: number, spotTol: number): CornerSnap {
+  const off = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y);
+  const other = (p: Point) => !from || Math.hypot(p.x - from.x, p.y - from.y) > spotTol;
+  const spot = [...room, ...spots].filter(other).sort((a, b) => off(a) - off(b))[0];
+  if (spot && off(spot) <= spotTol) return { point: { ...spot }, guides: [], closes: false };
+  const square = from ? snapOrthogonal(from, at) : null;
+  const walls = room.map((a, i) => {
+    const b = room[(i + 1) % room.length]!;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const on = (t: number) => ({ x: a.x + Math.min(1, Math.max(0, t)) * dx, y: a.y + Math.min(1, Math.max(0, t)) * dy });
+    const nearest = on(((at.x - a.x) * dx + (at.y - a.y) * dy) / (dx * dx + dy * dy || 1));
+    // Straight across to the wall, where the line is held level or plumb and meets it nearby.
+    const level = square?.snapped && square.point.y === from!.y;
+    const across = !square?.snapped ? null : level ? (dy ? on((from!.y - a.y) / dy) : null) : dx ? on((from!.x - a.x) / dx) : null;
+    const meets = across && off(across) <= spotTol && Math.abs(level ? across.y - from!.y : across.x - from!.x) < 1e-6;
+    return meets ? across : nearest;
+  });
+  const wall = walls.sort((a, b) => off(a) - off(b))[0];
+  if (wall && off(wall) <= spotTol) return { point: wall, guides: [], closes: false };
+  if (from) return { ...snapPolygonPoint([...room, from], at, tol, false, 0), closes: false };
+  return movedCorner([...room, at], room.length, at, tol, null);
 }

@@ -5,6 +5,7 @@ import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { Select } from "../ui/Select";
 import { ToolButton, Toolbar, ToolSep } from "../ui/Toolbar";
 import { OpeningWidth, type PlanWalls } from "./OpeningTools";
+import type { RoomLook } from "./planFile";
 import { OPENING_KINDS, type OpeningKind, type Openings } from "./useOpenings";
 
 /** What Trace marks: the room first, as the rest goes in its walls. */
@@ -53,6 +54,26 @@ export function traceHint({ marking, closed, byHand, looking, notFound, doors, c
  * 2026-12-25): what to mark, what can be done to the part that is picked, and
  * what to do next.
  */
+/** Why one way of starting suits this room better, in one short line under the two. */
+export const startHint = (look: RoomLook | null): string =>
+  look === null ? "Looking at the room…" : look === "clear" ? "Recommended: Auto detect. The room looks empty." : look === "busy" ? "Recommended: Mark corners. The room has a lot drawn in it." : "Recommended: Mark corners. The walls aren't clear enough to detect.";
+
+/** Trace starts with how the room's corners get there (Aditya, 2026-12-25). */
+export function TraceStart({ look, onAuto, onMark }: { look: RoomLook | null; onAuto: () => void; onMark: () => void }) {
+  // No tooltips: the pointer is right there when it opens, and one would cover the line below.
+  const best = (is: boolean) => `btn dock-cta${is ? " primary" : ""}`;
+  return (
+    <Toolbar over label="Start the trace" className="trace-start" hint={startHint(look)}>
+      <button type="button" className={best(look === "clear")} onClick={onAuto}>
+        Auto detect corners
+      </button>
+      <button type="button" className={best(look === "busy" || look === "unclear")} onClick={onMark}>
+        Mark corners
+      </button>
+    </Toolbar>
+  );
+}
+
 export function TraceBar({
   now,
   openings,
@@ -121,7 +142,7 @@ export function TraceBar({
           <More
             disabled={looking}
             items={[
-              { label: byHand ? "Find the walls for me" : "Click the corners instead", onSelect: onByHand },
+              { label: byHand ? "Auto detect corners" : "Mark corners", onSelect: onByHand },
               { label: "Wall thickness", disabled: !closed, onSelect: onWalls },
               { label: "Gap in a wall", disabled: !closed, checked: marking === "gap" || undefined, onSelect: () => onMark("gap") },
             ]}

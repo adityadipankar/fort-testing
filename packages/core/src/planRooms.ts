@@ -123,3 +123,30 @@ export function insideOf(pts: readonly Point[]): Point {
   for (let i = 0; i + 1 < hits.length; i += 2) if (hits[i + 1]! - hits[i]! > best[1] - best[0]) best = [hits[i]!, hits[i + 1]!];
   return { x: (best[0] + best[1]) / 2, y };
 }
+
+/** Darker than this, something is drawn there. */
+const DRAWN = 170;
+/** A room is looked over in about this many squares, whatever its size and however thin its lines. */
+const SQUARES = 400;
+
+/**
+ * How much of a room's floor has something drawn on it, 0 to 1. `room` is in
+ * pixels of the picture. The squares beside its walls don't count: the walls'
+ * own lines reach into them.
+ */
+export function roomClutter({ width, height, light }: PlanPicture, room: readonly Point[]): number {
+  const size = Math.max(2, Math.sqrt(areaOf(room) / SQUARES));
+  const [xs, ys] = [room.map((p) => p.x), room.map((p) => p.y)];
+  const [x0, y0, x1, y1] = [Math.max(0, Math.min(...xs)), Math.max(0, Math.min(...ys)), Math.min(width, Math.max(...xs)), Math.min(height, Math.max(...ys))];
+  let [seen, drawn] = [0, 0];
+  for (let y = y0; y + size <= y1; y += size)
+    for (let x = x0; x + size <= x1; x += size) {
+      const around = [-1, 0.5, 2].flatMap((i) => [-1, 0.5, 2].map((j) => ({ x: x + i * size, y: y + j * size })));
+      if (!around.every((p) => inOutline(room, p))) continue;
+      seen++;
+      let dark = false;
+      for (let v = Math.floor(y); v < y + size && !dark; v++) for (let u = Math.floor(x); u < x + size && !dark; u++) dark = light[v * width + u]! < DRAWN;
+      if (dark) drawn++;
+    }
+  return seen ? drawn / seen : 1;
+}

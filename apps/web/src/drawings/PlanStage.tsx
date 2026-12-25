@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { areaOf, formatLength, gridStepMm, inOutline, roomMiddle, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
-import { planOutside, swing, type PlanFrame } from "@signal/report";
+import { cleanRoom, planOutside, planPart, swing, type PlanFrame } from "@signal/report";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
@@ -15,7 +15,7 @@ import { layerOutline, outlineOf } from "./planShapes";
 import { INSIDE_MM } from "./OnSheet";
 import { DOTS_MM } from "./useSheetTools";
 import { DotGridSwitch } from "./SheetToolbar";
-import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
+import { measuredEnd, movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
 import type { Openings } from "./useOpenings";
 import type { PlanLines } from "./usePlanLines";
 
@@ -116,6 +116,7 @@ export function Stage({
   children,
   unscaled,
   marks,
+  traced,
   kept,
   placed,
   offers,
@@ -153,6 +154,8 @@ export function Stage({
   unscaled?: boolean;
   /** The doors and windows in the outline while its corners are moved, and what a press on one does. */
   marks?: { mmPerUnit: number; pick: (opening: PlanOpening) => void };
+  /** The room as it was traced, to measure on: it is shown in place of the page, and the ends land on its corners, its walls and the edges of its doors and windows (`spots`). */
+  traced?: { plan: FloorPlan; spots: Point[] };
   /** Show only what the sheet will: nothing outside the crop, and what is around the rooms as faded as it is there. */
   kept?: FloorPlan;
   /** Where the page is on the sheet, in millimeters of paper from the sheet's frame, and how many a page unit takes. It is worked on right there. */
@@ -173,6 +176,8 @@ export function Stage({
   // The room's corners snap as on the sketch, and "Snap to grid" is the sketch's own setting.
   const [prefs, setPrefs] = useSketchView();
   const [guides, setGuides] = useState<SnapGuide[]>([]);
+  /** ⌘/Ctrl is held: the page shows instead of the trace, to measure something on it. */
+  const [free, setFree] = useState(false);
   const [typed, setTyped] = useState<Typed | null>(null);
   const taps = useSnapTaps();
   useLayoutEffect(() => {
@@ -187,6 +192,16 @@ export function Stage({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const tracing = !!traced;
+  useEffect(() => {
+    if (!tracing) return;
+    const onKey = (e: KeyboardEvent) => setFree(e.metaKey || e.ctrlKey);
+    const off = () => setFree(false);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    window.addEventListener("blur", off);
+    return () => (window.removeEventListener("keydown", onKey), window.removeEventListener("keyup", onKey), window.removeEventListener("blur", off), off());
+  }, [tracing]);
   // The crop step shows the whole page; the rest, only what was kept.
   const cropNow = useRef(crop);
   cropNow.current = crop;
@@ -307,6 +322,11 @@ export function Stage({
     if (last && e.shiftKey) return { point: straight(p, last, true), guides: [], closes: false };
     return snapped(e, p, (g) => nextCorner(room, p, SNAP_PX / view!.k, NEAR_PX / view!.k, g), last);
   };
+  /** Where an end of the measured line lands. Shift holds the line to 45° steps instead. */
+  const endAt = (p: Point, e: Keys, from?: Point): Point => {
+    if (!traced || (from && e.shiftKey)) return straight(p, from, e.shiftKey);
+    return snapped(e, p, () => measuredEnd(traced.plan.room, traced.spots, p, from, SNAP_PX / view!.k, NEAR_PX / view!.k), from).point;
+  };
   const moveCorner = (points: Point[], i: number) => (m: PointerEvent) => {
     const at = toPage(m);
     const { point } = snapped(m, at, (g) => movedCorner(points, i, at, SNAP_PX / view!.k, g));
@@ -401,7 +421,7 @@ export function Stage({
       e,
       (m) => setView({ ...was, x: was.x + m.clientX - start.x, y: was.y + m.clientY - start.y }),
       (p) => {
-        if (step === "scale") onEnds(ends.length === 1 ? [ends[0]!, straight(p, ends[0], shift)] : [p]);
+        if (step === "scale") (onEnds(ends.length === 1 ? [ends[0]!, endAt(p, keys, ends[0])] : [endAt(p, keys)]), setGuides([]));
         else if (step === "openings" && walls.on) walls.pick(null);
         else if (step === "openings") openings.press(p, reach(), keys.metaKey || keys.ctrlKey);
         else if (outlining && !looking) {
@@ -430,7 +450,7 @@ export function Stage({
     });
   };
   const dragEnd = (i: number) => (e: ReactPointerEvent) =>
-    follow(e, (m) => onEnds(ends.map((p, k) => (k === i ? straight(toPage(m), ends.length === 2 ? ends[1 - i] : undefined, m.shiftKey) : p))));
+    follow(e, (m) => onEnds(ends.map((p, k) => (k === i ? endAt(toPage(m), m, ends.length === 2 ? ends[1 - i] : undefined) : p))), undefined, letGo);
   const dragCorner = (i: number) => (e: ReactPointerEvent) =>
     follow(
       e,
@@ -459,6 +479,9 @@ export function Stage({
     const [mid, width, height] = [S({ x: c.x + c.width / 2, y: c.y + c.height / 2 }), c.width * k, c.height * k];
     return { x: mid.x - width / 2, y: mid.y - height / 2, width, height, perUnit: k, scaleLabel: "", ...(deg ? { angle: deg } : {}) };
   };
+  /** Screen pixels to a millimeter of the sheet, and a frame in those: the trace is drawn with the sheet's own line widths. */
+  const sheetPx = placed && view ? view.k / placed.perUnit : 1;
+  const onPaper = (f: PlanFrame): PlanFrame => ({ ...f, x: f.x / sheetPx, y: f.y / sheetPx, width: f.width / sheetPx, height: f.height / sheetPx, perUnit: f.perUnit / sheetPx });
   const cropRing = (c: Crop, by: number): Point[] => [
     { x: c.x + by, y: c.y + by },
     { x: c.x + c.width - by, y: c.y + by },
@@ -469,6 +492,12 @@ export function Stage({
   const path = (pts: Point[]) => pts.map((p) => `${S(p).x},${S(p).y}`).join(" ");
   const back = walls.picked !== null && mmPerUnit ? wallBand({ room, walls: walls.all, mmPerUnit }, walls.picked) : null;
   const outlined = outlining && room.length >= 3 && !byHand;
+  /** Across the whole drawing area, so they show beyond the wall that lies on them, and turned with the page. */
+  const guideLines = guides.map((l, i) => {
+    const far = (size.w + size.h) / view!.k;
+    const [a, b] = l.axis === "x" ? [S({ x: l.at, y: l.from - far }), S({ x: l.at, y: l.to + far })] : [S({ x: l.from - far, y: l.at }), S({ x: l.to + far, y: l.at })];
+    return <line key={`g${i}`} className="sk-guide fp-guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
+  });
   /** A dot on every crossing. On a turned page the dots are turned with it, from a square large enough to still cover the stage. */
   const gridStyle = ({ step, origin }: PlanGrid): CSSProperties => {
     const by = step * view!.k;
@@ -536,8 +565,9 @@ export function Stage({
           setHoverRoom(i);
           return aim(i === null ? toPage(e) : null, e.altKey);
         }
+        if (traced && view && !e.buttons && !ends.length) return setHover(endAt(toPage(e), e));
         if (!drawing || !view || e.buttons) return;
-        setHover(outlining ? next(toPage(e), e).point : straight(toPage(e), ends[0], e.shiftKey));
+        setHover(outlining ? next(toPage(e), e).point : endAt(toPage(e), e, ends[0]));
       }}
       onPointerLeave={(e) => {
         if (step === "lines" && view) (aim(null), setHoverRoom(null));
@@ -550,11 +580,11 @@ export function Stage({
     >
       {view && (
         <>
-          <img className="fp-image" src={page.url} alt="" draggable={false} style={{ left: view.x, top: view.y, width: page.width * view.k, height: page.height * view.k, ...(deg ? { transform: `rotate(${deg}deg)`, transformOrigin: "0 0" } : {}) }} />
+          <img className="fp-image" hidden={!!traced && !free} src={page.url} alt="" draggable={false} style={{ left: view.x, top: view.y, width: page.width * view.k, height: page.height * view.k, ...(deg ? { transform: `rotate(${deg}deg)`, transformOrigin: "0 0" } : {}) }} />
           {grid && prefs.showGrid && <div className="fp-grid" style={gridStyle(grid)} />}
           <svg className="fp-over" width={size.w} height={size.h} aria-hidden="true">
             {/* As the sheet shows it: this veil is the sheet's own. */}
-            {kept && !whole && <g dangerouslySetInnerHTML={{ __html: planOutside({ ...kept, clean: undefined }, cropFrame(crop, view.k)) }} />}
+            {kept && !whole && (!traced || free) && <g dangerouslySetInnerHTML={{ __html: planOutside({ ...kept, clean: undefined }, cropFrame(crop, view.k)) }} />}
             {(step !== "lines" || kept) && <path
               className={kept && !whole ? "fp-outside gone" : "fp-outside"}
               fillRule="evenodd"
@@ -599,6 +629,9 @@ export function Stage({
                 })}
               </>
             )}
+            {traced && (free ? <polygon className="fp-line" points={path(traced.plan.room)} /> : <g transform={`scale(${sheetPx})`} dangerouslySetInnerHTML={{ __html: cleanRoom(traced.plan, onPaper(cropFrame(planPart(traced.plan), view.k))) }} />)}
+            {traced && guideLines}
+            {traced && !ends.length && hover && <circle className="fp-corner" cx={S(hover).x} cy={S(hover).y} r={4} pointerEvents="none" />}
             {step === "scale" && ends.length > 0 && (
               <>
                 <polyline className="fp-line" points={path(ends.length === 1 && hover ? [ends[0]!, hover] : ends)} />
@@ -616,11 +649,7 @@ export function Stage({
             {outlining && room.length > 0 && (
               <>
                 {outlined ? <polygon className="fp-room" points={path(room)} /> : <polyline className="fp-line" points={path(to ? [...room, to] : room)} />}
-                {guides.map((l, i) => {
-                  // Across the whole drawing area, so it shows beyond the wall that lies on it.
-                  const [a, b] = l.axis === "x" ? [{ ...S({ x: l.at, y: 0 }), y: 0 }, { ...S({ x: l.at, y: 0 }), y: size.h }] : [{ ...S({ x: 0, y: l.at }), x: 0 }, { ...S({ x: 0, y: l.at }), x: size.w }];
-                  return <line key={`g${i}`} className="sk-guide fp-guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
-                })}
+                {guideLines}
                 {!looking &&
                   room.map((p, i) => {
                     if (!outlined && i === room.length - 1) return null;
