@@ -20,6 +20,9 @@ import type { usePlanPlacing } from "./usePlanPlacing";
  * the page around it; pulled past the edge, it zooms out.
  */
 
+/** The two layers of a drawing on its sheet. */
+export type PlanLayer = "picture" | "drawing";
+
 /** How near a handle or a side counts as on it. */
 const NEAR_PX = 12;
 const AZURE = palette.azure[600];
@@ -99,7 +102,10 @@ export function usePlanCrop({
     show(c);
   };
   /** The part whose drawing is picked, not only its sheet. */
-  const [held, hold] = useState<string | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
+  /** Which layer of the held drawing is picked (Aditya, 2026-12-25): the picture, with its frame and handles, or the room drawn over it, never both. */
+  const [layer, setLayer] = useState<PlanLayer>("picture");
+  const hold = (part: string | null, on: PlanLayer = "picture") => (setHeld(part), setLayer(on));
   /** Where the toolbar above it goes, in pixels of the window the sheets are in. */
   const [bar, setBar] = useState<PlanBarAt | null>(null);
   const timer = useRef(0);
@@ -204,7 +210,7 @@ export function usePlanCrop({
   // ── The toolbar above it ────────────────────────────────────────────────
   const putBar = useRef(() => {});
   putBar.current = () => {
-    const s = canEdit && held && held === selected && (!cropping || cropping.part === held) ? sheetOf(held) : null;
+    const s = canEdit && held && held === selected && layer === "picture" && (!cropping || cropping.part === held) ? sheetOf(held) : null;
     const b = s && drawingBox(s);
     // Out of the way while the drawing is moved, resized or turned.
     const busy = s && svgOf(s.part.id)?.matches(".moving, .spinning");
@@ -282,7 +288,7 @@ export function usePlanCrop({
       const f = frameBox(s.frame);
       const open = !!s.plan.unlocked;
       svg.closest(".page")?.classList.toggle("unlocked", open);
-      if (held !== s.part.id) return;
+      if (held !== s.part.id || layer !== "picture") return;
       // Beside the drawing's top corner, or in it where the drawing fills the sheet.
       const r = ROTATE_HANDLE_R;
       // Clear of where the corner turns the drawing.
@@ -326,7 +332,7 @@ export function usePlanCrop({
 
   const onKey = (e: KeyboardEvent): boolean => {
     // Also just after a button was clicked, or the whole sheet would go.
-    if ((e.key === "Delete" || e.key === "Backspace") && canEdit && !cropping && held && held === selected && !placing.device && !e.defaultPrevented && !(e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']")) {
+    if ((e.key === "Delete" || e.key === "Backspace") && canEdit && !cropping && held && held === selected && layer === "picture" && !placing.device && !e.defaultPrevented && !(e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']")) {
       const s = sheetOf(held);
       if (!s?.part.plan) return false;
       e.preventDefault();
@@ -484,5 +490,5 @@ export function usePlanCrop({
     putBar.current();
   }, []);
 
-  return { cropping, bar, held, hold, start, finish, wholePage, onKey, onDraw };
+  return { cropping, bar, held, layer, hold, start, finish, wholePage, onKey, onDraw };
 }

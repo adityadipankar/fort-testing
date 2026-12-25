@@ -93,7 +93,7 @@ export const ROOMS_CSS =
 
 const ARROWS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 
-export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, onPickSheet, onDone }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose drawing is picked, not only its sheet. */ held: string | null; canEdit: boolean; /** The sheet tool in hand. */ tool: SheetTool; /** Where a stored drawing can be read from, by its key. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Auto draw is done: back to Select. */ onDone: () => void }) {
+export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, onPickSheet, onPickDrawing, onDone }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose drawn room is picked, apart from its picture. */ held: string | null; /** Pick the room drawn on a part, rather than its picture. */ onPickDrawing: (id: string) => void; canEdit: boolean; /** The sheet tool in hand. */ tool: SheetTool; /** Where a stored drawing can be read from, by its key. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Auto draw is done: back to Select. */ onDone: () => void }) {
   const { sheetOf, svgOf, drawingBox } = placing;
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -246,7 +246,7 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     const { points, part } = draft;
     setDraft(null);
     onChange(part, withRoom(s, points, { walls: points.map((_, i) => (!closed && i === points.length - 1 ? 0 : (draft.walls[i]?.thick ?? null))), openings: undefined, drawingHidden: undefined }));
-    onPickSheet(part);
+    onPickDrawing(part);
     void measure(part, points, !closed);
   };
   /** Rigg draws the whole room: its outline, walls, doors and windows (Aditya, 2026-12-25). */
@@ -264,6 +264,7 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
       const now = sheetOf(part);
       if (!now) return;
       onChange(part, withRoom(now, seen.room, { walls: read.walls, openings: read.openings.length ? read.openings : undefined, drawingHidden: undefined }));
+      onPickDrawing(part);
     } catch {
       toast("Rigg couldn't read the drawing.");
     } finally {
@@ -310,6 +311,7 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
   paint.current = () => {
     const d = frame.current?.contentDocument;
     d?.querySelectorAll(".fp-room-tools, .fp-lens").forEach((g) => g.remove());
+    paintHits(d);
     const t = drag.current;
     const part = draft?.part ?? t?.part ?? corners?.part ?? wallOn?.part;
     const s = part && canEdit ? sheetOf(part) : null;
@@ -387,6 +389,33 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
     g.innerHTML = html;
     svg.append(g);
     if (spot) lens(s, b, spot.at, spot.lines);
+  };
+  /** On every sheet with a room of its own, each wall can be clicked to pick the drawing, whichever is held. */
+  const paintHits = (d: Document | null | undefined) => {
+    if (!d || !canEdit || tool !== "select") return;
+    d.querySelectorAll<HTMLElement>(".page[data-block]").forEach((page) => {
+      const id = page.dataset.block!;
+      const s = sheetOf(id);
+      const svg = s && svgOf(id);
+      const b = s && drawingBox(s);
+      // A ceiling sheet shows its room's plan too, but the room is changed on the floor plan.
+      if (!s || !svg || !b || !s.part.plan || !ownRoom(s) || id === held) return;
+      const at = (p: Point) => planToPaper(s.plan, s.frame, p);
+      const open = isOpen(s.plan);
+      const html = s.plan.room
+        .map((a, i) => {
+          const l = open && i === s.plan.room.length - 1 ? null : wallLine(s.plan.room, i);
+          if (!l) return "";
+          const thick = wallThick(s.plan, i);
+          return `<polygon class="fp-rm-wall" data-wall="${i}" data-band="1" points="${[a, s.plan.room[(i + 1) % s.plan.room.length]!, onWall(l, l.long, thick), onWall(l, 0, thick)].map((p) => `${at(p).x.toFixed(2)},${at(p).y.toFixed(2)}`).join(" ")}"/>`;
+        })
+        .join("");
+      if (!html) return;
+      const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("class", "fp-room-tools fp-room-hits");
+      g.innerHTML = html;
+      svg.append(g);
+    });
   };
   /** The whole drawing lights up under the pointer, where a click would pick it: its kept frame, or the room's outside once the picture is hidden. */
   const paintHover = (part: string | null) => {
@@ -495,9 +524,10 @@ export function useSheetRooms({ placing, held, canEdit, tool, linkOf, onChange, 
       // A wall of the picked drawing: a click picks it, to set its width in the panel.
       const band = t.closest<SVGElement>("[data-band]");
       const bandPart = partOf(e);
-      if (band && bandPart && bandPart === held && band.closest(".fp-room-tools")) {
+      if (band && bandPart && band.closest(".fp-room-tools")) {
         e.preventDefault();
         t.ownerDocument.defaultView?.focus();
+        onPickDrawing(bandPart);
         setPickedWall({ part: bandPart, wall: Number(band.dataset.wall) });
         return;
       }

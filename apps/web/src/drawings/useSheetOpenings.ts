@@ -77,7 +77,7 @@ function withOpenings(plan: FloorPlan, at: RoomAt, openings: PlanOpening[]): Flo
   return { ...plan, moreRooms: plan.moreRooms?.map((r, i) => (i === at - 1 ? { ...r, openings: kept } : r)) };
 }
 
-export function useSheetOpenings({ placing, held, canEdit, tool, onChange, onPickSheet }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose drawing is picked, not only its sheet. */ held: string | null; canEdit: boolean; /** The kind of opening the sheet tool in hand adds, if one is. */ tool: OpeningKind | null; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void }) {
+export function useSheetOpenings({ placing, held, canEdit, tool, onChange, onPickSheet, onPickDrawing }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose drawn room is picked, apart from its picture. */ held: string | null; /** Pick the room drawn on a part, rather than its picture. */ onPickDrawing: (id: string) => void; canEdit: boolean; /** The kind of opening the sheet tool in hand adds, if one is. */ tool: OpeningKind | null; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void }) {
   const { sheetOf, svgOf, drawingBox } = placing;
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   const [picked, setPicked] = useState<PickedOpening | null>(null);
@@ -281,6 +281,7 @@ export function useSheetOpenings({ placing, held, canEdit, tool, onChange, onPic
         const [p0, p1] = [Math.min(spot.along, was.along), Math.max(spot.along, was.along)];
         const made: PlanOpening = { kind: adding.kind, a: onWall(line, p0), b: onWall(line, p1) };
         onChange(part!, withOpenings(s.plan, spot.room, [...(r.openings ?? []), made]));
+        onPickDrawing(part!);
         setFirst(null);
         setPicked({ part: part!, room: spot.room, index: r.openings?.length ?? 0 });
         return;
@@ -299,10 +300,11 @@ export function useSheetOpenings({ placing, held, canEdit, tool, onChange, onPic
         drag.current = { picked, end: end ?? "move", grab: alongWall(line, p), was: now.o, on: now.on };
         return;
       }
-      // Click the room, then one of its openings.
-      if (at && part === held) {
+      // A click on an opening picks the drawing, and the opening on it (Aditya, 2026-12-25).
+      if (at) {
         e.preventDefault();
-        if (part !== picked?.part) onPickSheet(part!);
+        t.ownerDocument.defaultView?.focus();
+        onPickDrawing(part!);
         setPicked({ part: part!, ...at });
         return;
       }

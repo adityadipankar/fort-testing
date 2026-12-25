@@ -2793,3 +2793,5 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-layer-row:hover, .fp-layer-row:has(:focus-visible) { background: var(--bg-hover); }
 .fp-layer-row button[aria-pressed="false"] { color: var(--text-tertiary); }
 .fp-layer-btns { display: flex; gap: var(--gap-xs); }
+.fp-layer-row.on { background: var(--bg-selected); color: var(--text-selected); }
+.fp-layer-name { flex: 1; min-height: var(--size-control-sm); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

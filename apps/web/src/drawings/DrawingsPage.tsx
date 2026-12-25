@@ -428,9 +428,12 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const onToolsDrawn = tools.onDraw;
   // Rooms, doors, windows and gaps are drawn right on the sheet with its tools (Aditya, 2026-12-25).
   const changePlanOf = (id: string, plan: FloorPlan) => (update((d) => (d.parts.some((p) => p.id === id) ? withPlanOfPart(d, d.parts.find((p) => p.id === id)!, plan) : d)), setDropped(docNow.current));
-  const openings = useSheetOpenings({ placing, held: cropper.held, canEdit: canEdit && !cropper.cropping, tool: tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" ? tools.tool : null, onPickSheet: pickSheet, onChange: changePlanOf });
+  // The room drawn over a picture is picked on its own, apart from the picture (Aditya, 2026-12-25).
+  const drawingHeld = cropper.layer === "drawing" ? cropper.held : null;
+  const pickDrawing = (part: string) => (cropper.hold(part, "drawing"), pickSheet(part));
+  const openings = useSheetOpenings({ placing, held: drawingHeld, canEdit: canEdit && !cropper.cropping, tool: tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" ? tools.tool : null, onPickSheet: pickSheet, onPickDrawing: pickDrawing, onChange: changePlanOf });
   const onOpeningsDrawn = openings.onDraw;
-  const rooms = useSheetRooms({ placing, held: cropper.held, canEdit: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onPickSheet: pickSheet, onChange: changePlanOf, onDone: () => tools.choose("select") });
+  const rooms = useSheetRooms({ placing, held: drawingHeld, canEdit: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onPickSheet: pickSheet, onPickDrawing: pickDrawing, onChange: changePlanOf, onDone: () => tools.choose("select") });
   const onRoomsDrawn = rooms.onDraw;
   const planTool = (part: PackagePart, tool: BarTool) => tool === "cropDone" ? cropper.finish(true) : tool === "clean" ? void cleanUp(part) : tool === "rooms" ? editPlan(part, undefined, "select", true) : tool === "crop" && cropper.start(part.id) ? undefined : part.plan?.page ? workOn(part, tool) : editPlan(part, "scale");
   const onNotes = (part: string | null, change: (notes: SheetNote[]) => SheetNote[]) => {
@@ -1018,6 +1021,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     mover={mover}
                     openings={openings}
                     rooms={rooms}
+                    layer={cropper.held === selected.id ? cropper.layer : null}
+                    onPickLayer={(layer) => cropper.hold(selected.id, layer)}
                     onLock={(locked) => lockPlan(selected.id, locked)}
                     onDrawingLock={(locked) => changePlan(selected.id, { drawingLocked: locked || undefined })}
                     onEdit={(step) => editPlan(selected, step)}
