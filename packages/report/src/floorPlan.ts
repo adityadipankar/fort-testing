@@ -1,4 +1,4 @@
-import { DEFAULT_FADE, designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot } from "@signal/core";
+import { DEFAULT_AROUND_FADE, DEFAULT_FADE, designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { dimsSvg, planDims } from "./dims";
 import { sheetDrawingArea, type SheetLegend } from "./export";
@@ -41,10 +41,41 @@ export interface PlanFrame {
   /** Millimetres of paper for one unit of the plan. */
   perUnit: number;
   scaleLabel: string;
+  /** Turned this many degrees clockwise around its middle. The rest says where it would be without that. */
+  angle?: number;
 }
 
-type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet" | "unscaled" | "moreRooms">>;
+type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet" | "unscaled" | "moreRooms" | "around" | "lengths" | "angle">>;
 type Pt = { x: number; y: number };
+
+/** A step across the sheet, turned clockwise. */
+export function swing(v: Pt, deg = 0): Pt {
+  if (!deg) return v;
+  const [cos, sin] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+  return { x: v.x * cos - v.y * sin, y: v.x * sin + v.y * cos };
+}
+export const middleOf = (f: Pick<PlanFrame, "x" | "y" | "width" | "height">): Pt => ({ x: f.x + f.width / 2, y: f.y + f.height / 2 });
+/** A place on the paper, turned with a frame. */
+export function turnedWith(f: PlanFrame, p: Pt, deg = f.angle): Pt {
+  if (!deg) return p;
+  const c = middleOf(f);
+  const v = swing({ x: p.x - c.x, y: p.y - c.y }, deg);
+  return { x: c.x + v.x, y: c.y + v.y };
+}
+/** How much of the sheet something takes across and down once it is turned. */
+function reachOf(width: number, height: number, deg = 0) {
+  if (!deg) return { width, height };
+  const [cos, sin] = [Math.abs(Math.cos((deg * Math.PI) / 180)), Math.abs(Math.sin((deg * Math.PI) / 180))];
+  return { width: width * cos + height * sin, height: width * sin + height * cos };
+}
+/** The upright box around a frame, turned as it is. */
+export function frameBox(f: PlanFrame) {
+  const [c, r] = [middleOf(f), reachOf(f.width, f.height, f.angle)];
+  return { x: c.x - r.width / 2, y: c.y - r.height / 2, ...r };
+}
+/** Draw something as if the frame weren't turned, and turn all of it. */
+const turnedAs = (f: PlanFrame, inner: string) => (f.angle && inner ? `<g transform="${turnOf(f)}">${inner}</g>` : inner);
+export const turnOf = (f: PlanFrame) => `rotate(${n2(f.angle ?? 0)} ${+middleOf(f).x.toFixed(3)} ${+middleOf(f).y.toFixed(3)})`;
 
 /** How thick a traced wall is drawn when the drawing doesn't tell: the outline only says where its inside face is. */
 export const WALL_MM = 150;
@@ -79,33 +110,43 @@ export const planScales = (unit: LengthUnit): readonly { n: number; label: strin
 const KEEP = 20;
 
 /** The scale a plan prints at in a space, and where it lands. */
-export function planFrame(plan: Shown, space: { width: number; height: number }, unit: LengthUnit): PlanFrame {
+export function planFrame(plan: Shown, space: { width: number; height: number }, unit: LengthUnit, fills = false): PlanFrame {
   const part = planPart(plan);
   const edge = isClean(plan) ? 2 * DIMS : 0;
   const [w, h] = [part.width * plan.mmPerUnit, part.height * plan.mmPerUnit];
+  const turned = plan.angle ? { angle: plan.angle } : {};
   if (plan.sheet && plan.width && plan.height) {
-    const { scale, x, y } = plan.sheet;
+    const { scale } = plan.sheet;
     const perUnit = plan.mmPerUnit / scale;
     const [width, height] = [w / scale, h / scale];
     const kept = (at: number, long: number, room: number) => Math.min(Math.max(at, Math.min(KEEP, long) - long), room - Math.min(KEEP, long));
+    // It is the page that turns, around its own middle, so that a new crop leaves a turned plan where it is too.
+    const c = swing({ x: part.x + (part.width - plan.width) / 2, y: part.y + (part.height - plan.height) / 2 }, plan.angle);
+    const r = reachOf(width, height, plan.angle);
+    const at = (middle: number, long: number, room: number) => kept(middle - long / 2, long, room) + long / 2;
     return {
-      x: kept(space.width / 2 + x + (part.x - plan.width / 2) * perUnit, width, space.width),
-      y: kept(space.height / 2 + y + (part.y - plan.height / 2) * perUnit, height, space.height),
+      ...turned,
+      x: at(space.width / 2 + plan.sheet.x + c.x * perUnit, r.width, space.width) - width / 2,
+      y: at(space.height / 2 + plan.sheet.y + c.y * perUnit, r.height, space.height) - height / 2,
       width,
       height,
       perUnit,
       scaleLabel: plan.unscaled ? NO_SCALE : planScales(unit).find((s) => s.n === scale)?.label ?? `1:${+scale.toFixed(1)}`,
     };
   }
-  const least = Math.max(w / (space.width - edge), h / (space.height - edge));
+  const r = reachOf(w, h, plan.angle);
+  const least = Math.max(1, r.width / (space.width - edge), r.height / (space.height - edge));
   const round = Math.max(1, Math.ceil(least / 500) * 500);
-  const s = planScales(unit).find((x) => x.n >= least) ?? { n: round, label: `1:${round}` };
+  // Without a scale there is none to keep to, so it fills the sheet.
+  const s = (fills && plan.unscaled ? { n: least, label: NO_SCALE } : planScales(unit).find((x) => x.n >= least)) ?? { n: round, label: `1:${round}` };
   const [width, height] = [w / s.n, h / s.n];
-  return { x: (space.width - width) / 2, y: (space.height - height) / 2, width, height, perUnit: plan.mmPerUnit / s.n, scaleLabel: plan.unscaled ? NO_SCALE : s.label };
+  return { ...turned, x: (space.width - width) / 2, y: (space.height - height) / 2, width, height, perUnit: plan.mmPerUnit / s.n, scaleLabel: plan.unscaled ? NO_SCALE : s.label };
 }
 
 const TAG = 2.4;
 const LETTER = TAG * 0.62;
+/** The least a wall's length is written, the usual height for one on a drawing, and how much of the sheet's width it is, so it can be read on screen too. */
+const LENGTHS = { least: 3.5, of: 1 / 100 };
 /** The smallest anything is drawn, so a wall plate can still be seen, and taken hold of. */
 const LEAST = 0.6;
 const HOLD = 4;
@@ -117,10 +158,11 @@ const outline = (size: DeviceSize, perMm: number) => ({ w: Math.max(LEAST, size.
 /** Where a spot on the plan is on the paper, and back. */
 export function planToPaper(plan: Shown, f: PlanFrame, p: Pt): Pt {
   const part = planPart(plan);
-  return { x: f.x + (p.x - part.x) * f.perUnit, y: f.y + (p.y - part.y) * f.perUnit };
+  return turnedWith(f, { x: f.x + (p.x - part.x) * f.perUnit, y: f.y + (p.y - part.y) * f.perUnit });
 }
-export function paperToPlan(plan: Shown, f: PlanFrame, p: Pt): Pt {
+export function paperToPlan(plan: Shown, f: PlanFrame, on: Pt): Pt {
   const part = planPart(plan);
+  const p = turnedWith(f, on, -(f.angle ?? 0));
   return { x: part.x + (p.x - f.x) / f.perUnit, y: part.y + (p.y - f.y) / f.perUnit };
 }
 
@@ -129,7 +171,7 @@ export function planOutline(plan: Shown, f: PlanFrame, size: DeviceSize, at: Pla
   const { x, y } = planToPaper(plan, f, at);
   const { w, d } = outline(size, f.perUnit / plan.mmPerUnit);
   const look = `class="fp-shape" fill="${P.white}" stroke="${P.ink}" stroke-width="0.3"${size.typical ? ' stroke-dasharray="1 0.7"' : ""}`;
-  const turn = `transform="translate(${n2(x)} ${n2(y)}) rotate(${n2(at.angle)})"`;
+  const turn = `transform="translate(${n2(x)} ${n2(y)}) rotate(${n2(at.angle + (f.angle ?? 0))})"`;
   const box = (cls: string, bw: number, bd: number, rest: string) => `<rect ${cls} x="${n2(-bw / 2)}" y="${n2(-bd / 2)}" width="${n2(bw)}" height="${n2(bd)}" ${rest}/>`;
   return `<g ${turn}>${box('class="fp-hit"', Math.max(w, HOLD), Math.max(d, HOLD), 'fill="none" pointer-events="all"')}${size.round ? `<circle ${look} r="${n2(w / 2)}"/>` : box(look, w, d, "")}</g>`;
 }
@@ -148,7 +190,8 @@ function devicesSvg(plan: FloorPlan, f: PlanFrame, space: { width: number; heigh
   const marks = placed.map((d) => {
     const c = planToPaper(plan, f, d);
     const o = outline(d.size, perMm);
-    const [cos, sin] = [Math.cos((d.angle * Math.PI) / 180), Math.sin((d.angle * Math.PI) / 180)];
+    const angle = ((d.angle + (f.angle ?? 0)) * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
     // What it covers on the page, turned.
     const [w, h] = [Math.abs(o.w * cos) + Math.abs(o.d * sin), Math.abs(o.w * sin) + Math.abs(o.d * cos)];
     return { d, c, w, h, box: { x: c.x - w / 2, y: c.y - h / 2, w, h }, wide: d.ref.length * LETTER, front: { x: -sin, y: cos } };
@@ -203,25 +246,63 @@ function planLegend({ items }: PlanDevices, unit: LengthUnit, most: number, unsc
   };
 }
 
-/** A room's floor plan sheet, or its ceiling plan: how it is laid out, and what is on it. */
-export function planSheet(plan: FloorPlan, optionId: string, content: PackageContent, layer: PlanLayer = "floor") {
+/** A room's floor plan sheet, its ceiling plan or a page added to it: how it is laid out, and what is on it. An added page has no devices. */
+export function planSheet(plan: FloorPlan, optionId: string, content: PackageContent, layer: PlanLayer | "page" = "floor") {
   const { unit, paper } = content.doc;
-  const design = content.sizes ? content.flowmaps[optionId]?.design : undefined;
-  const devices = design ? planDevices(plan, design, designLookup(design), content.deviceTypes, layer) : undefined;
+  const design = content.sizes && layer !== "page" ? content.flowmaps[optionId]?.design : undefined;
+  const devices = design && layer !== "page" ? planDevices(plan, design, designLookup(design), content.deviceTypes, layer) : undefined;
   // A ceiling plan on its room's floor plan is a sheet to lay over it: with as much space for the legend, both are drawn to the same scale and in the same place.
   const parts = content.doc.parts.filter((p) => p.optionId === optionId && (p.kind === "floor" || p.kind === "ceiling"));
   const paired = design && parts.length > 1 && parts.every((p) => planOfPart(content.doc, p)?.key === plan.key);
-  const most = paired ? planDevices(plan, design, designLookup(design), content.deviceTypes, layer === "floor" ? "ceiling" : "floor").items.length : 0;
-  const legend = devices && planLegend(devices, unit, most, plan.unscaled);
-  const space = sheetDrawingArea({ paper, legend });
-  return { space, below: sheetDrawingArea({ paper }).height - space.height, legend, devices, frame: planFrame(plan, space, unit) };
+  const other = paired ? planDevices(plan, design, designLookup(design), content.deviceTypes, layer === "floor" ? "ceiling" : "floor") : undefined;
+  const legend = devices && planLegend(devices, unit, other?.items.length ?? 0, plan.unscaled);
+  const full = content.fills;
+  const [whole, above] = [sheetDrawingArea({ paper, full }), sheetDrawingArea({ paper, legend, full })];
+  // Until the first device is on it there is nothing to list, so the plan has the legend's space too. One that was put somewhere stays there.
+  const bare = full && !devices?.placed.length && !other?.placed.length;
+  const fit = bare ? whole : above;
+  const space = plan.sheet ? above : fit;
+  return {
+    space,
+    below: whole.height - space.height,
+    legend: space === whole ? undefined : legend,
+    devices,
+    frame: planFrame(plan, space, unit, full),
+    /** The space it is fitted to, and the one its place on the sheet is kept in. */
+    fit,
+    kept: above,
+    /** The scale it has when it fits the sheet, as it is written. */
+    fitLabel: planFrame({ ...plan, sheet: undefined }, fit, unit, full).scaleLabel,
+  };
 }
 
 /** The same plan put where a frame has it, for `planFrame` to draw it there again. */
 export function planOnSheet(plan: FloorPlan, space: { width: number; height: number }, at: Pick<PlanFrame, "x" | "y">, scale: number): FloorPlan {
   const part = planPart(plan);
   const perUnit = plan.mmPerUnit / scale;
-  return { ...plan, sheet: { scale, x: at.x - space.width / 2 - (part.x - plan.width / 2) * perUnit, y: at.y - space.height / 2 - (part.y - plan.height / 2) * perUnit } };
+  const c = swing({ x: part.x + (part.width - plan.width) / 2, y: part.y + (part.height - plan.height) / 2 }, plan.angle);
+  return { ...plan, sheet: { scale, x: at.x + ((part.width - space.width / perUnit) / 2 - c.x) * perUnit, y: at.y + ((part.height - space.height / perUnit) / 2 - c.y) * perUnit } };
+}
+
+/** The same plan turned around the middle of what the sheet shows of it, which stays where it is and as big. */
+export function planTurned(plan: FloorPlan, { frame, kept }: Pick<ReturnType<typeof planSheet>, "frame" | "kept">, angle: number): FloorPlan {
+  const { angle: _was, ...rest } = plan;
+  return planOnSheet(angle ? { ...rest, angle } : rest, kept, frame, plan.mmPerUnit / frame.perUnit);
+}
+
+/** A plan to be drawn exactly where a sheet has it now, whatever the scale turns out to be (Aditya, 2026-12-25): a trace lies on its original, and setting the scale moves nothing. */
+export function planInPlace(plan: FloorPlan, { frame, kept }: Pick<ReturnType<typeof planSheet>, "frame" | "kept">, mmPerUnit = plan.mmPerUnit): FloorPlan["sheet"] {
+  const { sheet } = planOnSheet(plan, kept, frame, plan.mmPerUnit / frame.perUnit);
+  const scale = mmPerUnit / frame.perUnit;
+  return sheet && scale >= 1 && scale <= 100_000 ? { ...sheet, scale } : undefined;
+}
+
+/** How big the room is inside its walls, or several rooms together, in millimetres. Null without an outline or a scale. */
+export function roomSize(plan: Pick<FloorPlan, "room" | "moreRooms" | "unscaled" | "mmPerUnit">): { widthMm: number; depthMm: number } | null {
+  if (plan.unscaled || plan.room.length < 3) return null;
+  const all = [plan.room, ...(plan.moreRooms ?? []).map((r) => r.room)].flat();
+  const long = (of: "x" | "y") => (Math.max(...all.map((p) => p[of])) - Math.min(...all.map((p) => p[of]))) * plan.mmPerUnit;
+  return { widthMm: long("x"), depthMm: long("y") };
 }
 
 /** The room's walls as they were outlined, drawn firmly over the architect's lines. */
@@ -236,24 +317,61 @@ export function planCut(plan: Shown, f: PlanFrame): string {
   return `<path class="fp-cut" fill="${P.white}" fill-rule="evenodd" pointer-events="none" d="M${n2(x)} ${n2(y)}h${n2(w)}v${n2(h)}h${n2(-w)}z${ring(plan.cropShape.map((p) => planToPaper(plan, f, p)))}"/>`;
 }
 
+/** How many steps the space around a room goes to nothing in. */
+const SOFT_STEPS = 32;
+/**
+ * What is outside the room and its walls, in gray (Aditya, 2026-12-25). The
+ * space shown around it is strongest beside the walls and gone at its edge. The
+ * color goes with a blend and the rest with lines ever closer to the walls, not
+ * with filters: those would print as pixels.
+ */
+function planSoft(plan: Shown & Pick<FloorPlan, "fade" | "aroundFade">, f: PlanFrame): string {
+  if (plan.room.length < 3) return "";
+  // Well past the frame: a mask is soft at its own edge when it prints, and the drawing would show there as a line.
+  const v = { ...f, x: f.x - 1, y: f.y - 1, width: f.width + 2, height: f.height + 2 };
+  const all = [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...r, mmPerUnit: plan.mmPerUnit }))];
+  const d = all.map((r) => ring(outerCorners(r).map((p) => planToPaper(plan, f, p)))).join("");
+  const thick = Math.max(...all.flatMap((r) => r.room.map((_, i) => wallThick(r, i))));
+  const far = ((plan.around ?? 0) - thick) * f.perUnit;
+  const box = `x="${n2(v.x)}" y="${n2(v.y)}" width="${n2(v.width)}" height="${n2(v.height)}"`;
+  const id = `fp-soft-${hashOf(`${d}${n2(far)}|${plan.aroundFade ?? ""}|${box}`)}`;
+  const mask = (name: string, inner: string) => `<mask id="${id}${name}" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="white"/>${inner}<path d="${d}" fill="black" stroke="none"/></mask>`;
+  const gray = `${mask("g", "")}<rect ${box} fill="${P.white}" style="mix-blend-mode:saturation" mask="url(#${id}g)"/>`;
+  if (plan.around === undefined) return `<g class="fp-gray" pointer-events="none">${gray}</g>${planFade(plan, f)}`;
+  // No further than its walls: they show as far as that goes, and nothing beyond.
+  if (far <= 0) return planFade({ ...plan, fade: 100 }, f);
+  const strong = 1 - (plan.aroundFade ?? DEFAULT_AROUND_FADE) / 100;
+  // From the edge in, each taking away some of what the last left of the veil.
+  const veil = (i: number) => (i < 0 ? 1 : 1 - (strong * (i + 0.5)) / SOFT_STEPS);
+  const steps = Array.from({ length: SOFT_STEPS }, (_, i) => `<path d="${d}" stroke-opacity="${+(1 - veil(i) / veil(i - 1)).toFixed(4)}" stroke-width="${n2(2 * far * (1 - i / SOFT_STEPS))}"/>`).join("");
+  return `<g class="fp-gray" pointer-events="none">${gray}</g><g class="fp-fade" pointer-events="none">${mask("", `<g fill="none" stroke="black" stroke-linejoin="round">${steps}</g>`)}<rect ${box} fill="${P.white}" mask="url(#${id})"/></g>`;
+}
+const hashOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+
+/** What lies over the drawing outside the room. `soft`: as it is now, and not as in a package issued before. */
+export const planOutside = (plan: Shown & Pick<FloorPlan, "fade" | "aroundFade">, f: PlanFrame, soft = true) => turnedAs(f, (soft ? planSoft : planFade)(plan, { ...f, angle: undefined }));
+
 /** A veil over everything but the room and its walls, so the rooms next door stay in sight without competing with it. */
-export function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
+function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
   const fade = plan.fade ?? DEFAULT_FADE;
   if (plan.room.length < 3 || !fade) return "";
+  // A hair past the frame, or the drawing would show along its edge.
+  const v = { ...f, x: f.x - 0.1, y: f.y - 0.1, width: f.width + 0.2, height: f.height + 0.2 };
+  if (plan.around !== undefined) return fadeAround([plan, ...(plan.moreRooms ?? [])].map((r) => r.room.map((p) => planToPaper(plan, f, p))), v, fade, plan.around * f.perUnit);
   const rooms = [outerCorners(plan), ...(plan.moreRooms ?? []).map((r) => outerCorners({ ...r, mmPerUnit: plan.mmPerUnit }))].map((r) => r.map((p) => planToPaper(plan, f, p)));
-  if (rooms.length > 1) return fadeAround(rooms, f, fade);
+  if (rooms.length > 1) return fadeAround(rooms, v, fade);
   const kept = ring(rooms[0]!);
   // The room can reach past the crop, where there is nothing to veil: this is cut to the crop.
-  return `<svg class="fp-fade" x="${n2(f.x)}" y="${n2(f.y)}" width="${n2(f.width)}" height="${n2(f.height)}" viewBox="${n2(f.x)} ${n2(f.y)} ${n2(f.width)} ${n2(f.height)}" overflow="hidden" pointer-events="none"><path fill="${P.white}" fill-opacity="${n2(fade / 100)}" fill-rule="evenodd" d="M${n2(f.x)} ${n2(f.y)}h${n2(f.width)}v${n2(f.height)}h${n2(-f.width)}z${kept}"/></svg>`;
+  return `<svg class="fp-fade" x="${n2(v.x)}" y="${n2(v.y)}" width="${n2(v.width)}" height="${n2(v.height)}" viewBox="${n2(v.x)} ${n2(v.y)} ${n2(v.width)} ${n2(v.height)}" overflow="hidden" pointer-events="none"><path fill="${P.white}" fill-opacity="${n2(fade / 100)}" fill-rule="evenodd" d="M${n2(v.x)} ${n2(v.y)}h${n2(v.width)}v${n2(v.height)}h${n2(-v.width)}z${kept}"/></svg>`;
 }
 
-/** The same veil around several rooms. They share walls, so what is left out of it is cut with a mask, where a path would veil the overlaps. */
-function fadeAround(rooms: Pt[][], f: PlanFrame, fade: number): string {
+/** The same veil around several rooms, or this far from them. They share walls, so what is left out of it is cut with a mask, where a path would veil the overlaps. */
+function fadeAround(rooms: Pt[][], f: PlanFrame, fade: number, by = 0): string {
   const d = rooms.map(ring).join("");
   // The same sheet is on the page more than once, with the same mask under the same name.
-  const id = `fp-rooms-${[...d].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
+  const id = `fp-rooms-${hashOf(`${d}${by ? n2(by) : ""}`)}`;
   const box = `x="${n2(f.x)}" y="${n2(f.y)}" width="${n2(f.width)}" height="${n2(f.height)}"`;
-  return `<g class="fp-fade" pointer-events="none"><mask id="${id}" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="white"/><path d="${d}" fill="black"/></mask><rect ${box} fill="${P.white}" fill-opacity="${n2(fade / 100)}" mask="url(#${id})"/></g>`;
+  return `<g class="fp-fade" pointer-events="none"><mask id="${id}" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="white"/><path d="${d}" fill="black"${by ? ` stroke="black" stroke-width="${n2(2 * by)}" stroke-linejoin="miter" stroke-miterlimit="2"` : ""}/></mask><rect ${box} fill="${P.white}" fill-opacity="${n2(fade / 100)}" mask="url(#${id})"/></g>`;
 }
 
 /** The room's corners moved out by the thickness of the walls that meet there, in the plan's units. Sharp corners are cut short so none runs off. */
@@ -387,8 +505,11 @@ const isIn = (p: Pt, pts: Pt[]) => pts.reduce((inside, a, i) => {
   return a.y > p.y !== b.y > p.y && p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) ? !inside : inside;
 }, false);
 
-/** Each wall's length, outside it, or inside where the next wall is in the way. A wall too short for its length goes without. */
-function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit): string {
+/** Each wall's length, outside it, or inside where the next wall is in the way, or the edge of the sheet's `space`. A wall too short for its length goes without. */
+function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { width: number; height: number }): string {
+  // An issued package keeps the small ones it had.
+  const size = space ? +Math.max(LENGTHS.least, space.width * LENGTHS.of).toFixed(1) : TAG;
+  const letter = size * 0.62;
   const pts = plan.room.map((p) => planToPaper(plan, f, p));
   const walls = outerCorners(plan).map((p) => planToPaper(plan, f, p));
   const turn = pts.reduce((sum, a, i) => sum + a.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * a.y, 0) > 0 ? 1 : -1;
@@ -396,43 +517,48 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit): string {
   const swings = new Set(openingsOnWalls(plan).flatMap((o) => (o.opening.kind === "door" && o.opening.flipY ? [o.wall] : [])));
   return pts
     .map((a, i) => {
-      const outer = 4 + wallThick(plan, i) * f.perUnit;
+      const outer = (space ? size * 1.2 : 4) + wallThick(plan, i) * f.perUnit;
       const b = pts[(i + 1) % pts.length]!;
       const long = Math.hypot(b.x - a.x, b.y - a.y);
       const text = formatLength((long / f.perUnit) * plan.mmPerUnit, unit);
-      if (long < text.length * LETTER + 2) return "";
+      if (long < text.length * letter + 2) return "";
       const o = { x: ((b.y - a.y) / long) * turn, y: (-(b.x - a.x) / long) * turn };
       const u = { x: (b.x - a.x) / long, y: (b.y - a.y) / long };
       const line = (by: number) => [a, b].map((e) => ({ x: e.x + o.x * by, y: e.y + o.y * by })) as [Pt, Pt];
-      const half = (text.length * LETTER) / 2 + 0.5;
+      const half = (text.length * letter) / 2 + 0.5;
       const blocked = swings.has(i) || [-half, 0, half].some((k) => isIn({ x: (a.x + b.x) / 2 + o.x * outer + u.x * k, y: (a.y + b.y) / 2 + o.y * outer + u.y * k }, walls));
-      const [p, q] = line(blocked ? -3 : outer);
+      const past = space && line(outer + size / 2).some((e) => (Math.abs(o.x) > 0.5 && (e.x < 0 || e.x > space.width)) || (Math.abs(o.y) > 0.5 && (e.y < 0 || e.y > space.height)));
+      const [p, q] = line(blocked || past ? (space ? -size : -3) : outer);
       const tick = (e: Pt) => `M${n2(e.x - u.x * 0.6 - o.x * 0.6)} ${n2(e.y - u.y * 0.6 - o.y * 0.6)}L${n2(e.x + u.x * 0.6 + o.x * 0.6)} ${n2(e.y + u.y * 0.6 + o.y * 0.6)}`;
       // Read from the bottom or the right of the sheet.
       let turned = (Math.atan2(u.y, u.x) * 180) / Math.PI;
       if (turned >= 89.9) turned -= 180;
       if (turned < -90.1) turned += 180;
       const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
-      return `<path d="M${n2(p.x)} ${n2(p.y)}L${n2(q.x)} ${n2(q.y)}${tick(p)}${tick(q)}" fill="none" stroke="${P.grey}" stroke-width="0.2"/><text transform="translate(${n2(mid.x)} ${n2(mid.y)}) rotate(${n2(turned)})" y="${n2(TAG * 0.35)}" font-size="${TAG}" font-family="${MONO}" text-anchor="middle" fill="${P.ink}" stroke="${P.white}" stroke-width="1.2" paint-order="stroke">${esc(text)}</text>`;
+      return `<path d="M${n2(p.x)} ${n2(p.y)}L${n2(q.x)} ${n2(q.y)}${tick(p)}${tick(q)}" fill="none" stroke="${P.grey}" stroke-width="0.2"/><text transform="translate(${n2(mid.x)} ${n2(mid.y)}) rotate(${n2(turned)})" y="${n2(size * 0.35)}" font-size="${size}" font-family="${MONO}" text-anchor="middle" fill="${P.ink}" stroke="${P.white}" stroke-width="${space ? n2(size / 2) : 1.2}" paint-order="stroke">${esc(text)}</text>`;
     })
     .join("");
 }
 
 /** The plan as it prints. `href` is a link to the stored drawing. One that was put somewhere runs on for `below` mm, under the legend, down to the title block. */
-export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades }: Pick<PackageContent, "outlines" | "fades"> = {}, below = 0, layer: PlanLayer = "floor"): string {
-  const f = planFrame(plan, space, unit);
+export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades, softens, fills, lengths }: Pick<PackageContent, "outlines" | "fades" | "softens" | "fills" | "lengths"> = {}, below = 0, layer: PlanLayer = "floor"): string {
+  const f = planFrame(plan, space, unit, fills);
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
   const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer), unit) : "";
-  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${plan.unscaled ? "" : wallLengths(plan, f, unit)}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
+  const told = !plan.unscaled && plan.lengths !== false;
+  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${told ? wallLengths(plan, f, unit, lengths ? space : undefined) : ""}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
+  const rooms = lengths && told && plan.room.length >= 3 ? [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...plan, ...r, walls: r.walls, openings: undefined }))] : [];
+  const walls = rooms.length ? `<g class="fp-lengths" pointer-events="none">${rooms.map((r) => wallLengths(r, f, unit, space)).join("")}</g>` : "";
   const c = plan.crop;
   const n = (v: number) => +v.toFixed(3);
+  // Drawn level, and turned as a whole. Only what is written on it stays level.
+  const flat: PlanFrame = { ...f, angle: undefined };
   // Walls outside the crop are cut off with the rest of the plan, a hair past its edge so one along it keeps its full line.
   const kept = `x="${n(f.x - 1)}" y="${n(f.y - 1)}" width="${n(f.width + 2)}" height="${n(f.height + 2)}"`;
-  return (
-    open +
+  const drawing =
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
-    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planFade(plan, f) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, f)}</svg>` : ""}${planCut(plan, f)}${devicesSvg(plan, f, space, placed)}${dims}</svg>`
-  );
+    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}`;
+  return `${open}<g class="fp-drawing"${f.angle ? ` transform="${turnOf(f)}"` : ""}>${drawing}</g>${walls}${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
 }
 
 /** The original and the trace of a room, both framed on the room at the same size, and the trace laid over the original. */

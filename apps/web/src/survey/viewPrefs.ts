@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** How the sketch canvas helps: snapping and rulers. Kept per browser, like Figma's View menu. */
 export interface SketchView {
@@ -23,14 +23,26 @@ function read(): SketchView {
   }
 }
 
+/** Everywhere it is in use on the page, so a switch in one place shows in the other. */
+const inUse = new Set<(view: SketchView) => void>();
+
 export function useSketchView(): [SketchView, (patch: Partial<SketchView>) => void] {
   const [view, setView] = useState<SketchView>(read);
+  const now = useRef(view);
+  now.current = view;
   useEffect(() => {
+    inUse.add(setView);
+    return () => void inUse.delete(setView);
+  }, []);
+  const change = (patch: Partial<SketchView>) => {
+    const next = { ...now.current, ...patch };
+    now.current = next;
+    for (const set of inUse) set(next);
     try {
-      localStorage.setItem(KEY, JSON.stringify(view));
+      localStorage.setItem(KEY, JSON.stringify(next));
     } catch {
       // Private mode: the choice lasts for this visit.
     }
-  }, [view]);
-  return [view, (patch) => setView((v) => ({ ...v, ...patch }))];
+  };
+  return [view, change];
 }

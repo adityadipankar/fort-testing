@@ -23,6 +23,10 @@ export function wallBand(plan: { room: Point[]; walls: (number | null)[]; mmPerU
 }
 
 /** The openings over the drawing, as the clean plan will draw them. */
+/** The tag with an opening's name, in screen pixels, and about how wide a letter of it is. */
+const NAME_H = 18;
+const NAME_CHAR = 6.5;
+
 export function OpeningMarks({ bare, openings, walls, room, S, unitPx, mmPerUnit, unit, onPick }: { /** Without the walls around them. */ bare?: boolean; openings: Openings; walls: PlanWalls; room: Point[]; S: (p: Point) => Point; /** Screen pixels to a unit of the page. */ unitPx: number; mmPerUnit: number; /** Null without a scale: then nothing says how wide it is. */ unit: LengthUnit | null; onPick: (o: OpeningOnWall, e: React.PointerEvent) => void }) {
   const plan = { room, walls: walls.all, mmPerUnit };
   const mark = (o: OpeningOnWall, key: number | string, on: boolean, press?: (e: React.PointerEvent) => void) => {
@@ -33,10 +37,21 @@ export function OpeningMarks({ bare, openings, walls, room, S, unitPx, mmPerUnit
     // Clear of the wall whichever way it runs: words are wider than they are high.
     const side = Math.abs(b.y - a.y) / wide;
     const mid = spot(wide / 2, thick + 14 + side * text.length * 4);
+    // Its name: in a door's swing, or in the room beside a window.
+    const { kind, flipY } = o.opening;
+    const name = OPENING_KINDS.find((k) => k.id === kind)!.label;
+    const w = name.length * NAME_CHAR + NAME_H;
+    const off = Math.max(kind === "door" ? wide * 0.35 : 0, NAME_H + (side * (w - NAME_H)) / 2);
+    const tag = spot(wide / 2, kind === "door" && flipY ? thick + off : -off);
     return (
-      <g key={key} className={`fp-mark${on ? " on" : ""}`} onPointerDown={press}>
+      <g key={key} className={`fp-mark ${kind}${on ? " on" : ""}`} onPointerDown={press}>
         <polygon className="fp-mark-hit" points={[a, b, c, d].map((p) => `${p.x},${p.y}`).join(" ")} />
-        <path d={jambs + thin} />
+        <path d={jambs} />
+        <path className="fp-mark-in" d={thin} />
+        <rect className="fp-mark-tag" x={tag.x - w / 2} y={tag.y - NAME_H / 2} width={w} height={NAME_H} rx={NAME_H / 2} />
+        <text className="fp-mark-name" x={tag.x} y={tag.y}>
+          {name}
+        </text>
         {on && (
           <text className="fp-len" x={mid.x} y={mid.y}>
             {text}

@@ -109,6 +109,10 @@ export interface DrawingSheetInput {
   scale?: string;
   /** What the drawing shows, listed above the title block. */
   legend?: SheetLegend;
+  /** The drawing goes right up to the frame and what stands above the title block. */
+  full?: boolean;
+  /** Put over the whole sheet: its notes. */
+  over?: string;
 }
 
 export interface SheetLegend {
@@ -136,10 +140,14 @@ function legendHeight(l: SheetLegend | undefined): number {
   return (legendCols(l).per + 1 + (l.note ? 1 : 0)) * REV_ROW_MM;
 }
 
+/** Clear space around a drawing, inside the frame. */
+const FIG_GAP_MM = 5;
+
 /** The space a sheet has for its drawing, in mm. */
-export function sheetDrawingArea(input: Pick<DrawingSheetInput, "paper" | "revisions" | "legend">): { width: number; height: number } {
+export function sheetDrawingArea(input: Pick<DrawingSheetInput, "paper" | "revisions" | "legend" | "full">): { width: number; height: number } {
   const { widthMm: w, heightMm: h } = SHEET_SIZES[input.paper ?? "A3"];
-  return { width: w - 24, height: h - 14 - 5 - 24 - stripHeight(input) };
+  const gap = input.full ? 0 : FIG_GAP_MM;
+  return { width: w - 14 - 2 * gap, height: h - 14 - 19 - 2 * gap - stripHeight(input) };
 }
 
 /** What stands above the title block: the revision table on the right, the legend on the left. */
@@ -173,9 +181,9 @@ export function sheetPage(input: DrawingSheetInput, part?: string): string {
   ];
   const revs = revisionRows(input.revisions, SHEET_REVISION_ROWS);
   // The drawing gives up the height of what stands above the title block.
-  return `<div class="page"${part ? ` data-block="${esc(part)}"` : ""}><div class="frame"><div class="fig${input.text ? " text" : ""}" style="bottom:${24 + stripHeight(input)}mm">${input.svg}</div>${input.legend ? legendHtml(input.legend, revs.length > 0) : ""}${
+  return `<div class="page"${part ? ` data-block="${esc(part)}"` : ""}><div class="frame"><div class="fig${input.text ? " text" : input.full ? " full" : ""}" style="bottom:${19 + (input.full ? 0 : FIG_GAP_MM) + stripHeight(input)}mm">${input.svg}</div>${input.legend ? legendHtml(input.legend, revs.length > 0) : ""}${
     revs.length ? revisionTableHtml(revs, input.locale ?? "en-US") : ""
-  }<div class="tb${input.scale ? " scaled" : ""}${input.status ? " issued" : ""}">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div></div>`;
+  }<div class="tb${input.scale ? " scaled" : ""}${input.status ? " issued" : ""}">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div>${input.over ?? ""}</div>`;
 }
 
 function legendHtml(l: SheetLegend, narrow: boolean): string {
@@ -206,7 +214,9 @@ html, body { margin: 0; padding: 0; background: ${P.paper}; }
 body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetica Neue", Arial, sans-serif; color: ${P.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .page { width: ${W}mm; height: ${H}mm; position: relative; overflow: hidden; background: ${P.paper}; }
 .page + .page { break-before: page; }
-.frame { position: absolute; left: 7mm; right: 7mm; top: 7mm; bottom: 7mm; border: ${print.rule}pt solid ${P.ink}; }
+.frame { position: absolute; left: 7mm; right: 7mm; top: 7mm; bottom: 7mm; }
+/* Drawn over what is in it: a border would take space, and on a screen more than on paper, so drawings would come out smaller. */
+.frame::after { content: ""; position: absolute; inset: 0; border: ${print.rule}pt solid ${P.ink}; pointer-events: none; }
 .fig { position: absolute; left: 5mm; right: 5mm; top: 5mm; display: flex; align-items: center; justify-content: center; }
 .revs { position: absolute; right: 0; bottom: 19mm; width: 45%; border-collapse: collapse; border-top: ${print.rule}pt solid ${P.ink}; border-left: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; table-layout: fixed; }
 .revs th, .revs td { height: ${REV_ROW_MM}mm; padding: 0 ${print.space[5]}mm; border-bottom: ${print.rule}pt solid ${P.ink}; border-left: ${print.rule}pt solid ${P.ink}; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -226,6 +236,7 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
 .legend:not(.set) th:nth-child(2) { width: 38%; }
 .legend p { height: ${REV_ROW_MM}mm; line-height: ${REV_ROW_MM}mm; margin: 0; padding: 0 ${print.space[5]}mm; color: ${P.grey}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fig svg { width: 100%; height: 100%; }
+.fig.full { left: 0; right: 0; top: 0; }
 .fig.text { display: block; overflow: hidden; }
 .tb { position: absolute; left: 0; right: 0; bottom: 0; height: 19mm; border-top: ${print.rule}pt solid ${P.ink}; display: grid; grid-template-columns: 1.3fr 1fr 1.6fr .8fr .8fr .6fr; }
 .tb.scaled { grid-template-columns: 1.3fr 1fr 1.6fr .7fr .8fr .9fr .5fr; }

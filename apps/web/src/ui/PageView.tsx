@@ -172,14 +172,16 @@ export function Thumb({ head, html, pxW, pxH, width }: { head: string; html: str
 
 export interface PreviewHandle {
   scrollTo(page: number): void;
+  /** The window the pages are drawn in, to put something right on one of them. */
+  frame(): HTMLIFrameElement | null;
 }
 
-/** Make `was` the same as `now`, touching only what differs: a picture that stays is not loaded again. */
+/** Make `was` the same as `now`, touching only what differs: a picture that stays is not loaded again. What is marked `data-keep` isn't of the pages, and is left alone: a note being typed. */
 function redraw(was: Element, now: Element) {
   if (was.isEqualNode(now)) return;
   for (const { name } of [...was.attributes]) if (!now.hasAttribute(name)) was.removeAttribute(name);
   for (const { name, value } of [...now.attributes]) if (was.getAttribute(name) !== value) was.setAttribute(name, value);
-  const [old, next] = [[...was.childNodes], [...now.childNodes]];
+  const [old, next] = [[...was.childNodes].filter((n) => !(n as HTMLElement).dataset?.keep), [...now.childNodes]];
   next.forEach((n, i) => {
     const o = old[i];
     if (!o) was.append(n);
@@ -268,6 +270,7 @@ export const Preview = function Preview({
         const d = frame.current?.contentDocument;
         d?.querySelectorAll(".page")[page]?.scrollIntoView({ block: "start", behavior: "smooth" });
       },
+      frame: () => frame.current,
     };
     if (typeof ref === "function") ref(h);
     else if (ref) (ref as React.RefObject<PreviewHandle | null>).current = h;

@@ -40,3 +40,13 @@ describe("a dimension's line", () => {
     expect(placeDim(sheet, a, b, { x: 30, y: 1 }, [{ a: { x: 60, y: 20 }, b: { x: 90, y: 20 }, way: "x", off: -20 }])).toEqual({ way: "x", off: -10 });
   });
 });
+
+describe("a dimension on a turned plan", () => {
+  const turned = { ...sheet, angle: 30 };
+  it("is level on the sheet, and remembers how the plan was turned", () => {
+    expect(placeDim(turned, { x: 0, y: 0 }, { x: 100, y: 20 }, { x: 50, y: 40 })).toEqual({ way: "x", turn: -30, off: 40 });
+  });
+  it("keeps to its own way when it is moved", () => {
+    expect(placeDim(turned, { x: 0, y: 0 }, { x: 100, y: 20 }, { x: 50, y: 40 }, [], { way: "x", turn: -30 })).toEqual({ way: "x", turn: -30, off: 40 });
+  });
+});

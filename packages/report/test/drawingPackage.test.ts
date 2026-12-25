@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fillRack, packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, withFloorParts, type PackageContent } from "@signal/core";
-import { changedSheets, rackSvg, renderPackage, type PackageIssueRow } from "../src/index";
+import { fillRack, packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, withFloorParts, withNotes, type PackageContent } from "@signal/core";
+import { changedSheets, planSheet, rackSvg, renderPackage, type PackageIssueRow } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -194,5 +194,39 @@ describe("drawing package", () => {
     // A new link to the same file is not a change; a new crop is.
     expect(changedSheets(r, at("https://files.test/2")).changed).toEqual([]);
     expect(changedSheets(r, at("https://files.test/2", "mm", { ...plan, crop: { ...plan.crop, x: 0 } })).changed).toEqual(["AV-101"]);
+  });
+
+  it("has added pages with a name of their own, numbered with the floor plans, that print empty until something is on them", () => {
+    const c = content();
+    const plan = { key: "plans/p/1.svg", name: "Level 2.pdf", page: 3, width: 1684, height: 1191, crop: { x: 100, y: 50, width: 1200, height: 600 }, mmPerUnit: 20, room: [] };
+    const draw = (parts: PackageContent["doc"]["parts"], waiting: boolean) => renderPackage({ content: { ...c, doc: { ...c.doc, parts } }, name: "D", issues: [], draft: true, waiting, plans: {} });
+    const page = { id: "p", kind: "page" as const, optionId: "o0", name: "Furniture plan" };
+    const parts = [{ id: "f", kind: "floor" as const, optionId: "o0", plan }, page, { ...page, id: "q", name: " ", plan }];
+    const [editing, printed] = [draw(parts, true), draw(parts, false)];
+    expect(printed.pages.map((p) => [p.number, p.title])).toEqual([["AV-001", "Cover and sheet index"], ["AV-101", "Floor plan"], ["AV-102", "Furniture plan"], ["AV-103", "Drawing page"]]);
+    expect(editing.pages[2]!.html).toContain("Drag and drop a drawing here");
+    expect(printed.pages[2]!.html).not.toContain("plan-drop");
+    expect(printed.pages[2]!.label).toBe("Furniture plan · Room 0");
+    expect(changedSheets(printed, editing)).toEqual({ changed: [], removed: [] });
+    // They are the room's floor plan's only by name: its devices stay on that.
+    expect(planSheet(plan, "o0", { ...c, sizes: true }, "page").devices).toBeUndefined();
+  });
+
+  it("puts notes on the sheet they were written on, the cover too, and says which sheets that changes", () => {
+    const c = content();
+    const note = { id: "n", page: 0, x: 0.5, y: 0.25, width: 0.2, text: "Moved <b>\nto the left" };
+    const draw = (doc: PackageContent["doc"]) => renderPackage({ content: { ...c, doc }, name: "D", issues: [], draft: true });
+    const on = c.doc.parts.find((p) => p.kind === "flowmap")!;
+    const [was, now, cover] = [draw(c.doc), draw(withNotes(c.doc, on.id, (n) => [...n, note])), draw(withNotes(c.doc, null, () => [note]))];
+    const html = '<div class="note" data-note="n" style="left:50%;top:25%;width:20%">Moved &lt;b&gt;\nto the left</div>';
+    expect(now.pages.filter((p) => p.html.includes(html)).map((p) => p.number)).toEqual(["AV-401"]);
+    expect(now.html).toContain(html);
+    expect(changedSheets(was, now).changed).toEqual(["AV-401"]);
+    expect(cover.pages[0]!.html).toContain(html);
+    // With fewer sheets than there were, it is on the last one.
+    expect(draw(withNotes(c.doc, on.id, () => [{ ...note, page: 4 }])).pages.filter((p) => p.html.includes(html)).map((p) => p.number)).toEqual(["AV-401"]);
+    const both = withNotes(withNotes(c.doc, on.id, () => [note]), null, () => [note]);
+    expect(PackageDoc.parse(both)).toEqual(both);
+    expect(withNotes(withNotes(both, on.id, () => []), null, () => [])).toEqual(c.doc);
   });
 });

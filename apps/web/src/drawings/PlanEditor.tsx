@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { doorsInWalls, formatLength, keepWalls, LENGTH_UNITS, lengthFieldValue, parseLength, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point } from "@signal/core";
-import { wallThick } from "@signal/report";
+import { planInPlace, planToPaper, wallThick, type planSheet } from "@signal/report";
 import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { cropToRooms, type Crop } from "./crop";
-import { lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
+import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { LengthField, OpeningTools, type PlanWalls } from "./OpeningTools";
 import { findRoom, findRooms, linesPage, measureWalls, openStoredPlan, uploadPackagePlan, type PlanPage } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
+import { RoomSpace } from "./RoomSpace";
 import { closedShapes, goneFrom, quarterCircles, readPlanShapes } from "./planShapes";
+import { INSIDE_MM } from "./OnSheet";
 import { distance, Stage, Waiting, type StageStep } from "./PlanStage";
 import { useOpenings, type OpeningKind } from "./useOpenings";
 import { usePlanLines } from "./usePlanLines";
@@ -54,8 +56,10 @@ export function PlanEditor({
   unit,
   source,
   start = "select",
+  rooms = false,
   noun = "floor plan",
   panel,
+  sheetOf,
   onSave,
   onStraighten,
   onReplace,
@@ -66,9 +70,13 @@ export function PlanEditor({
   unit: LengthUnit;
   source: StoredPlan;
   start?: PlanTool;
-  noun?: "floor plan" | "ceiling plan";
+  /** Opened from its sheet to pick another room: done with that, it goes back there. */
+  rooms?: boolean;
+  noun?: "floor plan" | "ceiling plan" | "drawing";
   /** Where what can be done goes: the settings beside the sheet. */
   panel: HTMLElement | null;
+  /** How a plan is laid out on its sheet. */
+  sheetOf: (plan: FloorPlan) => ReturnType<typeof planSheet>;
   /** `blob`: what was stored under a new key, to show before there is a link to it. */
   onSave: (plan: FloorPlan, blob?: Blob) => void;
   onStraighten: () => void;
@@ -156,7 +164,7 @@ export function PlanEditor({
   const [offered, setOffered] = useState<Point[][] | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
   /** Choosing among them, on the whole page: from the start, and again when asked for. */
-  const [choosing, setChoosing] = useState(!source.plan.room.length);
+  const [choosing, setChoosing] = useState(rooms || !source.plan.room.length);
   const shapes = lines.lines;
   useEffect(() => {
     if (!choosing || offered || !page || !shapes) return;
@@ -165,15 +173,15 @@ export function PlanEditor({
     const timer = setTimeout(() => void findRooms(page, now.current.mmPerUnit, closedShapes(shapes)).then((all) => on && setOffered(all), () => on && setOffered([])), 50);
     return () => ((on = false), clearTimeout(timer));
   }, [choosing, offered, page, shapes]);
-  const offers = choosing && tool === "select" && offered?.length ? { rooms: offered, picked, pick: (i: number | null, more: boolean) => setPicked((was) => (i === null ? (more ? was : []) : !more ? [i] : was.includes(i) ? was.filter((k) => k !== i) : [...was, i])) } : undefined;
+  const offers = choosing && tool === "select" && offered?.length ? { rooms: offered, picked, pick: (i: number) => setPicked((was) => (was.includes(i) ? was.filter((k) => k !== i) : [...was, i])) } : undefined;
   const useRooms = async () => {
-    const rooms = picked.map((i) => offered![i]!);
-    if (!rooms.length || !page || busy) return;
+    const chosen = picked.map((i) => offered![i]!);
+    if (!chosen.length || !page || busy) return;
     setBusy(true);
-    const walls = await Promise.all(rooms.map((r) => measureWalls(page, mm, r).catch(() => undefined)));
+    const walls = await Promise.all(chosen.map((r) => measureWalls(page, mm, r).catch(() => undefined)));
     if (!live.current) return;
-    const [first, ...more] = rooms.map((room, i) => ({ room, walls: walls[i] }));
-    const next = { room: first!.room, walls: first!.walls, moreRooms: more.length ? more : undefined };
+    const [first, ...more] = chosen.map((room, i) => ({ room, walls: walls[i] }));
+    const next = { around: undefined, aroundFade: undefined, room: first!.room, walls: first!.walls, moreRooms: more.length ? more : undefined };
     // Everything else on the page is hidden, up to the back of the walls. The slider for what is around the room brings it back.
     save({ ...next, crop: cropToRooms({ ...now.current, ...next }), cropShape: undefined, openings: undefined, clean: undefined, fade: 100, sheet: undefined });
     // Trace starts from the outline that was picked.
@@ -182,7 +190,8 @@ export function PlanEditor({
     setWalls(more.length ? [] : (next.walls ?? []));
     setBusy(false);
     setPicked([]);
-    setChoosing(false);
+    if (rooms) await leave();
+    else setChoosing(false);
   };
 
   // ── Crop ────────────────────────────────────────────────────────────────
@@ -252,7 +261,7 @@ export function PlanEditor({
     if (!closed || busy) return;
     setBusy(true);
     const thick = await lookAtWalls();
-    save({ room, walls: thick, moreRooms: undefined, openings: openings.kept, clean: true, sheet: undefined });
+    save({ room, walls: thick, moreRooms: undefined, openings: openings.kept, clean: true, sheet: planInPlace(plan, sheetOf(plan)) });
     await leave();
   };
   const removeCorner = () => {
@@ -280,28 +289,33 @@ export function PlanEditor({
   const canScale = ends.length === 2 && distance(ends) > 0 && lengthMm > 0;
   const setScale = () => {
     if (!canScale) return;
-    if (told || !known) save({ mmPerUnit: lengthMm / distance(ends), measure: ends, unscaled: undefined, sheet: undefined });
+    const to = lengthMm / distance(ends);
+    if (told || !known) save({ mmPerUnit: to, measure: ends, unscaled: undefined, sheet: planInPlace(plan, sheetOf(plan), to) });
     setTold(false);
-    choose("select");
+    if (cameFor.current === "scale") void leave();
+    else choose("select");
   };
   const pickUnit = (u: LengthUnit) => {
     setPickedUnit(u);
     rememberLengthUnit(u);
     if (known && !told && ends.length === 2) setLength(lengthFieldValue(distance(ends) * known, u));
-    else if (lengthMm > 0) setLength(lengthFieldValue(lengthMm, u));
+    else setLength(inUnit(length, lengthUnit, u));
   };
 
   // ── Going from one to the next ──────────────────────────────────────────
-  const choose = (to: PlanTool) => {
+  /** The tool it was opened for, until another is picked: done with that one, it goes back to the sheet. */
+  const cameFor = useRef<PlanTool | null>(start);
+  const choose = (to: PlanTool, keep = true) => {
     if (to === tool) return;
-    if (tool === "crop") keepCrop();
+    cameFor.current = null;
+    if (tool === "crop" && keep) keepCrop();
     openings.letGo();
     setCorner(null);
     setPicked([]);
     setTool(to);
   };
-  const leave = async () => {
-    if (tool === "crop") keepCrop();
+  const leave = async (keep = true) => {
+    if (tool === "crop" && keep) keepCrop();
     setBusy(true);
     try {
       await store();
@@ -311,7 +325,7 @@ export function PlanEditor({
     }
   };
   const letGo = (): boolean => {
-    if (tool === "crop") return crop ? (setCrop(null), true) : false;
+    if (tool === "crop") return false;
     if (tool === "scale") {
       if (!ends.length || (ends.length === 2 && !told && plan.measure === ends)) return false;
       setTold(false);
@@ -326,17 +340,23 @@ export function PlanEditor({
       if (marking === "room" && byHand) return room.length ? setRoom(room.slice(0, -1)) : setByHand(false), true;
       return false;
     }
-    return picked.length > 0 && (setPicked([]), true);
+    return picked.length > 0 && (setPicked(picked.slice(0, -1)), true);
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as Element).closest?.("input, select, [role='dialog']")) return;
       const key = e.key.toLowerCase();
       if (key === "escape") {
-        // It takes back the last thing only; then the tool; then the sheet is as it was.
+        // It takes back the last thing only; then the tool; then the sheet is as it was. A crop is called off at once, back to where it was begun.
         if (letGo()) return e.preventDefault();
+        if (tool === "crop") {
+          e.preventDefault();
+          if (cameFor.current === "crop") return void leave(false);
+          setCrop(null);
+          return choose("select", false);
+        }
         if (tool !== "select") choose("select");
-        else if (choosing && plan.room.length) setChoosing(false);
+        else if (choosing && plan.room.length && !rooms) setChoosing(false);
         else void leave();
       } else if (key === "delete" || key === "backspace") {
         if (tool === "trace" && marking === "room") corner !== null ? removeCorner() : byHand && setRoom(room.slice(0, -1));
@@ -374,10 +394,18 @@ export function PlanEditor({
   /** Rooms are picked from the page as it is, not from what an earlier one left of it. */
   const again = choosing && tool === "select" && plan.room.length > 0;
   const shown = useMemo(() => ({ ...plan, ...(again || tool === "trace" ? { room: [], moreRooms: undefined } : {}), ...(again ? { cropShape: undefined } : {}) }), [plan, again, tool]);
+  /** Where the page is on the sheet, so that it stays there when it is opened. The page to pick a room from fills it. */
+  const placed = useMemo(() => {
+    if (again) return undefined;
+    const { frame, space } = sheetOf(plan);
+    // The drawing area starts at the frame, and what is worked on just inside it.
+    const at = planToPaper(plan, frame, { x: 0, y: 0 });
+    return { x: at.x - INSIDE_MM, y: at.y - INSIDE_MM, perUnit: frame.perUnit, width: space.width - 2 * INSIDE_MM, angle: frame.angle };
+  }, [again, plan, sheetOf]);
   const step: StageStep = tool === "select" ? "lines" : tool === "trace" ? (marking === "room" ? "room" : "openings") : tool;
   const above =
     picked.length && offers
-      ? { over: picked.flatMap((i) => offers.rooms[i]!), children: <Go busy={busy} onClick={() => void useRooms()}>{picked.length > 1 ? "Use these rooms" : "Use this room"}</Go> }
+      ? { over: picked.flatMap((i) => offers.rooms[i]!), children: <Go busy={busy} onClick={() => void useRooms()}>Done</Go> }
       : tool === "trace" && closed && !looking
         ? { over: room, children: <Go busy={busy} onClick={() => void finishTrace()}>Done</Go> }
         : tool === "crop" && crop
@@ -450,8 +478,8 @@ export function PlanEditor({
                 ? "Looking for rooms on this page…"
                 : offers
                   ? picked.length
-                    ? "Hold Shift to add another room."
-                    : "Click the room this sheet is for. Its outline and crop come from the drawing."
+                    ? `${picked.length === 1 ? "1 room" : `${picked.length} rooms`} added. Click the plus in another to add it too, or Done.`
+                    : "Click the plus in the room this sheet is for, or in several to show them together."
                   : choosing
                     ? "Rigg found no rooms by itself on this page. Crop it to the room, then use Trace."
                     : `Click a line or drag a box over some, then press Delete. ${ALT}-click picks everything drawn the same way.`;
@@ -459,7 +487,7 @@ export function PlanEditor({
     <div className="fp-settings" role="group" aria-labelledby="fp-title">
       <div className="panel-head">
         <span id="fp-title" className="grow ellipsis">
-          {noun === "ceiling plan" ? "Ceiling plan" : "Floor plan"}
+          {noun[0]!.toUpperCase() + noun.slice(1)}
         </span>
         <button type="button" className="icon-btn" onClick={() => void leave()} disabled={busy} title="Close (Esc)" aria-label="Close">
           <Icon name="close" size="sm" />
@@ -508,6 +536,7 @@ export function PlanEditor({
           )}
           {tool === "trace" && marking !== "room" && <OpeningTools openings={openings} walls={planWalls} onWalls={(on) => (openings.letGo(), setOnWalls(on), setWall(null))} onAll={() => wall !== null && setWalls(room.map(() => wallThick({ walls: planWalls.all, mmPerUnit: mm }, wall)))} unit={unit} unscaled={plan.unscaled} />}
         </div>
+        {tool === "select" && !choosing && plan.room.length >= 3 && <RoomSpace plan={plan} unit={unit} onChange={save} />}
         {plan.unscaled ? (
           tool !== "scale" && (
             <div className="fp-tilt">
@@ -518,9 +547,17 @@ export function PlanEditor({
             </div>
           )
         ) : (
-          <p className="faint">
-            {formatLength(plan.crop.width * mm, unit)} wide, {formatLength(plan.crop.height * mm, unit)} high.
-          </p>
+          <div className="fp-tilt">
+            <p className="faint">
+              {formatLength(plan.crop.width * mm, unit)} wide, {formatLength(plan.crop.height * mm, unit)} high.
+              {tool !== "scale" && plan.measure && ` The scale comes from the ${formatLength(distance(plan.measure) * mm, unit)} you measured.`}
+            </p>
+            {tool !== "scale" && (
+              <button type="button" className="btn" title={plan.measure ? "Type another length for the same line, or draw a new one (S)" : "Measure something whose length you know (S)"} onClick={() => choose("scale")}>
+                <Icon name="ruler" size="sm" /> {plan.measure ? "Change the length" : "Check the scale"}
+              </button>
+            )}
+          </div>
         )}
         {error && (
           <div className="auth-error" role="alert">
@@ -576,6 +613,7 @@ export function PlanEditor({
             unscaled={plan.unscaled}
             marks={closed ? { mmPerUnit: mm, pick: (o) => (mark(o.kind), openings.pick(o)) } : undefined}
             kept={shown}
+            placed={placed}
             offers={offers}
             above={above}
             toolbar={toolbar}

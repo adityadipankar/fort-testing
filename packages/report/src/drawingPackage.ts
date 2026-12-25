@@ -9,6 +9,7 @@ import {
   issuePurposeLabel,
   packageCables,
   packagePart,
+  partLabel,
   planOfPart,
   SHEET_SIZES,
   sheetNumber,
@@ -26,6 +27,7 @@ import {
   type ProductLookup,
   type Revision,
   type RoomDesign,
+  type SheetNote,
   type SignalSystem,
 } from "@signal/core";
 import { fontWeight, palette, print } from "@signal/tokens";
@@ -61,7 +63,7 @@ export interface PackageRenderInput {
   locale?: string;
   /** For a draft: its date in the title block. */
   date?: string;
-  /** Show the floor plan sheets that still wait for a plan, for someone who can add it. They never print. */
+  /** Show the floor plan sheets that still wait for a plan, for someone who can add it. They never print. An added page always does, empty or not. */
   waiting?: boolean;
   /** Links to the stored floor plans, by key. */
   plans?: Record<string, string>;
@@ -98,7 +100,7 @@ export interface PackageRender {
 
 const none: ProductLookup = () => undefined;
 
-type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend" | "text"> & {
+type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend" | "full" | "text"> & {
   /** What this sheet holds of a part spread over several, for the page list: "Audio". */
   part?: string;
   /** The stored drawing it shows. `svg` names it by its key, since its link changes by the hour. */
@@ -118,13 +120,14 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
   const { unit, paper } = content.doc;
   switch (part.kind) {
     case "floor":
+    case "page":
     case "ceiling": {
       const plan = planOfPart(content.doc, part);
       if (!plan) return [];
       const { space, below, legend, devices, frame } = planSheet(plan, part.optionId, content, part.kind);
       // Without anything on its ceiling, a room has no use for a drawing of it.
       if (part.kind === "ceiling" && !devices?.items.length) return [];
-      return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind), kind: packagePart(part.kind).label, name: "", scale: frame.scaleLabel, legend, file: isClean(plan) ? undefined : plan.key }];
+      return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind === "ceiling" ? "ceiling" : "floor"), kind: partLabel(part), name: "", scale: frame.scaleLabel, legend, full: content.fills, file: isClean(plan) ? undefined : plan.key }];
     }
     case "elevations":
       return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name, dims: part.dims });
@@ -388,12 +391,22 @@ const issuesTable = (issues: PackageIssueRow[], locale: string) =>
 const COVER_ISSUES = 8;
 
 /** An empty floor plan sheet stays an empty sheet, with one quiet line on it (Aditya, 2026-12-24): the whole of it takes the file. Only ever on screen, so on any paper the line is as big as it is on A3. */
-const planDrop = (room: string, widthMm: number) =>
-  `<div class="plan-drop"><p style="zoom:${+(widthMm / SHEET_SIZES.A3.widthMm).toFixed(3)}">Drag and drop the ${esc(room)} floor plan here, or <button type="button" title="A PDF, a DWG or DXF drawing, or a picture" aria-label="Upload the ${esc(room)} floor plan">upload it</button></p></div>`;
+const planDrop = (what: string, widthMm: number) =>
+  `<div class="plan-drop"><p style="zoom:${+(widthMm / SHEET_SIZES.A3.widthMm).toFixed(3)}">Drag and drop ${esc(what)} here, or <button type="button" title="A PDF, a DWG or DXF drawing, or a picture" aria-label="Upload ${esc(what)}">upload it</button></p></div>`;
+
+/** The notes on one of a part's `sheets`. One from a sheet that is no longer there is on the last. */
+const notesOn = (notes: readonly SheetNote[] | undefined, page: number, sheets: number) => (notes ?? []).filter((n) => Math.min(n.page, sheets - 1) === page);
+const pct = (share: number) => `${+(share * 100).toFixed(3)}%`;
+const notesHtml = (notes: readonly SheetNote[]) =>
+  notes.map((n) => `<div class="note" data-note="${esc(n.id)}" style="left:${pct(n.x)};top:${pct(n.y)};width:${pct(n.width)}">${esc(n.text)}</div>`).join("");
+/** As big on any paper as it is on A3, to be read on a screen and at arm's length. */
+const noteSize = (widthMm: number) => `.note { font-size: ${+((print.type.subtitle * widthMm) / SHEET_SIZES.A3.widthMm).toFixed(2)}pt; }\n`;
 
 const css = `
+.note { position: absolute; z-index: 2; padding: ${print.space[3]}mm ${print.space[5]}mm; background: ${P.white}; border: ${print.rule}pt solid ${P.ink}; color: ${P.ink}; line-height: ${print.line.normal}; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 .plan-drop { height: 100%; display: flex; align-items: center; justify-content: center; padding: ${print.space[13]}mm; text-align: center; }
 .plan-drop p { margin: 0; color: ${P.grey}; font-size: ${print.type.subtitle}pt; line-height: ${print.line.normal}; overflow-wrap: anywhere; }
+@media print { .plan-drop { visibility: hidden; } }
 .plan-drop button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
 .sched { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type.body}pt; line-height: ${print.line.normal}; }
 .sched th, .sched td { padding: ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
@@ -438,7 +451,7 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     locale,
   };
 
-  const count = new Map<PackagePartKind, number>();
+  const count = new Map<number, number>();
   const sheets: PackageSheet[] = [];
   const empty: PackagePart[] = [];
   for (const part of doc.parts) {
@@ -447,28 +460,31 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     if (part.kind === "floor" && !part.plan) {
       if (!input.waiting) continue;
       const room = f.roomCode ? `${f.roomName} (${f.roomCode})` : f.roomName;
-      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(f.roomName, size.widthMm), text: true, kind: "Floor plan", name: "", room }, part.id), drawing: "", waiting: true });
+      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(`the ${f.roomName} floor plan`, size.widthMm), text: true, kind: "Floor plan", name: "", room, over: notesHtml(notesOn(part.notes, 0, 1)) }, part.id), drawing: "", waiting: true });
       continue;
     }
-    const drawn = drawPart(part, f, content, { paper: doc.paper });
+    // An added page is a sheet of its own from the start, with room to draw on when it is printed.
+    const drawn = part.kind === "page" && !part.plan ? [{ svg: input.waiting ? planDrop("a drawing", size.widthMm) : "", text: true, kind: partLabel(part), name: "" }] : drawPart(part, f, content, { paper: doc.paper });
     if (!drawn.length) empty.push(part);
     drawn.forEach((d, i) => {
-      const n = (count.get(part.kind) ?? 0) + 1;
-      count.set(part.kind, n);
-      const number = sheetNumber(packagePart(part.kind).hundred, n);
+      const { hundred } = packagePart(part.kind);
+      const n = (count.get(hundred) ?? 0) + 1;
+      count.set(hundred, n);
+      const number = sheetNumber(hundred, n);
       const room = f.roomCode ? `${f.roomName} (${f.roomCode})` : f.roomName;
       // A schedule that runs over says which of its sheets this is.
       const name = d.text && drawn.length > 1 ? `${d.name} (${i + 1} of ${drawn.length})` : d.name;
       const title = [d.kind, name].filter(Boolean).join(" · ");
+      const over = notesHtml(notesOn(part.notes, i, drawn.length));
       sheets.push({
         blockId: part.id,
         kind: part.kind,
         number,
         title,
         room,
-        label: `${part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [packagePart(part.kind).label, d.part?.toLowerCase()].filter(Boolean).join(", ")} · ${f.roomName}`,
-        html: sheetPage({ ...base, ...d, svg: d.file ? d.svg.replace(`href="${esc(d.file)}"`, () => `href="${esc(input.plans?.[d.file!] ?? "")}"`) : d.svg, name, room, sheet: number }, part.id),
-        drawing: [f.roomName, d.kind, d.name, d.scale ?? "", d.legend ? JSON.stringify(d.legend) : "", d.svg].join("\n"),
+        label: `${part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [partLabel(part), d.part?.toLowerCase()].filter(Boolean).join(", ")} · ${f.roomName}`,
+        html: sheetPage({ ...base, ...d, svg: d.file ? d.svg.replace(`href="${esc(d.file)}"`, () => `href="${esc(input.plans?.[d.file!] ?? "")}"`) : d.svg, name, room, sheet: number, over }, part.id),
+        drawing: [f.roomName, d.kind, d.name, d.scale ?? "", d.legend ? JSON.stringify(d.legend) : "", part.kind === "page" && !part.plan ? "" : d.svg, ...(over ? [over] : [])].join("\n"),
       });
     });
   }
@@ -501,11 +517,11 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     const { number, title } = all[i]!;
     const from = first + (i - 1) * rest;
     const body = i ? indexTable(all.slice(from, from + rest)) : cover;
-    return { blockId: null, kind: "cover", number, title, room: "", label: i ? "Index" : "Cover", html: sheetPage({ ...base, svg: body, text: true, kind: "", name: title, sheet: number }), drawing: body };
+    return { blockId: null, kind: "cover", number, title, room: "", label: i ? "Index" : "Cover", html: sheetPage({ ...base, svg: body, text: true, kind: "", name: title, sheet: number, over: notesHtml(notesOn(doc.notes, i, covers)) }), drawing: body };
   });
 
   const pages = [...coverSheets, ...sheets];
-  const head = `${sheetsHead(doc.paper)}<style>${css}</style>`;
+  const head = `${sheetsHead(doc.paper)}<style>${css}${noteSize(size.widthMm)}</style>`;
   const title = [project.name, input.name, last && !draft ? `Rev ${last.rev}` : ""].filter(Boolean).join(" ");
   return { html: sheetsDocument(head, [...coverSheets, ...drawn].map((p) => p.html), title), head, pages, empty, widthMm: size.widthMm, heightMm: size.heightMm };
 }

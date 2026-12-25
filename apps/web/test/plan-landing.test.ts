@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cropToRooms } from "../src/drawings/crop";
+import { cropToRooms, isShown } from "../src/drawings/crop";
 import { printedMm } from "../src/drawings/planFile";
 import { quarterCircles, type PlanShapes } from "../src/drawings/planShapes";
 
@@ -15,9 +15,20 @@ describe("a page that lands as it is", () => {
     expect(printedMm(["Room 1", "10:30"])).toBeUndefined();
   });
 
-  it("crops close around every room picked, and never past the page", () => {
+  it("crops right around every room picked, and never past the page", () => {
     const plan = { room: box(100, 100, 200, 100), walls: [10, 10, 10, 10], moreRooms: [{ room: box(400, 300, 100, 100), walls: [10, 10, 10, 10] }], mmPerUnit: 10, width: 515, height: 1000 };
-    expect(cropToRooms(plan)).toEqual({ x: 80, y: 80, width: 435, height: 340 });
+    expect(cropToRooms(plan)).toEqual({ x: 90, y: 90, width: 420, height: 320 });
+    // As far around them as was set, walls or not.
+    expect(cropToRooms({ ...plan, around: 50 })).toEqual({ x: 50, y: 50, width: 465, height: 400 });
+  });
+
+  it("knows what of the page the sheet hides", () => {
+    const plan = { room: box(100, 100, 200, 100), walls: [10, 10, 10, 10], mmPerUnit: 10, fade: 100 };
+    const crop = { x: 0, y: 0, width: 500, height: 500 };
+    const seen = (x: number, y: number, change = {}) => isShown({ ...plan, ...change }, crop, { x, y });
+    expect([seen(200, 150), seen(305, 150), seen(320, 150)]).toEqual([true, true, false]);
+    expect([seen(320, 150, { around: 30 }), seen(340, 150, { around: 30 })]).toEqual([true, false]);
+    expect([seen(400, 400, { fade: 65 }), seen(600, 150, { fade: 65 })]).toEqual([true, false]);
   });
 
   const shape = (d: string): PlanShapes["shapes"][number] => ({ style: 'fill="none"', d, wrap: "", box: [0, 0, 1000, 1000], look: "", line: 1, words: false });
