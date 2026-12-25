@@ -86,6 +86,8 @@ const LINE_PX = 5;
 const GAP = 8;
 /** How near another corner's line a corner snaps to it, as on the sketch. */
 const SNAP_PX = 6;
+/** A corner being dropped lines up with the others from further off: nothing on the page shows yet where it belongs (Aditya, 2026-12-25). */
+const DROP_PX = 10;
 /** How near a wall a press is on it, and how near an edge the drawing shows it lands on that. */
 const WALL_PX = 24;
 const WALL_REACH_MM = 350;
@@ -320,7 +322,7 @@ export function Stage({
     const last = room[room.length - 1];
     // Shift holds the wall to 45° steps instead.
     if (last && e.shiftKey) return { point: straight(p, last, true), guides: [], closes: false };
-    return snapped(e, p, (g) => nextCorner(room, p, SNAP_PX / view!.k, NEAR_PX / view!.k, g), last);
+    return snapped(e, p, (g) => nextCorner(room, p, DROP_PX / view!.k, NEAR_PX / view!.k, g), last);
   };
   /** Where an end of the measured line lands. Shift holds the line to 45° steps instead. */
   const endAt = (p: Point, e: Keys, from?: Point): Point => {

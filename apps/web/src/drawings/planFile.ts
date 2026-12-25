@@ -1,4 +1,4 @@
-import { roomClutter, roomsAmong, wallThickness, windowsInWalls, type FloorPlan, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
+import { areaOf, roomClutter, roomsAmong, wallThickness, windowsInWalls, type FloorPlan, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
 import { api } from "../api";
 import type { CadAnswer } from "./cad.worker";
 import { cropAround } from "./crop";
@@ -392,20 +392,30 @@ async function roomAt(page: PlanPage, crop: Crop, mmPerUnit: number, at: Point):
   }
 }
 
-/** What finding a room's corners by itself is up against: nothing much, a lot drawn on its floor, or walls it can't make out. */
-export type RoomLook = "clear" | "busy" | "unclear";
+/** What finding a room's corners by itself is up against: nothing much, a lot drawn on its floor, more rooms than one, or walls it can't make out. */
+export type RoomLook = "clear" | "busy" | "several" | "unclear";
 /** More of the floor than this drawn on, and what stands there gets taken for walls. A room's name takes a few hundredths, a meeting table with its chairs a quarter. */
 const BUSY = 0.15;
 
+/** A room this small in what was kept of the page has others around it. */
+const ONE_OF_SEVERAL = 0.2;
+
+export interface RoomSeen {
+  look: RoomLook;
+  /** Its corners. Null where they can't be told, or where it takes a click to tell which room. */
+  room: Point[] | null;
+}
+
 /** Tries it, in the middle of what was kept of the page and off to one side in case something stands there, and tells how that went. */
-export async function lookAtRoom(page: PlanPage, crop: Crop, mmPerUnit: number | null): Promise<RoomLook> {
+export async function lookAtRoom(page: PlanPage, crop: Crop, mmPerUnit: number | null): Promise<RoomSeen> {
   const at = (x: number, y: number) => ({ x: crop.x + crop.width * x, y: crop.y + crop.height * y });
   const [middle, beside] = await Promise.all([findRoom(page, crop, mmPerUnit, at(0.5, 0.5)), findRoom(page, crop, mmPerUnit, at(0.35, 0.4))]);
-  const room = middle ?? beside;
-  if (!room || room.length > MOST_CORNERS) return "unclear";
+  const room = [middle, beside].find((r) => r && r.length <= MOST_CORNERS);
+  if (!room) return { look: "unclear", room: null };
+  if (areaOf(room) < ONE_OF_SEVERAL * crop.width * crop.height) return { look: "several", room: null };
   const seen = await wallsPicture(page, crop, mmPerUnit ?? LIKELY_MM[0]! / Math.max(crop.width, crop.height));
-  if (!seen) return "unclear";
-  return roomClutter(seen.picture, room.map((p) => ({ x: (p.x - crop.x) * seen.k, y: (p.y - crop.y) * seen.k }))) > BUSY ? "busy" : "clear";
+  if (!seen) return { look: "unclear", room };
+  return { look: roomClutter(seen.picture, room.map((p) => ({ x: (p.x - crop.x) * seen.k, y: (p.y - crop.y) * seen.k }))) > BUSY ? "busy" : "clear", room };
 }
 
 /** The longest side of the picture a whole page is looked through in. */
@@ -420,8 +430,32 @@ export async function findRooms(page: PlanPage, mmPerUnit: number, shapes: Point
   return picture ? roomsAmong(picture, mmPerUnit / k, shapes.map(to(k))).map(to(1 / k)) : [];
 }
 
-/** How thick the drawing shows each of the room's walls, in the page's units. Null for one it doesn't tell. */
-export async function measureWalls(page: PlanPage, mmPerUnit: number, room: Point[]): Promise<(number | null)[]> {
+/** Of a room's longest side, how thick its walls are taken for where a picture without a scale doesn't tell: 150 mm for a room of 6 m. */
+const USUAL_WALL = 0.025;
+
+/**
+ * How thick the drawing shows each of the room's walls, in the page's units.
+ * Null for one it doesn't tell. A picture without a scale (`mmPerUnit` null)
+ * has them measured for a room of a few likely sizes, the one that tells most
+ * walls counting, and the rest are taken to be like those.
+ */
+export async function measureWalls(page: PlanPage, mmPerUnit: number | null, room: Point[]): Promise<(number | null)[]> {
+  if (mmPerUnit) return wallsAt(page, mmPerUnit, room);
+  const across = (of: "x" | "y") => Math.max(...room.map((p) => p[of])) - Math.min(...room.map((p) => p[of]));
+  const long = Math.max(across("x"), across("y"));
+  let best: (number | null)[] = [];
+  const told = (all: (number | null)[]) => all.filter((t): t is number => t !== null).sort((x, y) => x - y);
+  for (const size of LIKELY_MM) {
+    const found = await wallsAt(page, size / long, room);
+    if (told(found).length > told(best).length) best = found;
+    if (told(best).length === room.length) return best;
+  }
+  const some = told(best);
+  const usual = some[Math.floor(some.length / 2)] ?? long * USUAL_WALL;
+  return room.map((_, i) => best[i] ?? usual);
+}
+
+async function wallsAt(page: PlanPage, mmPerUnit: number, room: Point[]): Promise<(number | null)[]> {
   // The walls are outside the outline, and a crop can run right along it.
   const part = cropAround(room, mmPerUnit, page);
   const seen = await wallsPicture(page, part, mmPerUnit, 2);
