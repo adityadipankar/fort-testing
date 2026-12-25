@@ -80,6 +80,7 @@ export function usePlanMove({
     if (!svg) return;
     svg.querySelectorAll(".fp-scale, .fp-centered").forEach((g) => g.remove());
     const { width, height } = s.space;
+    svg.classList.toggle("moving", !!d.to);
     if (!d.to) return svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     const k = d.to.width / d.was.width;
     const at = { x: d.was.x - d.to.x / k, y: d.was.y - d.to.y / k };
@@ -115,7 +116,10 @@ export function usePlanMove({
     if (!d || !s) return;
     const to = d.to;
     // The sheet with the plan in its new place takes over from the one that only looked that way, in one go.
-    if (drop && to) return flushSync(() => put(s, to, to.scale));
+    if (drop && to) {
+      flushSync(() => put(s, to, to.scale));
+      return svgOf(d.part)?.classList.remove("moving");
+    }
     d.to = undefined;
     preview(s, d);
   };
@@ -133,7 +137,7 @@ export function usePlanMove({
       const t = e.target as Element;
       const part = t.closest<HTMLElement>(".page")?.dataset.block;
       const s = part && part === selected && canEdit ? sheetOf(part) : null;
-      if (!s?.plan.unlocked || e.button !== 0 || t.closest(".fp-device, .fp-turn, .fp-lock, .fp-set")) return;
+      if (!s?.plan.unlocked || e.button !== 0 || t.closest(".fp-device, .fp-turn, .fp-lock, .fp-bar")) return;
       const b = drawingBox(s);
       if (!b || !svgOf(s.part.id)?.contains(t)) return;
       const corner = (t.closest<SVGGElement>("[data-size]")?.dataset.size as Corner | undefined) ?? null;
