@@ -2702,10 +2702,17 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-band { fill: var(--border-canvas); fill-opacity: 0.12; stroke: transparent; stroke-width: 10; cursor: var(--cursor-arrow); }
 .fp-band:hover { fill-opacity: 0.3; }
 .fp-band.on { fill-opacity: 0.45; }
-.fp-mark { cursor: var(--cursor-arrow); }
-.fp-mark path { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; pointer-events: none; }
-.fp-mark-hit { fill: var(--bg-page); stroke: transparent; stroke-width: 12; }
-.fp-mark.on path { stroke-width: 2.5; }
+.fp-mark { cursor: var(--cursor-arrow); color: var(--border-canvas); }
+/* Each kind in a colour of its own, so it stands out from the room's blue. */
+.fp-mark.door { color: var(--icon-warning); }
+.fp-mark.window { color: var(--text-sketch); }
+.fp-mark path { fill: none; stroke: currentColor; stroke-width: 2; pointer-events: none; }
+.fp-mark .fp-mark-in { fill: color-mix(in srgb, currentColor 32%, transparent); }
+.fp-mark-hit { fill: color-mix(in srgb, currentColor 32%, var(--bg-page)); stroke: transparent; stroke-width: 12; }
+.fp-mark.on path { stroke-width: 3; }
+.fp-mark .fp-len { fill: currentColor; }
+.fp-mark-tag { fill: currentColor; }
+.fp-mark-name { fill: var(--text-on-primary); font-family: var(--font-sans); font-size: var(--text-caption-size); font-weight: var(--weight-medium); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .fp-edge { fill: var(--bg-page); stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
 .fp-edge.set { fill: var(--border-canvas); }
 .input.fp-width { width: var(--size-num-field-w); min-width: calc(var(--size-control-lg) * 3); }
