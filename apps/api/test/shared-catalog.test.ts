@@ -1,4 +1,4 @@
-import { CATALOG_TERMS_VERSION } from "@signal/core";
+import { BASE_CATALOG, CATALOG_TERMS_VERSION, searchBaseCatalog } from "@signal/core";
 import { openDb, schema, type DbHandle } from "@signal/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
@@ -23,7 +23,12 @@ async function signUp(invite?: string) {
     call,
     save: (id: string, more: object = {}) => call("PUT", `/library/${id}`, { ...mic, id, ...more }),
     share: (on = true) => call("PUT", "/team/catalog-sharing", on ? { on, terms: CATALOG_TERMS_VERSION } : { on }),
-    search: async (q = "") => (await call("GET", `/shared-catalog?q=${encodeURIComponent(q)}`)).body,
+    /** What teams shared: the products after the ones that come with Rigg. */
+    search: async (q = "") => {
+      const base = searchBaseCatalog(q.toLowerCase().split(/\s+/).filter(Boolean)).length;
+      const { items, total } = (await call("GET", `/shared-catalog?q=${encodeURIComponent(q)}&offset=${base}`)).body;
+      return { items, total: total - base };
+    },
   };
 }
 
@@ -192,13 +197,15 @@ describe("the Rigg catalog", () => {
     expect((await a.call("GET", "/shared-catalog?category=nope")).status).toBe(400);
   });
 
-  it("is not there unless it's switched on, but sharing can still be turned off", async () => {
+  it("shows nothing teams shared unless it's switched on, but sharing can still be turned off", async () => {
     const a = await signUp();
     await a.save("a1");
     await a.share();
     app = createApp(h.db, { sampleProject: false });
-    expect((await a.call("GET", "/shared-catalog/status")).body).toEqual({ available: false });
-    expect((await a.call("GET", "/shared-catalog")).status).toBe(404);
+    expect((await a.call("GET", "/shared-catalog/status")).body).toEqual({ available: true, sharing: false });
+    expect((await a.search()).total).toBe(0);
+    const id = (await h.db.select().from(schema.catalogProducts))[0]!.id;
+    expect((await a.call("POST", `/shared-catalog/${id}/take`)).status).toBe(404);
     expect((await a.share()).status).toBe(404);
     expect((await a.share(false)).body).toMatchObject({ available: false, sharing: null });
     expect(await h.db.select().from(schema.catalogProducts)).toEqual([]);
@@ -213,4 +220,36 @@ describe("the Rigg catalog", () => {
     expect(Date.now() - t).toBeLessThan(20_000);
     expect((await a.search()).total).toBe(2000);
   }, 40_000);
+});
+
+describe("the products that come with Rigg", () => {
+  it("are there for every team with sharing off, with facts, a date and no prices", async () => {
+    app = createApp(h.db, { sampleProject: false });
+    const a = await signUp();
+    const first = (await a.call("GET", "/shared-catalog")).body;
+    expect(first.total).toBe(BASE_CATALOG.length);
+    const items = [...first.items];
+    while (items.length < first.total) items.push(...(await a.call("GET", `/shared-catalog?offset=${items.length}`)).body.items);
+    expect(new Set(items.map((i: { id: string }) => i.id)).size).toBe(BASE_CATALOG.length);
+    expect(JSON.stringify(items)).not.toMatch(/price|cost|"note"/i);
+    const [p] = (await a.call("GET", "/shared-catalog?q=neat%20board&category=display")).body.items;
+    expect(p).toMatchObject({ base: true, facts: { brand: "Neat", weightKg: 50, source: { checked: "2026-12-25" } } });
+
+    const took = (await a.call("POST", `/shared-catalog/${p.id}/take`)).body;
+    expect(took).toMatchObject({ added: true, item: { brand: "Neat", model: "Board Pro", name: p.name, widthMm: 1470, unitPrice: { amount: 0 } } });
+    expect((await a.call("POST", `/shared-catalog/${p.id}/take`)).body.added).toBe(false);
+    expect((await a.call("POST", "/shared-catalog/base_nope/take")).status).toBe(404);
+  });
+
+  it("stand in front of what teams shared about the same product", async () => {
+    const a = await signUp();
+    await a.save("a1", { model: "MXA910", weightKg: 99 });
+    await a.save("a2", { model: "MXA999" });
+    await a.share();
+    const { items } = (await a.call("GET", "/shared-catalog?q=shure%20mxa9")).body;
+    const seen = items.map((i: { facts: { model: string }; base?: true }) => [i.facts.model, !!i.base]);
+    expect(seen).toContainEqual(["MXA910", true]);
+    expect(seen).not.toContainEqual(["MXA910", false]);
+    expect(seen.at(-1)).toEqual(["MXA999", false]);
+  });
 });

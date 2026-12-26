@@ -2517,6 +2517,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .lib-tools .rc-filter .filter-chip:not(.on) { color: var(--text-secondary); border-color: var(--border-default); }
 .rc-action { text-align: right; white-space: nowrap; }
 .rc-held { display: inline-flex; align-items: center; gap: var(--gap-xs); }
+.rc-asof { white-space: nowrap; }
 .rc-more { display: flex; justify-content: center; padding: var(--inset-lg) 0; }
 .rc-lists { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-lg); }
 .rc-lists h3 { margin: 0 0 var(--gap-xs); font-weight: var(--weight-semibold); }

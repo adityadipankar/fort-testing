@@ -1,7 +1,7 @@
 import { BASE_TIER, ITEM_TYPES, catalogKey, comparable, getObjectType, itemTiers, kindChoice, pickGroups, priceAge, priceAgeText, productsFor, teamTiers, type CatalogProduct, type DeviceObject, type Pricing, type Product, type RoomDesign, type TeamTier } from "@signal/core";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
-import { CatalogStatusChip, factsText, factsType, useRiggCatalog } from "../ui/catalogFacts";
+import { CatalogCurrency, factsText, productKind, useRiggCatalog } from "../ui/catalogFacts";
 import { FilterChip } from "../ui/FilterChip";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
@@ -22,7 +22,7 @@ const humanize = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace
  * the built-in item types (brand-neutral, with typical ports). Types that
  * suit the object's type come first, and picking one takes the team's first
  * choice of that kind when the catalog has one (core placeKind.ts). "New device" starts a blank one. A search
- * also looks in the Rigg catalog (facts other teams shared, no prices);
+ * also looks in the Rigg catalog (products that come with Rigg, no prices);
  * picking one adds it to the team's library first.
  */
 export function ProductPicker({
@@ -179,7 +179,7 @@ export function ProductPicker({
         )}
         {offered.length > 0 && (
           <div>
-            <div className="popover-group" title="Product facts shared by teams on Rigg, without prices">
+            <div className="popover-group" title="Real products with facts from their manufacturers, without prices">
               <span>Rigg catalog</span>
               <span className="count">{offered.length}</span>
             </div>
@@ -190,9 +190,9 @@ export function ProductPicker({
                   <div className="model ellipsis">
                     {c.facts.brand} {c.facts.model}
                   </div>
-                  <div className="sub ellipsis">{[factsType(c.facts), factsText(c.facts)].filter(Boolean).join(" · ")}</div>
+                  <div className="sub ellipsis">{[productKind(c), factsText(c.facts)].filter(Boolean).join(" · ")}</div>
                 </span>
-                <CatalogStatusChip product={c} />
+                <CatalogCurrency product={c} short />
               </div>
             ))}
           </div>

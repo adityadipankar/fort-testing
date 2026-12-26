@@ -677,7 +677,7 @@ export interface AppOptions {
    */
   breachCheck?: BreachCheck | false;
   /**
-   * The Rigg catalog: product facts teams opt in to share (core
+   * The part of the Rigg catalog teams opt in to share (core
    * sharedCatalog.ts). Off unless SHARED_CATALOG=on: the consent wording and
    * terms need Aditya's and a lawyer's yes before anyone sees them.
    */
@@ -2324,24 +2324,23 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json({ ok: true });
   });
 
-  // The Rigg catalog: product facts, no prices, from teams that chose to share them.
+  // The Rigg catalog: product facts, no prices. The products that come with Rigg are always
+  // there (core baseCatalog.ts); the ones from teams that chose to share need sharing switched on.
   const sharedCatalog = opts.sharedCatalog ?? process.env.SHARED_CATALOG === "on";
   const requireCatalog = () => {
     if (!sharedCatalog) throw new NotFoundError("Not found");
   };
-  app.get("/shared-catalog/status", (c) => c.json({ available: sharedCatalog }));
+  app.get("/shared-catalog/status", (c) => c.json({ available: true, sharing: sharedCatalog }));
   app.get("/shared-catalog", async (c) => {
-    requireCatalog();
     const query = z
       .object({ q: z.string().max(200).optional(), category: ProductCategory.optional(), offset: z.coerce.number().int().min(0).max(1_000_000).optional(), limit: z.coerce.number().int().min(1).max(CATALOG_PAGE).optional() })
       .safeParse({ q: c.req.query("q"), category: c.req.query("category") || undefined, offset: c.req.query("offset"), limit: c.req.query("limit") });
     if (!query.success) throw new HTTPException(400, { message: "That search can't be read" });
-    return c.json(await searchCatalog(db, query.data));
+    return c.json(await searchCatalog(db, { ...query.data, shared: sharedCatalog }));
   });
   // Into the team's library: a new item without a price, or the blanks of the one they have.
   app.post("/shared-catalog/:id/take", async (c) => {
-    requireCatalog();
-    return c.json(await takeFromCatalog(db, c.var.session.team.id, c.req.param("id"), c.var.session.user.id));
+    return c.json(await takeFromCatalog(db, c.var.session.team.id, c.req.param("id"), c.var.session.user.id, { shared: sharedCatalog }));
   });
   // Whether the team shares its own facts: owners and admins only, off until they turn it on.
   // Turning it off works even where the catalog itself is switched off.

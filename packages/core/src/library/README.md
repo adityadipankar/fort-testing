@@ -1,5 +1,11 @@
 # Starter product library
 
+Products and ports for the base catalog, the part of the Rigg catalog that comes
+with Rigg (Aditya, 2026-12-25). `../baseCatalog.ts` adds each product's size,
+weight, power and the day it was checked, and never reads the prices here. A new
+product needs an entry in both. When you check one again, change its `checked`
+date there.
+
 Real products from leading AV brands, shipped in the built-in catalog next to
 the generic library. Each brand has a `BrandLibrary` in this folder.
 

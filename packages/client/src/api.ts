@@ -287,7 +287,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     reviewLibraryUpdate: (optionId: string, input: { productId: string; attributes: LibraryAttribute[]; seen: Product }) =>
       call<{ ok: true }>("POST", `/options/${encodeURIComponent(optionId)}/library-updates`, input),
     /** The Rigg catalog: product facts teams chose to share. Not available on every server. */
-    catalogStatus: () => call<{ available: boolean }>("GET", "/shared-catalog/status"),
+    catalogStatus: () => call<{ available: boolean; sharing?: boolean }>("GET", "/shared-catalog/status"),
     searchCatalog: (q: string, opts: { category?: string; offset?: number; limit?: number } = {}) =>
       call<CatalogResults>("GET", `/shared-catalog?${new URLSearchParams({ q, ...(opts.category ? { category: opts.category } : {}), offset: String(opts.offset ?? 0), ...(opts.limit ? { limit: String(opts.limit) } : {}) })}`),
     /** Add a catalog product to the team's library without a price, or fill in the blanks of the one they have. */
