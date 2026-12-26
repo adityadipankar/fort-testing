@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FloorPlan, PackageDoc, packagePlanKeys, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertParts, packageDesign, packageParts, packageWarnings, productLookup, remapPackageDoc, planOfPart, sampleDesign, withCeilingParts, withFloorParts, withPlanOfPart, withViewParts } from "../src/index";
+import { FloorPlan, PackageDoc, packagePlanKeys, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertInRooms, insertParts, packageDesign, packageParts, packageWarnings, productLookup, remapPackageDoc, planOfPart, sampleDesign, withCeilingParts, withFloorParts, withPlanOfPart, withRoomOrder, withViewParts } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -64,6 +64,28 @@ describe("drawing packages", () => {
     expect(start.parts.slice(0, 5).map((p) => p.kind)).toEqual(["floor", "floor", "view", "view", "elevations"]);
     expect(start.views).toBe(true);
     expect(withViewParts(start, newId).parts).toEqual(start.parts);
+  });
+
+  it("have everything for one room together, then the next room, until someone moves a sheet", () => {
+    const rooms = [["b", "b2"], ["c"], ["a"]];
+    const short = (parts: readonly { kind: string; optionId: string }[]) => parts.map((p) => `${p.optionId}:${p.kind}`);
+    const kinds = ["floor", "view", "elevations", "flowmap"] as const;
+    const start = PackageDoc.parse({ parts: packageParts(["a", "b", "gone"], newId, [...kinds].reverse()) });
+    const doc = withRoomOrder(start, rooms);
+    expect(short(doc.parts)).toEqual(["b", "a", "gone"].flatMap((o) => kinds.map((k) => `${o}:${k}`)));
+    expect(PackageDoc.parse(doc).byRoom).toBe(true);
+    const moved = { ...doc, parts: [...doc.parts].reverse() };
+    expect(withRoomOrder(moved, rooms)).toBe(moved);
+
+    const add = (optionId: string, kind: "racks" | "ceiling" | "floor", after?: string) => short(insertInRooms(doc.parts, [{ id: "x", kind, optionId }], rooms, after));
+    expect(add("b", "ceiling").slice(1, 4)).toEqual(["b:view", "b:ceiling", "b:elevations"]);
+    // Another flowmap of the same room is with it, and a room that had no sheets takes its place in the project.
+    expect(add("b2", "racks").indexOf("b2:racks")).toBe(4);
+    expect(add("c", "racks").indexOf("c:racks")).toBe(4);
+    // A picked sheet only says where when it is of the same room.
+    expect(add("b", "racks", doc.parts[0]!.id).indexOf("b:racks")).toBe(1);
+    expect(add("a", "racks", doc.parts[0]!.id).indexOf("a:racks")).toBe(8);
+    expect(insertInRooms(doc.parts, packageParts(["b"], newId, ["racks", "site"]), rooms, doc.parts[0]!.id).slice(0, 3).map((p) => p.kind)).toEqual(["floor", "racks", "site"]);
   });
 
   it("keep the room on the cover when they are copied", () => {

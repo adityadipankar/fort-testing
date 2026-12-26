@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageParts, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withViewParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts, type Replaced } from "@signal/core";
+import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertInRooms, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageParts, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withRoomOrder, withViewParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts, type Replaced } from "@signal/core";
 import { canView, changedSheets, drawsRoom, isClean, packageCloseUps, planInPlace, planLanded as landPlan, planSheet, renderPackage, roomDims, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { palette, cursor } from "@signal/tokens";
 import { api, newId } from "../api";
@@ -114,12 +114,13 @@ const withMoves = (content: PackageContent, places: Record<string, PlacesPatch> 
   return moved.length ? { ...content, flowmaps: { ...content.flowmaps, ...Object.fromEntries(moved) } } : content;
 };
 
-/** A package from before every room had a floor plan sheet and a ceiling plan and a 3D view, with those for each room it shows. Kept with the next change. */
+/** A package from before every room had a floor plan sheet and a ceiling plan and a 3D view, with those for each room it shows, and its sheets together by room. Kept with the next change. */
 const withPlans = (doc: PackageDoc, tree: ProjectTree, { ceilings, views }: Pick<PackageContent, "ceilings" | "views">) => {
   const floors = withFloors(doc, tree);
   const above = ceilings && !doc.ceilings ? withCeilingParts(floors, newId) : floors;
-  return views && !doc.views ? withViewParts(above, newId) : above;
+  return withRoomOrder(views && !doc.views ? withViewParts(above, newId) : above, roomFlowmaps(tree));
 };
+const roomFlowmaps = (tree: ProjectTree | null | undefined) => (tree?.rooms ?? []).map((r) => r.options.map((o) => o.id));
 const withFloors = (doc: PackageDoc, tree: ProjectTree) => {
   if (doc.floors) return doc;
   const lacking = tree.rooms.flatMap((r) => {
@@ -586,7 +587,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
   const insert = (added: PackagePart[]) => {
     if (!added.length) return;
-    update((d) => ({ ...d, parts: insertParts(d.parts, added, selected?.id) }));
+    update((d) => ({ ...d, parts: insertInRooms(d.parts, added, roomFlowmaps(tree), selected?.id) }));
     showNext.current = added[0]!.id;
     setSel({ kind: "block", id: added[0]!.id });
   };
@@ -771,13 +772,13 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const faces = !was?.plan && !has("elevations", part.optionId) ? packageParts([part.optionId], partId, ["elevations"]) : [];
     // A room added now has its 3D view and its ceiling plan from here on too.
     const added = [part, ...faces, ...fromFloor(part.optionId)];
-    // Always with the other floor plans, ahead of the elevations, whatever is selected.
+    // Always ahead of its room's elevations, whatever is selected.
     if (was?.kind === "ceiling" || was?.kind === "page") {
       // It is a page of its own. The flowmap's walls stay with the floor plan.
       const own = old && f ? carry(was, old, plan, f, another).plan : plan;
       update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id ? { ...p, plan: own } : p)) }));
     } else if (was?.plan && f) onPlace(was, carry(was, was.plan, plan, f, another));
-    else update((d) => ({ ...d, parts: was ? insertParts(d.parts.map((p) => (p.id === id ? { ...p, plan } : p)), faces) : insertParts(d.parts, added) }));
+    else update((d) => ({ ...d, parts: was ? insertInRooms(d.parts.map((p) => (p.id === id ? { ...p, plan } : p)), faces, roomFlowmaps(tree)) : insertInRooms(d.parts, added, roomFlowmaps(tree)) }));
     return id;
   };
   /** Select a plan's sheet. A new one is brought into view; one worked on in place stays where it is. */

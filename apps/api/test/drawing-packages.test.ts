@@ -60,6 +60,17 @@ describe("drawing packages", () => {
     expect(await json("GET", `/projects/${p.id}/drawing-packages`, me)).toHaveLength(2);
   });
 
+  it("have everything for one room together, with the rooms in the project's order", async () => {
+    const me = await signUp("draw-rooms@studio.test");
+    const { p, o } = await project(me);
+    const lab = await json("POST", `/projects/${p.id}/rooms`, me, { name: "Lab" });
+    const other = await json("POST", `/rooms/${lab.id}/options`, me, { name: "Option A" });
+    const pkg = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
+    const at = pkg.doc.parts.map((x: { optionId: string }) => x.optionId);
+    expect(at).toEqual([...Array(10).fill(o.id), ...Array(10).fill(other.id)]);
+    expect(pkg.doc.byRoom).toBe(true);
+  });
+
   it("keep an issue as it was sent out while the flowmap moves on", async () => {
     const me = await signUp("draw-issue@studio.test");
     const { p, o, design } = await project(me);
