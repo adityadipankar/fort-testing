@@ -90,8 +90,23 @@ describe("the 3D view on the cover", () => {
     expect(cover(withDoc(c, { coverView: "gone" }))).toBe(cover(c));
   });
 
+  it("has the list of sheets beside it in two columns, with each room under its drawing", () => {
+    const { html } = pages(content())[0]!;
+    expect(html).toContain("<tr><th>Sheet</th><th>Drawing</th></tr>");
+    expect(html).toContain("Floor plan<small>Room a</small>");
+  });
+
+  it("runs a long list on to a sheet of its own, without losing a row", () => {
+    const all = pages(content({ rooms: [..."abcdefghijklmnopqrst"] }));
+    const covers = all.filter((p) => p.kind === "cover");
+    expect(covers.length).toBeGreaterThan(1);
+    const listed = covers.flatMap((p) => [...p.html.matchAll(/data-to="sheet-([^"]+)"/g)].map((m) => m[1]));
+    expect(listed).toEqual(all.map((p) => p.number));
+  });
+
   it("isn't on packages issued before", () => {
     const { coverViews: _c, ...before } = content();
     expect(cover(before)).toBeUndefined();
+    expect(pages(before)[0]!.html).toContain("<th>Room</th>");
   });
 });
