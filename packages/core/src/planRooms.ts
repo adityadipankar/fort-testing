@@ -69,6 +69,18 @@ function withoutParts(all: Sized[]): Sized[] {
   return out;
 }
 
+/**
+ * The rooms among a drawing's closed shapes together with those found by its
+ * walls. A shape around several of those is the building, not a room; and where
+ * both have a room, the shape is the surer one.
+ */
+export function roomsTogether(closed: readonly Point[][], walled: readonly Point[][]): Point[][] {
+  const within = (o: readonly Point[], r: readonly Point[]) => inOutline(o, insideOf(r)) && areaOf(r) < areaOf(o);
+  const sure = closed.filter((o) => walled.filter((r) => within(o, r)).length < 2);
+  const has = (o: readonly Point[], r: readonly Point[]) => inOutline(o, insideOf(r)) || inOutline(r, insideOf(o));
+  return [...sure, ...walled.filter((r) => !sure.some((o) => has(o, r)))];
+}
+
 /** Whether two outlines are the same room, corner for corner, as one found again on the same page may be rounded a little differently. `near` is in the outlines' units. */
 export const sameOutline = (a: readonly Point[], b: readonly Point[], near = 1) => a.length === b.length && a.every((p) => b.some((q) => Math.hypot(p.x - q.x, p.y - q.y) <= near));
 

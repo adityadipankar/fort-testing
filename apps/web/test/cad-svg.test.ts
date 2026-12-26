@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cadSvg, heightsOf, plainLeaders, readCad } from "../src/drawings/cadSvg";
-import { layerOutline, layersOf, shapesIn, shapesLike, thinFor, togetherWith, wholeGroups, type PlanShapes } from "../src/drawings/planShapes";
+import { butWalls, layerOutline, layersOf, shapesIn, shapesLike, thinFor, togetherWith, wholeGroups, type PlanShapes } from "../src/drawings/planShapes";
 
 /** A DXF of these entities, with a block "DOOR" of a line and an arc. */
 const dxf = (entities: string, units = 1) =>
@@ -118,5 +118,13 @@ describe("a CAD drawing's layers and things", () => {
     const crop = { x: 0, y: 0, width: 400, height: 200 };
     expect(thinFor('<svg width="9" stroke-width="240"><path stroke-width="7"/></svg>', crop, { ...page, steps: 200 })).toBe('<svg width="9" stroke-width="40"><path stroke-width="7"/></svg>');
     expect(thinFor('<svg width="9"><path stroke-width="7"/></svg>', crop, page)).toBe('<svg width="9"><path stroke-width="7"/></svg>');
+  });
+
+  it("knows a drawing's layers of walls by their names", () => {
+    const of = (...layers: (string | undefined)[]) => ({ ...page, shapes: layers.map((layer) => ({ ...page.shapes[0]!, layer })) });
+    expect([...butWalls(of("A-WALL-FULL", "Doors", "InteriorWalls", undefined, "Wallpaper"), new Set())!]).toEqual([1, 3, 4]);
+    // One that is switched off has none to go by.
+    expect(butWalls(of("Walls", "Doors"), new Set([0]))).toBeNull();
+    expect(butWalls(of("0", "Doors"), new Set())).toBeNull();
   });
 });

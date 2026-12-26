@@ -195,6 +195,15 @@ export function layersOf({ shapes }: PlanShapes, gone: ReadonlySet<number>): { n
 const EXTRAS = /^(furn(iture|ishings?)?|cabinet(ry|s)?|case(work)?|millwork|appl(iances?)?|seat(s|ing)?|chairs?|desks?|tables?|te?xt|anno(tations?)?|notes?|labels?|tags?|m?leaders?|dim(s|ensions?)?)$/i;
 const isExtra = (name: string) => name.split(/[^A-Za-z]+|(?<=[a-z])(?=[A-Z])/).some((w) => EXTRAS.test(w));
 
+/** Whole words that a layer of walls has in its name: A-WALL-FULL, Walls, Partitions, or in the languages next door. */
+const WALLS = /^(walls?|partitions?|murs?|muros?|muri|wand|wände|waende|parede?s?|paret[ei])$/i;
+/** What is not on a layer of walls, or already gone. Null when no layer that shows says it has them. */
+export function butWalls({ shapes }: PlanShapes, gone: ReadonlySet<number>): Set<number> | null {
+  const isWall = (name: string) => name.split(/[^\p{L}]+|(?<=\p{Ll})(?=\p{Lu})/u).some((w) => WALLS.test(w));
+  const not = new Set(shapes.flatMap((s, i) => (gone.has(i) || s.layer === undefined || !isWall(s.layer) ? [i] : [])));
+  return not.size < shapes.length ? not : null;
+}
+
 /** What starts switched off in a drawing with layers (Aditya, 2026-12-24): its furniture, text and dimensions, going by their names. */
 export function extrasOf({ shapes }: PlanShapes): Set<number> {
   const off = new Set(shapes.flatMap((s, i) => (s.layer !== undefined && isExtra(s.layer) ? [i] : [])));

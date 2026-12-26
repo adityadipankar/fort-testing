@@ -278,6 +278,8 @@ async function openPdf(file: File): Promise<PlanFile> {
 const MM_PER_POINT = 25.4 / 72;
 /** A page that names no scale is taken for a usual one, 1:100, to know a room from a table by. */
 export const GUESSED_MM_PER_UNIT = 100 * MM_PER_POINT;
+/** A CAD drawing that doesn't tell its units is taken for a building this long, for the same reason. */
+export const GUESSED_CAD_MM = 20_000;
 /** Smaller than these are details, larger ones are maps. */
 const [LEAST_RATIO, MOST_RATIO] = [15, 500];
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insideOf, inOutline, roomClutter, roomsAmong, sameOutline, type PlanPicture, type Point } from "../src";
+import { insideOf, inOutline, roomClutter, roomsAmong, roomsTogether, sameOutline, type PlanPicture, type Point } from "../src";
 
 const W = 1200;
 const H = 900;
@@ -61,5 +61,16 @@ describe("how much of a room has something drawn on it", () => {
   it("is a lot with desks all over it, however thin their lines", () => {
     const desks = [0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3, 4].flatMap((c) => drawn(170 + c * 145, 170 + r * 130, 90, 60)));
     expect(roomClutter(paper(...shell, ...desks), room)).toBeGreaterThan(0.3);
+  });
+});
+
+describe("closed shapes and rooms found by their walls", () => {
+  it("leaves out the building, and shows a room both have once", () => {
+    const building = box(0, 0, 100, 50);
+    const [a, b] = [box(1, 1, 40, 48), box(42, 1, 57, 48)];
+    expect(roomsTogether([building], [a, b])).toEqual([a, b]);
+    const drawn = box(0.5, 0.5, 41, 49);
+    expect(roomsTogether([building, drawn], [a, b])).toEqual([drawn, b]);
+    expect(roomsTogether([building], [])).toEqual([building]);
   });
 });
