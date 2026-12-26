@@ -22,7 +22,12 @@ export interface Shortcut {
   keys: string[][];
 }
 
-export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
+export interface ShortcutGroup {
+  group: string;
+  items: Shortcut[];
+}
+
+export const SHORTCUTS: ShortcutGroup[] = [
   {
     group: "Tools",
     items: [

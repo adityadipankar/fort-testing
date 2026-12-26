@@ -5,6 +5,7 @@ import { changedSheets, drawsRoom, isClean, planInPlace, planLanded as landPlan,
 import { palette, cursor } from "@signal/tokens";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
+import { ShortcutsModal } from "../editor/ShortcutsModal";
 import { Field } from "../editor/PropertiesPanel";
 import { useTabTitle } from "../desktopTabs";
 import { ago } from "../pages/HomePage";
@@ -15,6 +16,7 @@ import { confirmDialog } from "../ui/Dialog";
 import { EditorHeader } from "../ui/EditorHeader";
 import { EditorLoading } from "../ui/EditorLoading";
 import { FileName } from "../ui/FileMenu";
+import { HelpMenu } from "../ui/HelpMenu";
 import { Icon } from "../ui/Icon";
 import { PageList, Preview, PX_PER_MM, groupPages, thumbWidth, type PreviewHandle, type Selection } from "../ui/PageView";
 import { PanelHandle, usePanelWidths } from "../ui/PanelResize";
@@ -25,6 +27,8 @@ import { Select } from "../ui/Select";
 import { toast } from "../ui/Toast";
 import { useDocSave } from "../ui/useDocSave";
 import { deleteDrawings } from "./actions";
+import { DrawingGuide } from "./DrawingGuide";
+import { DRAWING_SHORTCUTS } from "./guide";
 import { cleansUp, PlanBar, TRACE_TOOLS, traceButtons, type BarTool, type TraceTool } from "./PlanBar";
 import { insideOf } from "./planClean";
 import { PlanEditor, type PlanTool } from "./PlanEditor";
@@ -607,8 +611,21 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   };
   const canTravel = canEdit && !planning && !cropper.cropping;
   const [undo, redo] = [canTravel && past.length ? () => travel(undone) : undefined, canTravel && future.length ? () => travel(redone) : undefined];
+  // ── Help ────────────────────────────────────────────────────────────────
+  const [guide, setGuide] = useState(false);
+  const [keysShown, setKeysShown] = useState(false);
+  const hideKeys = useCallback(() => setKeysShown(false), []);
+  /** A file being added is asked about in the pane (which page, which steps), so the guide stands aside meanwhile. */
+  const guiding = guide && mayEdit && !(planning && !planning.tool);
+  const helpKey = (e: KeyboardEvent) => {
+    if (e.key !== "?" || e.metaKey || e.ctrlKey || e.defaultPrevented || !mayEdit || (e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']")) return false;
+    e.preventDefault();
+    setKeysShown(true);
+    return true;
+  };
   /** The keys for the sheets themselves, once nothing on one wants them. */
   const sheetKey = (e: KeyboardEvent) => {
+    if (helpKey(e)) return;
     if (planning || e.defaultPrevented || (e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']") || !canEdit) return;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
@@ -634,7 +651,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // A floor plan being added or changed has keys of its own.
-      if (planning) return;
+      if (planning) return void helpKey(e);
       if (notes.onKey(e) || rooms.onKey(e) || openings.onKey(e) || tools.onKey(e) || mover.onKey(e) || cropper.onKey(e) || placing.onKey(e) || hanging.onKey(e)) return;
       sheetKey(e);
     };
@@ -1043,9 +1060,11 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
             </OnSheet>
           )}
           <div ref={setCanvasTop} className="contents" />
+          <HelpMenu canEdit={canEdit} onGuide={mayEdit ? () => setGuide(true) : undefined} onShortcuts={mayEdit ? () => setKeysShown(true) : undefined} />
         </main>
 
-        <aside className="panel right pp-inspector" aria-label="Settings">
+        <aside className={`panel right pp-inspector${guiding ? " guiding" : ""}`} aria-label={guiding ? "Guide" : "Settings"}>
+          {guiding && <DrawingGuide onClose={() => setGuide(false)} />}
           {planning ? (
             <div ref={setPanel} />
           ) : selected ? (
@@ -1280,6 +1299,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         </aside>
       </div>
 
+      {keysShown && <ShortcutsModal groups={DRAWING_SHORTCUTS} onClose={hideKeys} />}
       {carried && (
         <span className="dp-carried mono" style={{ left: carried.x, top: carried.y }}>
           <DeviceIcon kind={carried.icon} size="md" />

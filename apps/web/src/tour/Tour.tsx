@@ -42,9 +42,10 @@ const busy = () =>
  * A screen's guided tour. It opens by itself the first time someone comes to
  * the screen (once per account, on any computer), and `start` replays it.
  */
-export function useTour(id: TourId, canEdit: boolean) {
+export function useTour(id: TourId | undefined, canEdit: boolean) {
   const [steps, setSteps] = useState<TourStep[] | null>(null);
   const start = () => {
+    if (!id) return;
     const found = onScreen(id, canEdit);
     setSteps(found.length ? found : null);
     if (found.length) track("tour_start", { tour: id, replay: true });
@@ -52,7 +53,7 @@ export function useTour(id: TourId, canEdit: boolean) {
   useEffect(() => {
     // Older servers don't say what was shown: then leave tours to the ? menu.
     const seen = getSession()?.user.toursSeen;
-    if (!seen || seen.includes(id) || window.innerWidth <= breakpoint.tablet) return;
+    if (!id || !seen || seen.includes(id) || window.innerWidth <= breakpoint.tablet) return;
     const timer = setInterval(() => {
       if (busy()) return;
       const found = onScreen(id, canEdit);
@@ -68,7 +69,7 @@ export function useTour(id: TourId, canEdit: boolean) {
     }, SETTLE_MS);
     return () => clearInterval(timer);
   }, [id, canEdit]);
-  return { available: stepsFor(id, canEdit).length > 0, start, element: steps && <Tour id={id} steps={steps} onClose={() => setSteps(null)} /> };
+  return { available: !!id && stepsFor(id, canEdit).length > 0, start, element: id && steps && <Tour id={id} steps={steps} onClose={() => setSteps(null)} /> };
 }
 
 function Tour({ id, steps, onClose }: { id: TourId; steps: TourStep[]; onClose: () => void }) {

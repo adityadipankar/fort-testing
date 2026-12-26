@@ -13,15 +13,16 @@ const mail = (subject: string) => `mailto:${CONTACT}?subject=${encodeURIComponen
  * The "?" button at the bottom right of every screen people work in, like
  * Figma's: a small menu with the screen's guided tour, the help centre,
  * keyboard shortcuts, feedback and support. `guide` is the help centre
- * article for the screen. The tour also opens by itself on a first visit, so
+ * article for the screen, `onGuide` opens one of its own beside it. The tour also opens by itself on a first visit, so
  * render this once the screen's content is there.
  */
-export function HelpMenu({ tour: tourId, canEdit, onShortcuts, guide, fixed }: { tour: TourId; canEdit: boolean; onShortcuts?: () => void; guide?: { slug: string; label: string }; /** Stay put on a page that scrolls. */ fixed?: boolean }) {
+export function HelpMenu({ tour: tourId, canEdit, onShortcuts, onGuide, guide, fixed }: { /** None for a screen without one. */ tour?: TourId; canEdit: boolean; onShortcuts?: () => void; /** Opens the guide to this screen's tools (Aditya, 2026-12-26). */ onGuide?: () => void; guide?: { slug: string; label: string }; /** Stay put on a page that scrolls. */ fixed?: boolean }) {
   const [open, setOpen] = useState(false);
   const tour = useTour(tourId, canEdit);
+  const name = tourId ? "Help and tour" : "Help";
   return (
     <div className={`help-corner${fixed ? " fixed" : ""}`}>
-      <button type="button" className="help-btn" aria-haspopup="menu" aria-expanded={open} title="Help and tour" aria-label="Help and tour" onClick={() => setOpen((o) => !o)}>
+      <button type="button" className="help-btn" aria-haspopup="menu" aria-expanded={open} title={name} aria-label={name} onClick={() => setOpen((o) => !o)}>
         <Icon name="help" />
       </button>
       {open && (
@@ -32,6 +33,12 @@ export function HelpMenu({ tour: tourId, canEdit, onShortcuts, guide, fixed }: {
               <button role="menuitem" className="account-item" onClick={() => (setOpen(false), tour.start())}>
                 <Icon name="flag" size="xs" />
                 Take the tour
+              </button>
+            )}
+            {onGuide && (
+              <button role="menuitem" className="account-item" onClick={() => (setOpen(false), onGuide())}>
+                <Icon name="drawings" size="xs" />
+                Learn the tools
               </button>
             )}
             <a role="menuitem" className="account-item" href={HELP_CENTRE_URL} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>

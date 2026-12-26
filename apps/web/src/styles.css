@@ -855,6 +855,7 @@ button.nav-item:not(.on):not(:hover) { background: none; }
 .gaps { margin-top: var(--gap-xl); background: var(--bg-warning-subtle); box-shadow: 0 0 0 1px var(--border-warning) inset; border-radius: var(--radius-lg); padding: var(--inset-md) var(--inset-lg); color: var(--text-warning); }
 .gaps ul { margin-top: var(--gap-xs); padding-left: var(--inset-lg); }
 /* Keyboard cheat sheet */
+.shortcuts-modal:focus { outline: none; }
 .shortcuts-modal { width: min(var(--size-modal-wide-w), 92vw); }
 .shortcuts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-lg) var(--gap-xl); }
 .shortcuts section { display: flex; flex-direction: column; gap: var(--gap-xs); }
@@ -2095,6 +2096,15 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .chip.floating.dp-tool-hint { top: auto; position: absolute; left: 50%; bottom: calc(var(--inset-lg) + var(--size-dock-btn) + 2 * var(--inset-xs) + var(--gap-md)); transform: translateX(-50%); pointer-events: none; }
 .pp-preview { display: block; width: 100%; height: 100%; border: 0; }
 .pp-inspector { display: flex; flex-direction: column; }
+/* The guide to the tools lies in the pane's place; what was there stays as it was left, and comes back when it closes (Aditya, 2026-12-26). */
+.pp-inspector.guiding > :not(.dp-guide) { display: none; }
+.dp-guide .section { display: flex; flex-direction: column; gap: var(--gap-lg); }
+.dp-guide h3 { margin: 0; }
+.dp-guide-head { display: flex; align-items: center; gap: var(--gap-sm); width: 100%; padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: var(--cursor-arrow); }
+.dp-guide-tool { display: grid; grid-template-columns: var(--size-icon-lg) minmax(0, 1fr); column-gap: var(--gap-md); row-gap: var(--gap-xs); }
+.dp-guide-tool > svg { color: var(--icon-default); }
+.dp-guide-name { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-sm); min-height: var(--size-icon-lg); font-weight: var(--weight-medium); }
+.dp-guide-tool p { grid-column: 2; margin: 0; }
 /*
  * Cover panel sections: one rhythm for every row. The heading keeps its usual
  * space below it, and each row after that (picture, buttons, Layout, the
