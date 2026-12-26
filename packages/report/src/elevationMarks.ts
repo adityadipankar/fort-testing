@@ -12,9 +12,9 @@ const P = palette.print;
 const MONO = fontFamily.mono.replace(/"/g, "'");
 
 /** The walls a package draws for one of its flowmaps, a sheet each, and the wall devices nobody has put on one. `plan` stands in for the room's floor plan, to see what a change of it does. */
-export function packageElevations(design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes" | "walls"> & Partial<Pick<PackageContent, "doc">>, optionId?: string, plan = floorOf(content, optionId)?.plan): PlanElevations {
+export function packageElevations(design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes" | "walls"> & Partial<Pick<PackageContent, "doc">>, optionId?: string, plan = floorOf(content, optionId)?.plan, held?: { key: string; wall: string }): PlanElevations {
   const lookup = content.sizes ? designLookup(design) : () => undefined;
-  if (plan && content.walls) return planElevations(plan, design, lookup, content.deviceTypes);
+  if (plan && content.walls) return planElevations(plan, design, lookup, content.deviceTypes, held);
   const all = wallElevations(design, lookup, content.deviceTypes, { sizes: !!content.sizes });
   if (!plan) return all;
   // The doors and windows of the room's floor plan, on its walls (Aditya, 2026-12-25).

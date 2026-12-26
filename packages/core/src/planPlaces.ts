@@ -6,6 +6,7 @@ import { getObjectType, isBlankPanel } from "./objectTypes";
 import type { ProductLookup } from "./ops";
 import { areaWalls, isDisplay, objectSurface, setObjectSurface, usualHeight } from "./roomPlaces";
 import { deviceSize, rackSize, type DeviceSize } from "./sizes";
+import { isFurniture } from "./standing";
 import type { FloorPlan } from "./drawingPackage";
 import type { ElevationOpening } from "./elevations";
 import { carryFills } from "./planFills";
@@ -308,6 +309,7 @@ export function landing(plan: Pick<FloorPlan, "room" | "mmPerUnit"> & Partial<Pi
 
 /** Whether a device belongs on a wall when it is put against one, rather than on the floor next to it. */
 function hangs(design: RoomDesign, o: DeviceObject, product: Product | undefined, kind: string | undefined): boolean {
+  if (isFurniture(o, product)) return false;
   const usual = getObjectType(o.objectType)?.defaultMount;
   if (kind === "wall" || (kind === "other" && usual !== "rack")) return true;
   return kind === "floor" && (usual === "wall" || usualHeight(design, o, product, { kind: "wall" }) !== undefined);

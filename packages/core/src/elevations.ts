@@ -42,8 +42,10 @@ export interface ElevationDevice {
   xSet: boolean;
   /** From the finished floor to its center. */
   heightMm: number;
-  /** "set" on the device, the "usual" height of its type, or "none": nothing says how high. */
-  height: "set" | "usual" | "none";
+  /** "set" on the device, the "usual" height of its type, "floor" for one that stands there, or "none": nothing says how high. */
+  height: "set" | "usual" | "floor" | "none";
+  /** For what stands in the room (standing.ts): how far its nearest side is from this wall. 0 is against it. Absent for what is on the wall. */
+  awayMm?: number;
   /** Its real size. Without one it is drawn as a symbol. */
   size?: { w: number; h: number };
   /** Whether that size is the usual one for its type, as the catalog doesn't say. Absent when only screens are sized. */

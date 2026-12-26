@@ -111,7 +111,8 @@ export function useWallPlacing({
   /** The room with a device moved on a wall, or put on it. */
   const moved = (now: Room, wall: Pick<WallChoice, "on">, key: string, to: WallMove, design = now.design): Moved =>
     wall.on && now.floor ? placeOnWall({ plan: now.floor.plan, design }, wall.on, key, to, designLookup(design), content?.deviceTypes) : { design: moveOnWall(design, key, to) };
-  const wallsOf = (now: Room, next: Moved): WallElevation[] => (content ? packageWalls(next.design, content, now.part.optionId, next.plan) : []);
+  /** `held`: what stands on the floor stays on the sheet it is dragged on, also when it comes nearer to another wall. */
+  const wallsOf = (now: Room, next: Moved, held?: { key: string; wall: string }): WallElevation[] => (content ? packageWalls(next.design, content, now.part.optionId, next.plan, held) : []);
   const commit = (now: Room, { design, plan }: Moved) => (plan && now.floor && plan !== now.floor.plan ? onPlace(now.floor.part, { plan, design }) : onMove(now.part.optionId, design));
   const pagesOf = (part: string) => [...(frame.current?.contentDocument?.querySelectorAll<HTMLElement>(".page") ?? [])].filter((p) => p.dataset.block === part);
   const svgOf = (d: Pick<Drag, "part" | "page">) => pagesOf(d.part)[d.page]?.querySelector<SVGSVGElement>(".fig > svg") ?? null;
@@ -127,13 +128,13 @@ export function useWallPlacing({
   useEffect(mark, [mark, device]);
 
   /** Draw one wall's sheet as it would be in another design, or as it is. The sheet doesn't shift or change scale meanwhile. */
-  const draw = (d: Pick<Drag, "part" | "page">, next?: Moved) => {
+  const draw = (d: Pick<Drag, "part" | "page"> & Partial<Pick<Drag, "key">>, next?: Moved) => {
     const now = partOf(d.part);
     const wall = now?.walls[d.page];
     const svg = svgOf(d);
     if (!now || !wall || !svg || !content) return;
     const { opts } = elevationLayout(wall, content.doc.unit, { paper: content.doc.paper });
-    const shown = next ? wallsOf(now, next).find((w) => w.key === wall.key) : wall;
+    const shown = next ? wallsOf(now, next, d.key ? { key: d.key, wall: wall.key } : undefined).find((w) => w.key === wall.key) : wall;
     if (!shown) return;
     const drawn = new DOMParser().parseFromString(elevationSvg(shown, { ...opts, frame: elevationFrame(wall, opts), dims: now.part.dims }), "image/svg+xml").documentElement;
     // Only what is inside is replaced: the drawing itself holds the pointer.
@@ -292,12 +293,15 @@ export function useWallPlacing({
       let [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
       if (!d.to && Math.hypot(dx, dy) < HOLD_PX) return;
       if (e.shiftKey) Math.abs(dx) >= Math.abs(dy) ? (dy = 0) : (dx = 0);
+      // What stands on the floor only goes sideways.
+      const stands = device.awayMm !== undefined;
+      if (stands) dy = 0;
       const { paper, unit } = content.doc;
       const { opts } = elevationLayout(wall, unit, { paper });
       const zoom = Number(frame.current?.contentDocument?.documentElement.style.zoom) || 1;
       const mmPerPx = 1 / (PX_PER_MM * zoom * elevationFrame(wall, opts).scale);
       const near = e.metaKey || e.ctrlKey ? -1 : SNAP_PX * mmPerPx;
-      const at = alignedOnWall(wall, d.key, device.size, device.xMm + dx * mmPerPx, device.heightMm - dy * mmPerPx, unit, near, { x: Math.abs(dx) >= (device.xSet ? NUDGE_PX : HOLD_PX), y: Math.abs(dy) >= (device.height === "set" ? NUDGE_PX : HOLD_PX) }, (to) => (!device.xSet && Math.abs(dx) < HOLD_PX ? wall : wallsOf(now, moved(now, wall, d.key, to)).find((w) => w.key === wall.key)));
+      const at = alignedOnWall(wall, d.key, device.size, device.xMm + dx * mmPerPx, device.heightMm - dy * mmPerPx, unit, near, { x: Math.abs(dx) >= (device.xSet ? NUDGE_PX : HOLD_PX), y: !stands && Math.abs(dy) >= (device.height === "set" ? NUDGE_PX : HOLD_PX) }, (to) => (!device.xSet && Math.abs(dx) < HOLD_PX ? wall : wallsOf(now, moved(now, wall, d.key, to), { key: d.key, wall: wall.key }).find((w) => w.key === wall.key)));
       // What it wasn't moved in stays as it was, so a usual height isn't written down as a chosen one.
       const kept = (axis: "x" | "y", px: number) => Math.abs(px) < HOLD_PX && !at.guides.some((g) => g.axis === axis);
       d.to = { ...(kept("x", dx) ? {} : { alongWallMm: at.alongWallMm }), ...(kept("y", dy) ? {} : { heightAffMm: at.heightAffMm }) };
@@ -344,6 +348,8 @@ export function useWallPlacing({
   const toWall = (key: string) => {
     const wall = now?.choices.find((w) => w.key === key);
     if (!now || !wall || key === now.wall.key) return;
+    // What stands on the floor goes against the middle of the other wall.
+    if (now.device.awayMm !== undefined) return wall.on && commit(now, moved(now, wall, device!.key, { alongWallMm: Math.round(wall.on.lengthMm / 2) }));
     const { id, unit } = unitOf(device!.key);
     if (unit === 1) return commit(now, hung(now, id, wall, middle(wall)));
     // Without a distance it would go back in with the others, so it starts halfway along the other wall.

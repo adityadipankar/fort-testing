@@ -24,6 +24,7 @@ export function FloorDevices({ part, unit, placing }: { part: string; unit: Leng
   const left = devices.items.filter((i) => i.left.length);
   const now = placing.picked?.sheet.part.id === part ? placing.picked.device : null;
   const wall = now && planElevations(plan, design, lookup, team).walls.find((w) => w.on && w.devices.some((d) => d.xSet && unitKey(d.id, d.unit) === now.key));
+  const onWall = wall?.devices.find((d) => unitKey(d.id, d.unit) === now!.key);
   return (
     <UnitProvider value={unit}>
       {now && (
@@ -43,14 +44,14 @@ export function FloorDevices({ part, unit, placing }: { part: string; unit: Leng
           {wall?.on && (
             <Field label="From left">
               <LengthField
-                value={wall.devices.find((d) => unitKey(d.id, d.unit) === now.key)!.xMm}
+                value={onWall!.xMm}
                 zero
                 title={`From the left corner of the ${lower(wall.label)} to the device's center, as you face the wall`}
                 onCommit={(alongWallMm) => alongWallMm !== undefined && placing.commit(sheet, placeOnWall({ plan, design }, wall.on!, now.key, { alongWallMm }, lookup, team))}
               />
             </Field>
           )}
-          {wall && <p className="faint">On the {lower(wall.label)}. Its elevation moves with it.</p>}
+          {wall && <p className="faint">{onWall!.awayMm === undefined ? "On" : "Nearest to"} the {lower(wall.label)}. Its elevation {onWall!.awayMm === undefined ? "moves with it" : "shows it"}.</p>}
           {!now.side && <AngleField id={deviceAngleId({ part, key: now.key })} value={now.angle} title="How far it is turned in the room, clockwise" back="Back to how it was placed" onTurn={(deg) => placing.turn({ part, key: now.key }, deg)} />}
           <div className="btn-row">
             {!now.side && (

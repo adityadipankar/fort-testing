@@ -1,12 +1,14 @@
 import type { TeamDeviceTypes } from "./deviceSpecs";
 import type { FloorPlan } from "./drawingPackage";
 import { ASSUMED_CEILING_MM, elevationDevice, wallElevations, type ElevationDevice, type ElevationOpening, type Elevations, type WallElevation } from "./elevations";
+import { pointInPolygon } from "./geometry";
 import type { DeviceObject, Point, RoomDesign, WallSide } from "./model";
 import type { ProductLookup } from "./ops";
 import { isGap, noWall, openingsOnWalls } from "./planOpenings";
-import { against, HELD_MM, moveOnWall, planDevices, planRoom, sideAt, takeOffPlan, unitKey, unitOf, wallLength, withSpot, withUnitPlace, type PlanEdge, type Placing, type WallMove } from "./planPlaces";
+import { against, HELD_MM, moveOnWall, planDevices, planRoom, sideAt, takeOffPlan, unitKey, unitOf, wallLength, withSpot, withUnitPlace, type PlanDevice, type PlanEdge, type Placing, type WallMove } from "./planPlaces";
 import { areaWalls, objectSurface, setObjectSurface, WALL_SIDES } from "./roomPlaces";
-import { deviceSize } from "./sizes";
+import { deviceSize, isWallRack } from "./sizes";
+import { standsOnFloor } from "./standing";
 
 /**
  * Every wall of a room for itself, read from the outline on its floor plan
@@ -114,6 +116,9 @@ export function planWalls(plan: Outline, design: RoomDesign): PlanWall[] {
   });
 }
 
+/** How high the middle of a rack on a wall is drawn. */
+const ASSUMED_RACK_MM = 1200;
+
 /** The wall a spot on the plan has its back to, among these. */
 function nearest(walls: readonly PlanWall[], back: Point): { wall: PlanWall; off: number; at: number } | undefined {
   let best: { wall: PlanWall; off: number; at: number } | undefined;
@@ -148,6 +153,53 @@ function openingsOf(plan: Outline, wall: PlanWall): ElevationOpening[] {
   ].sort((p, q) => p.fromMm - q.fromMm);
 }
 
+/** Something standing in a room, as the wall nearest to it shows it. */
+interface Standing {
+  wall: PlanWall;
+  edge: PlanWall["edges"][number];
+  /** How far along the side it is, in the plan's units. */
+  u: number;
+  /** How wide it is seen from in front of the wall, which depends on how it is turned. */
+  widthMm: number;
+  awayMm: number;
+}
+
+/** The wall a thing in the room is nearest to, by the side of it that is closest. One in a corner goes by its back. */
+function standingAt(plan: Outline, walls: readonly PlanWall[], p: PlanDevice, only?: string): Standing | undefined {
+  const room = roomsOf(plan).findIndex((r) => pointInPolygon(p, r.room));
+  if (room < 0) return undefined;
+  const turn = (p.angle * Math.PI) / 180;
+  const [back, across] = [{ x: Math.sin(turn), y: -Math.cos(turn) }, { x: Math.cos(turn), y: Math.sin(turn) }];
+  const { widthMm: w, depthMm: d } = p.size;
+  /** How much room it takes up along a direction. */
+  const extent = (v: Point) => (p.size.round ? w : w * Math.abs(dot(across, v)) + d * Math.abs(dot(back, v)));
+  let best: (Standing & { cost: number }) | undefined;
+  for (const wall of walls) {
+    if (only ? wall.key !== only : wall.room !== room) continue;
+    for (const edge of wall.edges) {
+      const { a, b } = edge;
+      const long = gap(a, b);
+      const l = { x: (b.x - a.x) / long, y: (b.y - a.y) / long };
+      const t = Math.min(long, Math.max(0, dot({ x: p.x - a.x, y: p.y - a.y }, l)));
+      const at = { x: a.x + t * l.x, y: a.y + t * l.y };
+      const awayMm = Math.max(0, gap(at, p) * plan.mmPerUnit - extent(edge.out) / 2);
+      const cost = awayMm + (dot(back, edge.out) > 0.7 ? 0 : HELD_MM);
+      if (!best || cost < best.cost - 1e-6) best = { wall, edge, u: dot(p, wall.along), widthMm: Math.round(extent(l)), awayMm: Math.round(awayMm), cost };
+    }
+  }
+  return best;
+}
+
+/** What stands in the plan's rooms. */
+function standingOn(plan: Outline & Pick<FloorPlan, "placed">, design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceTypes): PlanDevice[] {
+  const sides = areaWalls(design, lookup);
+  const stands = new Set([
+    ...design.racks.map((r) => r.id),
+    ...design.objects.filter((o) => standsOnFloor(o, o.productId ? lookup(o.productId) : undefined, objectSurface(design, o, lookup, sides))).map((o) => o.id),
+  ]);
+  return planDevices(plan, design, lookup, team).placed.filter((p) => stands.has(p.id));
+}
+
 export interface PlanElevations extends Elevations {
   walls: (WallElevation & { on?: PlanWall })[];
 }
@@ -156,9 +208,13 @@ export interface PlanElevations extends Elevations {
  * The room's elevations by its floor plan: every wall with a device on it, in
  * the order you go round, each with its own devices, doors and windows. A
  * device nobody has put along its side yet is shown on the longest wall there,
- * as not set. Without an outline to go by, they are the flowmap's four sides.
+ * as not set. What stands on the floor is on the wall nearest to it. Without an
+ * outline to go by, they are the flowmap's four sides.
+ *
+ * `held` keeps one thing that stands in the room on a wall while it is dragged
+ * there, also when it comes nearer to another.
  */
-export function planElevations(plan: FloorPlan, design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceTypes): PlanElevations {
+export function planElevations(plan: FloorPlan, design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceTypes, held?: { key: string; wall: string }): PlanElevations {
   const base = wallElevations(design, lookup, team);
   const all = planWalls(plan, design);
   if (!all.length) return base;
@@ -168,7 +224,35 @@ export function planElevations(plan: FloorPlan, design: RoomDesign, lookup: Prod
   const waiting = new Map<string, { o: DeviceObject; quantity: number }[]>();
   const unplaced: DeviceObject[] = [];
   const kept: WallElevation[] = [];
+  const standing = standingOn(plan, design, lookup, team);
+  for (const p of standing) {
+    const s = standingAt(plan, all, p, held?.key === p.key ? held.wall : undefined);
+    if (!s) continue;
+    const { id, unit } = unitOf(p.key);
+    const o = design.objects.find((x) => x.id === id);
+    const rack = design.racks.find((x) => x.id === id);
+    const hangs = !!rack && isWallRack(rack.productId ? lookup(rack.productId) : undefined);
+    const { heightMm: h } = p.size;
+    const d: ElevationDevice = {
+      id,
+      unit,
+      ref: p.ref,
+      name: p.name,
+      icon: p.icon,
+      quantity: 1,
+      xMm: Math.min(s.wall.lengthMm, Math.max(0, xOf(s.wall, s.u))),
+      xSet: true,
+      // A wall rack has no height of its own yet, so it is shown in a likely place.
+      heightMm: hangs ? Math.max(ASSUMED_RACK_MM, Math.round(h / 2)) : (o?.heightAffMm ?? Math.round(h / 2)),
+      height: hangs ? "none" : o?.heightAffMm !== undefined ? "set" : "floor",
+      size: { w: s.widthMm, h },
+      typicalSize: !!p.size.typicalFront || p.size.typical,
+      awayMm: s.awayMm,
+    };
+    on.set(s.wall.key, [...(on.get(s.wall.key) ?? []), d]);
+  }
   for (const o of design.objects) {
+    if (standsOnFloor(o, o.productId ? lookup(o.productId) : undefined, objectSurface(design, o, lookup, sides))) continue;
     const surface = objectSurface(design, o, lookup, sides);
     if (surface?.kind !== "wall") continue;
     const found = Array.from({ length: Math.min(o.bomQuantity, 1 + Math.max(o.moreUnits?.length ?? 0, ...[...spots.values()].filter((p) => p.id === o.id).map((p) => unitOf(p.key).unit - 1))) }, (_, i) => i + 1).flatMap((unit) => {
@@ -235,27 +319,50 @@ export function planElevations(plan: FloorPlan, design: RoomDesign, lookup: Prod
   return { walls: [...walls, ...kept], unplaced };
 }
 
+/** A distance on an elevation as one along its side, in the plan's units. */
+const alongSide = (wall: PlanWall, xMm: number) => startOf(wall) + (Math.min(wall.lengthMm, Math.max(0, xMm)) / wall.lengthMm) * (endOf(wall) - startOf(wall));
+/** Where that is on the drawing. In a gap or on a step, the nearest bit of wall holds it. */
+function onEdge(wall: PlanWall, u: number): { spot: Point; edge: PlanWall["edges"][number] } {
+  const off = (e: PlanWall["edges"][number]) => Math.max(0, e.from - u, u - e.to);
+  const edge = wall.edges.reduce((a, b) => (off(b) < off(a) ? b : a));
+  const [ua, ub] = [dot(edge.a, wall.along), dot(edge.b, wall.along)];
+  const t = Math.min(1, Math.max(0, (u - ua) / (ub - ua)));
+  return { spot: { x: edge.a.x + t * (edge.b.x - edge.a.x), y: edge.a.y + t * (edge.b.y - edge.a.y) }, edge };
+}
+
 /**
  * Put one unit of a device somewhere on a wall of the plan, or move it there:
  * on its elevation, and on the plan with it. Distances are the elevation's. A
  * measurement that isn't given stays, and one that is there but undefined is
  * cleared.
+ *
+ * What stands on the floor keeps its distance from the wall when it is moved
+ * along it, and goes against another one.
  */
 export function placeOnWall(now: Placing, wall: PlanWall, key: string, to: WallMove, lookup: ProductLookup, team?: TeamDeviceTypes): Placing {
   const { id, unit } = unitOf(key);
   const o = now.design.objects.find((x) => x.id === id);
+  const stands = standingOn(now.plan, now.design, lookup, team).find((p) => p.key === key);
+  if (stands) {
+    if (to.alongWallMm === undefined) return now;
+    const at = standingAt(now.plan, planWalls(now.plan, now.design), stands);
+    const u = alongSide(wall, to.alongWallMm);
+    // On the plan it is where it was put, not at a distance along a side.
+    const design = stands.side ? takeOffPlan(now, key).design : now.design;
+    if (at?.wall.key !== wall.key) {
+      const { spot, edge } = onEdge(wall, u);
+      return { design, plan: withSpot(now.plan, key, against(spot, edge, stands.size.depthMm, now.plan.mmPerUnit)) };
+    }
+    const { a, b } = at.edge;
+    const by = (u - at.u) / (dot(b, wall.along) - dot(a, wall.along));
+    return { design, plan: withSpot(now.plan, key, { x: stands.x + (b.x - a.x) * by, y: stands.y + (b.y - a.y) * by, angle: stands.angle }) };
+  }
   if (!o) return now;
   const high = "heightAffMm" in to ? { ...now, design: moveOnWall(now.design, key, { heightAffMm: to.heightAffMm }) } : now;
   if (!("alongWallMm" in to)) return high;
   if (to.alongWallMm === undefined) return takeOffPlan(high, key);
   const x = Math.min(wall.lengthMm, Math.max(0, to.alongWallMm));
-  const u = startOf(wall) + (x / wall.lengthMm) * (endOf(wall) - startOf(wall));
-  // In a gap or on a step, the nearest bit of wall holds it.
-  const off = (e: PlanWall["edges"][number]) => Math.max(0, e.from - u, u - e.to);
-  const edge = wall.edges.reduce((a, b) => (off(b) < off(a) ? b : a));
-  const [ua, ub] = [dot(edge.a, wall.along), dot(edge.b, wall.along)];
-  const t = Math.min(1, Math.max(0, (u - ua) / (ub - ua)));
-  const at = { x: edge.a.x + t * (edge.b.x - edge.a.x), y: edge.a.y + t * (edge.b.y - edge.a.y) };
+  const { spot: at, edge } = onEdge(wall, alongSide(wall, x));
   const size = deviceSize(o.productId ? lookup(o.productId) : undefined, o.objectType, team);
   const plan = withSpot(high.plan, key, against(at, edge, size.depthMm, high.plan.mmPerUnit));
   const put = (design: RoomDesign, place: { wall?: WallSide; alongWallMm?: number }): RoomDesign => ({ ...design, objects: design.objects.map((d) => (d.id === id ? withUnitPlace(d, unit, place) : d)) });

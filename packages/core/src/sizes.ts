@@ -178,15 +178,19 @@ export function usualProductSize(product: Product, team?: TeamDeviceTypes): Part
   return Object.keys(size).length ? size : undefined;
 }
 
+/** A rack made to hang on a wall, rather than stand on the floor. */
+export function isWallRack(product: Product | undefined): boolean {
+  const type = product && deviceTypeOf(product);
+  return type?.id === "rack" && specValue(product!, type, { id: "mounting" }) === "Wall";
+}
+
 /** A rack's size. Its height follows from its units. */
 export function rackSize(rack: Pick<Rack, "sizeU">, product?: Product, team?: TeamDeviceTypes): DeviceSize {
-  const type = product && deviceTypeOf(product);
   const own = ownSize(product);
-  const onWall = type?.id === "rack" && specValue(product!, type, { id: "mounting" }) === "Wall";
   const usual = usualTypeSize("rack", team)!;
   return {
     widthMm: usual.widthMm!,
-    depthMm: onWall && !team?.rack?.size?.depthMm ? Math.round(18 * IN) : usual.depthMm!,
+    depthMm: isWallRack(product) && !team?.rack?.size?.depthMm ? Math.round(18 * IN) : usual.depthMm!,
     heightMm: Math.round(rack.sizeU * RACK_UNIT + RACK_FRAME),
     ...own,
     typical: !(own.widthMm && own.depthMm),
