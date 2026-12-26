@@ -290,6 +290,8 @@ export interface PackageContent {
   walls?: boolean;
   /** Close-ups come after the wall elevations (Aditya, 2026-12-26). The same goes for packages issued before. */
   closeUps?: boolean;
+  /** The room's floor plan in small on its elevations and close-ups (Aditya, 2026-12-26). The same goes for packages issued before. */
+  miniPlans?: boolean;
   /** Notes can be put on the sheets. The same goes for an earlier server, which would drop them. */
   notes?: boolean;
 }
@@ -353,6 +355,7 @@ export function packageContent(src: PackageSource): PackageContent {
     pages: true,
     walls: true,
     closeUps: true,
+    miniPlans: true,
     notes: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),

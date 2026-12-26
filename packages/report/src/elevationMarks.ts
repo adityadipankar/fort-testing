@@ -1,4 +1,4 @@
-import { closeUps, designLookup, planElevations, planOfPart, planWallOpenings, wallElevations, type CloseUp, type FloorPlan, type PackageContent, type PackagePart, type PlanElevations, type PlanWall, type RoomDesign } from "@signal/core";
+import { closeUps, designLookup, planDevices, planElevations, planOfPart, planWalls, planWallOpenings, wallElevations, type CloseUp, type FloorPlan, type PackageContent, type PackagePart, type PlanElevations, type PlanWall, type RoomDesign, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { esc } from "./svg";
 
@@ -11,8 +11,28 @@ import { esc } from "./svg";
 const P = palette.print;
 const MONO = fontFamily.mono.replace(/"/g, "'");
 
+/** The room's floor plan as its elevations show it in small: the walls the page is about, and where its items are, in the plan's units. */
+export interface MiniPlan {
+  plan: FloorPlan;
+  walls: readonly PlanWall[];
+  dots?: readonly { x: number; y: number }[];
+}
+/** What a sheet of one wall or one item draws, with the small plan beside it. */
+export type SheetWall = WallElevation & { mini?: MiniPlan };
+export type SheetCloseUp = CloseUp & { mini?: MiniPlan };
+
+/** Which way a wall is seen doesn't need a scale, so one can be picked out before the plan has it. */
+const allWalls = (plan: FloorPlan, design: RoomDesign) => planWalls({ ...plan, unscaled: undefined }, design);
+
 /** The walls a package draws for one of its flowmaps, a sheet each, and the wall devices nobody has put on one. `plan` stands in for the room's floor plan, to see what a change of it does. */
-export function packageElevations(design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes" | "walls"> & Partial<Pick<PackageContent, "doc">>, optionId?: string, plan = floorOf(content, optionId)?.plan, held?: { key: string; wall: string }): PlanElevations {
+export function packageElevations(design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes" | "walls" | "miniPlans"> & Partial<Pick<PackageContent, "doc">>, optionId?: string, plan = floorOf(content, optionId)?.plan, held?: { key: string; wall: string }): Omit<PlanElevations, "walls"> & { walls: (PlanElevations["walls"][number] & { mini?: MiniPlan })[] } {
+  const drawn = elevationsOf(design, content, plan, held);
+  if (!plan || !content.miniPlans) return drawn;
+  const all = allWalls(plan, design);
+  // Without walls of its own, the plan's side stands for the flowmap's.
+  return { ...drawn, walls: drawn.walls.map((w) => ({ ...w, mini: { plan, walls: w.on ? [w.on] : all.filter((x) => !x.room && x.side === w.side) } })) };
+}
+function elevationsOf(design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes" | "walls">, plan: FloorPlan | undefined, held?: { key: string; wall: string }): PlanElevations {
   const lookup = content.sizes ? designLookup(design) : () => undefined;
   if (plan && content.walls) return planElevations(plan, design, lookup, content.deviceTypes, held);
   const all = wallElevations(design, lookup, content.deviceTypes, { sizes: !!content.sizes });
@@ -24,7 +44,20 @@ export function packageElevations(design: RoomDesign, content: Pick<PackageConte
 export const packageWalls = (...args: Parameters<typeof packageElevations>) => packageElevations(...args).walls;
 
 /** The close-ups that follow a part's walls, a sheet each. */
-export const packageCloseUps = (design: RoomDesign, content: Pick<PackageContent, "closeUps" | "deviceTypes">, part: Pick<PackagePart, "closeUps">): CloseUp[] => (content.closeUps ? closeUps(design, designLookup(design), content.deviceTypes, part.closeUps) : []);
+export function packageCloseUps(design: RoomDesign, content: Pick<PackageContent, "sizes" | "walls" | "closeUps" | "miniPlans" | "deviceTypes" | "doc">, part: Pick<PackagePart, "closeUps" | "optionId">): SheetCloseUp[] {
+  if (!content.closeUps) return [];
+  const lookup = designLookup(design);
+  const list = closeUps(design, lookup, content.deviceTypes, part.closeUps);
+  const plan = content.miniPlans ? floorOf(content, part.optionId)?.plan : undefined;
+  if (!plan || !list.length) return list;
+  const { walls } = packageElevations(design, content, part.optionId, plan);
+  const spots = (["floor", "ceiling"] as const).flatMap((layer) => planDevices(plan, design, lookup, content.deviceTypes, layer).placed);
+  return list.map((c) => {
+    const has = new Set(c.items.map((i) => i.id));
+    const on = walls.filter((w) => w.devices.some((d) => has.has(d.id))).flatMap((w) => w.mini?.walls ?? []);
+    return { ...c, mini: { plan, walls: on, dots: spots.filter((p) => has.has(p.id)).map(({ x, y }) => ({ x, y })) } };
+  });
+}
 
 /** The room's floor plan in the package, and the part it is on. */
 export function floorOf({ doc }: Partial<Pick<PackageContent, "doc">>, optionId?: string) {

@@ -2,6 +2,8 @@ import { formatLength, formatSize, isImperial, type CloseUp, type LengthUnit } f
 import { fontFamily, palette } from "@signal/tokens";
 import type { DrawingPen } from "./dxf";
 import { sheetDrawingArea, type DrawingSheetInput, type SheetLegend } from "./export";
+import type { SheetCloseUp } from "./elevationMarks";
+import { besideMiniPlan, miniPlanSvg } from "./miniPlan";
 import { sheetScale } from "./scales";
 import { esc } from "./svg";
 
@@ -91,7 +93,17 @@ interface Frame {
   ceiling?: number;
 }
 
-function frameOf(c: CloseUp, unit: LengthUnit, area: { width: number; height: number }): Frame {
+/** Where it is drawn, clear of the small floor plan. */
+const frameOf = (c: SheetCloseUp, unit: LengthUnit, area: { width: number; height: number }): Frame =>
+  besideMiniPlan(
+    c.mini,
+    area,
+    (space) => frameIn(c, unit, space),
+    (f) => ({ left: f.front - LEFT, top: (f.ceiling ?? f.top) - TOP }),
+    (f, dx, dy) => ({ ...f, front: f.front + dx, side: f.side + dx, top: f.top + dy, ...(f.floor === undefined ? {} : { floor: f.floor + dy }), ...(f.ceiling === undefined ? {} : { ceiling: f.ceiling + dy }) }),
+  );
+
+function frameIn(c: CloseUp, unit: LengthUnit, area: { width: number; height: number }): Frame {
   const { widthMm, heightMm, depthMm } = c.size;
   const under = c.mount === "floor" ? 0 : c.centerMm === undefined ? undefined : Math.max(0, c.centerMm - heightMm / 2);
   const above = c.ceilingMm === undefined || c.centerMm === undefined ? undefined : Math.max(0, c.ceilingMm - c.centerMm - heightMm / 2);
@@ -119,7 +131,7 @@ function frameOf(c: CloseUp, unit: LengthUnit, area: { width: number; height: nu
   };
 }
 
-export function closeUpSvg(c: CloseUp, unit: LengthUnit, area: { width: number; height: number }): string {
+export function closeUpSvg(c: SheetCloseUp, unit: LengthUnit, area: { width: number; height: number }): string {
   const f = frameOf(c, unit, area);
   const n = (v: number) => String(Math.round(v * 100) / 100);
   const line = (ax: number, ay: number, bx: number, by: number, width = 0.15, stroke: string = P.grey, dash?: string) =>
@@ -133,7 +145,7 @@ export function closeUpSvg(c: CloseUp, unit: LengthUnit, area: { width: number; 
   const { front, side, top, w, h, d } = f;
   const bottom = top + h;
   const known = Object.values(c.known).every(Boolean);
-  const out: string[] = [];
+  const out: string[] = [miniPlanSvg(c.mini, area)];
 
   // What it goes on: the wall behind it, the ceiling over it, the floor under it.
   const end = side + d;
@@ -204,7 +216,7 @@ export function closeUpSvg(c: CloseUp, unit: LengthUnit, area: { width: number; 
 }
 
 /** The close-ups as sheets, one each. */
-export function closeUpSheets({ closeUps, unit, ...ctx }: Pick<DrawingSheetInput, "project" | "room" | "revision" | "date" | "locale" | "paper" | "revisions" | "status"> & { closeUps: readonly CloseUp[]; unit: LengthUnit }): DrawingSheetInput[] {
+export function closeUpSheets({ closeUps, unit, ...ctx }: Pick<DrawingSheetInput, "project" | "room" | "revision" | "date" | "locale" | "paper" | "revisions" | "status"> & { closeUps: readonly SheetCloseUp[]; unit: LengthUnit }): DrawingSheetInput[] {
   return closeUps.map((c) => {
     const legend = legendOf(c, unit);
     const area = sheetDrawingArea({ ...ctx, legend });

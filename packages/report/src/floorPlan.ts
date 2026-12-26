@@ -94,7 +94,7 @@ type Outlined = Pick<FloorPlan, "room"> & Partial<Pick<FloorPlan, "clean" | "mor
 export const drawsRoom = (plan: Outlined) => hasWalls(plan) && plan.traced !== false && (!!plan.traced || !plan.moreRooms?.length);
 
 /** Each room of a plan as a plan of its own. */
-const eachRoom = <T extends Shown>(plan: T): T[] => (plan.moreRooms?.length ? [{ ...plan, moreRooms: undefined }, ...plan.moreRooms.map((r) => ({ ...plan, moreRooms: undefined, room: r.room, walls: r.walls, openings: r.openings }))] : [plan]);
+export const eachRoom = <T extends Shown>(plan: T): T[] => (plan.moreRooms?.length ? [{ ...plan, moreRooms: undefined }, ...plan.moreRooms.map((r) => ({ ...plan, moreRooms: undefined, room: r.room, walls: r.walls, openings: r.openings }))] : [plan]);
 /** The one of a plan's rooms that a place is in, or whose wall is nearest. */
 export function roomUnder<T extends Shown>(plan: T, at: Pt): T {
   const rooms = eachRoom(plan);

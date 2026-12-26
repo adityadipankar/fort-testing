@@ -4,6 +4,8 @@ import { drawCloseUps } from "./closeUp";
 import { dimsSvg, wallDims } from "./dims";
 import { Dxf, type DrawingPen } from "./dxf";
 import { drawingSheetsHtml, sheetDrawingArea, type DrawingSheetInput, type SheetLegend } from "./export";
+import type { SheetWall } from "./elevationMarks";
+import { besideMiniPlan, miniPlanSvg } from "./miniPlan";
 import { sheetScale } from "./scales";
 import { esc } from "./svg";
 
@@ -85,8 +87,24 @@ const rowsAtMost = (wall: WallElevation) => new Set(wall.devices.filter((d) => d
 const rowsOnScreen = (wall: WallElevation, rows: number) => Math.max(rows, Math.min(3, wall.devices.length));
 const footOf = (rows: number) => 3 + (rows + 1) * ROW + 5;
 
-export function elevationFrame(wall: WallElevation, opts: ElevationOptions): ElevationFrame {
-  const top = Math.max(wall.heightMm, ...wall.devices.map((d) => d.heightMm + (d.size?.h ?? 0) / 2));
+/** Where a wall is drawn. On a sheet it keeps clear of the small floor plan. */
+export function elevationFrame(wall: SheetWall, opts: ElevationOptions): ElevationFrame {
+  if (!opts.toScale) return frameIn(wall, opts);
+  const top = topOf(wall);
+  return besideMiniPlan(
+    wall.mini,
+    opts,
+    (space) => frameIn(wall, { ...opts, ...space }),
+    (f) => ({ left: f.x - LEFT, top: f.floor - top * f.scale - TOP }),
+    (f, dx, dy) => ({ ...f, x: f.x + dx, floor: f.floor + dy, width: opts.width, height: opts.height }),
+  );
+}
+
+/** The ceiling, or whatever sticks out above it. */
+const topOf = (wall: WallElevation) => Math.max(wall.heightMm, ...wall.devices.map((d) => d.heightMm + (d.size?.h ?? 0) / 2));
+
+function frameIn(wall: WallElevation, opts: ElevationOptions): ElevationFrame {
+  const top = topOf(wall);
   const fit = (rows: number) => Math.min((opts.width - LEFT - RIGHT) / wall.lengthMm, (opts.height - TOP - footOf(rows)) / top);
   const used = spans(wall, opts.unit, fit(rowsAtMost(wall))).rows;
   const rows = opts.toScale ? used : rowsOnScreen(wall, used);
@@ -108,7 +126,7 @@ export function elevationFrame(wall: WallElevation, opts: ElevationOptions): Ele
 
 /** How tall a drawing `width` wide has to be for its wall, up to `max`. */
 export function elevationHeight(wall: WallElevation, width: number, max: number): number {
-  const top = Math.max(wall.heightMm, ...wall.devices.map((d) => d.heightMm + (d.size?.h ?? 0) / 2));
+  const top = topOf(wall);
   return Math.min(max, Math.ceil(TOP + (top * (width - LEFT - RIGHT)) / wall.lengthMm + footOf(rowsOnScreen(wall, rowsAtMost(wall)))));
 }
 
@@ -198,7 +216,7 @@ export function openingHeights(o: ElevationOpening, ceilingMm: number): { fromMm
   return { fromMm: o.kind === "window" ? Math.min(SILL_MM, top - 300) : 0, toMm: top };
 }
 
-export function elevationSvg(wall: WallElevation, opts: ElevationOptions): string {
+export function elevationSvg(wall: SheetWall, opts: ElevationOptions): string {
   const f = opts.frame ?? elevationFrame(wall, opts);
   const { list } = spans(wall, opts.unit, f.scale);
   const n = (v: number) => String(Math.round(v * 100) / 100);
@@ -217,6 +235,7 @@ export function elevationSvg(wall: WallElevation, opts: ElevationOptions): strin
     text("el-num", (a + b) / 2, y - 0.8, s);
 
   const out: string[] = [];
+  if (opts.toScale) out.push(miniPlanSvg(wall.mini, opts));
   // The wall. Its floor is always real; an edge nobody has measured is dashed.
   out.push(`<rect class="el-wall" x="${n(x0)}" y="${n(top)}" width="${n(x1 - x0)}" height="${n(f.floor - top)}" fill="${P.white}"/>`);
   const guess = "1.6 1.2";
@@ -321,7 +340,7 @@ function legendOf(wall: WallElevation, unit: LengthUnit): SheetLegend {
 }
 
 export interface ElevationSheetsInput extends Pick<DrawingSheetInput, "project" | "room" | "revision" | "date" | "locale" | "paper" | "revisions" | "status"> {
-  walls: WallElevation[];
+  walls: SheetWall[];
   unit: LengthUnit;
   /** The flowmap's name. */
   name: string;
@@ -334,7 +353,7 @@ export function elevationSheetsHtml(input: ElevationSheetsInput): string {
 }
 
 /** What a wall's sheet says under the drawing, and the space that leaves for it. */
-export function elevationLayout(wall: WallElevation, unit: LengthUnit, ctx: Pick<DrawingSheetInput, "paper" | "revisions">) {
+export function elevationLayout(wall: SheetWall, unit: LengthUnit, ctx: Pick<DrawingSheetInput, "paper" | "revisions">) {
   const legend = legendOf(wall, unit);
   return { legend, opts: { ...sheetDrawingArea({ ...ctx, legend }), unit, toScale: true } satisfies ElevationOptions };
 }
