@@ -375,6 +375,10 @@ function tables(cols: { label: string; width: number }[], rows: string[][], ctx:
 // ---------------------------------------------------------------------------
 
 const INDEX_ROW_MM = 6;
+/** The title block's height, as on every sheet. */
+const TITLE_MM = 19;
+/** Light behind the room on the cover, so that its glass stands out. */
+const COVER_BACK = `linear-gradient(180deg, ${palette.neutral[225]} 0%, ${palette.neutral[150]} 55%, ${palette.neutral[0]} 100%)`;
 /** The list beside the 3D view: the room under the name of each drawing, in a fifth of the cover (Aditya, 2026-12-26). */
 const SLIM_ROW_MM = 10;
 /** On small paper the names still need this much. */
@@ -457,6 +461,8 @@ const css = `
 .cover-sheet dd { margin: 0; overflow-wrap: anywhere; }
 .cover-sheet .lists { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
 .cover-sheet.wide { grid-template-columns: minmax(0, 1fr) max(20%, ${SLIM_MIN_MM}mm); grid-template-rows: 100%; column-gap: ${print.space[8]}mm; }
+/* Behind the glass case, down to the title block (Aditya, 2026-12-26). Solid colors, which print as they are. */
+.frame:has(.cover-sheet.lit) { background: ${COVER_BACK} no-repeat 0 0 / 100% calc(100% - ${TITLE_MM}mm); }
 .cover-sheet.wide .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: ${print.space[13]}mm; margin: auto 0 0; }
 .cover-sheet.wide .view-note + .foot { margin-top: 0; }
 .cover-sheet.wide .foot > div { min-width: 0; }
@@ -466,7 +472,7 @@ const css = `
 .index th, .index td, .issues th, .issues td { height: ${INDEX_ROW_MM}mm; padding: 0 ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .index tr:first-child th, .issues tr:first-child th { border-bottom-color: ${P.ink}; }
 .index a { display: block; margin: 0 -${PAD_MM}mm; padding: 0 ${PAD_MM}mm; line-height: ${INDEX_ROW_MM}mm; overflow: hidden; text-overflow: ellipsis; color: inherit; text-decoration: none; }
-@media screen { .index tr[data-to] { cursor: pointer; } .index tr[data-to]:hover, .index tr[data-to]:focus-within { background: ${palette.neutral[100]}; } }
+@media screen { .index tr[data-to] { cursor: pointer; } .index tr[data-to]:hover, .index tr[data-to]:focus-within { background: ${palette.neutral[100]}; } .lit .index tr[data-to]:hover, .lit .index tr[data-to]:focus-within { background: color-mix(in srgb, ${P.ink} 6%, transparent); } }
 .index th:first-child { width: 14%; }
 .index th:nth-child(2) { width: 52%; }
 .index.slim td { height: auto; vertical-align: top; }
@@ -564,7 +570,7 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   let cover: string;
   if (wide) {
     const view = coverViewSvg(content, { width: area.width - Math.max(area.width / 5, SLIM_MIN_MM) - print.space[8], height: area.height - versionsMm });
-    cover = `<div class="cover-sheet wide"><div class="about">${logo}${view ? `<div class="view">${view}</div><p class="view-note">${COVER_VIEW_NOTE}</p>` : ""}<div class="foot"><div>${heading}</div>${facts}</div>${saved}</div><div class="lists">${slimIndex(listed)}</div></div>`;
+    cover = `<div class="cover-sheet wide${view ? " lit" : ""}"><div class="about">${logo}${view ? `<div class="view">${view}</div><p class="view-note">${COVER_VIEW_NOTE}</p>` : ""}<div class="foot"><div>${heading}</div>${facts}</div>${saved}</div><div class="lists">${slimIndex(listed)}</div></div>`;
   } else cover = `<div class="cover-sheet"><div class="about">${logo}${heading}${facts}</div><div class="lists">${indexTable(listed)}${saved}</div></div>`;
   const coverSheets = Array.from({ length: covers }, (_, i): PackageSheet => {
     const { number, title } = all[i]!;

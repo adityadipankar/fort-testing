@@ -87,6 +87,8 @@ describe("the 3D view on the cover", () => {
     const parts = c.doc.parts.map((p) => (p.kind === "view" && p.optionId === "b" ? { ...p, corner: 3 } : p));
     expect(cover(withDoc(c, { parts, coverView: "b" }))).toBe(cover(turned(c, 3)));
     expect(cover(withDoc(c, { coverView: null }))).toBeUndefined();
+    // The light behind it goes with it.
+    expect([c, withDoc(c, { coverView: null })].map((x) => pages(x)[0]!.html.includes("cover-sheet wide lit"))).toEqual([true, false]);
     // A room that has gone gives way to the first.
     expect(cover(withDoc(c, { coverView: "gone" }))).toBe(cover(c));
   });
