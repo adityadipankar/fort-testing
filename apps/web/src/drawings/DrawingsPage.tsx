@@ -28,8 +28,8 @@ import { deleteDrawings } from "./actions";
 import { cleansUp, PlanBar, TRACE_TOOLS, traceButtons, type BarTool, type TraceTool } from "./PlanBar";
 import { cleanedUp, insideOf } from "./planClean";
 import { PlanEditor, type PlanTool } from "./PlanEditor";
-import { PlanLanding } from "./PlanLanding";
-import { FloorPlanSteps, type PlanSource, type PlanStep } from "./FloorPlanSteps";
+import { PlanLanding, type Landed } from "./PlanLanding";
+import { FloorPlanSteps, isCad, type PlanSource, type PlanStep } from "./FloorPlanSteps";
 import { IssueDialog } from "./IssueDialog";
 import { FloorDevices } from "./FloorDevices";
 import { OnSheet } from "./OnSheet";
@@ -692,7 +692,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     // The sheet shows through until the tool has read the page, so the drawing's handles go now rather than a moment later; closing selects it again.
     setSel(null);
   };
-  /** An architect's PDF is worked on with tools, right on its sheet. A CAD drawing or a picture still goes step by step. */
+  /** A plan is worked on with tools, right on its sheet. One added in steps, before that or in the place of another, is still changed that way. */
   const workOn = (part: PackagePart, tool: PlanTool = "select") => (part.plan?.page ? editPlan(part, undefined, tool) : editPlan(part));
   /** Put a plan as it is now in the package, with the devices where they belong on it. */
   const putPlan = (made: FloorPlan, blob?: Blob) => {
@@ -729,13 +729,15 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     if (id) showPlan(id);
   };
   /** A page just dropped is on its sheet; the tools for it are at hand. A picture is cropped to the room right away instead (Aditya, 2026-12-25). */
-  const planLanded = (plan: FloorPlan, blob: Blob, picture: boolean) => {
+  const planLanded = (plan: FloorPlan, { blob, whole, picture, note }: Landed) => {
+    if (plan.full && whole) ownLink(plan.full, whole);
     const id = putPlan(plan, blob);
     if (!id || !planning) return;
     showPlan(id);
     // What says it is loading stays until the picture is on the sheet, so the empty page never shows again in between.
     if (picture) setCropNext(id);
-    else setPlanning({ ...planning, partId: id, source: { plan, link: URL.createObjectURL(blob) }, tool: "select" });
+    else setPlanning({ ...planning, partId: id, source: { plan, link: URL.createObjectURL(blob), full: whole && URL.createObjectURL(whole) }, tool: "select" });
+    if (note) toast(note);
   };
   /** A picture that just landed, to open in crop mode once its sheet is drawn. */
   const [cropNext, setCropNext] = useState<string | null>(null);
@@ -1011,7 +1013,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   onReplace={() => void addPlan({ optionId: planning.optionId, name: planning.roomName }, planning.partId)}
                   onClose={() => (setPlanning(null), planning.partId && (setSel({ kind: "block", id: planning.partId }), cropper.hold(planning.partId)))}
                 />
-              ) : "file" in planning.source && !planning.source.old && (isPdf(planning.source.file) || isPicture(planning.source.file)) ? (
+              ) : "file" in planning.source && !planning.source.old && (isPdf(planning.source.file) || isCad(planning.source.file.name) || isPicture(planning.source.file)) ? (
                 <PlanLanding packageId={packageId} roomName={planning.roomName} file={planning.source.file} panel={panel} onClose={() => setPlanning(null)} onLanded={planLanded} />
               ) : (
                 <FloorPlanSteps packageId={packageId} roomName={planning.roomName} unit={doc.unit} source={planning.source} start={planning.start} replacing={!!planningOld} noun={nounOf(planningPart)} panel={panel} onClose={() => setPlanning(null)} onDone={planDone} />
@@ -1059,7 +1061,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                 {selected.plan && (
                   <p className="faint">
                     From {selected.plan.name || "a file"}
-                    {selected.plan.page ? `, page ${selected.plan.page}` : ""}.{selected.plan.picture ? " Kept as a picture." : ""}
+                    {selected.plan.page && !isCad(selected.plan.name) ? `, page ${selected.plan.page}` : ""}.{selected.plan.picture ? " Kept as a picture." : ""}
                     {selected.plan.room.length ? "" : " The room isn't outlined yet."}
                   </p>
                 )}
@@ -1097,7 +1099,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     rooms={rooms}
                     tracing={tracing === selected.id}
                     onLock={(locked) => lockPlan(selected.id, locked)}
-                    onEdit={(step) => editPlan(selected, step)}
+                    onEdit={(step) => (selected.plan?.page ? workOn(selected) : editPlan(selected, step))}
                     onLengths={(lengths) => changePlan(selected.id, { lengths: lengths ? undefined : false })}
                     onSpace={(change) => changePlan(selected.id, change)}
                     onClean={(clean) => cleanPlan(selected.id, clean)}

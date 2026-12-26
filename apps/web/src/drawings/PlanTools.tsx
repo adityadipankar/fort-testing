@@ -93,7 +93,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
     );
   const clean = isClean(plan);
   // The room traced from a picture hides it; the picture can be shown again under the room, on the sheet and in the PDF alike (Aditya, 2026-12-25).
-  const traced = hasWalls(plan) && !plan.moreRooms?.length && !!plan.page && (clean || !isCad(plan.name));
+  const traced = hasWalls(plan) && !plan.moreRooms?.length && !!plan.page;
   const source = traced && (
     <label className="check-label">
       <input type="checkbox" role="switch" checked={!clean} title="The picture the room was traced from, under it. It shows in the PDF too" onChange={(e) => onClean(!e.target.checked)} /> Show source image
@@ -177,7 +177,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       <AngleField id={part} value={plan.angle ?? 0} title="How far it is turned, clockwise" back="Back to how it was drawn" onTurn={(deg) => mover.turnTo(part, deg)} />
       {/* Crop, Trace and Scale are in the toolbar above the drawing (Aditya, 2026-12-25). */}
       <div className="btn-row">
-        {!tools && !clean && !plan.picture && (
+        {(!tools || isCad(plan.name)) && !clean && !plan.picture && (
           <button className="btn" title={isCad(plan.name) ? "Switch layers on or off, or hide what this sheet doesn't need" : "Hide what this sheet doesn't need"} onClick={() => onEdit("lines")}>
             <Icon name="select" size="sm" /> {isCad(plan.name) ? "Layers" : "Clean up"}
           </button>

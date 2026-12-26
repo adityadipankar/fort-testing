@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { areaOf, doorsInWalls, formatLength, inOutline, isOpen, isJagged, keepWalls, LENGTH_UNITS, lengthFieldValue, openingsOnWalls, parseLength, sameOutline, typedUnit, windingOf, type FloorPlan, type LengthUnit, type TipId, type PlanOpening, type Point } from "@signal/core";
+import { areaOf, doorsInWalls, formatLength, inOutline, isOpen, isJagged, keepWalls, LENGTH_UNITS, lengthFieldValue, openingsOnWalls, parseLength, roomsTogether, sameOutline, typedUnit, windingOf, type FloorPlan, type LengthUnit, type TipId, type PlanOpening, type Point } from "@signal/core";
 import { isClean, outerCorners, planInPlace, planLanded, planToPaper, wallThick, type planSheet } from "@signal/report";
 import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
@@ -12,7 +12,8 @@ import { LengthField, type PlanWalls } from "./OpeningTools";
 import { findAllRooms, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, readRoom, uploadPackagePlan, type PlanPage, type RoomSeen } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
-import { closedShapes, goneFrom, quarterCircles, readPlanShapes } from "./planShapes";
+import { isCad } from "./FloorPlanSteps";
+import { butWalls, closedShapes, goneFrom, quarterCircles, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
 import { INSIDE_MM } from "./OnSheet";
 import { distance, Stage, Waiting, type StageStep } from "./PlanStage";
 import { TraceBar, type Marking } from "./TraceBar";
@@ -136,14 +137,27 @@ export function PlanEditor({
   };
   const storeNow = useRef(store);
   storeNow.current = store;
-  const lines = usePlanLines(tool === "select", (svg, gone) => {
+  const cad = isCad(plan.name) && !plan.picture;
+  const lines = usePlanLines(tool === "select", (all, gone) => {
     const l = lines.lines;
     if (!l || !page) return;
+    const svg = cad ? thinFor(all, now.current.crop, l) : all;
     latest.current = svg;
+    // Another layer may be the one with the walls.
+    if (cad && choosing && !offered?.length) setOffered(null);
     void linesPage(svg, l.width, page.height).then((p) => live.current && latest.current === svg && setPage(p));
     clearTimeout(waiting.current?.timer);
-    waiting.current = { svg, whole: !gone.size, timer: window.setTimeout(() => void storeNow.current().catch(() => undefined), STORE_MS) };
+    waiting.current = { svg, whole: !gone.size && !cad, timer: window.setTimeout(() => void storeNow.current().catch(() => undefined), STORE_MS) };
   });
+  /** A CAD drawing's lines get thinner the less of it is shown, or a room's would be as thick as a building's. */
+  const thin = () => {
+    const l = lines.lines;
+    if (!cad || !l) return;
+    clearTimeout(waiting.current?.timer);
+    const svg = (latest.current = thinFor(writePlanShapes(l, lines.gone), now.current.crop, l));
+    waiting.current = { svg, whole: false, timer: 0 };
+    void linesPage(svg, l.width, page?.height ?? l.height).then((p) => live.current && latest.current === svg && setPage(p));
+  };
   const { start: startLines } = lines;
   /** Its lines were read, or it has none: before that, there is no telling its doors. */
   const [read, setRead] = useState(false);
@@ -174,6 +188,17 @@ export function PlanEditor({
   /** Choosing among them, on the whole page: from the start, and again when asked for. */
   const [choosing, setChoosing] = useState(rooms || !source.plan.room.length);
   const shapes = lines.lines;
+  /** The rooms among what is closed on the page. A CAD drawing's walls are often loose lines, so there its thick walls are gone by as well (Aditya, 2026-12-26): those on its layers of walls, when it has them. */
+  const roomsOn = async (on: PlanPage, all: PlanShapes) => {
+    const found = await findRooms(on, now.current.mmPerUnit, closedShapes(cad ? { ...all, shapes: all.shapes.filter((_, i) => !lines.gone.has(i)) } : all));
+    if (!cad) return found;
+    const whole = { x: 0, y: 0, width: on.width, height: on.height };
+    const wallsOn = async (p: PlanPage) => (await findAllRooms(p, whole, now.current.mmPerUnit)).filter((r) => !isJagged(r));
+    const but = butWalls(all, lines.gone);
+    const walls = but && (await linesPage(writePlanShapes(all, but), on.width, on.height));
+    const walled = walls ? await wallsOn(walls).finally(() => URL.revokeObjectURL(walls.url)) : [];
+    return roomsTogether(found, walled.length || found.length > 1 ? walled : await wallsOn(on));
+  };
   // A picture is cropped to its room first, then traced: its rooms are not offered on landing (Aditya, 2026-12-25).
   useEffect(() => {
     if (!choosing || offered || !page || !shapes) return;
@@ -181,7 +206,7 @@ export function PlanEditor({
     // Let the page be drawn first.
     const timer = setTimeout(
       () =>
-        void findRooms(page, now.current.mmPerUnit, closedShapes(shapes)).then(
+        void roomsOn(page, shapes).then(
           (all) => {
             if (!on) return;
             setOffered(all);
@@ -212,6 +237,7 @@ export function PlanEditor({
     // Everything else on the page is hidden, up to the back of the walls. The slider for what is around the room brings it back.
     const next: FloorPlan = { ...now.current, ...picks, crop: cropToRooms({ ...now.current, ...picks }), cropShape: undefined, clean: undefined, fade: 100, sheet: undefined };
     save(planLanded(next, sheetOf(next), unit));
+    thin();
     // Trace starts from the outline that was picked.
     newOutline();
     setOpen(false);
@@ -227,7 +253,7 @@ export function PlanEditor({
   // ── Crop ────────────────────────────────────────────────────────────────
   const [crop, setCrop] = useState<Crop | null>(null);
   const keepCrop = () => {
-    if (crop) save({ crop, cropShape: undefined, sheet: undefined });
+    if (crop) (save({ crop, cropShape: undefined, sheet: undefined }), thin(), void storeNow.current().catch(() => undefined));
     setCrop(null);
   };
 
