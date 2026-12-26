@@ -705,7 +705,8 @@ export function PlanEditor({
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as Element).closest?.("input, select, [role='dialog']")) return;
+      // A check box or a slider that was just used takes no typing, so Esc is still for the room (Aditya, 2026-12-26).
+      if ((e.target as Element).closest?.("input:not([type=checkbox], [type=range]), select, [role='dialog']")) return;
       const key = e.key.toLowerCase();
       if (cleaning) {
         if (key === "escape") onClose();
