@@ -41,10 +41,10 @@ export interface Box {
 export const minus = (a: Pt, b: Pt): Pt => ({ x: a.x - b.x, y: a.y - b.y });
 export const dot = (a: Pt, b: Pt) => a.x * b.x + a.y * b.y;
 /** How much something on the ground faces whoever looks: they are far off to the right and the front. */
-const faces = (v: Pt) => v.x + v.y;
+export const faces = (v: Pt) => v.x + v.y;
 const [ACROSS, DOWN] = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)];
 /** A place in the room, `z` off the floor, as the drawing has it. All in millimetres of the room. */
-const seen = (p: Pt, z = 0): Pt => ({ x: (p.x - p.y) * ACROSS, y: (p.x + p.y) * DOWN - z });
+export const seen = (p: Pt, z = 0): Pt => ({ x: (p.x - p.y) * ACROSS, y: (p.x + p.y) * DOWN - z });
 export const boxOf = (pts: readonly Pt[]): Box => {
   const [x, y] = [Math.min(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y))];
   return { x, y, w: Math.max(...pts.map((p) => p.x)) - x, h: Math.max(...pts.map((p) => p.y)) - y };
@@ -148,12 +148,12 @@ function nearer(a: Block, b: Block): number {
   return middle(a) - middle(b);
 }
 
-const outlineOf = (b: Block) => b.base.flatMap((p) => [seen(p, b.from), seen(p, b.to)]);
+export const outlineOf = (b: Block) => b.base.flatMap((p) => [seen(p, b.from), seen(p, b.to)]);
 
 /** From the furthest to the nearest, so that each is drawn over what it hides. */
-export function byDepth<T extends Block>(blocks: readonly T[], outline: (b: Block) => Pt[] = outlineOf, order: (a: Block, b: Block) => number = nearer): T[] {
-  const boxes = blocks.map((b) => boxOf(outline(b)));
-  const behind = blocks.map((a, i) => blocks.flatMap((b, k) => (k !== i && overlap(boxes[i]!, boxes[k]!) > 0 && order(a, b) > 0 ? [k] : [])));
+export function byDepth<T extends Block>(blocks: readonly T[]): T[] {
+  const boxes = blocks.map((b) => boxOf(outlineOf(b)));
+  const behind = blocks.map((a, i) => blocks.flatMap((b, k) => (k !== i && overlap(boxes[i]!, boxes[k]!) > 0 && nearer(a, b) > 0 ? [k] : [])));
   const [out, done] = [[] as T[], new Set<number>()];
   const visit = (i: number, on: ReadonlySet<number>) => {
     if (done.has(i) || on.has(i)) return;

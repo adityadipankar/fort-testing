@@ -1,14 +1,14 @@
 import type { PackageContent } from "@signal/core";
 import { palette } from "@signal/tokens";
 import { isIn } from "./floorPlan";
-import { bestCorner, boxOf, byDepth, canView, dot, minus, roomViewInput, sceneOf, type Block, type Pt, type RoomDevice, type RoomViewInput, type RoomWall, type ViewCorner } from "./roomView";
+import { bestCorner, boxOf, byDepth, canView, dot, faces, minus, outlineOf, roomViewInput, sceneOf, seen, type Block, type Pt, type RoomDevice, type RoomViewInput, type RoomWall, type ViewCorner } from "./roomView";
 import { esc } from "./svg";
 
 /*
- * The room on the cover of a drawing package, as it could look once it is built
- * (Aditya, 2026-12-26): in perspective from above one of its corners, with
- * painted walls, a wood floor, daylight, and devices that look like what they
- * are. The 3D view on its own sheet stays a technical drawing.
+ * The room on the cover of a drawing package, as a model in a glass case
+ * (Aditya, 2026-12-26): at the angle of the 3D view on its own sheet, with
+ * walls that are single sheets of clear glass, a wood floor, soft shadows, and
+ * devices that look like what they are. The other stays a technical drawing.
  *
  * It is drawn from the floor plan like every other sheet. Everything is a flat
  * shape, with no filters or see-through gradients, so it prints sharp.
@@ -16,6 +16,7 @@ import { esc } from "./svg";
 
 const N = palette.neutral;
 const W = palette.warning;
+const I = palette.info;
 const WHITE = palette.print.white;
 
 /** Under the picture, as the devices are no one's in particular (Aditya, 2026-12-26). */
@@ -24,8 +25,9 @@ export const COVER_VIEW_NOTE = "Illustrative. Devices are not shown as the exact
 /** Boards on the floor, wider in a hall so that they don't turn into a gray. */
 const BOARD = { wide: 190, long: 1900, most: 46 };
 const TABLE = { margins: [420, 300, 180, 60], top: 40, leg: 60, inset: 90 };
-const SKIRTING = 90;
 const FLUSH = 25;
+/** What the case stands on: how far past the glass, and how thick. */
+const PLINTH = { past: 130, thick: 150, shadow: 380 };
 
 interface Face {
   /** A place on it, from its top left as someone in front of it sees it, in shares of its width and height. */
@@ -37,7 +39,7 @@ interface Face {
 interface Table extends Block {
   table: true;
 }
-type Thing = RoomDevice | Table;
+type Thing = RoomDevice | Table | RoomWall;
 
 const n = (v: number) => String(Math.round(v * 100) / 100);
 const middleOf = (pts: readonly Pt[]): Pt => pts.reduce((s, p) => ({ x: s.x + p.x / pts.length, y: s.y + p.y / pts.length }), { x: 0, y: 0 });
@@ -49,53 +51,28 @@ const scatter = (i: number) => {
   return x - Math.floor(x);
 };
 
+/** An outline with every side moved out by so much. */
+function grown(pts: readonly Pt[], by: number): Pt[] {
+  const turns = pts.reduce((s, p, i) => s + p.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * p.y, 0);
+  const outOf = (a: Pt, b: Pt): Pt => {
+    const e = minus(b, a);
+    const long = (Math.hypot(e.x, e.y) || 1) * Math.sign(turns);
+    return { x: e.y / long, y: -e.x / long };
+  };
+  return pts.map((p, i) => {
+    const [u, v] = [outOf(pts[(i + pts.length - 1) % pts.length]!, p), outOf(p, pts[(i + 1) % pts.length]!)];
+    // A sharp corner doesn't run off to a point.
+    const k = by / Math.max(0.4, 1 + dot(u, v));
+    return { x: p.x + (u.x + v.x) * k, y: p.y + (u.y + v.y) * k };
+  });
+}
+
 /** The room as a picture as wide as `space`, and as high as it needs to be up to that. */
 export function realRoomSvg(input: RoomViewInput, space: { width: number; height: number }, corner?: number): string {
   const scene = sceneOf(input, (corner as ViewCorner | undefined) ?? bestCorner(input));
   const { ceilingMm } = input;
   const { floors } = scene;
   const ground = boxOf(floors.flat());
-
-  // ── Where it is seen from ───────────────────────────────────────────────
-  // Out past the near corner and well above the walls, a little more along the short way of the room.
-  const span = Math.hypot(ground.w, ground.h);
-  const target = { x: ground.x + ground.w / 2, y: ground.y + ground.h / 2, z: ceilingMm * 0.35 };
-  const around = (Math.PI / 180) * (45 + 11 * Math.max(-1, Math.min(1, (2 * (ground.w - ground.h)) / (ground.w + ground.h))));
-  const pitch = (Math.PI / 180) * 33;
-  const far = span * 1.25 + ceilingMm;
-  const eye = { x: target.x + Math.cos(around) * Math.cos(pitch) * far, y: target.y + Math.sin(around) * Math.cos(pitch) * far, z: target.z + Math.sin(pitch) * far };
-  /** A place in the room, `z` off the floor, as the eye has it. */
-  const seen = (p: Pt, z = 0): Pt => {
-    const [x, y, h] = [p.x - eye.x, p.y - eye.y, z - eye.z];
-    const ahead = -(x * Math.cos(around) + y * Math.sin(around));
-    const depth = ahead * Math.cos(pitch) - h * Math.sin(pitch);
-    const up = ahead * Math.sin(pitch) + h * Math.cos(pitch);
-    return { x: ((x * Math.sin(around) - y * Math.cos(around)) * far) / depth, y: (-up * far) / depth };
-  };
-  /** Whether a side at `p` that faces `out` can be seen. */
-  const facesEye = (p: Pt, out: Pt) => dot(minus(eye, p), out) > 0;
-  const outlineOf = (b: Block) => b.base.flatMap((p) => [seen(p, b.from), seen(p, b.to)]);
-  /** Which of two blocks is nearer: more than 0 for `a`. */
-  const nearer = (a: Block, b: Block): number => {
-    const slack = 5;
-    if (a.from >= b.to - slack) return eye.z > a.from ? 1 : -1;
-    if (b.from >= a.to - slack) return eye.z > b.from ? -1 : 1;
-    // With one on either side of a line, the nearer one is on the eye's.
-    const parted = (p: Block, q: Block): number => {
-      const mid = middleOf(p.base);
-      for (const [i, c] of p.base.entries()) {
-        const e = minus(p.base[(i + 1) % p.base.length]!, c);
-        const long = Math.hypot(e.x, e.y);
-        if (long < 1e-6) continue;
-        const side = { x: e.y / long, y: -e.x / long };
-        const out = dot(side, minus(c, mid)) < 0 ? { x: -side.x, y: -side.y } : side;
-        if (q.base.every((k) => dot(minus(k, c), out) >= -slack)) return facesEye(c, out) ? -1 : 1;
-      }
-      return 0;
-    };
-    const away = (p: Block) => Math.hypot(middleOf(p.base).x - eye.x, middleOf(p.base).y - eye.y);
-    return parted(a, b) || -parted(b, a) || away(b) - away(a);
-  };
 
   // ── What stands ─────────────────────────────────────────────────────────
   const inward = (w: RoomWall): Pt => {
@@ -105,30 +82,19 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
     const side = { x: -e.y / long, y: e.x / long };
     return dot(side, v) < 0 ? { x: -side.x, y: -side.y } : side;
   };
-  /** Whether a wall would stand in front of a floor: where a look past it, at any height, ends on one. */
-  const hides = (w: RoomWall) => {
-    const out = inward(w);
-    const spots = [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].map((t) => ({ x: w.outA.x + (w.outB.x - w.outA.x) * t, y: w.outA.y + (w.outB.y - w.outA.y) * t }));
-    const steps = Array.from({ length: 12 }, (_, i) => ((ceilingMm - 100) * (i + 1)) / 12);
-    return (
-      spots.filter((p) =>
-        steps.some((z) => {
-          const t = z / (eye.z - z);
-          const end = { x: p.x + (p.x - eye.x) * t - out.x * 50, y: p.y + (p.y - eye.y) * t - out.y * 50 };
-          return floors.some((f) => isIn(end, f));
-        }),
-      ).length >= 2
-    );
-  };
-  const up = new Set(scene.walls.filter((w) => facesEye(w.a, inward(w)) && !hides(w)));
-  const walls = byDepth([...up], outlineOf, nearer);
-  const cut = scene.walls.filter((w) => !up.has(w));
   // Of what is set into the ceiling, only the part below it shows.
   const devices = scene.devices.map((d) => (d.height.on === "ceiling" && (d.d.icon === "speaker" || d.d.icon === "wifi") && d.to >= ceilingMm - 5 ? { ...d, from: Math.max(d.from, d.to - FLUSH) } : d));
-  const things = byDepth<Thing>([...devices, ...tableOf(devices, floors)], outlineOf, nearer);
+  const things = [...devices, ...tableOf(devices, floors)];
+  // Glass hides nothing, but the light on it falls over what is behind.
+  const standing = byDepth<Thing>([...scene.walls, ...things]);
+  const isNear = (w: RoomWall) => faces(inward(w)) < 0;
 
   // ── On paper ────────────────────────────────────────────────────────────
-  const all = boxOf([...walls, ...things].flatMap(outlineOf).concat(scene.walls.flatMap((w) => w.base.map((p) => seen(p))), floors.flat().map((p) => seen(p))));
+  const plinth = floors.map((f) => grown(f, PLINTH.past));
+  const all = boxOf([...scene.walls, ...things].flatMap(outlineOf).concat(plinth.flat().flatMap((p) => {
+    const c = seen(p, -PLINTH.thick);
+    return [{ x: c.x - PLINTH.shadow, y: c.y }, { x: c.x + PLINTH.shadow, y: c.y + PLINTH.shadow }];
+  })));
   const edge = 0.5;
   const height = Math.min(space.height, ((space.width - 2 * edge) * all.h) / Math.max(1, all.w) + 2 * edge);
   const scale = Math.min((space.width - 2 * edge) / Math.max(1, all.w), (height - 2 * edge) / Math.max(1, all.h));
@@ -159,10 +125,11 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
     for (let s = -scatter(row) * length, i = 0; s < run; s += length, i++) out.push(edged(board(Math.max(0, s), Math.min(run, s + length), row), [W[100], W[150], W[150]][Math.floor(scatter(row * 57 + i) * 3)]!, W[200], 0.1));
     return out.join("");
   }).join("");
+  const far = scene.walls.filter((w) => !isNear(w));
   // The sun is on one side only: that with the most glass.
   const glassOf = (w: RoomWall) => w.holes.filter((h) => h.kind === "window").reduce((s, h) => s + Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y), 0);
-  const sunny = walls.reduce<RoomWall | undefined>((best, w) => (glassOf(w) > (best ? glassOf(best) : 0) ? w : best), undefined);
-  const sun = (sunny ? walls.filter((w) => dot(inward(w), inward(sunny)) > 0.9) : []).flatMap((w) => {
+  const sunny = far.reduce<RoomWall | undefined>((best, w) => (glassOf(w) > (best ? glassOf(best) : 0) ? w : best), undefined);
+  const sun = (sunny ? far.filter((w) => dot(inward(w), inward(sunny)) > 0.9) : []).flatMap((w) => {
     const into = inward(w);
     const fall = (p: Pt, z: number): Pt => ({ x: p.x + into.x * z * 1.15 - into.y * z * 0.35, y: p.y + into.y * z * 1.15 + into.x * z * 0.35 });
     return w.holes.filter((h) => h.kind === "window").flatMap((h) => panes(h.a, h.b).map(([p, q]) => shape(flat([fall(p, h.from + 60), fall(q, h.from + 60), fall(q, h.to - 60), fall(p, h.to - 60)]), WHITE, 0.45)));
@@ -182,66 +149,68 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
       return shape(flat(pts), N[900], +strength.toFixed(3));
     });
   };
-  // Where the walls meet the floor.
-  const corners = walls.flatMap((w) => {
-    const into = inward(w);
-    return [340, 200, 90].map((d) => shape(flat([w.a, w.b, { x: w.b.x + into.x * d, y: w.b.y + into.y * d }, { x: w.a.x + into.x * d, y: w.a.y + into.y * d }]), N[900], 0.035));
-  });
-  const floor = `<clipPath id="${id}"><path d="${outline}"/></clipPath><g clip-path="url(#${id})">${boards}${sun.join("")}${corners.join("")}${things
+  const floor = `<clipPath id="${id}"><path d="${outline}"/></clipPath><g clip-path="url(#${id})">${boards}${sun.join("")}${things
     .filter((t) => t.to > 1 && !("d" in t && t.height.on === "table"))
     .flatMap(shadow)
     .join("")}</g>`;
-  // The walls left out show where they stand, open at the doors.
-  const footings = cut
-    .map((w) => shape(flat(w.base), N[300]) + w.holes.filter((h) => !h.from).map((h) => shape(flat([h.a, h.b, h.outB, h.outA]), W[150])).join(""))
-    .join("");
-
-  // ── The walls ───────────────────────────────────────────────────────────
-  const wallsSvg = walls.map((w) => {
-    const into = inward(w);
-    // One way is in the light and the other isn't.
-    const lit = Math.abs(into.y) > Math.abs(into.x);
-    const [paint, reveal] = lit ? [N[75], N[200]] : [N[200], N[100]];
-    const line = N[400];
-    const openings = w.holes.map((h) => {
-      const jamb = facesEye(h.a, minus(h.b, h.a)) ? upright(h.a, h.outA, h.from, h.to) : upright(h.b, h.outB, h.from, h.to);
-      const sill = shape(flat([h.a, h.b, h.outB, h.outA], h.from), h.from ? WHITE : W[200]);
-      const [ga, gb] = [between(h.a, h.outA, 0.6), between(h.b, h.outB, 0.6)];
-      let fill = "";
-      if (h.kind === "window")
-        fill =
-          shape(upright(ga, gb, h.from, h.to), WHITE) +
-          panes(ga, gb)
-            .map(([p, q]) => {
-              const f = faceOf(p, q, h.from + 60, h.to - 60);
-              return edged(ring([f.at(0, 0), f.at(1, 0), f.at(1, 1), f.at(0, 1)]), palette.info[100], N[300]) + shape(ring([f.at(0.12, 0), f.at(0.42, 0), f.at(0.12, 1), f.at(0, 1), f.at(0, 0.4)]), WHITE, 0.5);
-            })
-            .join("");
-      if (h.kind === "door") {
-        const across = Math.hypot(gb.x - ga.x, gb.y - ga.y);
-        const leaves = across > 1200 ? 2 : 1;
-        fill = Array.from({ length: leaves }, (_, i) => {
-          const f = faceOf(between(ga, gb, i / leaves), between(ga, gb, (i + 1) / leaves), h.from, h.to);
-          const u = leaves === 2 && !i ? 0.9 : 0.1;
-          const hold = 0.02;
-          return edged(ring([f.at(0, 0), f.at(1, 0), f.at(1, 1), f.at(0, 1)]), W[250], W[400]) + shape(ring([f.at(u - hold, 0.47), f.at(u + hold, 0.47), f.at(u + hold, 0.56), f.at(u - hold, 0.56)]), N[700]);
-        }).join("");
-      }
-      return sill + fill + shape(jamb, reveal);
-    });
-    const joined = (p: Pt) => walls.some((o) => o !== w && [o.a, o.b].some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 5));
-    const caps = [
-      ...(!joined(w.a) && facesEye(w.a, minus(w.a, w.b)) ? [upright(w.a, w.outA, 0, w.to)] : []),
-      ...(!joined(w.b) && facesEye(w.b, minus(w.b, w.a)) ? [upright(w.b, w.outB, 0, w.to)] : []),
-    ].map((d) => edged(d, N[250], line));
-    const inside = upright(w.a, w.b, 0, w.to) + w.holes.map((h) => upright(h.a, h.b, h.from, h.to)).join("");
-    // The skirting stops at doors.
-    const along = (p: Pt) => dot(minus(p, w.a), minus(w.b, w.a)) / (dot(minus(w.b, w.a), minus(w.b, w.a)) || 1);
-    const stops = w.holes.filter((h) => !h.from).map((h) => [along(h.a), along(h.b)].sort((a, b) => a - b) as [number, number]).sort((a, b) => a[0] - b[0]);
-    const skirting = [...stops, [1, 1] as [number, number]].map(([from], i) => [i ? stops[i - 1]![1] : 0, from] as const).filter(([s, t]) => t - s > 1e-3).map(([s, t]) => edged(upright(between(w.a, w.b, s), between(w.a, w.b, t), 0, SKIRTING), WHITE, N[250], 0.1));
-    const trims = w.holes.filter((h) => h.kind !== "gap").map((h) => `<path d="${h.from ? upright(h.a, h.b, h.from, h.to) : `M${[on(h.a, 0), on(h.a, h.to), on(h.b, h.to), on(h.b, 0)].join("L")}`}" fill="none" stroke="${WHITE}" stroke-width="${n(Math.max(0.3, 60 * scale))}"/>`);
-    return `<g class="cv-wall">${openings.join("")}${caps.join("")}<path d="${inside}" fill="${paint}" fill-rule="evenodd" stroke="${line}" stroke-width="0.1" stroke-linejoin="round"/>${skirting.join("")}${trims.join("")}${edged(flat(w.base, w.to), N[350], line)}</g>`;
+  // ── What the case stands on ─────────────────────────────────────────────
+  const foot = plinth.map((f) => flat(f, -PLINTH.thick)).join("");
+  // Round at its corners, and fading out in many small steps.
+  const under = Array.from({ length: 12 }, (_, i) => `<path d="${foot}" fill="${N[900]}" stroke="${N[900]}" stroke-width="${n(2 * PLINTH.shadow * scale * (1 - i / 12) ** 1.4)}" stroke-linejoin="round" opacity="0.016"/>`);
+  const rim = plinth.map((f) => {
+    const turns = Math.sign(f.reduce((s, p, i) => s + p.x * f[(i + 1) % f.length]!.y - f[(i + 1) % f.length]!.x * p.y, 0));
+    return f
+      .map((p, i) => {
+        const q = f[(i + 1) % f.length]!;
+        const out = { x: (q.y - p.y) * turns, y: (p.x - q.x) * turns };
+        return faces(out) > 0 ? edged(upright(p, q, -PLINTH.thick, 0), out.y > out.x ? N[200] : N[300], N[350]) : "";
+      })
+      .join("");
   });
+  const base = under.join("") + rim.join("") + plinth.map((f) => edged(flat(f), N[75], N[250])).join("");
+
+  // ── The glass ───────────────────────────────────────────────────────────
+  const drawWall = (w: RoomWall): string => {
+    const near = isNear(w);
+    const into = inward(w);
+    const lit = Math.abs(into.y) > Math.abs(into.x);
+    const stroke = (d: string, color: string, width: number) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const sheet = upright(w.a, w.b, 0, w.to) + w.holes.map((h) => upright(h.a, h.b, h.from, h.to)).join("");
+    const openings = w.holes.map((h) => {
+      const frame = h.from ? upright(h.a, h.b, h.from, h.to) : `M${[on(h.a), on(h.a, h.to), on(h.b, h.to), on(h.b)].join("L")}`;
+      if (h.kind === "gap") return stroke(frame, I[300], 0.2);
+      const across = Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y);
+      const leaves = across > 1200 ? 2 : 1;
+      const fill =
+        h.kind === "window"
+          ? panes(h.a, h.b).map(([p, q]) => {
+              const f = faceOf(p, q, h.from + 60, h.to - 60);
+              const all = ring([f.at(0, 0), f.at(1, 0), f.at(1, 1), f.at(0, 1)]);
+              return shape(all, I[200], near ? 0.2 : 0.55) + shape(ring([f.at(0.12, 0), f.at(0.42, 0), f.at(0.12, 1), f.at(0, 1), f.at(0, 0.4)]), WHITE, near ? 0.25 : 0.5) + stroke(all, N[350], 0.1);
+            })
+          : Array.from({ length: leaves }, (_, i) => {
+              const f = faceOf(between(h.a, h.b, i / leaves), between(h.a, h.b, (i + 1) / leaves), h.from, h.to);
+              const u = leaves === 2 && !i ? 0.9 : 0.1;
+              const all = ring([f.at(0, 0), f.at(1, 0), f.at(1, 1), f.at(0, 1)]);
+              return shape(all, W[250], near ? 0.3 : 1) + stroke(all, W[400], 0.12) + shape(ring([f.at(u - 0.02, 0.47), f.at(u + 0.02, 0.47), f.at(u + 0.02, 0.56), f.at(u - 0.02, 0.56)]), N[700], near ? 0.6 : 1);
+            });
+      const trim = Math.max(0.3, (near ? 40 : 60) * scale);
+      return fill.join("") + stroke(frame, N[350], +n(trim + 0.2)) + stroke(frame, WHITE, +n(trim));
+    });
+    // Light running down the glass, in a broad streak and a fine one.
+    const f = faceOf(w.a, w.b, 0, w.to);
+    const lean = (0.55 * f.h) / f.w;
+    const streak = (u: number, mm: number) => {
+      const s = mm / f.w;
+      return u + lean + s < 0.98 ? shape(ring([f.at(u + lean, 0), f.at(u + lean + s, 0), f.at(u + s, 1), f.at(u, 1)]), WHITE, near ? 0.16 : 0.5) : "";
+    };
+    const start = 0.08 + 0.12 * scatter(Math.round(f.w));
+    const step = 3600 / f.w;
+    const shine = Array.from({ length: Math.min(4, Math.ceil(1 / step)) }, (_, i) => streak(start + i * step, 520) + streak(start + i * step + 680 / f.w, 130)).join("");
+    // The polished edges: a cool line with the light in the middle of it.
+    const edges = `M${[on(w.a), on(w.a, w.to), on(w.b, w.to), on(w.b)].join("L")}`;
+    return `<g class="cv-wall${near ? " near" : ""}"><path d="${sheet}" fill="${lit ? I[100] : I[200]}" fill-opacity="${near ? 0.12 : 0.5}" fill-rule="evenodd"/>${shine}${openings.join("")}${stroke(`M${on(w.a)}L${on(w.b)}`, I[300], 0.15)}${stroke(edges, I[400], 0.5)}${stroke(edges, WHITE, 0.2)}</g>`;
+  };
 
   // ── The devices ─────────────────────────────────────────────────────────
   /** The sides of a block that can be seen, by the index of the corner they start at. */
@@ -252,7 +221,7 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
       const e = minus(q, p);
       const side = { x: e.y, y: -e.x };
       const out = dot(side, minus(p, mid)) < 0 ? { x: -side.x, y: -side.y } : side;
-      return facesEye(p, out) ? [{ i, p, q, lit: Math.abs(out.y) > Math.abs(out.x) }] : [];
+      return faces(out) > 1e-6 ? [{ i, p, q, lit: Math.abs(out.y) > Math.abs(out.x) }] : [];
     });
   const drum = (d: RoomDevice, body: string, top: string, line: string) =>
     edged(ring(hullOf(d.base.flatMap((p) => [seen(p, d.from), seen(p, d.to)])).map(place)), body, line) + edged(flat(d.base, d.to), top, line);
@@ -338,14 +307,12 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
         const r = TABLE.leg / 2;
         return { base: [{ x: at.x - r, y: at.y - r }, { x: at.x + r, y: at.y - r }, { x: at.x + r, y: at.y + r }, { x: at.x - r, y: at.y + r }], from: 0, to: t.to - TABLE.top };
       }),
-      outlineOf,
-      nearer,
     );
     return `<g class="cv-table">${legs.map((l) => box(l, BLACK)).join("")}${box({ ...t, from: t.to - TABLE.top }, WOOD)}</g>`;
   };
 
-  const drawn = things.map((t) => ("table" in t ? drawTable(t) : `<g class="cv-device" data-key="${esc(t.d.key)}">${draw(t)}</g>`));
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="cover-room" viewBox="0 0 ${n(space.width)} ${n(height)}">${footings}${floor}${wallsSvg.join("")}${drawn.join("")}</svg>`;
+  const drawn = standing.map((t) => ("holes" in t ? drawWall(t) : "table" in t ? drawTable(t) : `<g class="cv-device" data-key="${esc(t.d.key)}">${draw(t)}</g>`));
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="cover-room" viewBox="0 0 ${n(space.width)} ${n(height)}">${base}${floor}${drawn.join("")}</svg>`;
 }
 
 /** The outline around these places. */

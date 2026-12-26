@@ -91,10 +91,10 @@ describe("the 3D view on the cover", () => {
     expect(cover(withDoc(c, { coverView: "gone" }))).toBe(cover(c));
   });
 
-  it("shows two walls, and no bad numbers, from every corner", () => {
+  it("is a case of glass: every wall shows, two of them near, from every corner", () => {
     for (const corner of [0, 1, 2, 3]) {
       const svg = cover(turned(content(), corner))!;
-      expect(count(svg, /class="cv-wall"/g)).toBe(2);
+      expect([count(svg, /class="cv-wall"/g), count(svg, /class="cv-wall near"/g)]).toEqual([2, 2]);
       expect(svg).not.toMatch(/NaN|Infinity/);
     }
   });
