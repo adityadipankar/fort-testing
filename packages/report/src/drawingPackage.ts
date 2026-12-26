@@ -39,7 +39,8 @@ import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument,
 import { floorPlanSvg, isClean, planSheet } from "./floorPlan";
 import { flowSize, type FlowBundling } from "./flow";
 import { rackSvg } from "./rack";
-import { coverViewSvg, packageRoomView } from "./roomView";
+import { COVER_VIEW_NOTE, coverViewSvg } from "./coverView";
+import { packageRoomView } from "./roomView";
 import { formatDate, paginate } from "./report";
 import { esc } from "./svg";
 
@@ -453,7 +454,8 @@ const css = `
 .cover-sheet .logo img { display: block; max-width: 70%; height: 100%; object-fit: contain; object-position: left center; }
 .cover-sheet .logo span { font-size: ${print.type.title}pt; }
 .cover-sheet h1 { margin: auto 0 0; font-size: ${print.type.display}pt; line-height: ${print.line.title}; letter-spacing: ${print.tracking.display}; font-weight: ${fontWeight.regular}; overflow-wrap: anywhere; }
-.cover-sheet .view { flex: 1 1 0; min-height: 0; margin: ${print.space[8]}mm 0; }
+.cover-sheet .view { flex: 1 1 0; min-height: 0; margin: ${print.space[6]}mm 0 0; }
+.cover-sheet .view-note { margin: ${print.space[3]}mm 0 ${print.space[8]}mm; color: ${P.grey}; font-size: ${print.type.caption}pt; }
 .cover-sheet .view svg { display: block; width: 100%; height: 100%; }
 .cover-sheet .what { margin: ${print.space[5]}mm 0 0; font-size: ${print.type.subtitle}pt; color: ${P.grey}; }
 .cover-sheet dl { display: grid; grid-template-columns: max-content 1fr; gap: ${print.space[2]}mm ${print.space[8]}mm; margin: ${print.space[13]}mm 0 0; font-size: ${print.type.emphasis}pt; }
@@ -462,7 +464,7 @@ const css = `
 .cover-sheet .lists { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
 .cover-sheet.wide { grid-template-columns: minmax(0, 1fr) max(20%, ${SLIM_MIN_MM}mm); grid-template-rows: 100%; column-gap: ${print.space[8]}mm; }
 .cover-sheet.wide .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: ${print.space[13]}mm; margin: auto 0 0; }
-.cover-sheet.wide .view + .foot { margin-top: 0; }
+.cover-sheet.wide .view-note + .foot { margin-top: 0; }
 .cover-sheet.wide .foot > div { min-width: 0; }
 .cover-sheet.wide dl { flex: none; max-width: 50%; margin: 0; }
 .cover-sheet.wide .issues { margin: ${print.space[8]}mm 0 0; }
@@ -568,7 +570,7 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   let cover: string;
   if (wide) {
     const view = coverViewSvg(content, { width: area.width - Math.max(area.width / 5, SLIM_MIN_MM) - print.space[8], height: area.height - issuesMm });
-    cover = `<div class="cover-sheet wide"><div class="about">${logo}${view ? `<div class="view">${view}</div>` : ""}<div class="foot"><div>${heading}</div>${facts}</div>${issued}</div><div class="lists">${slimIndex(listed)}</div></div>`;
+    cover = `<div class="cover-sheet wide"><div class="about">${logo}${view ? `<div class="view">${view}</div><p class="view-note">${COVER_VIEW_NOTE}</p>` : ""}<div class="foot"><div>${heading}</div>${facts}</div>${issued}</div><div class="lists">${slimIndex(listed)}</div></div>`;
   } else cover = `<div class="cover-sheet"><div class="about">${logo}${heading}${facts}</div><div class="lists">${indexTable(listed)}${issued}</div></div>`;
   const coverSheets = Array.from({ length: covers }, (_, i): PackageSheet => {
     const { number, title } = all[i]!;

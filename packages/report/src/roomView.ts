@@ -28,36 +28,36 @@ const GUESS = "1.2 0.8";
 export type ViewCorner = 0 | 1 | 2 | 3;
 export const VIEW_CORNERS: readonly ViewCorner[] = [0, 1, 2, 3];
 
-interface Pt {
+export interface Pt {
   x: number;
   y: number;
 }
-interface Box {
+export interface Box {
   x: number;
   y: number;
   w: number;
   h: number;
 }
-const minus = (a: Pt, b: Pt): Pt => ({ x: a.x - b.x, y: a.y - b.y });
-const dot = (a: Pt, b: Pt) => a.x * b.x + a.y * b.y;
+export const minus = (a: Pt, b: Pt): Pt => ({ x: a.x - b.x, y: a.y - b.y });
+export const dot = (a: Pt, b: Pt) => a.x * b.x + a.y * b.y;
 /** How much something on the ground faces whoever looks: they are far off to the right and the front. */
 const faces = (v: Pt) => v.x + v.y;
 const [ACROSS, DOWN] = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)];
 /** A place in the room, `z` off the floor, as the drawing has it. All in millimetres of the room. */
 const seen = (p: Pt, z = 0): Pt => ({ x: (p.x - p.y) * ACROSS, y: (p.x + p.y) * DOWN - z });
-const boxOf = (pts: readonly Pt[]): Box => {
+export const boxOf = (pts: readonly Pt[]): Box => {
   const [x, y] = [Math.min(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y))];
   return { x, y, w: Math.max(...pts.map((p) => p.x)) - x, h: Math.max(...pts.map((p) => p.y)) - y };
 };
-const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+export const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /** Something upright: its outline on the floor, which has no dents, and how high it starts and ends. */
-interface Block {
+export interface Block {
   base: Pt[];
   from: number;
   to: number;
 }
-interface Wall extends Block {
+export interface RoomWall extends Block {
   /** Inside, from `a` to `b`, and the same outside. */
   a: Pt;
   b: Pt;
@@ -70,17 +70,17 @@ interface Wall extends Block {
   /** Openings, by their edges inside and outside. */
   holes: { kind: "door" | "window" | "gap"; a: Pt; b: Pt; outA: Pt; outB: Pt; from: number; to: number }[];
 }
-interface Device extends Block {
+export interface RoomDevice extends Block {
   d: PlanDevice;
   height: DeviceHeight;
   /** The way it faces. */
   front: Pt;
 }
-interface Scene {
+export interface Scene {
   floors: Pt[][];
-  walls: Wall[];
+  walls: RoomWall[];
   /** From the furthest to the nearest. */
-  devices: Device[];
+  devices: RoomDevice[];
 }
 
 /** What the view of a room is drawn from. */
@@ -151,9 +151,9 @@ function nearer(a: Block, b: Block): number {
 const outlineOf = (b: Block) => b.base.flatMap((p) => [seen(p, b.from), seen(p, b.to)]);
 
 /** From the furthest to the nearest, so that each is drawn over what it hides. */
-function byDepth<T extends Block>(blocks: readonly T[]): T[] {
-  const boxes = blocks.map((b) => boxOf(outlineOf(b)));
-  const behind = blocks.map((a, i) => blocks.flatMap((b, k) => (k !== i && overlap(boxes[i]!, boxes[k]!) > 0 && nearer(a, b) > 0 ? [k] : [])));
+export function byDepth<T extends Block>(blocks: readonly T[], outline: (b: Block) => Pt[] = outlineOf, order: (a: Block, b: Block) => number = nearer): T[] {
+  const boxes = blocks.map((b) => boxOf(outline(b)));
+  const behind = blocks.map((a, i) => blocks.flatMap((b, k) => (k !== i && overlap(boxes[i]!, boxes[k]!) > 0 && order(a, b) > 0 ? [k] : [])));
   const [out, done] = [[] as T[], new Set<number>()];
   const visit = (i: number, on: ReadonlySet<number>) => {
     if (done.has(i) || on.has(i)) return;
@@ -166,7 +166,8 @@ function byDepth<T extends Block>(blocks: readonly T[]): T[] {
 
 const ROUND = 24;
 
-function sceneOf({ plan, placed, heights, ceilingMm }: RoomViewInput, corner: ViewCorner): Scene {
+/** The room and its devices as blocks, turned so that whoever looks is far off to the right and the front. */
+export function sceneOf({ plan, placed, heights, ceilingMm }: RoomViewInput, corner: ViewCorner): Scene {
   const rooms = eachRoom(plan).filter((r) => r.room.length >= 3 && hasWalls(r));
   // Square to the room, however it lies on the page.
   const right = roomOf(rooms[0]!)!.ways[1].out;
@@ -183,7 +184,7 @@ function sceneOf({ plan, placed, heights, ceilingMm }: RoomViewInput, corner: Vi
     const n = r.room.length;
     const outer = outerCornersOf(r);
     const cuts = openingsOnWalls(r);
-    const own = r.room.map((_, i): Wall | null => {
+    const own = r.room.map((_, i): RoomWall | null => {
       const line = noWall(r, i) ? null : wallLine(r.room, i);
       const next = (i + 1) % n;
       if (!line) return null;
@@ -210,7 +211,7 @@ function sceneOf({ plan, placed, heights, ceilingMm }: RoomViewInput, corner: Vi
     return own.filter((w) => w !== null);
   });
 
-  const devices = placed.flatMap((d): Device[] => {
+  const devices = placed.flatMap((d): RoomDevice[] => {
     const height = heights.get(d.id);
     if (!height) return [];
     const c = at(d);
@@ -253,28 +254,23 @@ export function bestCorner(input: RoomViewInput): ViewCorner {
 
 export interface RoomViewLook {
   corner?: number;
-  /** Only the room and its devices, without tags and notes. */
-  plain?: boolean;
 }
 
-/** The view as a picture as large as `room`, in millimetres of paper. A plain one is only as high as it needs to be. */
-export function roomViewSvg(input: RoomViewInput, unit: PackageContent["doc"]["unit"], room: { width: number; height: number }, { corner, plain }: RoomViewLook = {}): string {
+/** The view as a picture as large as `space`, in millimetres of paper. */
+export function roomViewSvg(input: RoomViewInput, unit: PackageContent["doc"]["unit"], space: { width: number; height: number }, { corner }: RoomViewLook = {}): string {
   const { floors, walls, devices } = sceneOf(input, (corner as ViewCorner | undefined) ?? bestCorner(input));
   const all = boxOf([...walls, ...devices].flatMap(outlineOf).concat(floors.flat().map((p) => seen(p))));
-  const edge = plain ? 0.5 : EDGE;
-  const space = plain ? { width: room.width, height: Math.min(room.height, ((room.width - 2 * edge) * all.h) / Math.max(1, all.w) + 2 * edge) } : room;
+  const edge = EDGE;
   const usual = [...new Set(devices.filter((d) => d.height.usual).map((d) => d.d.ref))];
   const holes = new Set(walls.flatMap((w) => w.holes.map((h) => h.kind)));
   const guessed = [...(holes.has("door") || holes.has("gap") ? ["doors"] : []), ...(holes.has("window") ? ["windows"] : [])].join(" and ");
-  const notes = plain
-    ? []
-    : [
-        input.ceilingKnown ? `Ceiling ${formatLength(input.ceilingMm, unit)}.` : `The ceiling height isn't set, so it is drawn at a usual ${formatLength(input.ceilingMm, unit)}.`,
-        ...(guessed ? [`Heights of ${guessed} are the usual ones.`] : []),
-        ...(usual.length ? [`At a usual height, as none is set: ${usual.length > 8 ? `${usual.slice(0, 8).join(", ")} and ${usual.length - 8} more` : usual.join(", ")}.`] : []),
-        ...(devices.some((d) => d.d.size.typical || d.d.size.typicalFront) ? ["Dashed: the typical size for its type."] : []),
-        ...(input.left ? [`${input.left === 1 ? "1 device isn't" : `${input.left} devices aren't`} on the floor plan yet, so not shown here.`] : []),
-      ];
+  const notes = [
+    input.ceilingKnown ? `Ceiling ${formatLength(input.ceilingMm, unit)}.` : `The ceiling height isn't set, so it is drawn at a usual ${formatLength(input.ceilingMm, unit)}.`,
+    ...(guessed ? [`Heights of ${guessed} are the usual ones.`] : []),
+    ...(usual.length ? [`At a usual height, as none is set: ${usual.length > 8 ? `${usual.slice(0, 8).join(", ")} and ${usual.length - 8} more` : usual.join(", ")}.`] : []),
+    ...(devices.some((d) => d.d.size.typical || d.d.size.typicalFront) ? ["Dashed: the typical size for its type."] : []),
+    ...(input.left ? [`${input.left === 1 ? "1 device isn't" : `${input.left} devices aren't`} on the floor plan yet, so not shown here.`] : []),
+  ];
   const lines = wrap(notes, (space.width - 2 * edge) / (NOTE * 0.56));
   const foot = lines.length ? lines.length * NOTE_LINE + 4 : 0;
   // Tags around the drawing need some of the paper too.
@@ -291,7 +287,7 @@ export function roomViewSvg(input: RoomViewInput, unit: PackageContent["doc"]["u
   /** An upright face from one place to another. */
   const face = (a: Pt, b: Pt, from: number, to: number) => ring([on(a, from), on(b, from), on(b, to), on(a, to)]);
   const flat = (pts: readonly Pt[], z: number) => ring(pts.map((p) => on(p, z)));
-  const line = plain ? 0.15 : 0.25;
+  const line = 0.25;
 
   const ground = shape(floors.map((f) => flat(f, 0)).join(""), N[50], P.line, line) + walls.filter((w) => !w.solid).map((w) => shape(flat(w.base, 0), N[200])).join("");
 
@@ -335,7 +331,7 @@ export function roomViewSvg(input: RoomViewInput, unit: PackageContent["doc"]["u
     const dash = d.d.size.typical || d.d.size.typicalFront ? ` stroke-dasharray="${GUESS}"` : "";
     const edges = (path: string, fill: string) => shape(path, fill, G[900], line * 0.8, dash);
     const top = edges(flat(d.base, d.to), G[150]);
-    const title = plain ? "" : `<title>${esc(`${d.d.ref} ${d.d.name}`)}</title>`;
+    const title = `<title>${esc(`${d.d.ref} ${d.d.name}`)}</title>`;
     const tall = d.to - d.from > 1;
     let sides = "";
     if (tall && d.d.size.round) {
@@ -361,7 +357,7 @@ export function roomViewSvg(input: RoomViewInput, unit: PackageContent["doc"]["u
     return `<g class="rv-device" data-key="${esc(d.d.key)}">${title}${sides}${top}</g>`;
   });
 
-  const tags = plain ? "" : tagsSvg(devices.map((d) => ({ ref: d.d.ref, box: boxOf(d.base.flatMap((p) => [on(p, d.from), on(p, d.to)])) })), space, foot, n);
+  const tags = tagsSvg(devices.map((d) => ({ ref: d.d.ref, box: boxOf(d.base.flatMap((p) => [on(p, d.from), on(p, d.to)])) })), space, foot, n);
   const text = lines.map((s, i) => `<text class="rv-note" x="${edge}" y="${n(space.height - edge - (lines.length - 1 - i) * NOTE_LINE)}" font-size="${NOTE}" font-family="${SANS}" fill="${P.grey}">${esc(s)}</text>`).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" class="room-view" viewBox="0 0 ${n(space.width)} ${n(space.height)}">${ground}${solid.join("")}${drops.join("")}${blocks.join("")}${clear.join("")}${tags}${text}</svg>`;
 }
@@ -405,21 +401,8 @@ function wrap(sentences: readonly string[], most: number): string[] {
   return out;
 }
 
-/** The flowmaps whose rooms can be on the cover in 3D, in the order of their floor plans. */
-export const coverViewsOf = (content: PackageContent): string[] => content.doc.parts.flatMap((p) => (p.kind === "floor" && canView(p.plan) && content.flowmaps[p.optionId] ? [p.optionId] : []));
-
-/** The room on the cover, seen from the same corner as on its own sheet, or nothing. */
-export function coverViewSvg(content: PackageContent, room: { width: number; height: number }): string | null {
-  const { doc } = content;
-  if (!content.coverViews || doc.coverView === null) return null;
-  const can = coverViewsOf(content);
-  const optionId = can.find((o) => o === doc.coverView) ?? can[0];
-  if (!optionId) return null;
-  return packageRoomView(content, { optionId, corner: doc.parts.find((p) => p.kind === "view" && p.optionId === optionId)?.corner }, room, true);
-}
-
 /** The view a part of a package draws. */
-export const packageRoomView = (content: PackageContent, part: Pick<PackagePart, "optionId" | "corner">, space: { width: number; height: number }, plain = false): string | null => {
+export const packageRoomView = (content: PackageContent, part: Pick<PackagePart, "optionId" | "corner">, space: { width: number; height: number }): string | null => {
   const input = roomViewInput(content, part.optionId);
-  return input && roomViewSvg(input, content.doc.unit, space, { corner: part.corner, plain });
+  return input && roomViewSvg(input, content.doc.unit, space, { corner: part.corner });
 };
