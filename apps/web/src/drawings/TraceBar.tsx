@@ -7,9 +7,9 @@ import { OPENING_KINDS, type OpeningKind, type Openings } from "./useOpenings";
 /** What Trace marks: the room first, as the rest goes in its walls. */
 export type Marking = "room" | OpeningKind;
 const ADDS: { id: OpeningKind; icon: "window" | "door" | "wallGap"; label: string; title: string }[] = [
-  { id: "door", icon: "door", label: "Door", title: "Add a door (D)" },
-  { id: "window", icon: "window", label: "Window", title: "Add a window (W)" },
-  { id: "gap", icon: "wallGap", label: "Gap", title: "Add an opening with nothing in it (G)" },
+  { id: "door", icon: "door", label: "Door", title: "Door (D)" },
+  { id: "window", icon: "window", label: "Window", title: "Window (W)" },
+  { id: "gap", icon: "wallGap", label: "Gap", title: "Gap (G)" },
 ];
 
 /** A room that is outlined. */
@@ -117,14 +117,14 @@ export function TraceBar({
   if (now.starting)
     return (
       <Toolbar over label="Trace">
-        <ToolButton icon="tidy" text="Auto draw" disabled={busy} title="Let Rigg draw the room: its outline, walls, doors and windows" onClick={onAuto} />
-        <ToolButton icon="polygon" text="Hand draw" disabled={busy} title="Click each corner of the room yourself" onClick={onHand} />
+        <ToolButton icon="tidy" text="Auto draw" disabled={busy} title="Auto draw" onClick={onAuto} />
+        <ToolButton icon="polygon" text="Hand draw" disabled={busy} title="Hand draw" onClick={onHand} />
       </Toolbar>
     );
   return (
     <Toolbar over label="Trace" hint={traceHint(now) || undefined}>
       {part && back}
-      {part === "corner" && <ToolButton icon="trash" aria-label="Remove corner" title={canRemoveCorner ? (now.open ? "Remove corner (⌫)" : "Remove corner, and open the room there (⌫)") : "A wall needs two corners"} disabled={!canRemoveCorner} onClick={onRemoveCorner} />}
+      {part === "corner" && <ToolButton icon="trash" aria-label="Remove corner" title="Remove corner (⌫)" disabled={!canRemoveCorner} onClick={onRemoveCorner} />}
       {part === "opening" && picked && (
         <>
           <Select value={picked.opening.kind} aria-label="What this opening is" onChange={(e) => openings.become(e.target.value as OpeningKind)}>
@@ -135,8 +135,8 @@ export function TraceBar({
             ))}
           </Select>
           {!now.unscaled && <OpeningWidth openings={openings} unit={unit} />}
-          {door && <ToolButton icon="flipH" aria-label="Swap hinge" title="Swap hinge: put it at the other edge" onClick={() => openings.flip("flipX")} />}
-          {door && <ToolButton icon="flipV" aria-label={picked.opening.flipY ? "Open in" : "Open out"} title={`${picked.opening.flipY ? "Open in" : "Open out"}: to the other side of the wall`} onClick={() => openings.flip("flipY")} />}
+          {door && <ToolButton icon="flipH" aria-label="Swap hinge" title="Swap hinge" onClick={() => openings.flip("flipX")} />}
+          {door && <ToolButton icon="flipV" aria-label={picked.opening.flipY ? "Open in" : "Open out"} title={picked.opening.flipY ? "Open in" : "Open out"} onClick={() => openings.flip("flipY")} />}
           <ToolButton icon="trash" aria-label="Remove" title="Remove (⌫)" onClick={openings.remove} />
         </>
       )}
@@ -144,12 +144,12 @@ export function TraceBar({
         <>
           {/* Once Auto draw or Hand draw is picked, only Door, Window, Gap and Done, as icons with their names in the tooltips (Aditya, 2026-12-25); Undo steps back. */}
           {ADDS.map((m) => (
-            <ToolButton key={m.id} icon={m.icon} aria-label={m.label} on={marking === m.id} disabled={!ready || !!now.rooms} title={!ready || now.rooms ? `${m.label}: draw a wall first` : marking === m.id ? `${m.label}: back to the corners (Esc)` : m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
+            <ToolButton key={m.id} icon={m.icon} aria-label={m.label} on={marking === m.id} disabled={!ready || !!now.rooms} title={m.title} onClick={() => onMark(marking === m.id ? "room" : m.id)} />
           ))}
         </>
       )}
       <ToolSep />
-      <button type="button" className="btn primary dock-cta" disabled={busy || !ready} title={now.rooms ? (ready ? "Draw the picked rooms (Enter)" : "Pick a room first") : ready ? "Draw the clean room (Enter)" : "Draw a wall first"} onClick={onDone}>
+      <button type="button" className="btn primary dock-cta" disabled={busy || !ready} title="Done (Enter)" onClick={onDone}>
         Done
       </button>
     </Toolbar>

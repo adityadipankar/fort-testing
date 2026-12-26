@@ -5,6 +5,10 @@ import { Icon, type IconName } from "./Icon";
  * Every toolbar in the editors is made of these (Aditya, 2026-12-25): the ones
  * at the bottom of the sketch, the flowmap and the sheets, and the small ones
  * above what is selected.
+ *
+ * A button's `title` is its name in one or two words, with its key if it has
+ * one: "Select (V)" (Aditya, 2026-12-26). How a tool works is told once it is in
+ * hand, not on hovering.
  */
 
 interface ToolbarProps extends HTMLAttributes<HTMLDivElement> {

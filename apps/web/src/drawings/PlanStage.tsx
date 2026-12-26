@@ -663,7 +663,7 @@ export function Stage({
           <ToolGroup>
             <DotGridSwitch />
             {grid && (
-              <ToolButton on={prefs.snapGrid} title="Snap to grid" aria-label="Snap to grid" onClick={() => setPrefs({ snapGrid: !prefs.snapGrid })}>
+              <ToolButton on={prefs.snapGrid} title="Grid snap" aria-label="Snap to grid" onClick={() => setPrefs({ snapGrid: !prefs.snapGrid })}>
                 <Icon name="magnet" size="lg" />
               </ToolButton>
             )}
@@ -675,7 +675,7 @@ export function Stage({
         <ToolButton title="Zoom out" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}>
           <Icon name="zoomOut" size="lg" />
         </ToolButton>
-        <ToolButton title="Zoom to fit" aria-label="Zoom to fit" onClick={() => setView(fitted())}>
+        <ToolButton title="Fit" aria-label="Zoom to fit" onClick={() => setView(fitted())}>
           <Icon name="fit" size="lg" />
         </ToolButton>
         <ToolButton title="Zoom in" aria-label="Zoom in" onClick={() => zoom(1.5)}>

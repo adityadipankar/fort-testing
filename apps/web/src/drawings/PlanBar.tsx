@@ -44,26 +44,25 @@ export const cleansUp = (plan: { key: string; picture?: boolean; room: readonly 
 /** What a room can have done to it from there. A locked one only gets its scale. */
 export function barButtons({ open, unscaled, crops, cropped, cleans, messy, rooms, traces, autoTraces }: { open: boolean; unscaled: boolean; crops: boolean; /** Part of the page is chosen already, as a room or by a crop. */ cropped: boolean; /** It has lines of its own, with a room among them, that can be cleaned up. */ cleans: boolean; /** Whether anything is drawn inside the room, once that is known. */ messy?: boolean; /** It was picked from a drawing with more of them. */ rooms: boolean; /** A picture or a page that can be traced into a room, or whose trace can be changed (Aditya, 2026-12-25). */ traces?: "trace" | "editTrace"; /** It has rooms picked from a PDF or a DWG that Rigg can trace (Aditya, 2026-12-26). */ autoTraces?: boolean }): BarButton[] {
   return [
-    ...(open && crops ? [{ tool: "crop" as const, label: cropped ? "Recrop" : "Crop", title: "Choose what the sheet shows" }] : []),
-    // Only their names: what they do is told once one is pressed, by its tip (Aditya, 2026-12-26).
+    ...(open && crops ? [{ tool: "crop" as const, label: cropped ? "Recrop" : "Crop" }] : []),
     ...(open && autoTraces ? [{ tool: "autoTrace" as const, label: "Auto trace" }] : []),
     ...(open && traces === "trace" ? [{ tool: "trace" as const, label: "Trace" }] : []),
-    ...(open && traces === "editTrace" ? [{ tool: "editTrace" as const, label: "Edit trace", title: "Change the room's walls, doors and windows, with the picture shown underneath meanwhile" }] : []),
-    ...(unscaled ? [{ tool: "scale" as const, label: "Set scale", title: "Say how long something on it is" }] : open ? [{ tool: "scale" as const, label: "Scale", title: "Check or change the scale" }] : []),
-    ...(open && cleans ? [{ tool: "clean" as const, label: "Clean up", title: messy === false ? "Nothing is drawn inside the room" : "Select everything drawn inside the room, but its walls, doors and windows, to delete it", disabled: messy === false }] : []),
-    ...(open && rooms ? [{ tool: "rooms" as const, label: "View other rooms", title: "Go back to the whole plan and pick a different room" }] : []),
+    ...(open && traces === "editTrace" ? [{ tool: "editTrace" as const, label: "Edit trace" }] : []),
+    ...(unscaled ? [{ tool: "scale" as const, label: "Set scale" }] : open ? [{ tool: "scale" as const, label: "Scale" }] : []),
+    ...(open && cleans ? [{ tool: "clean" as const, label: "Clean up", disabled: messy === false }] : []),
+    ...(open && rooms ? [{ tool: "rooms" as const, label: "View other rooms", title: "Other rooms" }] : []),
   ];
 }
 
 /** The trace tools, with the one in hand on, and Done (Aditya, 2026-12-25). Several rooms traced together keep their corners, so they have no Wall or Auto draw. */
 export function traceButtons(on: TraceTool | null, several = false): BarButton[] {
   const all: BarButton[] = [
-    { tool: "wall", label: "Wall", title: "Wall (W): click the wall's corners on the picture; the first one again closes the room, Esc leaves it open", on: on === "wall" },
-    { tool: "door", label: "Door", title: "Door: click where it starts on a wall, then where it ends", on: on === "door" },
-    { tool: "window", label: "Window", title: "Window: click where it starts on a wall, then where it ends", on: on === "window" },
-    { tool: "gap", label: "Gap", title: "Gap: an opening with nothing in it, from one click on a wall to the next", on: on === "gap" },
-    { tool: "auto", label: "Auto draw", title: "Auto draw: click the picture, and Rigg draws the room, its walls, doors and windows for you to adjust", on: on === "auto" },
-    { tool: "done", label: "Done", title: "Done (Enter): keeps the room and hides the picture. You can show it again from the right pane" },
+    { tool: "wall", label: "Wall", title: "Wall (W)", on: on === "wall" },
+    { tool: "door", label: "Door", on: on === "door" },
+    { tool: "window", label: "Window", on: on === "window" },
+    { tool: "gap", label: "Gap", on: on === "gap" },
+    { tool: "auto", label: "Auto draw", on: on === "auto" },
+    { tool: "done", label: "Done", title: "Done (Enter)" },
   ];
   return several ? all.filter((b) => b.tool !== "wall" && b.tool !== "auto") : all;
 }
@@ -128,7 +127,7 @@ export function PlanBar({ at, tip, onTool, onScroll, onTipClose }: { at: PlanBar
           // A plain row of icons over the room, none of them first among the rest; the name comes up on hovering (Aditya, 2026-12-25). Crop keeps its one labeled button, and so does Done.
           <span key={b.tool} className="contents">
             {b.tool === "done" && <ToolSep />}
-            <ToolButton data-tool={b.tool} icon={ICONS[b.tool]} text={cropping || b.tool === "done" ? b.label : undefined} aria-label={b.label} title={!b.title ? b.label : cropping || b.tool === "done" ? b.title : `${b.label}. ${b.title}`} className={b.main ? "main" : undefined} disabled={b.disabled} on={b.on} onClick={() => onTool(b.tool)} />
+            <ToolButton data-tool={b.tool} icon={ICONS[b.tool]} text={cropping || b.tool === "done" ? b.label : undefined} aria-label={b.label} title={b.title ?? b.label} className={b.main ? "main" : undefined} disabled={b.disabled} on={b.on} onClick={() => onTool(b.tool)} />
           </span>
         ))}
         {tip && onTipClose && <TraceTip key={tip} id={tip} onClose={onTipClose} />}

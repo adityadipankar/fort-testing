@@ -52,7 +52,7 @@ describe("the toolbar above a room", () => {
     const clean = (messy?: boolean) => barButtons({ open: true, unscaled: false, crops: true, cropped: true, cleans: true, messy, rooms: false }).find((b) => b.tool === "clean");
     expect(clean()).toMatchObject({ label: "Clean up", disabled: false });
     expect(clean(true)!.disabled).toBe(false);
-    expect(clean(false)).toMatchObject({ disabled: true, title: "Nothing is drawn inside the room" });
+    expect(clean(false)).toMatchObject({ disabled: true });
     expect(barButtons({ open: true, unscaled: false, crops: true, cropped: false, cleans: false, rooms: false }).some((b) => b.tool === "clean")).toBe(false);
     expect(cleansUp({ key: "plans/a.svg", room: [1, 2, 3] })).toBe(true);
     expect(cleansUp({ key: "plans/a.png", room: [1, 2, 3] })).toBe(false);

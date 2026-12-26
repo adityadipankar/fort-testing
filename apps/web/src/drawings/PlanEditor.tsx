@@ -25,9 +25,9 @@ import { useSteps } from "./useSteps";
 
 export type PlanTool = "select" | "crop" | "trace" | "scale";
 const TOOLS: { id: PlanTool; icon: "select" | "crop" | "pen" | "ruler"; label: string; title: string; key: string }[] = [
-  { id: "select", icon: "select", label: "Select", title: "Select (V): pick a room, or lines to delete", key: "v" },
-  { id: "crop", icon: "crop", label: "Crop", title: "Crop (C): keep a part of the page", key: "c" },
-  { id: "scale", icon: "ruler", label: "Scale", title: "Scale (S): give the length of something on the plan", key: "s" },
+  { id: "select", icon: "select", label: "Select", title: "Select (V)", key: "v" },
+  { id: "crop", icon: "crop", label: "Crop", title: "Crop (C)", key: "c" },
+  { id: "scale", icon: "ruler", label: "Scale", title: "Scale (S)", key: "s" },
 ];
 /** How long the outline holds still before its walls are measured. */
 const STILL_MS = 150;
@@ -1050,10 +1050,10 @@ export function PlanEditor({
             <Toolbar label="Add rooms" className="fp-editing">
               <span className="fp-editing-name ellipsis">Select rooms to add</span>
               <div className="btn-row">
-                <button type="button" className="btn dock-cta" disabled={busy} title={rooms ? "Go back to the room as it was" : "Keep the whole drawing on the sheet"} onClick={() => void cancelRooms()}>
+                <button type="button" className="btn dock-cta" disabled={busy} title="Cancel" onClick={() => void cancelRooms()}>
                   Cancel
                 </button>
-                <button type="button" className="btn primary dock-cta" disabled={busy || !picked.length} title="Add the rooms you picked (Enter)" onClick={() => void useRooms()}>
+                <button type="button" className="btn primary dock-cta" disabled={busy || !picked.length} title="Done (Enter)" onClick={() => void useRooms()}>
                   Done
                 </button>
               </div>
@@ -1062,10 +1062,10 @@ export function PlanEditor({
             <Toolbar label="Clean up" className="fp-editing">
               <span className="fp-editing-name ellipsis">Clean up selected objects?</span>
               <div className="btn-row">
-                <button type="button" className="btn dock-cta" disabled={busy} title="Leave the drawing as it was (Esc)" onClick={onClose}>
+                <button type="button" className="btn dock-cta" disabled={busy} title="Cancel (Esc)" onClick={onClose}>
                   Cancel
                 </button>
-                <button type="button" className="btn primary dock-cta" disabled={busy || !canClean} title="Delete what is selected (Enter)" onClick={() => void cleanUp()}>
+                <button type="button" className="btn primary dock-cta" disabled={busy || !canClean} title="Proceed (Enter)" onClick={() => void cleanUp()}>
                   Proceed
                 </button>
               </div>
@@ -1073,7 +1073,7 @@ export function PlanEditor({
           ) : (
             <Toolbar label="Editing room" className="fp-editing">
               <span className="fp-editing-name ellipsis">{`Editing ${roomName.trim() || "room"}`}</span>
-              <button type="button" className="btn primary dock-cta" disabled={busy} title="Back to the sheets, where the plan can be moved and resized (Esc)" onClick={() => void leave()}>
+              <button type="button" className="btn primary dock-cta" disabled={busy} title="Done (Esc)" onClick={() => void leave()}>
                 Done
               </button>
             </Toolbar>

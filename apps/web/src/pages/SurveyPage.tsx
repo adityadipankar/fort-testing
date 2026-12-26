@@ -108,7 +108,7 @@ type Placing =
 const FIT_BOTTOM = 80 + sizes["dock-btn"];
 const DRAW: { kind: ShapeKind; icon: IconName; label: string }[] = [
   { kind: "rectangle", icon: "rect", label: "Rectangle" },
-  { kind: "polygon", icon: "pen", label: "Pen (polygon)" },
+  { kind: "polygon", icon: "pen", label: "Pen" },
   { kind: "line", icon: "line", label: "Line" },
   { kind: "circle", icon: "circle", label: "Circle" },
 ];

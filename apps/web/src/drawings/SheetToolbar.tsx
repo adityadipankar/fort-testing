@@ -9,16 +9,16 @@ import { type SheetTool, type useSheetTools } from "./useSheetTools";
 // The tools that trace a picture are in the toolbar above it, once Trace is pressed (Aditya, 2026-12-25).
 const TOOLS: { id: SheetTool; icon: "select" | "ruler" | "text" | "fill"; label: string; title: string }[] = [
   { id: "select", icon: "select", label: "Select", title: "Select (V)" },
-  { id: "dim", icon: "ruler", label: "Dimension", title: "Dimension (D): click two points, then where the line goes" },
-  { id: "note", icon: "text", label: "Note", title: "Note (T): click where it goes, then type" },
-  { id: "fill", icon: "fill", label: "Fill", title: "Fill (F): click inside a closed area to give it a color" },
+  { id: "dim", icon: "ruler", label: "Dimension", title: "Dimension (D)" },
+  { id: "note", icon: "text", label: "Note", title: "Note (T)" },
+  { id: "fill", icon: "fill", label: "Fill", title: "Fill (F)" },
 ];
 
 /** Dots on the sheets to line things up by. On the screen only, never in the PDF. */
 export function DotGridSwitch() {
   const [{ showGrid }, set] = useSketchView();
   return (
-    <ToolButton on={showGrid} title={showGrid ? "Hide dot grid" : "Show dot grid"} aria-label="Dot grid" onClick={() => set({ showGrid: !showGrid })}>
+    <ToolButton on={showGrid} title="Dot grid" aria-label="Dot grid" onClick={() => set({ showGrid: !showGrid })}>
       <Icon name="gridDots" size="lg" />
     </ToolButton>
   );
@@ -40,7 +40,7 @@ function FillColors({ fills: { color, setColor, hint } }: { fills: ReturnType<ty
         );
       })}
       <ToolSep />
-      <ToolButton icon="noFill" text="No fill" on={color === null} title="Click a filled area to remove its color" onClick={() => setColor(null)} />
+      <ToolButton icon="noFill" text="No fill" on={color === null} title="No fill" onClick={() => setColor(null)} />
     </Toolbar>
   );
 }

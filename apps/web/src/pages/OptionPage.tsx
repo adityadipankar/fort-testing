@@ -2037,10 +2037,10 @@ function MapToolbar({
   );
   const outletBtn = (ctx: TechContext, mark: TechMark) => (
     <span className="tool-caret">
-      <ToolButton title={techLabel(ctx, mark)} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
+      <ToolButton title={`${CONTEXT_LABEL[ctx]} outlet`} disabled={readOnly || noAreas} onClick={(e) => onTech(ctx, `power_${mark}`, above(e))}>
         <TechIcon context={ctx} mark={mark} size="lg" />
       </ToolButton>
-      <button className="caret-btn" title={`More ${ctx} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
+      <button className="caret-btn" title={`${CONTEXT_LABEL[ctx]} outlets`} disabled={readOnly || noAreas} onClick={(e) => onOutletMenu(ctx, above(e))}>
         <Icon name="caretUp" size="xs" weight="bold" />
       </button>
     </span>
@@ -2069,7 +2069,7 @@ function MapToolbar({
         onReopen && (
           <>
             <ToolSep />
-            <button className="btn primary dock-cta" title="Reopen this option for editing (back to BOM review)" onClick={onReopen}>
+            <button className="btn primary dock-cta" title="Reopen" onClick={onReopen}>
               Reopen
             </button>
           </>
