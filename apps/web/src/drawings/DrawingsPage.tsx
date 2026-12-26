@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
+import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts, type Replaced } from "@signal/core";
 import { changedSheets, drawsRoom, isClean, planInPlace, planLanded as landPlan, planSheet, renderPackage, roomDims, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { palette, cursor } from "@signal/tokens";
 import { api, newId } from "../api";
@@ -406,7 +406,25 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const toolNow = useRef<SheetTool>("select");
   const tracingNow = useRef<string | null>(null);
   tracingNow.current = tracing;
-  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, tracing, hovering: () => toolNow.current === "select" && !tracingNow.current, onPlace: (part, next, land) => onPlace(part, { ...next, plan: land ? landed(part, next.plan) : cropped(part, next.plan) }), landedFrame: (part, plan) => (content ? planSheet(landed(part, plan), part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor").frame : undefined), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page && !part.plan.picture && !drawsRoom(part.plan) ? (workOn(part), true) : false), messy });
+  /** The plans that took another one's place since the package was opened, by their part. */
+  const replacedBy = useRef(new Map<string, Replaced>());
+  /** A plan's devices, where they belong on it as it is now. `another`: its file just took the place of the one before. */
+  const carry = (part: PackagePart, before: FloorPlan, after: FloorPlan, f: PackageContent["flowmaps"][string], another = false): Placing => {
+    const old = replacedBy.current.get(part.id);
+    const next = carryReplaced(old, before, after, f.design, designLookup(f.design), content?.deviceTypes);
+    // One that took a place itself, with its devices as they were put on it, goes by the plan before that.
+    const waiting = old && old.from.key !== before.key && JSON.stringify(old.placed) === JSON.stringify(before.placed);
+    if (waiting) replacedBy.current.set(part.id, { ...old, placed: next.plan.placed });
+    else if (another && before.placed?.length) replacedBy.current.set(part.id, { from: before, placed: next.plan.placed });
+    return next;
+  };
+  /** Cropped on its sheet. */
+  const placeCropped = (part: PackagePart, next: Placing, land?: boolean) => {
+    const plan = land ? landed(part, next.plan) : cropped(part, next.plan);
+    const [before, f] = [doc && planOfPart(doc, part), content?.flowmaps[part.optionId]];
+    onPlace(part, before && f && replacedBy.current.has(part.id) ? carry(part, before, plan, f) : { ...next, plan });
+  };
+  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, tracing, hovering: () => toolNow.current === "select" && !tracingNow.current, onPlace: placeCropped, landedFrame: (part, plan) => (content ? planSheet(landed(part, plan), part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor").frame : undefined), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page && !part.plan.picture && !drawsRoom(part.plan) ? (workOn(part), true) : false), messy });
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping && !tracing, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean; /** It is opened to choose what Clean up takes away. */ cleaning?: boolean; /** Its file was just put on the sheet. */ fresh?: boolean } | null>(null);
@@ -703,19 +721,16 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     // Looked at once for each stored file.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [barKey]);
-  /** What a new file is lined up with. A page nobody has done anything with yet just makes way. */
-  const replaced = (part?: PackagePart) => {
-    const old = part && stored(part);
-    return old && (old.plan.room.length || old.plan.placed?.length) ? old : undefined;
-  };
   const addPlan = async (r: { optionId: string; name: string }, partId?: string) => {
     const file = await pickFile(PLAN_FILES);
-    const old = doc?.parts.find((p) => p.id === partId);
-    if (file) setPlanning({ optionId: r.optionId, roomName: r.name, source: { file, old: replaced(old) }, partId });
+    if (!file) return;
+    // Its rooms are picked again, with the other sheets in view.
+    setInRoom(null);
+    setPlanning({ optionId: r.optionId, roomName: r.name, source: { file }, partId });
   };
   const planFor = (id: string, file: File) => {
     const part = doc?.parts.find((p) => p.id === id);
-    if (part && canEdit) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source: { file, old: replaced(part) }, partId: id });
+    if (part && canEdit) setPlanning({ optionId: part.optionId, roomName: roomOf(part), source: { file }, partId: id });
   };
   const uploadFor = async (id: string) => {
     const file = await pickFile(PLAN_FILES);
@@ -731,7 +746,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   /** A plan is worked on with tools, right on its sheet. One added in steps, before that or in the place of another, is still changed that way. */
   const workOn = (part: PackagePart, tool: PlanTool = "select") => (part.plan?.page ? editPlan(part, undefined, tool) : editPlan(part));
   /** Put a plan as it is now in the package, with the devices where they belong on it. */
-  const putPlan = (made: FloorPlan, blob?: Blob) => {
+  const putPlan = (made: FloorPlan, blob?: Blob, another = false) => {
     if (!planning) return undefined;
     if (blob) ownLink(made.key, blob);
     const id = planning.partId ?? partId();
@@ -747,9 +762,9 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     // Always with the other floor plans, ahead of the elevations, whatever is selected.
     if (was?.kind === "ceiling" || was?.kind === "page") {
       // It is a page of its own. The flowmap's walls stay with the floor plan.
-      const own = old && f ? carryPlan(old, plan, f.design, designLookup(f.design), content.deviceTypes).plan : plan;
+      const own = old && f ? carry(was, old, plan, f, another).plan : plan;
       update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id ? { ...p, plan: own } : p)) }));
-    } else if (was?.plan && f) onPlace(was, carryPlan(was.plan, plan, f.design, designLookup(f.design), content.deviceTypes));
+    } else if (was?.plan && f) onPlace(was, carry(was, was.plan, plan, f, another));
     else update((d) => ({ ...d, parts: was ? d.parts.map((p) => (p.id === id ? { ...p, plan } : p)) : insertParts(d.parts, added) }));
     return id;
   };
@@ -766,7 +781,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   };
   /** A page just dropped is on its sheet; the tools for it are at hand. A picture is cropped to the room right away instead (Aditya, 2026-12-25). */
   const planLanded = (plan: FloorPlan, { blob, picture, note }: Landed) => {
-    const id = putPlan(plan, blob);
+    const id = putPlan(plan, blob, true);
     if (!id || !planning) return;
     showPlan(id);
     // What says it is loading stays until the picture is on the sheet, so the empty page never shows again in between.
@@ -1047,12 +1062,12 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   top={canvasTop}
                   onRoom={() => setInRoom(planning.partId ?? null)}
                   sheetOf={(plan) => planSheet(plan, planning.optionId, content, planningPart?.kind === "ceiling" || planningPart?.kind === "page" ? planningPart.kind : "floor")}
-                  onSave={putPlan}
+                  onSave={(plan, blob) => void putPlan(plan, blob)}
                   onStraighten={() => planningPart && editPlan(planningPart, "crop")}
                   onReplace={() => void addPlan({ optionId: planning.optionId, name: planning.roomName }, planning.partId)}
                   onClose={() => (setPlanning(null), planning.partId && (setSel({ kind: "block", id: planning.partId }), cropper.hold(planning.partId)))}
                 />
-              ) : "file" in planning.source && !planning.source.old && (isPdf(planning.source.file) || isCad(planning.source.file.name) || isPicture(planning.source.file)) ? (
+              ) : "file" in planning.source && (isPdf(planning.source.file) || isCad(planning.source.file.name) || isPicture(planning.source.file)) ? (
                 <PlanLanding packageId={packageId} roomName={planning.roomName} file={planning.source.file} panel={panel} onClose={() => setPlanning(null)} onLanded={planLanded} />
               ) : (
                 <FloorPlanSteps packageId={packageId} roomName={planning.roomName} unit={doc.unit} source={planning.source} start={planning.start} replacing={!!planningOld} noun={nounOf(planningPart)} panel={panel} onClose={() => setPlanning(null)} onDone={planDone} />

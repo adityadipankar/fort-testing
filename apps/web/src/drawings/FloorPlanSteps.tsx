@@ -746,7 +746,7 @@ export function FloorPlanSteps({
               )}
               {!lines.picked.size && lines.gone.size > 0 && (
                 <button type="button" className="btn" title="Bring back everything that was hidden" onClick={lines.showAll}>
-                  Show everything
+                  Restore to original
                 </button>
               )}
             </>

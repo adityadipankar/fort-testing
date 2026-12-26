@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPlaces, carryPlan, FloorPlan, landing, mergePlaces, moveOnWall, placeOnPlan, placesPatch, planDevices, planRoom, planWallOpenings, RoomDesign, setPlanFront, takeCeiling, takeOffPlan, takePlanLengths, turnOnPlan, wallClashes, wallElevations, type Placing } from "../src";
+import { applyPlaces, carryPlan, carryReplaced, FloorPlan, landing, mergePlaces, moveOnWall, placeOnPlan, placesPatch, planDevices, planRoom, planWallOpenings, RoomDesign, setPlanFront, takeCeiling, takeOffPlan, takePlanLengths, turnOnPlan, wallClashes, wallElevations, type Placing } from "../src";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: id, objectType, placement: { kind: "room" as const }, ...x });
@@ -154,6 +154,24 @@ describe("devices on a floor plan", () => {
     const other = plan({ key: "k2", mmPerUnit: 5, room: [{ x: 0, y: 0 }, { x: 1200, y: 0 }, { x: 1200, y: 800 }, { x: 0, y: 800 }] });
     const swapped = carryPlan(now.plan, other, now.design, none);
     expect(planDevices(swapped.plan, swapped.design, none).placed.map((p) => [p.key, p.x, p.y].slice(0, 2))).toEqual([["tv", 600], ["fb", 400]]);
+  });
+
+  it("keeps devices as far from the corner of the room on a file that takes another's place, once its room is picked and its scale is set", () => {
+    const now = put(put(start, "tv", 400, 110), "fb", 300, 300);
+    const spots = (p: Placing) => p.plan.placed!.map((x) => [x.key, Math.round(x.x), Math.round(x.y)]);
+    // It lands whole, at a guess.
+    const whole = plan({ key: "k2", mmPerUnit: 20, unscaled: true, width: 2000, height: 2000, crop: { x: 0, y: 0, width: 2000, height: 2000 }, room: [] });
+    const landed = carryPlan(now.plan, whole, now.design, none);
+    const from = (p: Placing) => ({ from: now.plan, placed: p.plan.placed });
+    const room = [{ x: 1000, y: 500 }, { x: 1300, y: 500 }, { x: 1300, y: 700 }, { x: 1000, y: 700 }];
+    const picked = carryReplaced(from(landed), landed.plan, { ...whole, key: "k3", room, crop: { x: 990, y: 490, width: 320, height: 220 } }, landed.design, none);
+    expect(spots(picked).at(-1)).toEqual(["fb", 1100, 600]);
+    const scaled = carryReplaced(from(picked), picked.plan, { ...picked.plan, mmPerUnit: 10, unscaled: undefined }, picked.design, none);
+    expect(spots(scaled).at(-1)).toEqual(["fb", 1200, 700]);
+    expect(scaled.plan.front).toBe(now.plan.front);
+    // Moved by hand, it stays where it was put on the drawing.
+    const moved = put(picked, "fb", 1050, 550);
+    expect(spots(carryReplaced(from(picked), moved.plan, { ...moved.plan, mmPerUnit: 10, unscaled: undefined }, moved.design, none))).toEqual(spots(moved));
   });
 
   it("turns one that stands free", () => {

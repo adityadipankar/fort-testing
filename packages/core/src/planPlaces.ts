@@ -504,6 +504,29 @@ export function carryPlan(before: FloorPlan, after: FloorPlan, design: RoomDesig
   return { plan: next, design: hangAll({ plan: next, design: sized }, lookup, on) };
 }
 
+/** A plan that took another one's place, for as long as nobody moved the devices on it. */
+export interface Replaced {
+  /** The plan that was there. */
+  from: FloorPlan;
+  /** Where its devices went on the new one. */
+  placed: FloorPlan["placed"];
+}
+
+/**
+ * As `carryPlan`, for a file that took another one's place (Aditya,
+ * 2026-12-26). It lands whole, at a guessed scale perhaps, and is cropped to
+ * its room and given its scale afterwards. The devices nobody has moved since
+ * go by the plan that was there each time, so they end up as far from the
+ * corner of the room as they were on that one.
+ */
+export function carryReplaced(old: Replaced | undefined, before: FloorPlan, after: FloorPlan, design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceTypes): Placing {
+  const usual = carryPlan(before, after, design, lookup, team);
+  if (!old || old.from.key === before.key || JSON.stringify(before.placed) !== JSON.stringify(old.placed)) return usual;
+  const { placed } = carryPlan(old.from, { ...after, placed: undefined }, design, lookup, team).plan;
+  const plan: FloorPlan = { ...usual.plan, placed };
+  return { plan, design: takeLengths(design, plan, before) };
+}
+
 /** A room's plan with what is on the ceiling where another plan of it has that, going by the corner of the room on both. */
 export function takeCeiling(plan: FloorPlan, from: FloorPlan, design: RoomDesign, lookup: ProductLookup): FloorPlan {
   const above = new Set(onPlan(design, lookup).above.map((x) => x.o.id));

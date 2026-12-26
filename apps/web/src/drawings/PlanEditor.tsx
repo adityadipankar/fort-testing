@@ -900,7 +900,7 @@ export function PlanEditor({
             )}
             {tool === "select" && !cleaning && !lines.picked.size && lines.gone.size > 0 && (
               <button type="button" className="btn" title="Bring back everything that was deleted" onClick={lines.showAll}>
-                Show everything
+                Restore to original
               </button>
             )}
             {tool === "select" && !cleaning && !choosing && lines.lines && (
