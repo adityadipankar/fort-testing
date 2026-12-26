@@ -77,3 +77,11 @@ export function catchOnTrace(plan: Pick<FloorPlan, "room" | "walls">, outer: Poi
   const sides = (r: Point[]): PictureLine[] => r.flatMap((a, i) => (noWall(plan, i) ? [] : [{ a, b: r[(i + 1) % r.length]! }]));
   return catchAmong([...plan.room, ...outer, ...spots], [...sides(plan.room), ...(outer.length === plan.room.length ? sides(outer) : [])], true);
 }
+
+/** Catches on any of these: a corner before a line, and an earlier one of them before a later. */
+export const catchOnAny =
+  (finds: readonly Catch[]): Catch =>
+  (at, tol, wall) => {
+    const on = finds.flatMap((find) => find(at, tol, wall) ?? []);
+    return on.find((c) => !c.caught) ?? on[0] ?? null;
+  };

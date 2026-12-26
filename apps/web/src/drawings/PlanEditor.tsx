@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { areaOf, doorsInWalls, formatLength, inOutline, isOpen, isJagged, keepWalls, LENGTH_UNITS, lengthFieldValue, openingsOnWalls, parseLength, roomsTogether, sameOutline, typedUnit, windingOf, type FloorPlan, type LengthUnit, type TipId, type PlanOpening, type Point } from "@signal/core";
-import { isClean, outerCorners, planInPlace, planLanded, planToPaper, wallThick, type planSheet } from "@signal/report";
+import { drawsRoom, eachRoom, isClean, outerCorners, planInPlace, planLanded, planToPaper, wallThick, type planSheet } from "@signal/report";
 import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
@@ -9,7 +9,7 @@ import { ToolButton, Toolbar, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { cropToRooms, type Crop } from "./crop";
 import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { LengthField, type PlanWalls } from "./OpeningTools";
-import { catchOnPage, catchOnTrace } from "./cornerCatch";
+import { catchOnAny, catchOnPage, catchOnTrace } from "./cornerCatch";
 import type { Catch } from "./lineCatch";
 import { findAllRooms, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, readRoom, uploadPackagePlan, type PlanPage, type RoomSeen } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
@@ -824,7 +824,7 @@ export function PlanEditor({
   /** Once there is a trace, that is what is measured, not the page it was made from (Aditya, 2026-12-25). */
   const traced = tool === "scale" && isClean(plan) ? plan : undefined;
   const outer = useMemo(() => [{ room: plan.room, walls: plan.walls }, ...(plan.moreRooms ?? [])].filter((r) => r.room.length >= 3).map((r) => outerCorners({ room: r.room, walls: r.walls, mmPerUnit: mm })), [plan, mm]);
-  /** What the measured line's ends catch on, the same as a corner in Trace (Aditya, 2026-12-26): the trace, or the drawing's own corners and lines once they are read. */
+  /** What the measured line's ends catch on, the same as a corner in Trace (Aditya, 2026-12-26): the trace, and where the page shows, the drawing's own corners and lines once they are read. */
   const [readOn, setReadOn] = useState<{ page: PlanPage; crop: Crop; on: Catch } | null>(null);
   const reads = tool === "scale" && !traced;
   useEffect(() => {
@@ -836,9 +836,11 @@ export function PlanEditor({
   }, [reads, page, plan.crop]);
   const catches = useMemo(() => {
     if (tool !== "scale") return undefined;
-    if (!traced) return readOn && readOn.page === page && readOn.crop === plan.crop ? readOn.on : null;
-    return catchOnTrace(traced, traced.room.length >= 3 ? outerCorners({ room: traced.room, walls: traced.walls, mmPerUnit: mm }) : [], openingsOnWalls(traced).flatMap((o) => [o.from, o.to]));
-  }, [tool, traced, readOn, page, plan.crop, mm]);
+    // Every room of the trace, also while the page shows under it (Aditya, 2026-12-26).
+    const drawn = drawsRoom(plan) ? eachRoom(plan).map((r) => catchOnTrace(r, r.room.length >= 3 ? outerCorners({ room: r.room, walls: r.walls, mmPerUnit: mm }) : [], openingsOnWalls(r).flatMap((o) => [o.from, o.to]))) : [];
+    const read = !traced && readOn && readOn.page === page && readOn.crop === plan.crop ? [readOn.on] : [];
+    return drawn.length || read.length ? catchOnAny([...drawn, ...read]) : null;
+  }, [tool, traced, plan, readOn, page, mm]);
   /** The rooms, with their walls, or what the sheet shows when none is outlined. */
   const lifted = !inRoom || again ? undefined : outer.length ? outer : [cornersOf(tool === "crop" && crop ? crop : plan.crop)];
   const step: StageStep = tool === "select" ? "lines" : tool === "trace" ? (marking === "room" ? "room" : "openings") : tool;
