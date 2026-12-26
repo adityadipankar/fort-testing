@@ -94,8 +94,13 @@ export interface RoomViewInput {
   left: number;
 }
 
-/** Whether a floor plan has all a 3D view needs: a room that was traced or found, and a scale, without which no height fits it. */
-export const canView = (plan: FloorPlan | undefined): plan is FloorPlan => !!plan && !plan.unscaled && eachRoom(plan).some((r) => r.room.length >= 3 && hasWalls(r));
+const VIEW_NEEDS = ["plan", "room", "scale"] as const;
+export type ViewNeed = (typeof VIEW_NEEDS)[number];
+/** The first thing a 3D view still needs: a floor plan, a room on it that was traced or found, or a scale, without which no height fits it. */
+export const viewNeeds = (plan: FloorPlan | undefined): ViewNeed | null => (!plan ? "plan" : !eachRoom(plan).some((r) => r.room.length >= 3 && hasWalls(r)) ? "room" : plan.unscaled ? "scale" : null);
+/** The one of these that is furthest along. */
+export const nearestToView = <T extends { needs: ViewNeed }>(rooms: readonly T[]): T | undefined => [...rooms].sort((a, b) => VIEW_NEEDS.indexOf(b.needs) - VIEW_NEEDS.indexOf(a.needs))[0];
+export const canView = (plan: FloorPlan | undefined): plan is FloorPlan => !viewNeeds(plan);
 
 /** What a room's 3D view shows, or nothing until its floor plan has a room and a scale. */
 export function roomViewInput(content: Pick<PackageContent, "doc" | "flowmaps" | "deviceTypes">, optionId: string): RoomViewInput | null {

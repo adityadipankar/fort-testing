@@ -1,5 +1,5 @@
 import type { PackageContent, PackagePart } from "@signal/core";
-import { bestCorner, coverViewsOf, roomViewInput, VIEW_CORNERS } from "@signal/report";
+import { bestCorner, coverNeeds, coverViewsOf, roomViewInput, VIEW_CORNERS } from "@signal/report";
 import { useMemo } from "react";
 import { Field } from "../editor/PropertiesPanel";
 import { Select } from "../ui/Select";
@@ -36,9 +36,10 @@ export function CornerChoice({ part, content, onChange }: { part: PackagePart; c
 
 const NONE = "none";
 
-/** Which room is on the cover in 3D. There is nothing to pick until a room is traced. */
+/** Which room is on the cover in 3D. Until one can be, the room whose next step the cover asks for. */
 export function CoverPicture({ content, nameOf, onChange }: { content: PackageContent; nameOf: (optionId: string) => string; onChange: (coverView: string | null) => void }) {
-  const can = coverViewsOf(content);
+  const next = coverNeeds(content);
+  const can = next ? [next.optionId] : coverViewsOf(content);
   if (!can.length) return null;
   const { coverView } = content.doc;
   return (

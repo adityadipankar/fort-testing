@@ -1,7 +1,7 @@
 import type { PackageContent } from "@signal/core";
 import { palette } from "@signal/tokens";
 import { isIn } from "./floorPlan";
-import { bestCorner, boxOf, byDepth, canView, dot, faces, minus, outlineOf, roomViewInput, sceneOf, seen, type Block, type Pt, type RoomDevice, type RoomViewInput, type RoomWall, type ViewCorner } from "./roomView";
+import { bestCorner, boxOf, byDepth, canView, dot, faces, minus, nearestToView, outlineOf, roomViewInput, sceneOf, seen, viewNeeds, type Block, type Pt, type RoomDevice, type RoomViewInput, type RoomWall, type ViewCorner, type ViewNeed } from "./roomView";
 import { esc } from "./svg";
 
 /*
@@ -343,3 +343,40 @@ export function coverViewSvg(content: PackageContent, room: { width: number; hei
   const input = optionId ? roomViewInput(content, optionId) : null;
   return input && realRoomSvg(input, room, doc.parts.find((p) => p.kind === "view" && p.optionId === optionId)?.corner);
 }
+
+/** The room that is nearest to a picture on the cover, or the picked one, while none can have it, and what it needs first. */
+export function coverNeeds(content: PackageContent): { optionId: string; needs: ViewNeed } | null {
+  const { doc, flowmaps } = content;
+  if (!content.coverViews || coverViewsOf(content).length) return null;
+  const rooms = [...new Set(doc.parts.map((p) => p.optionId))].flatMap((optionId) => {
+    const needs = viewNeeds(doc.parts.find((p) => p.kind === "floor" && p.optionId === optionId)?.plan);
+    return flowmaps[optionId] && needs ? [{ optionId, needs }] : [];
+  });
+  return rooms.find((r) => r.optionId === doc.coverView) ?? nearestToView(rooms) ?? null;
+}
+
+/** The place of the picture, for the team (Aditya, 2026-12-26): an empty case, and the next step to it for those who can take it. */
+export function coverAsk(content: PackageContent, canEdit: boolean): string {
+  const next = content.doc.coverView === null ? null : coverNeeds(content);
+  if (!next) return "";
+  // Which room only needs saying when there is a choice.
+  const named = !!content.doc.coverView || new Set(content.doc.parts.map((p) => content.flowmaps[p.optionId]?.roomName)).size > 1;
+  const name = content.flowmaps[next.optionId]!.roomName;
+  const step = {
+    plan: named ? `Add a floor plan for ${name}` : "Add a floor plan",
+    room: named ? `Trace ${name} on its floor plan` : "Trace the room on its floor plan",
+    scale: named ? `Set the scale on the ${name} floor plan` : "Set the scale on the floor plan",
+  }[next.needs];
+  return `<div class="view ask">${EMPTY_CASE}<p>${canEdit ? `${esc(step)} to show the room here.` : "The picture appears here once the room is set up."}</p></div>`;
+}
+
+/** A room of 9 by 6 m, seen as the real one would be. */
+const EMPTY_CASE = (() => {
+  const [w, d, h] = [90, 60, 27];
+  const at = (x: number, y: number, z = 0) => `${n((x - y) * 0.866 + d * 0.866 + 1)} ${n((x + y) / 2 - z + h + 1)}`;
+  const face = (...pts: string[]) => `M${pts.join("L")}Z`;
+  const [left, back, right, front] = [[0, d], [0, 0], [w, 0], [w, d]].map(([x, y]) => [at(x!, y!), at(x!, y!, h)] as const) as [Corner, Corner, Corner, Corner];
+  const line = `stroke="${N[300]}" stroke-width="0.25" stroke-linejoin="round"`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n((w + d) * 0.866 + 2)} ${n((w + d) / 2 + h + 2)}"><path d="${face(left[0], back[0], right[0], front[0])}" fill="${N[100]}" ${line}/><path d="${face(left[0], back[0], back[1], left[1])}${face(back[0], right[0], right[1], back[1])}" fill="${N[75]}" ${line}/><path d="${face(left[0], front[0], front[1], left[1])}${face(front[0], right[0], right[1], front[1])}" fill="none" ${line}/></svg>`;
+})();
+type Corner = readonly [floor: string, top: string];

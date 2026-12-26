@@ -123,6 +123,25 @@ describe("the 3D view on the cover", () => {
     expect(listed).toEqual(all.map((p) => p.number));
   });
 
+  it("asks for the next step while no room can be shown, only to the team", () => {
+    const c = content();
+    const withPlan = (change: (p: FloorPlan) => FloorPlan | undefined, more: object = {}): Content => ({ ...c, doc: { ...c.doc, ...more, parts: c.doc.parts.map((p) => (p.kind === "floor" ? { ...p, plan: change(p.plan!) } : p)) } });
+    const render = (x: Content, who: object = { team: true, waiting: true }) => renderPackage({ content: x, name: "Drawings", issues: [], draft: true, ...who });
+    const asks = (x: Content) => /class="view ask">.*?<p>(.*?)<\/p>/.exec(render(x).pages[0]!.html)?.[1];
+    const unscaled = withPlan((p) => ({ ...p, unscaled: true }));
+    expect(asks(c)).toBeUndefined();
+    expect(asks(withPlan(() => undefined))).toBe("Add a floor plan to show the room here.");
+    expect(asks(withPlan((p) => ({ ...p, room: [], unscaled: true })))).toBe("Trace the room on its floor plan to show the room here.");
+    expect(asks(unscaled)).toBe("Set the scale on the floor plan to show the room here.");
+    expect(asks(withPlan((p) => ({ ...p, unscaled: true }), { coverView: "a" }))).toBe("Set the scale on the Room a floor plan to show the room here.");
+    expect(asks(withPlan((p) => ({ ...p, unscaled: true }), { coverView: null }))).toBeUndefined();
+    expect(render(unscaled, { team: true }).pages[0]!.html).toContain("The picture appears here once the room is set up.");
+    // Not in what prints, or for clients.
+    expect(render(unscaled).html).not.toContain("view ask\"");
+    expect(render(unscaled).html).toBe(render(unscaled, {}).html);
+    expect(render(unscaled, {}).pages[0]!.html).not.toContain("view ask\"");
+  });
+
   it("isn't on packages issued before", () => {
     const { coverViews: _c, ...before } = content();
     expect(cover(before)).toBeUndefined();

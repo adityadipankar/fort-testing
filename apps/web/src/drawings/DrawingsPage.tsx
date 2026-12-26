@@ -332,7 +332,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const movedOn = !latest || changedAt > latest.createdAt;
   const draft = useMemo(() => {
     if (!shownDoc || !content || !pkg) return null;
-    const input: PackageRenderInput = { content: { ...content, doc: shownDoc }, name, issues: pkg.versions, draft: movedOn, logoUrl: pkg.logoUrl, locale: navigator.language, date: changedOn ? new Date(changedOn).toISOString() : undefined, waiting: mayEdit, plans: links };
+    const input: PackageRenderInput = { content: { ...content, doc: shownDoc }, name, issues: pkg.versions, draft: movedOn, logoUrl: pkg.logoUrl, locale: navigator.language, date: changedOn ? new Date(changedOn).toISOString() : undefined, waiting: mayEdit, team: true, plans: links };
     return renderPackage(input);
   }, [shownDoc, content, pkg, name, mayEdit, links, changedOn, movedOn]);
   const drawIssue = useCallback(

@@ -38,7 +38,7 @@ import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument,
 import { floorPlanSvg, isClean, planSheet } from "./floorPlan";
 import { flowSize, type FlowBundling } from "./flow";
 import { rackSvg } from "./rack";
-import { COVER_VIEW_NOTE, coverViewSvg } from "./coverView";
+import { COVER_VIEW_NOTE, coverAsk, coverViewSvg } from "./coverView";
 import { packageRoomView } from "./roomView";
 import { formatDate, paginate } from "./report";
 import { esc } from "./svg";
@@ -64,6 +64,8 @@ export interface PackageRenderInput {
   date?: string;
   /** Show the floor plan sheets that still wait for a plan, for someone who can add it. They never print. An added page always does, empty or not. */
   waiting?: boolean;
+  /** For the team in the app: while the cover can't have its picture, say why in its place. It never prints. */
+  team?: boolean;
   /** Links to the stored floor plans, by key. */
   plans?: Record<string, string>;
 }
@@ -485,6 +487,10 @@ const css = `
 .cover-sheet h1 { margin: auto 0 0; font-size: ${print.type.display}pt; line-height: ${print.line.title}; letter-spacing: ${print.tracking.display}; font-weight: ${fontWeight.regular}; overflow-wrap: anywhere; }
 .cover-sheet .view { flex: 1 1 0; min-height: 0; margin: ${print.space[6]}mm 0 0; }
 .cover-sheet .view-note { margin: ${print.space[3]}mm 0 ${print.space[8]}mm; color: ${P.grey}; font-size: ${print.type.caption}pt; }
+.cover-sheet .view.ask { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: ${print.space[8]}mm; }
+.cover-sheet .view.ask svg { flex: 0 1 auto; min-height: 0; width: 60%; height: auto; }
+.cover-sheet .view.ask + .foot { margin-top: ${print.space[8]}mm; }
+.cover-sheet .view.ask p { margin: 0; color: ${P.grey}; font-size: ${print.type.lead}pt; text-align: center; }
 .cover-sheet .view svg { display: block; width: 100%; height: 100%; }
 .cover-sheet .what { margin: ${print.space[5]}mm 0 0; font-size: ${print.type.subtitle}pt; color: ${P.grey}; }
 .cover-sheet dl { display: grid; grid-template-columns: max-content 1fr; gap: ${print.space[2]}mm ${print.space[8]}mm; margin: ${print.space[13]}mm 0 0; font-size: ${print.type.emphasis}pt; }
@@ -622,22 +628,27 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   const facts = `<dl>${about.map(([k, v]) => `<dt>${esc(k!)}</dt><dd>${esc(v!)}</dd>`).join("")}</dl>`;
   const saved = versionRows ? versionsTable(versions, locale) : "";
   const listed = lists[0]!;
-  let cover: string;
-  if (wide) {
+  const cover = (ask = "") => {
+    if (!wide) return `<div class="cover-sheet"><div class="about">${logo}${heading}${facts}</div><div class="lists">${indexTable(listed)}${saved}</div></div>`;
     const view = coverViewSvg(content, { width: area.width - Math.max(area.width / 5, SLIM_MIN_MM) - print.space[8], height: area.height - versionsMm });
-    cover = `<div class="cover-sheet wide${view ? " lit" : ""}"><div class="about">${logo}${view ? `<div class="view">${view}</div><p class="view-note">${COVER_VIEW_NOTE}</p>` : ""}<div class="foot"><div>${heading}</div>${facts}</div>${saved}</div><div class="lists">${headed ? headedIndex(listed, true) : slimIndex(listed)}</div></div>`;
-  } else cover = `<div class="cover-sheet"><div class="about">${logo}${heading}${facts}</div><div class="lists">${indexTable(listed)}${saved}</div></div>`;
+    return `<div class="cover-sheet wide${view ? " lit" : ""}"><div class="about">${logo}${view ? `<div class="view">${view}</div><p class="view-note">${COVER_VIEW_NOTE}</p>` : ask}<div class="foot"><div>${heading}</div>${facts}</div>${saved}</div><div class="lists">${headed ? headedIndex(listed, true) : slimIndex(listed)}</div></div>`;
+  };
+  // What the picture on the cover still needs is only for the team, and never printed.
+  const ask = input.team ? coverAsk(content, !!input.waiting) : "";
+  let printed = "";
   const coverSheets = Array.from({ length: covers }, (_, i): PackageSheet => {
     const { number, title } = all[i]!;
     const rows = lists[i] ?? [];
-    const body = i ? (headed ? headedIndex(rows, false) : indexTable(rows)) : cover;
-    return { blockId: null, kind: "cover", number, title, room: "", label: i ? "Index" : "Cover", html: sheetPage({ ...base, svg: body, text: true, kind: "", name: title, sheet: number, over: notesHtml(notesOn(doc.notes, i, covers)) }, undefined, sheetId(number)), drawing: body };
+    const body = i ? (headed ? headedIndex(rows, false) : indexTable(rows)) : cover();
+    const page = (svg: string) => sheetPage({ ...base, svg, text: true, kind: "", name: title, sheet: number, over: notesHtml(notesOn(doc.notes, i, covers)) }, undefined, sheetId(number));
+    if (!i) printed = page(body);
+    return { blockId: null, kind: "cover", number, title, room: "", label: i ? "Index" : "Cover", html: i || !ask ? page(body) : page(cover(ask)), drawing: body };
   });
 
   const pages = [...coverSheets, ...sheets];
   const head = `${sheetsHead(doc.paper)}<style>${css}${noteSize(size.widthMm)}</style>`;
   const title = [project.name, input.name, last && !live ? `Rev ${last.rev}` : ""].filter(Boolean).join(" ");
-  return { html: sheetsDocument(head, [...coverSheets, ...drawn].map((p) => p.html), title), head, pages, empty, widthMm: size.widthMm, heightMm: size.heightMm };
+  return { html: sheetsDocument(head, [printed, ...[...coverSheets.slice(1), ...drawn].map((p) => p.html)], title), head, pages, empty, widthMm: size.widthMm, heightMm: size.heightMm };
 }
 
 /** The numbers of the sheets in `now` that aren't in `then`, or are drawn differently. The cover follows from the rest, so it doesn't count. */
