@@ -207,9 +207,9 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
     const start = 0.08 + 0.12 * scatter(Math.round(f.w));
     const step = 3600 / f.w;
     const shine = Array.from({ length: Math.min(4, Math.ceil(1 / step)) }, (_, i) => streak(start + i * step, 520) + streak(start + i * step + 680 / f.w, 130)).join("");
-    // Where a sheet of glass ends is a hairline, just enough to tell it is there (Aditya, 2026-12-26).
+    // Where a sheet of glass ends is one fine line: there to see, but no frame (Aditya, 2026-12-26).
     const edges = `M${[on(w.a), on(w.a, w.to), on(w.b, w.to), on(w.b)].join("L")}`;
-    return `<g class="cv-wall${near ? " near" : ""}"><path d="${sheet}" fill="${lit ? I[100] : I[200]}" fill-opacity="${near ? 0.12 : 0.5}" fill-rule="evenodd"/>${shine}${openings.join("")}${stroke(edges, near ? I[250] : I[200], 0.12)}</g>`;
+    return `<g class="cv-wall${near ? " near" : ""}"><path d="${sheet}" fill="${lit ? I[100] : I[200]}" fill-opacity="${near ? 0.12 : 0.5}" fill-rule="evenodd"/>${shine}${openings.join("")}${stroke(edges, near ? I[350] : I[300], 0.25)}</g>`;
   };
 
   // ── The devices ─────────────────────────────────────────────────────────
