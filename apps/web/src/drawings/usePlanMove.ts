@@ -161,13 +161,13 @@ export function usePlanMove({
     const b = drawingBox(s);
     if (!b) return;
     if (!d.corner) {
-      // With the room in the middle of the sheet, a line shows it.
+      // With the room in the middle of the sheet, a line shows it. Upright, it runs down to the strip, behind the legend: that is lower than the space kept for all the devices (Aditya, 2026-12-26).
       const off = middleOff(s.plan, s.frame);
       const mid = (from: number, long: number, o: number, room: number) => Math.abs(from + long / 2 + o - room / 2) < 0.01;
       const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
       g.setAttribute("class", "fp-centered");
       g.setAttribute("transform", `translate(${at.x} ${at.y})`);
-      g.innerHTML = guideLines([...(mid(d.to.x, d.to.width, off.x, width) ? [{ axis: "x" as const, at: width / 2, from: 0, to: s.fit.height }] : []), ...(mid(d.to.y, d.to.height, off.y, s.fit.height) ? [{ axis: "y" as const, at: s.fit.height / 2, from: 0, to: width }] : [])], 1 / b.px);
+      g.innerHTML = guideLines([...(mid(d.to.x, d.to.width, off.x, width) ? [{ axis: "x" as const, at: width / 2, from: 0, to: s.space.height + s.below }] : []), ...(mid(d.to.y, d.to.height, off.y, s.fit.height) ? [{ axis: "y" as const, at: s.fit.height / 2, from: 0, to: width }] : [])], 1 / b.px);
       svg.append(g);
       return;
     }

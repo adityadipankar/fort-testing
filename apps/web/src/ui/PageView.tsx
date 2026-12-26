@@ -335,10 +335,17 @@ export const Preview = function Preview({
       onLoad={() => {
         const d = frame.current?.contentDocument;
         d?.addEventListener("click", (e) => {
-          const page = (e.target as HTMLElement).closest(".page") as HTMLElement | null;
+          // A row of the sheet index leads to its sheet (Aditya, 2026-12-26), unless a tool is being used on it.
+          const row = (e.target as HTMLElement).closest<HTMLElement>("[data-to]");
+          if (row) e.preventDefault();
+          const to = row && !d.body.matches(".drawing, .dimming") ? d.getElementById(row.dataset.to!) : null;
+          to?.scrollIntoView({ block: "start", behavior: "smooth" });
+          const page = to ?? ((e.target as HTMLElement).closest(".page") as HTMLElement | null);
           if (!page) return;
           const i = [...d.querySelectorAll(".page")].indexOf(page);
           picked.current(page.dataset.block ?? null, i === 0 ? "cover" : page.dataset.block ? "text" : "blank");
+          // The list beside the pages shows it too, once it is marked there.
+          if (to) requestAnimationFrame(() => document.querySelector(".pp-group.on")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
         });
         d?.addEventListener("dblclick", (e) => {
           const id = ((e.target as HTMLElement).closest(".page") as HTMLElement | null)?.dataset.block;

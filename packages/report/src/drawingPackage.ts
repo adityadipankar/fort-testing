@@ -377,8 +377,12 @@ function tables(cols: { label: string; width: number }[], rows: string[][], ctx:
 const INDEX_ROW_MM = 6;
 type IndexRow = Pick<PackageSheet, "number" | "title" | "room">;
 
+/** What a link to a sheet goes by. */
+const sheetId = (number: string) => `sheet-${number}`;
+/** Each row leads to its sheet, on the screen and in the PDF (Aditya, 2026-12-26). The keyboard stops once a row. */
+const indexCell = (r: IndexRow, text: string, stop = false) => `<td>${text ? `<a href="#${esc(sheetId(r.number))}"${stop ? "" : ' tabindex="-1"'}>${esc(text)}</a>` : ""}</td>`;
 const indexTable = (rows: IndexRow[]) =>
-  `<table class="index"><tr><th>Sheet</th><th>Drawing</th><th>Room</th></tr>${rows.map((r) => `<tr><td>${esc(r.number)}</td><td>${esc(r.title)}</td><td>${esc(r.room)}</td></tr>`).join("")}</table>`;
+  `<table class="index"><tr><th>Sheet</th><th>Drawing</th><th>Room</th></tr>${rows.map((r) => `<tr data-to="${esc(sheetId(r.number))}">${indexCell(r, r.number, true)}${indexCell(r, r.title)}${indexCell(r, r.room)}</tr>`).join("")}</table>`;
 
 const issuesTable = (issues: PackageIssueRow[], locale: string) =>
   `<table class="issues"><tr><th>Rev</th><th>Date</th><th>Issued</th><th>Description</th><th>By</th></tr>${[...issues]
@@ -442,6 +446,8 @@ const css = `
 .index, .issues { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type.body}pt; }
 .index th, .index td, .issues th, .issues td { height: ${INDEX_ROW_MM}mm; padding: 0 ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .index tr:first-child th, .issues tr:first-child th { border-bottom-color: ${P.ink}; }
+.index a { display: block; margin: 0 -${PAD_MM}mm; padding: 0 ${PAD_MM}mm; line-height: ${INDEX_ROW_MM}mm; overflow: hidden; text-overflow: ellipsis; color: inherit; text-decoration: none; }
+@media screen { .index tr[data-to] { cursor: pointer; } .index tr[data-to]:hover, .index tr[data-to]:focus-within { background: ${palette.neutral[100]}; } }
 .index th:first-child { width: 14%; }
 .index th:nth-child(2) { width: 52%; }
 .issues th:first-child { width: 8%; }
@@ -499,7 +505,7 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
         title,
         room,
         label: `${d.kind === "Close-up" ? `${d.kind} ${d.name}` : part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [partLabel(part), d.part?.toLowerCase()].filter(Boolean).join(", ")} · ${f.roomName}`,
-        html: sheetPage({ ...base, ...d, svg: d.file ? d.svg.replace(`href="${esc(d.file)}"`, () => `href="${esc(input.plans?.[d.file!] ?? "")}"`) : d.svg, name, room, sheet: number, over }, part.id),
+        html: sheetPage({ ...base, ...d, svg: d.file ? d.svg.replace(`href="${esc(d.file)}"`, () => `href="${esc(input.plans?.[d.file!] ?? "")}"`) : d.svg, name, room, sheet: number, over }, part.id, sheetId(number)),
         drawing: [f.roomName, d.kind, d.name, d.scale ?? "", d.legend ? JSON.stringify(d.legend) : "", part.kind === "page" && !part.plan ? "" : d.svg, ...(over ? [over] : [])].join("\n"),
       });
     });
@@ -533,7 +539,7 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     const { number, title } = all[i]!;
     const from = first + (i - 1) * rest;
     const body = i ? indexTable(all.slice(from, from + rest)) : cover;
-    return { blockId: null, kind: "cover", number, title, room: "", label: i ? "Index" : "Cover", html: sheetPage({ ...base, svg: body, text: true, kind: "", name: title, sheet: number, over: notesHtml(notesOn(doc.notes, i, covers)) }), drawing: body };
+    return { blockId: null, kind: "cover", number, title, room: "", label: i ? "Index" : "Cover", html: sheetPage({ ...base, svg: body, text: true, kind: "", name: title, sheet: number, over: notesHtml(notesOn(doc.notes, i, covers)) }, undefined, sheetId(number)), drawing: body };
   });
 
   const pages = [...coverSheets, ...sheets];
