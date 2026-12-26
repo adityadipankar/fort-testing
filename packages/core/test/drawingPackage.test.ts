@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FloorPlan, PackageDoc, packagePlanKeys, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertParts, packageDesign, packageParts, packageWarnings, productLookup, remapPackageDoc, planOfPart, sampleDesign, withCeilingParts, withFloorParts, withPlanOfPart } from "../src/index";
+import { FloorPlan, PackageDoc, packagePlanKeys, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertParts, packageDesign, packageParts, packageWarnings, productLookup, remapPackageDoc, planOfPart, sampleDesign, withCeilingParts, withFloorParts, withPlanOfPart, withViewParts } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -55,6 +55,22 @@ describe("drawing packages", () => {
     const flowmap = { name: "A", roomName: "Room", roomCode: "", status: "approved", design: { ...sampleDesign(), objects: [] } };
     const content = { doc, project: { name: "P", client: "", site: "" }, companyName: "", flowmaps: { a: flowmap } };
     expect(packageWarnings(content)).toMatchObject([{ optionId: "a", noPlan: true, toPlace: 0 }]);
+  });
+
+  it("get a 3D view for each floor plan once, which stays off when deleted", () => {
+    let n = 0;
+    const newId = () => `v${++n}`;
+    const start = withViewParts(withFloorParts(PackageDoc.parse({ parts: packageParts(["a", "b"], newId) }), ["a", "b"], newId), newId);
+    expect(start.parts.slice(0, 5).map((p) => p.kind)).toEqual(["floor", "floor", "view", "view", "elevations"]);
+    expect(start.views).toBe(true);
+    expect(withViewParts(start, newId).parts).toEqual(start.parts);
+  });
+
+  it("keep the room on the cover when they are copied", () => {
+    const doc = PackageDoc.parse({ parts: [], coverView: "a" });
+    expect(remapPackageDoc(doc, new Map([["a", "z"]])).coverView).toBe("z");
+    expect(remapPackageDoc(doc, new Map()).coverView).toBeUndefined();
+    expect(remapPackageDoc({ ...doc, coverView: null }, new Map()).coverView).toBeNull();
   });
 
   it("draw a room's ceiling plan on its floor plan until it has a page of its own", () => {

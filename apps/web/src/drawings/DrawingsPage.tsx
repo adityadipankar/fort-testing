@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageParts, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts, type Replaced } from "@signal/core";
-import { changedSheets, drawsRoom, isClean, packageCloseUps, planInPlace, planLanded as landPlan, planSheet, renderPackage, roomDims, sheetsDocument, type PackageRenderInput } from "@signal/report";
+import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageParts, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withViewParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts, type Replaced } from "@signal/core";
+import { canView, changedSheets, drawsRoom, isClean, packageCloseUps, planInPlace, planLanded as landPlan, planSheet, renderPackage, roomDims, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { palette, cursor } from "@signal/tokens";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
@@ -30,6 +30,7 @@ import { deleteDrawings } from "./actions";
 import { DrawingGuide } from "./DrawingGuide";
 import { DRAWING_SHORTCUTS } from "./guide";
 import { CloseUpChoices } from "./CloseUpChoices";
+import { CornerChoice, CoverPicture } from "./RoomViewChoices";
 import { cleansUp, PlanBar, TRACE_TOOLS, traceButtons, type BarTool, type TraceTool } from "./PlanBar";
 import { insideOf } from "./planClean";
 import { NoRooms, type Size } from "./NoRooms";
@@ -113,10 +114,11 @@ const withMoves = (content: PackageContent, places: Record<string, PlacesPatch> 
   return moved.length ? { ...content, flowmaps: { ...content.flowmaps, ...Object.fromEntries(moved) } } : content;
 };
 
-/** A package from before every room had a floor plan sheet and a ceiling plan, with those for each room it shows. Kept with the next change. */
-const withPlans = (doc: PackageDoc, tree: ProjectTree, ceilings: boolean) => {
+/** A package from before every room had a floor plan sheet and a ceiling plan and a 3D view, with those for each room it shows. Kept with the next change. */
+const withPlans = (doc: PackageDoc, tree: ProjectTree, { ceilings, views }: Pick<PackageContent, "ceilings" | "views">) => {
   const floors = withFloors(doc, tree);
-  return ceilings && !doc.ceilings ? withCeilingParts(floors, newId) : floors;
+  const above = ceilings && !doc.ceilings ? withCeilingParts(floors, newId) : floors;
+  return views && !doc.views ? withViewParts(above, newId) : above;
 };
 const withFloors = (doc: PackageDoc, tree: ProjectTree) => {
   if (doc.floors) return doc;
@@ -178,7 +180,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         setPkg(p);
         addLinks(p.plans);
         setContent(p.content);
-        docNow.current = p.access?.role === "view" ? p.doc : withPlans(p.doc, t, !!p.content.ceilings);
+        docNow.current = p.access?.role === "view" ? p.doc : withPlans(p.doc, t, p.content);
         setDoc(docNow.current);
         setHistory((history.current = NO_HISTORY));
         setName(p.name);
@@ -704,8 +706,10 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const roomOf = (part: PackagePart) => planRooms.find((r) => r.optionId === part.optionId)?.name ?? content?.flowmaps[part.optionId]?.roomName ?? "";
   const isPlan = (part?: PackagePart) => part?.kind === "floor" || part?.kind === "page" || part?.kind === "ceiling";
   const nounOf = (part?: PackagePart) => (part?.kind === "ceiling" ? "ceiling plan" : part?.kind === "page" ? "drawing" : "floor plan");
-  /** An empty floor plan sheet for a room that has none, and its ceiling plan. */
-  const addFloor = (optionId: string) => insert([{ id: partId(), kind: "floor", optionId }, ...(content?.ceilings && !has("ceiling", optionId) ? [{ id: partId(), kind: "ceiling" as const, optionId }] : [])]);
+  /** What is drawn from a room's floor plan, on sheets of their own: its 3D view and its ceiling plan. */
+  const fromFloor = (optionId: string): PackagePart[] => (["view", "ceiling"] as const).filter((kind) => content?.[`${kind}s`] && !has(kind, optionId)).map((kind) => ({ id: partId(), kind, optionId }));
+  /** An empty floor plan sheet for a room that has none, and what is drawn from it. */
+  const addFloor = (optionId: string) => insert([{ id: partId(), kind: "floor", optionId }, ...fromFloor(optionId)]);
   /** An empty sheet with a title block, to name and put a drawing on. */
   const addPage = (optionId: string) => {
     const id = partId();
@@ -765,8 +769,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const part: PackagePart = { id, kind: "floor", optionId: planning.optionId, plan };
     // Its first plan brings its elevations along (Aditya, 2026-12-26), unless they are there already.
     const faces = !was?.plan && !has("elevations", part.optionId) ? packageParts([part.optionId], partId, ["elevations"]) : [];
-    // A room added now has its ceiling plan from here on too.
-    const added = [part, ...faces, ...(content?.ceilings && !has("ceiling", part.optionId) ? [{ id: partId(), kind: "ceiling" as const, optionId: part.optionId }] : [])];
+    // A room added now has its 3D view and its ceiling plan from here on too.
+    const added = [part, ...faces, ...fromFloor(part.optionId)];
     // Always with the other floor plans, ahead of the elevations, whatever is selected.
     if (was?.kind === "ceiling" || was?.kind === "page") {
       // It is a page of its own. The flowmap's walls stay with the floor plan.
@@ -834,10 +838,13 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const [f, plan] = [content?.flowmaps[optionId], doc?.parts.find((p) => p.kind === "floor" && p.optionId === optionId)?.plan];
     return !!content?.ceilings && !!f && !!plan && planDevices(plan, f.design, designLookup(f.design), content.deviceTypes).ceiling > 0;
   };
+  /** The flowmaps whose rooms can be drawn in 3D: traced or found, and with a scale. */
+  const viewable = flowmaps.filter((f) => canView(doc?.parts.find((p) => p.kind === "floor" && p.optionId === f.id)?.plan));
   const allOf = (optionId: string) => FLOWMAP_PARTS.filter((k) => !has(k.kind, optionId)).map((k) => ({ id: partId(), kind: k.kind, optionId }));
   const addItems: MenuItem[] = [
     ...(content?.pages ? [{ label: "New drawing page", disabled: !planRooms.length, items: planRooms.map((r) => ({ label: r.name, onSelect: () => addPage(r.optionId) })) }, "separator" as const] : []),
     { label: packagePart("floor").label, disabled: !planRooms.length, items: planRooms.map((r) => ({ label: r.name, disabled: !!r.part, onSelect: () => addFloor(r.optionId) })) },
+    ...(content?.views ? [{ label: packagePart("view").label, disabled: !viewable.length, items: viewable.map((f) => ({ label: f.label, disabled: has("view", f.id), onSelect: () => insert([{ id: partId(), kind: "view", optionId: f.id }]) })) }] : []),
     ...FLOWMAP_PARTS.map(
       (k): MenuItem => ({
         label: k.label,
@@ -962,8 +969,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const sheetsOf = (id: string) => draft?.pages.filter((p) => p.blockId === id) ?? [];
   const partName = (p: PackagePart) => `${partLabel(p)} · ${flowmaps.find((f) => f.id === p.optionId)?.label ?? "missing flowmap"}`;
   const missing = doc.parts.filter((p) => !flowmaps.some((f) => f.id === p.optionId));
-  // A room without anything on its ceiling isn't missing its drawing.
-  const noSheet = [...(draft?.empty ?? []).filter((p) => p.kind !== "ceiling"), ...missing];
+  // A room without anything on its ceiling isn't missing its drawing, and one that isn't traced has no 3D view yet.
+  const noSheet = [...(draft?.empty ?? []).filter((p) => p.kind !== "ceiling" && p.kind !== "view"), ...missing];
   const planningPart = doc.parts.find((p) => p.id === planning?.partId);
   const planningOld = planningPart && planOfPart(doc, planningPart);
 
@@ -1186,6 +1193,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                 )}
               </div>
               {canEdit && isPlan(selected) && selected.kind !== "page" && <FloorDevices part={selected.id} unit={doc.unit} placing={placing} />}
+              {canEdit && selected.kind === "view" && content && <CornerChoice part={selected} content={{ ...content, doc }} onChange={(corner) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === selected.id ? { ...p, corner } : p)) }))} />}
               {canEdit && selected.kind === "elevations" && <WallSheets part={selected.id} unit={doc.unit} hanging={hanging} onChange={onMove} />}
               {canEdit && selected.kind === "elevations" && <CloseUpChoices part={selected} design={content?.flowmaps[selected.optionId]?.design} onChange={(closeUps) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === selected.id ? { ...p, closeUps } : p)) }))} />}
               {canEdit && (
@@ -1216,6 +1224,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                       ))}
                     </Select>
                   </Field>
+                  {content.coverViews && <CoverPicture content={{ ...content, doc }} nameOf={(optionId) => planRooms.find((r) => r.optionId === optionId)?.name ?? content.flowmaps[optionId]?.roomName ?? ""} onChange={(coverView) => update((d) => ({ ...d, coverView }))} />}
                 </div>
               )}
               {!issue && planRooms.some((r) => mayEdit || r.part?.plan) && (

@@ -39,6 +39,7 @@ import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument,
 import { floorPlanSvg, isClean, planSheet } from "./floorPlan";
 import { flowSize, type FlowBundling } from "./flow";
 import { rackSvg } from "./rack";
+import { coverViewSvg, packageRoomView } from "./roomView";
 import { formatDate, paginate } from "./report";
 import { esc } from "./svg";
 
@@ -127,6 +128,10 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
       // Without anything on its ceiling, a room has no use for a drawing of it.
       if (part.kind === "ceiling" && !devices?.items.length) return [];
       return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind === "ceiling" ? "ceiling" : "floor", marks), kind: partLabel(part), name: "", scale: frame.scaleLabel, legend, full: content.fills, file: isClean(plan) ? undefined : plan.key }];
+    }
+    case "view": {
+      const svg = packageRoomView(content, part, sheetDrawingArea({ paper, full: content.fills }));
+      return svg ? [{ svg, kind: partLabel(part), name: "", scale: "Not to scale", full: content.fills }] : [];
     }
     case "elevations":
       return [...elevationSheets({ ...ctx, walls: packageWalls(design, content, part.optionId), unit, name: f.name, dims: part.dims }), ...closeUpSheets({ ...ctx, closeUps: packageCloseUps(design, content, part), unit })];
@@ -438,6 +443,9 @@ const css = `
 .cover-sheet .logo img { display: block; max-width: 70%; height: 100%; object-fit: contain; object-position: left center; }
 .cover-sheet .logo span { font-size: ${print.type.title}pt; }
 .cover-sheet h1 { margin: auto 0 0; font-size: ${print.type.display}pt; line-height: ${print.line.title}; letter-spacing: ${print.tracking.display}; font-weight: ${fontWeight.regular}; overflow-wrap: anywhere; }
+.cover-sheet .view { flex: 1 1 0; min-height: 0; margin: ${print.space[8]}mm 0; }
+.cover-sheet .view svg { display: block; width: 100%; height: 100%; }
+.cover-sheet .view + h1 { margin-top: 0; }
 .cover-sheet .what { margin: ${print.space[5]}mm 0 0; font-size: ${print.type.subtitle}pt; color: ${P.grey}; }
 .cover-sheet dl { display: grid; grid-template-columns: max-content 1fr; gap: ${print.space[2]}mm ${print.space[8]}mm; margin: ${print.space[13]}mm 0 0; font-size: ${print.type.emphasis}pt; }
 .cover-sheet dt { color: ${P.grey}; }
@@ -530,9 +538,11 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     ["Site", project.site],
     ["Prepared by", content.companyName],
   ].filter(([, v]) => v);
+  // As wide as its column: two of the five parts beside the lists.
+  const view = coverViewSvg(content, { width: ((area.width - print.space[13]) * 2) / 5, height: area.height });
   const cover = `<div class="cover-sheet"><div class="about"><div class="logo">${
     input.logoUrl ? `<img src="${esc(input.logoUrl)}" alt="">` : `<span>${esc(content.companyName)}</span>`
-  }</div><h1>${esc(doc.title || project.name)}</h1><p class="what">Drawing package · ${esc(base.status)}</p><dl>${about.map(([k, v]) => `<dt>${esc(k!)}</dt><dd>${esc(v!)}</dd>`).join("")}</dl></div><div class="lists">${indexTable(all.slice(0, first))}${
+  }</div>${view ? `<div class="view">${view}</div>` : ""}<h1>${esc(doc.title || project.name)}</h1><p class="what">Drawing package · ${esc(base.status)}</p><dl>${about.map(([k, v]) => `<dt>${esc(k!)}</dt><dd>${esc(v!)}</dd>`).join("")}</dl></div><div class="lists">${indexTable(all.slice(0, first))}${
     issueRows ? issuesTable(issues, locale) : ""
   }</div></div>`;
   const coverSheets = Array.from({ length: covers }, (_, i): PackageSheet => {
