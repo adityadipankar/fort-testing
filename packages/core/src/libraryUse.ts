@@ -26,7 +26,7 @@ export function libraryItemOf(product: Product, library: readonly Product[]): Pr
 }
 
 /** What an edit to a library item can change where the item is used. */
-export const LIBRARY_ATTRIBUTES = ["name", "brand", "model", "sku", "type", "size", "dimensions", "rackUnits", "power", "poeDraw", "poeBudget", "weight", "ports", "source", "price", "cost", "hours", "rate", "quantity"] as const;
+export const LIBRARY_ATTRIBUTES = ["name", "brand", "model", "sku", "type", "size", "dimensions", "holes", "rackUnits", "power", "poeDraw", "poeBudget", "weight", "ports", "source", "price", "cost", "hours", "rate", "quantity"] as const;
 export type LibraryAttribute = (typeof LIBRARY_ATTRIBUTES)[number];
 
 type Rates = readonly { id: string; name: string }[];
@@ -53,6 +53,7 @@ const ATTRIBUTES: Record<LibraryAttribute, Attribute> = {
   type: { label: "Type", fields: ["category", "itemType", "cableSignal"], text: (p) => libraryCellText(p, "type", []) },
   size: { label: "Size", fields: ["screenInches"], text: (p) => number(p.screenInches, "in") },
   dimensions: { label: "Dimensions", fields: ["widthMm", "depthMm", "heightMm"], text: dimensionsText },
+  holes: { label: "Mounting holes", fields: ["holesWidthMm", "holesHeightMm"], text: (p) => (p.holesWidthMm && p.holesHeightMm ? `${Math.round(p.holesWidthMm)} × ${Math.round(p.holesHeightMm)} mm` : "") },
   rackUnits: { label: "Rack units", fields: ["rackUnits"], text: (p) => number(p.rackUnits, "U") },
   power: { label: "Power", fields: ["powerW"], text: (p) => number(p.powerW, "W") },
   poeDraw: { label: "PoE draw", fields: ["poeDrawW"], text: (p) => number(p.poeDrawW, "W") },

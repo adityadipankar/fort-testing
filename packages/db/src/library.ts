@@ -33,7 +33,7 @@ async function saveItem(db: Db, teamId: string, item: Product, userId?: string):
   if (existing && existing.teamId !== teamId) throw new NotFoundError(`Catalog item ${data.id} not found`);
   // Tier picks are set in the library's own grid (saveLibraryItems): a flowmap's copy, or an older app, doesn't know the current ones. An older app leaves out the standard quantity and the size too, and so does a copy made before they were set.
   const held = existing && withTierIds(existing.data);
-  data = { ...stampHandPrice(held, withoutTierIds(data)), tierIds: held?.tierIds, tierRanks: held?.tierRanks, defaultQuantity: data.defaultQuantity ?? held?.defaultQuantity, widthMm: data.widthMm ?? held?.widthMm, depthMm: data.depthMm ?? held?.depthMm, heightMm: data.heightMm ?? held?.heightMm };
+  data = { ...stampHandPrice(held, withoutTierIds(data)), tierIds: held?.tierIds, tierRanks: held?.tierRanks, defaultQuantity: data.defaultQuantity ?? held?.defaultQuantity, widthMm: data.widthMm ?? held?.widthMm, depthMm: data.depthMm ?? held?.depthMm, heightMm: data.heightMm ?? held?.heightMm, holesWidthMm: data.holesWidthMm ?? held?.holesWidthMm, holesHeightMm: data.holesHeightMm ?? held?.holesHeightMm };
   if (existing) {
     await db
       .update(libraryItems)

@@ -31,21 +31,30 @@ describe("elevation marks", () => {
       ["AV-301", "Front wall · Room o0"],
       ["AV-302", "Right wall 1 · Room o0"],
       ["AV-303", "Right wall 2 · Room o0"],
-      ["AV-304", "Front wall · Room o1"],
-      ["AV-305", "Right wall 1 · Room o1"],
-      ["AV-306", "Right wall 2 · Room o1"],
+      ["AV-304", "Close-up TV · Room o0"],
+      ["AV-305", "Front wall · Room o1"],
+      ["AV-306", "Right wall 1 · Room o1"],
+      ["AV-307", "Right wall 2 · Room o1"],
+      ["AV-308", "Close-up TV · Room o1"],
     ]);
     const floors = pages.filter((p) => p.kind === "floor");
     expect(marksOf(floors[0]!.html)).toEqual([["front", "Front wall: elevation AV-301"], ["right", "Right wall 1: elevation AV-302"], ["right:2", "Right wall 2: elevation AV-303"]]);
-    expect(marksOf(floors[1]!.html).map((m) => m[1])).toEqual(["Front wall: elevation AV-304", "Right wall 1: elevation AV-305", "Right wall 2: elevation AV-306"]);
+    expect(marksOf(floors[1]!.html).map((m) => m[1])).toEqual(["Front wall: elevation AV-305", "Right wall 1: elevation AV-306", "Right wall 2: elevation AV-307"]);
   });
 
   it("marks nothing without elevations in the package, or in one issued before", () => {
     const c = content();
     expect(marksOf(render({ ...c, doc: { ...c.doc, parts: c.doc.parts.filter((p) => p.kind === "floor") } }).html)).toEqual([]);
-    const { walls: _walls, ...before } = c;
+    const { walls: _walls, closeUps: _closeUps, ...before } = c;
     const old = render(before);
     expect(marksOf(old.html)).toEqual([]);
     expect(old.pages.filter((p) => p.kind === "elevations").map((p) => p.label)).toEqual(["Front wall · Room o0", "Right wall · Room o0", "Front wall · Room o1", "Right wall · Room o1"]);
+  });
+
+  it("draws a close-up of what was switched on, and none of what was switched off", () => {
+    const c = content();
+    const parts = c.doc.parts.map((p) => (p.kind === "elevations" ? { ...p, closeUps: { tv: false, cam: true } } : p));
+    const labels = render({ ...c, doc: { ...c.doc, parts } }).pages.filter((p) => p.label.startsWith("Close-up")).map((p) => [p.number, p.label]);
+    expect(labels).toEqual([["AV-304", "Close-up CAM · Room o0"], ["AV-308", "Close-up CAM · Room o1"]]);
   });
 });

@@ -145,7 +145,16 @@ function fromScreen(p: Product, typeId: string | undefined): Partial<TypeSize> {
   return typeId === "display" ? { widthMm, heightMm } : { widthMm: widthMm + Math.round(SCREEN_CASE_IN * IN), heightMm };
 }
 
+/** What the catalog says for the drawings: a product's own size, its mounting holes and its weight. */
+export const DRAWN_FACTS = [...SIZE_FIELDS, "holesWidthMm", "holesHeightMm", "weightKg"] as const;
+const drawnFacts = (p: Product | undefined, facts: readonly (typeof DRAWN_FACTS)[number][] = DRAWN_FACTS): Partial<Pick<Product, (typeof DRAWN_FACTS)[number]>> => Object.fromEntries(facts.flatMap((f) => (p?.[f] ? [[f, p[f]]] : [])));
 const ownSize = (p: Product | undefined): Partial<TypeSize> => Object.fromEntries(SIZE_FIELDS.flatMap((f) => (p?.[f] ? [[f, p[f]]] : [])));
+
+/** Which parts of a size its product says, rather than its type. */
+export function knownSize(p: Product | undefined): Record<SizeField, boolean> {
+  const has = { ...(p ? fromScreen(p, deviceTypeOf(p)?.id) : {}), ...(p?.rackUnits ? { heightMm: 1 } : {}), ...ownSize(p) };
+  return { widthMm: !!has.widthMm, depthMm: !!has.depthMm, heightMm: !!has.heightMm };
+}
 
 /** A device's size, from its product or, without one, from what kind of object it is. */
 export function deviceSize(product: Product | undefined, objectType: string, team?: TeamDeviceTypes): DeviceSize {
@@ -197,28 +206,31 @@ export function rackSize(rack: Pick<Rack, "sizeU">, product?: Product, team?: Te
   };
 }
 
-/** A design with its products at the sizes the catalog has for them now, so filling one in there is enough for every drawing. */
+/** A design with its products at the sizes, holes and weights the catalog has for them now, so filling one in there is enough for every drawing. */
 export function withCatalogSizes(design: RoomDesign, library: readonly Product[]): RoomDesign {
-  const sized = library.filter((p) => p.widthMm || p.depthMm || p.heightMm);
+  const sized = library.filter((p) => DRAWN_FACTS.some((f) => p[f]));
   if (!sized.length) return design;
   let changed = false;
   const products = Object.fromEntries(
     Object.entries(design.products).map(([id, p]) => {
       const item = libraryItemOf(p, sized);
-      if (!item || SIZE_FIELDS.every((f) => !item[f] || item[f] === p[f])) return [id, p];
+      if (!item || DRAWN_FACTS.every((f) => !item[f] || item[f] === p[f])) return [id, p];
       changed = true;
-      return [id, { ...p, ...ownSize(item) }];
+      return [id, { ...p, ...drawnFacts(item) }];
     }),
   );
   return changed ? { ...design, products } : design;
 }
 
-/** Put back what an app from before sizes drops when it saves: products' own sizes, and where a device's other units are. */
+/** Every app has known the weight, so one it leaves out was taken off. */
+const NEWER_FACTS = DRAWN_FACTS.filter((f) => f !== "weightKg");
+
+/** Put back what an app from before sizes drops when it saves: products' own sizes and holes, and where a device's other units are. */
 export function keepSizes(saved: RoomDesign, incoming: RoomDesign): RoomDesign {
   const units = new Map(saved.objects.filter((o) => o.moreUnits).map((o) => [o.id, o]));
   return {
     ...incoming,
-    products: Object.fromEntries(Object.entries(incoming.products).map(([id, p]) => [id, { ...ownSize(saved.products[id]), ...p }])),
+    products: Object.fromEntries(Object.entries(incoming.products).map(([id, p]) => [id, { ...drawnFacts(saved.products[id], NEWER_FACTS), ...p }])),
     objects: units.size
       ? incoming.objects.map((o) => {
           const was = units.get(o.id);

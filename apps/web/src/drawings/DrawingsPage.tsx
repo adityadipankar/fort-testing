@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
 import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageParts, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts, type Replaced } from "@signal/core";
-import { changedSheets, drawsRoom, isClean, planInPlace, planLanded as landPlan, planSheet, renderPackage, roomDims, sheetsDocument, type PackageRenderInput } from "@signal/report";
+import { changedSheets, drawsRoom, isClean, packageCloseUps, planInPlace, planLanded as landPlan, planSheet, renderPackage, roomDims, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { palette, cursor } from "@signal/tokens";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
@@ -29,6 +29,7 @@ import { useDocSave } from "../ui/useDocSave";
 import { deleteDrawings } from "./actions";
 import { DrawingGuide } from "./DrawingGuide";
 import { DRAWING_SHORTCUTS } from "./guide";
+import { CloseUpChoices } from "./CloseUpChoices";
 import { cleansUp, PlanBar, TRACE_TOOLS, traceButtons, type BarTool, type TraceTool } from "./PlanBar";
 import { insideOf } from "./planClean";
 import { NoRooms, type Size } from "./NoRooms";
@@ -647,10 +648,12 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   /** The keys for the sheets themselves, once nothing on one wants them. */
   const sheetKey = (e: KeyboardEvent) => {
     if (helpKey(e)) return;
-    if (planning || e.defaultPrevented || (e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']") || !canEdit) return;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
-    if (mod && !e.altKey && (key === "z" || (key === "y" && !e.shiftKey))) {
+    const travels = mod && !e.altKey && (key === "z" || (key === "y" && !e.shiftKey));
+    // A checkbox has no undo of its own, so right after a tick the keys still work.
+    if (planning || e.defaultPrevented || (e.target as Element | null)?.closest?.(`${travels ? "input:not([type=checkbox])" : "input"}, textarea, select, [role='dialog']`) || !canEdit) return;
+    if (travels) {
       e.preventDefault();
       (key === "y" || e.shiftKey ? redo : undo)?.();
     } else if (!selected || cropper.cropping) return;
@@ -884,7 +887,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const f = content?.flowmaps[part.optionId];
     if (!f || !draft || !doc) return;
     try {
-      await exportElevations(format, hanging.partOf(part.id)?.walls ?? [], (title) => sheetsDocument(draft.head, sheetsOf(part.id).map((p) => p.html), title), {
+      await exportElevations(format, hanging.partOf(part.id)?.walls ?? [], packageCloseUps(f.design, content, part), (title) => sheetsDocument(draft.head, sheetsOf(part.id).map((p) => p.html), title), {
         optionId: part.optionId,
         room: { name: f.roomName, code: f.roomCode },
         name: f.name,
@@ -1183,6 +1186,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               </div>
               {canEdit && isPlan(selected) && selected.kind !== "page" && <FloorDevices part={selected.id} unit={doc.unit} placing={placing} />}
               {canEdit && selected.kind === "elevations" && <WallSheets part={selected.id} unit={doc.unit} hanging={hanging} onChange={onMove} />}
+              {canEdit && selected.kind === "elevations" && <CloseUpChoices part={selected} design={content?.flowmaps[selected.optionId]?.design} onChange={(closeUps) => update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === selected.id ? { ...p, closeUps } : p)) }))} />}
               {canEdit && (
                 <div className="section">
                   <button className="btn" onClick={() => remove(selected.id)}>

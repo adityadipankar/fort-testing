@@ -73,6 +73,7 @@ export * from "./planLineUp";
 export * from "./planTilt";
 export * from "./planWallThickness";
 export * from "./planPlaces";
+export * from "./closeUps";
 export * from "./standing";
 export * from "./wallFaces";
 export * from "./planOpenings";

@@ -2170,6 +2170,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 /* A warning in a panel or dialog: a BOM page without a BOM, a BOM with unresolved differences. */
 .pp-warn { display: flex; align-items: flex-start; gap: var(--gap-sm); padding: var(--inset-sm) var(--inset-md); border-radius: var(--radius-md); background: var(--bg-warning-subtle); color: var(--text-primary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
 .pp-warn > svg { flex: none; color: var(--text-warning); }
+.pp-thumb-label > .mono { flex: none; }
 .pp-thumb-warn { display: inline-flex; flex: none; color: var(--text-warning); }
 .pp-banner:not(:has(> .btn)) { padding: var(--inset-sm) var(--inset-md); }
 

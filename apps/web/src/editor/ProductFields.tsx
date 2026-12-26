@@ -1,4 +1,4 @@
-import { formatMoney, libraryItemOf, marginPercent, percentText, priceForMargin, priceWithMarkup, productUseCount, formatSize, SIZE_FIELDS, usualProductSize, usualTypeSize, type Pricing, type Product, type RoomDesign, type TeamDeviceTypes } from "@signal/core";
+import { formatMoney, isWallRack, libraryItemOf, marginPercent, percentText, priceForMargin, priceWithMarkup, productUseCount, formatSize, SIZE_FIELDS, usualProductSize, usualTypeSize, type Pricing, type Product, type RoomDesign, type TeamDeviceTypes } from "@signal/core";
 import { useMemo } from "react";
 import { featureLockedText, usePlanIncludes } from "../billing/plan";
 import { linkProps } from "../router";
@@ -6,7 +6,7 @@ import { CurrencySelect } from "../ui/CurrencySelect";
 import { Icon } from "../ui/Icon";
 import { useLengthUnit } from "../survey/unit";
 import { Select } from "../ui/Select";
-import { SizeInput } from "../ui/SizeInput";
+import { HolesInput, SizeInput } from "../ui/SizeInput";
 import { BrandField } from "./BrandField";
 import { hasStandardValues, standardValues } from "./libraryItem";
 import { Field, TextField } from "./PropertiesPanel";
@@ -319,6 +319,11 @@ export function ProductSpecs({ product, readOnly, rackUnits, loads, deviceTypes,
               <SizeInput key={f} field={f} value={product[f]} disabled={readOnly} placeholder={usual?.[f] ? formatSize(usual[f], unit) : undefined} onCommit={(mm) => onChange({ [f]: mm })} />
             ))}
           </div>
+        </Field>
+      )}
+      {product.category !== "cable" && (!rack || isWallRack(product)) && (
+        <Field label="Mounting holes">
+          <HolesInput across={product.holesWidthMm} down={product.holesHeightMm} disabled={readOnly} onChange={onChange} />
         </Field>
       )}
       <Field label="Data sheet">

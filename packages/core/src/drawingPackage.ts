@@ -195,6 +195,8 @@ export const PackagePart = z.object({
   plan: FloorPlan.optional(),
   /** On elevations: the dimensions put on the walls by hand. A floor plan's are with the plan. */
   dims: z.array(SheetDim).max(MOST_DIMS).optional(),
+  /** On elevations: the close-ups switched on or off by hand, by the id of the device or rack (closeUps.ts). */
+  closeUps: z.record(id, z.boolean()).optional(),
   notes: z.array(SheetNote).max(200).optional(),
 });
 export type PackagePart = z.infer<typeof PackagePart>;
@@ -286,6 +288,8 @@ export interface PackageContent {
   pages?: boolean;
   /** Every wall of the floor plan has its own elevation, and the plan is marked with their numbers (Aditya, 2026-12-26). Packages issued before stay as they were sent out. */
   walls?: boolean;
+  /** Close-ups come after the wall elevations (Aditya, 2026-12-26). The same goes for packages issued before. */
+  closeUps?: boolean;
   /** Notes can be put on the sheets. The same goes for an earlier server, which would drop them. */
   notes?: boolean;
 }
@@ -348,6 +352,7 @@ export function packageContent(src: PackageSource): PackageContent {
     ceilings: true,
     pages: true,
     walls: true,
+    closeUps: true,
     notes: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),
