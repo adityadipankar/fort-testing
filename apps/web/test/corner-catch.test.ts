@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catchOnTrace, landing } from "../src/drawings/cornerCatch";
+import { catchOnAny, catchOnTrace, landing } from "../src/drawings/cornerCatch";
 import { catchAmong } from "../src/drawings/lineCatch";
 
 const keys = { shiftKey: false, metaKey: false, ctrlKey: false };
@@ -24,6 +24,17 @@ describe("an end of a line measured on a traced room", () => {
   it("is held level away from the walls, and goes anywhere with ⌘ or Ctrl", () => {
     expect(end(200, 153, { x: 60, y: 150 })).toEqual({ x: 200, y: 150 });
     expect(end(5, 4, undefined, { ...keys, metaKey: true })).toEqual({ x: 5, y: 4 });
+  });
+  it("lands on the trace while the drawing shows under it, and on every room of it", () => {
+    const next = { room: room.map((p) => ({ x: p.x + 500, y: p.y })) };
+    const page = catchAmong([{ x: 200, y: 4 }], [{ a: { x: 0, y: 3 }, b: { x: 400, y: 3 } }], true);
+    const all = catchOnAny([on, catchOnTrace(next, [], []), page]);
+    const at = (x: number, y: number) => landing([], { x, y }, 1, keys, all).point;
+    expect(at(5, 4)).toEqual({ x: 0, y: 0 });
+    expect(at(505, 4)).toEqual({ x: 500, y: 0 });
+    expect(at(300, 4)).toEqual({ x: 300, y: 0 });
+    // A corner of the drawing goes before a wall of the trace.
+    expect(at(203, 3)).toEqual({ x: 200, y: 4 });
   });
 });
 
