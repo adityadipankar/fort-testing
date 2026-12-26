@@ -2811,6 +2811,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-lens svg { position: absolute; inset: 0; }
 .fp-lens .fp-shell-back, .fp-lens .fp-shell-face, .fp-lens-line { vector-effect: non-scaling-stroke; }
 .fp-lens-line { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; }
+.fp-lens-line.caught { stroke-width: 3; }
 .fp-walls { fill: none; stroke: var(--border-canvas); pointer-events: none; }
 .fp-wall-gone { stroke: var(--icon-warning); stroke-width: 5; }
 .fp-band { fill: var(--border-canvas); fill-opacity: 0.12; stroke: transparent; stroke-width: 10; cursor: var(--cursor-arrow); }

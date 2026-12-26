@@ -4,11 +4,12 @@ import { drawsRoom, PLAN_OPACITY, paperToPlan, planInPlace, planToPaper, swing, 
 import { palette, radius } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
-import { linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PlanPage } from "./planFile";
-import { behindWalls, catchAmong, type Catch, type Caught, type Wall } from "./lineCatch";
+import { linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, readRoom, type PictureLine, type PlanPage } from "./planFile";
+import { CATCH_PX, catchOnPage, isFree, landing, linedUp, SNAP_PX } from "./cornerCatch";
+import { behindWalls, type Catch, type Caught, type Wall } from "./lineCatch";
 import { resizeCursor } from "./planDrag";
 import { extrasOf, linesToCatch, quarterCircles, readPlanShapes, writePlanShapes } from "./planShapes";
-import { movedCorner, nextCorner } from "./roomSnap";
+import { movedCorner } from "./roomSnap";
 import type { usePlanPlacing } from "./usePlanPlacing";
 import type { SheetTool } from "./useSheetTools";
 
@@ -76,11 +77,6 @@ interface Pull {
   match?: number;
 }
 
-/** A click this close to a corner, in pixels, is on it. */
-const NEAR_PX = 12;
-const SNAP_PX = 6;
-/** A corner this close to a wall corner or wall line in the picture lands on it (Aditya, 2026-12-25). */
-const CATCH_PX = 10;
 /** How far behind a wall's face its back may be, of the room's longest side. */
 const MOST_BEHIND = 0.15;
 /** A press this far off the picture, in pixels, still belongs to its trace. */
@@ -173,15 +169,6 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     const spare = EDGE_PX / pxOf(s);
     return p.x < Math.min(...xs) - spare || p.x > Math.max(...xs) + spare || p.y < Math.min(...ys) - spare || p.y > Math.max(...ys) + spare;
   };
-  /** Shift keeps the wall level, upright or at 45°. */
-  const straight = (p: Point, from: Point | undefined, on: boolean): Point => {
-    if (!on || !from) return p;
-    const len = Math.hypot(p.x - from.x, p.y - from.y);
-    const angle = (Math.round(Math.atan2(p.y - from.y, p.x - from.x) / (Math.PI / 4)) * Math.PI) / 4;
-    return { x: from.x + len * Math.cos(angle), y: from.y + len * Math.sin(angle) };
-  };
-  type Keys = Pick<PointerEvent, "shiftKey" | "metaKey" | "ctrlKey">;
-  const isFree = (e: Keys) => e.metaKey || e.ctrlKey;
   /** The wall corner or wall line the picture has within reach of `at`, once the picture has been read. */
   const catchOn = (s: Sheet, at: Point, wall?: Wall): Caught | null => {
     const found = pictureOf(s);
@@ -193,33 +180,6 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     const before = (i + room.length - 1) % room.length;
     return [...(noWall(plan, before) ? [] : [room[before]!]), ...(noWall(plan, i) ? [] : [room[(i + 1) % room.length]!])];
   };
-  /** The guides through the corners that `point` is level or plumb with, wherever it was put (Aditya, 2026-12-25). */
-  const linedUp = (corners: Point[], point: Point, px: number): SnapGuide[] => {
-    const tol = 0.5 / px;
-    const guides: SnapGuide[] = [];
-    for (const axis of ["x", "y"] as const) {
-      const q = corners.find((c) => Math.abs(c[axis] - point[axis]) <= tol);
-      if (q) guides.push(axis === "x" ? { axis, at: q.x, from: q.y, to: point.y } : { axis, at: q.y, from: q.x, to: point.x });
-    }
-    return guides;
-  };
-  const nextAt = (s: Sheet, points: Point[], at: Point, e: Keys): Omit<Draft, "part" | "points" | "hover" | "walls"> & { point: Point } => {
-    const px = pxOf(s);
-    const prev = points[points.length - 1];
-    if (isFree(e)) return { point: at, guides: [], caught: null, closes: false };
-    if (prev && e.shiftKey) {
-      const held = straight(at, prev, true);
-      const on = catchOn(s, held, { from: [prev], held: true });
-      const point = on?.point ?? held;
-      return { point, guides: linedUp(points, point, px), caught: on?.caught ?? null, closes: false };
-    }
-    const snap = nextCorner(points, at, SNAP_PX / px, NEAR_PX / px, null);
-    if (snap.closes) return { ...snap, caught: null };
-    const on = catchOn(s, at, prev && { from: [prev] });
-    const point = on?.point ?? snap.point;
-    return { point, guides: linedUp(points, point, px), caught: on?.caught ?? null, closes: false };
-  };
-
   // ── Keeping the plan ────────────────────────────────────────────────────
   const pageOf = (s: Sheet) => {
     const link = linkOf(s.plan.key);
@@ -246,14 +206,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       if (!loading) return;
       lines.current.set(key, "loading");
       void loading
-        .then(async (page): Promise<Catch> => {
-          // A drawing's own lines are caught exactly (Aditya, 2026-12-26). A scan has none, so Rigg goes by the walls it can make out.
-          const shapes = page.svg ? readPlanShapes(page.svg) : null;
-          const own = shapes && linesToCatch(shapes, s.plan.crop);
-          if (own?.lines.length && !own.scan) return catchAmong(own.corners, own.lines, true);
-          const seen = await pictureLines(page, s.plan.crop, scaleOf(s));
-          return catchAmong([...(own?.corners ?? []), ...seen.corners], [...(own?.lines ?? []), ...seen.lines], !!own?.lines.length);
-        })
+        .then((page) => catchOnPage(page, s.plan))
         .then((found) => lines.current.set(key, found), () => lines.current.delete(key));
     }
     return;
@@ -749,7 +702,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
         }
         if (!draft?.points.length && grabEdge(e, t)) return;
         const points = draft?.part === s.part.id ? draft.points : [];
-        const next = nextAt(s, points, p, e);
+        const next = landing(points, p, pxOf(s), e, pictureOf(s));
         if (next.closes && points.length >= 3) return finish(true);
         onPickSheet(s.part.id);
         const now = [...points, next.point];
@@ -865,7 +818,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       pictureOf(s);
       pageSeen(s);
       const points = draft?.part === s.part.id ? draft.points : [];
-      const next = nextAt(s, points, p, e);
+      const next = landing(points, p, pxOf(s), e, pictureOf(s));
       const closes = next.closes && points.length >= 3;
       if (!draft || draft.part !== s.part.id) return setDraft({ part: s.part.id, points: [], hover: next.point, guides: next.guides, caught: next.caught, closes: false, walls: [] });
       if (draft.hover?.x !== next.point.x || draft.hover?.y !== next.point.y || draft.closes !== closes || draft.caught !== next.caught) setDraft({ ...draft, hover: next.point, guides: next.guides, caught: next.caught, closes });

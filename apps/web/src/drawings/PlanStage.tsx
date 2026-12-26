@@ -13,12 +13,14 @@ import { ToolButton, Toolbar, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { besideLine } from "./besideLine";
 import { CROP_SIDES, handleAt, isShown, pullCrop, type Crop, type CropSide } from "./crop";
 import { OpeningMarks, wallBand, type PlanWalls } from "./OpeningTools";
-import type { PlanFile, PlanPage } from "./planFile";
+import type { PictureLine, PlanFile, PlanPage } from "./planFile";
 import { layerOutline, outlineOf } from "./planShapes";
 import { INSIDE_MM } from "./OnSheet";
 import { DOTS_MM } from "./useSheetTools";
 import { DotGridSwitch } from "./SheetToolbar";
-import { measuredEnd, movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
+import { landing, straight } from "./cornerCatch";
+import type { Catch } from "./lineCatch";
+import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
 import type { Openings } from "./useOpenings";
 import type { PlanLines } from "./usePlanLines";
 
@@ -139,6 +141,7 @@ export function Stage({
   marks,
   faded,
   traced,
+  catches,
   kept,
   lifted,
   placed,
@@ -191,8 +194,10 @@ export function Stage({
   marks?: { mmPerUnit: number; pick: (opening: PlanOpening) => void; behind: number[][]; onThick: (wall: number, to: number, across: boolean) => void; told: boolean };
   /** Rigg is looking for the rooms: the drawing steps back meanwhile (Aditya, 2026-12-26). */
   faded?: boolean;
-  /** The room as it was traced, to measure on: it is shown in place of the page, and the ends land on its corners, its walls and the edges of its doors and windows (`spots`). */
-  traced?: { plan: FloorPlan; spots: Point[] };
+  /** The room as it was traced, to measure on: it is shown in place of the page. */
+  traced?: FloorPlan;
+  /** Measuring a line, its ends snap just as a room's corners do in Trace (Aditya, 2026-12-26), to this: null until it is read. */
+  catches?: Catch | null;
   /** Show only what the sheet will: nothing outside the crop, and what is around the rooms as faded as it is there. */
   kept?: FloorPlan;
   /** Where the page is on the sheet, in millimeters of paper from the sheet's frame, and how many a page unit takes. It is worked on right there. */
@@ -215,6 +220,9 @@ export function Stage({
   // The room's corners snap as on the sketch, and "Snap to grid" is the sketch's own setting.
   const [prefs, setPrefs] = useSketchView();
   const [guides, setGuides] = useState<SnapGuide[]>([]);
+  /** The drawing's line an end of the measured line is on. */
+  const [caught, setCaught] = useState<PictureLine | null>(null);
+  const measuring = step === "scale" && catches !== undefined;
   /** ⌘/Ctrl is held: the page shows instead of the trace, to measure something on it. */
   const [free, setFree] = useState(false);
   const [typed, setTyped] = useState<Typed | null>(null);
@@ -331,13 +339,6 @@ export function Stage({
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
   };
-  /** Shift keeps a line level, upright or at 45°. */
-  const straight = (p: Point, from: Point | undefined, on: boolean): Point => {
-    if (!on || !from) return p;
-    const len = Math.hypot(p.x - from.x, p.y - from.y);
-    const angle = (Math.round(Math.atan2(p.y - from.y, p.x - from.x) / (Math.PI / 4)) * Math.PI) / 4;
-    return { x: from.x + len * Math.cos(angle), y: from.y + len * Math.sin(angle) };
-  };
   const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) * view!.k <= NEAR_PX;
 
   /** Seen closer: where a corner or the back of a wall is being put. `held` while it is dragged there. */
@@ -361,13 +362,18 @@ export function Stage({
   const next = (p: Point, e: Keys) => {
     const last = room[room.length - 1];
     // Shift holds the wall to 45° steps instead.
-    if (last && e.shiftKey) return { point: straight(p, last, true), guides: [], closes: false };
+    if (last && e.shiftKey) return { point: straight(p, last), guides: [], closes: false };
     return snapped(e, p, (g) => nextCorner(room, p, DROP_PX / view!.k, NEAR_PX / view!.k, g), last);
   };
   /** Where an end of the measured line lands. Shift holds the line to 45° steps instead. */
   const endAt = (p: Point, e: Keys, from?: Point): Point => {
-    if (!traced || (from && e.shiftKey)) return straight(p, from, e.shiftKey);
-    return snapped(e, p, () => measuredEnd(traced.plan.room, traced.spots, p, from, SNAP_PX / view!.k, NEAR_PX / view!.k), from).point;
+    if (!measuring) return from && e.shiftKey ? straight(p, from) : p;
+    const on = landing(from ? [from] : [], p, view!.k, e, catches);
+    setGuides(on.guides);
+    setCaught(on.caught);
+    setLens({ at: on.point, held: true });
+    taps.hold(snapKeys(on.guides, null));
+    return on.point;
   };
   /** Corner `i` follows the pointer and catches on the drawing; the rest of `group` moves along with it (Aditya, 2026-12-25). */
   const moveCorners = (points: Point[], i: number, group: number[]) => (m: PointerEvent) => {
@@ -377,7 +383,7 @@ export function Stage({
     const d = { x: point.x - points[i]!.x, y: point.y - points[i]!.y };
     onRoom(points.map((q, k) => (k === i ? point : group.includes(k) ? { x: q.x + d.x, y: q.y + d.y } : q)));
   };
-  const letGo = () => (setGuides([]), setLens(null), taps.reset());
+  const letGo = () => (setGuides([]), setCaught(null), setLens(null), taps.reset());
   /** Pull the back of a wall: it catches on the lines the drawing has there. ⌘/Ctrl puts it anywhere. */
   const [pulled, setPulled] = useState<number | null>(null);
   const pullBack = (i: number) => (e: ReactPointerEvent) => {
@@ -512,7 +518,14 @@ export function Stage({
       e,
       (m) => setView({ ...was, x: was.x + m.clientX - start.x, y: was.y + m.clientY - start.y }),
       (p) => {
-        if (step === "scale") (onEnds(ends.length === 1 ? [ends[0]!, endAt(p, keys, ends[0])] : [endAt(p, keys)]), setGuides([]));
+        if (step === "scale") {
+          const from = ends.length === 1 ? ends[0] : undefined;
+          const to = endAt(p, keys, from);
+          letGo();
+          // Back on the first end there is nothing to measure.
+          if (!from) onEnds([to]);
+          else if (Math.hypot(to.x - from.x, to.y - from.y) * view.k >= CLICK_PX) onEnds([from, to]);
+        }
         else if (step === "openings" && walls.on) walls.pick(null);
         else if (step === "openings") openings.press(p, reach(), keys.metaKey || keys.ctrlKey);
         else if (outlining && walls.picked !== null) walls.pick(null);
@@ -634,6 +647,13 @@ export function Stage({
     const [a, b] = l.axis === "x" ? [S({ x: l.at, y: l.from - far }), S({ x: l.at, y: l.to + far })] : [S({ x: l.from - far, y: l.at }), S({ x: l.to + far, y: l.at })];
     return <line key={`g${i}`} className="sk-guide fp-guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
   });
+  /** The drawing's line an end is on, run out across the stage as Trace shows it. */
+  const caughtLine = (() => {
+    if (!caught || !view) return null;
+    const [a, b] = [S(caught.a), S(caught.b)];
+    const far = (size.w + size.h) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+    return { x1: a.x - (b.x - a.x) * far, y1: a.y - (b.y - a.y) * far, x2: b.x + (b.x - a.x) * far, y2: b.y + (b.y - a.y) * far };
+  })();
   /** A dot on every crossing. On a turned page the dots are turned with it, from a square large enough to still cover the stage. */
   const gridStyle = ({ step, origin }: PlanGrid): CSSProperties => {
     const by = step * view!.k;
@@ -702,7 +722,7 @@ export function Stage({
           setHoverRoom(i);
           return aim(i === null ? toPage(e) : null, e.altKey);
         }
-        if (traced && view && !e.buttons && !ends.length) return setHover(endAt(toPage(e), e));
+        if (measuring && view && !e.buttons && !ends.length) return setHover(endAt(toPage(e), e));
         if (outlining && byHand && !looking && view && !e.buttons) setLens((e.target as Element).closest(".fp-above") ? null : { at: next(toPage(e), e).point, held: false });
         if (openEnds && view && !e.buttons) {
           const end = endNear(toPage(e));
@@ -720,6 +740,7 @@ export function Stage({
         setLens(null);
         setNearEnd(null);
         setGuides([]);
+        setCaught(null);
         if (step === "openings" && view) openings.move(null, reach(), false);
       }}
     >
@@ -774,10 +795,11 @@ export function Stage({
                 })}
               </>
             )}
-            {traced && (free ? <polygon className="fp-line" points={path(traced.plan.room)} /> : <g transform={`scale(${sheetPx})`} dangerouslySetInnerHTML={{ __html: cleanRoom(traced.plan, onPaper(cropFrame(planPart(traced.plan), view.k))) }} />)}
-            {traced && guideLines}
+            {traced && (free ? <polygon className="fp-line" points={path(traced.room)} /> : <g transform={`scale(${sheetPx})`} dangerouslySetInnerHTML={{ __html: cleanRoom(traced, onPaper(cropFrame(planPart(traced), view.k))) }} />)}
+            {measuring && guideLines}
+            {measuring && caughtLine && <line className="sk-guide fp-guide" {...caughtLine} />}
             {/* The dot where an end of the measured line would land, for the second end as for the first (Aditya, 2026-12-25). */}
-            {traced && ends.length < 2 && hover && <circle className="fp-corner" cx={S(hover).x} cy={S(hover).y} r={4} pointerEvents="none" />}
+            {measuring && ends.length < 2 && hover && <g className="fp-corner" pointerEvents="none"><circle className="fp-knob" cx={S(hover).x} cy={S(hover).y} r={5} /></g>}
             {step === "scale" && ends.length > 0 && (
               <>
                 <polyline className="fp-line" points={path(ends.length === 1 && hover ? [ends[0]!, hover] : ends)} />
@@ -864,9 +886,11 @@ export function Stage({
           {/* Beside the stage, as the toolbar is, so that it comes over that. */}
           {spot && box.current?.parentElement && createPortal(
             <Lens at={S(spot.at)} size={size} src={page.url} image={{ x: view.x, y: view.y, width: page.width * view.k, height: page.height * view.k, deg }}>
+              {measuring && caught && <polyline className="fp-lens-line caught" points={path([caught.a, caught.b])} />}
+              {measuring && ends.length > 0 && <polyline className="fp-lens-line" points={path(ends.length === 1 ? [ends[0]!, spot.at] : ends)} />}
               {marks ? shellOf(walls.all) : !byHand && <polygon className="fp-lens-line" points={path(room)} />}
               {byHand && !spot.held && room.length > 0 && <polyline className="fp-lens-line" points={path([room[room.length - 1]!, spot.at])} />}
-              {(!lens || !lens.held || spot !== lens) && <path className="fp-lens-line" d={`M${S(spot.at).x - 3} ${S(spot.at).y}h6M${S(spot.at).x} ${S(spot.at).y - 3}v6`} />}
+              {(measuring || !lens || !lens.held || spot !== lens) && <path className="fp-lens-line" d={`M${S(spot.at).x - 3} ${S(spot.at).y}h6M${S(spot.at).x} ${S(spot.at).y - 3}v6`} />}
             </Lens>,
             box.current.parentElement,
           )}

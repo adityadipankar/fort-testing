@@ -9,6 +9,8 @@ import { ToolButton, Toolbar, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { cropToRooms, type Crop } from "./crop";
 import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { LengthField, type PlanWalls } from "./OpeningTools";
+import { catchOnPage, catchOnTrace } from "./cornerCatch";
+import type { Catch } from "./lineCatch";
 import { findAllRooms, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, readRoom, uploadPackagePlan, type PlanPage, type RoomSeen } from "./planFile";
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
@@ -820,8 +822,23 @@ export function PlanEditor({
     return { x: at.x - INSIDE_MM, y: at.y - INSIDE_MM, perUnit: frame.perUnit, width: space.width - 2 * INSIDE_MM, angle: frame.angle };
   }, [again, plan, sheetOf]);
   /** Once there is a trace, that is what is measured, not the page it was made from (Aditya, 2026-12-25). */
-  const traced = useMemo(() => (tool === "scale" && isClean(plan) ? { plan, spots: openingsOnWalls(plan).flatMap((o) => [o.from, o.to]) } : undefined), [tool, plan]);
+  const traced = tool === "scale" && isClean(plan) ? plan : undefined;
   const outer = useMemo(() => [{ room: plan.room, walls: plan.walls }, ...(plan.moreRooms ?? [])].filter((r) => r.room.length >= 3).map((r) => outerCorners({ room: r.room, walls: r.walls, mmPerUnit: mm })), [plan, mm]);
+  /** What the measured line's ends catch on, the same as a corner in Trace (Aditya, 2026-12-26): the trace, or the drawing's own corners and lines once they are read. */
+  const [readOn, setReadOn] = useState<{ page: PlanPage; crop: Crop; on: Catch } | null>(null);
+  const reads = tool === "scale" && !traced;
+  useEffect(() => {
+    if (!reads || !page) return;
+    let on = true;
+    void catchOnPage(page, plan).then((c) => on && setReadOn({ page, crop: plan.crop, on: c }), () => undefined);
+    return () => void (on = false);
+    // The scale only helps to find the walls of a picture: setting it is no reason to look again.
+  }, [reads, page, plan.crop]);
+  const catches = useMemo(() => {
+    if (tool !== "scale") return undefined;
+    if (!traced) return readOn && readOn.page === page && readOn.crop === plan.crop ? readOn.on : null;
+    return catchOnTrace(traced, traced.room.length >= 3 ? outerCorners({ room: traced.room, walls: traced.walls, mmPerUnit: mm }) : [], openingsOnWalls(traced).flatMap((o) => [o.from, o.to]));
+  }, [tool, traced, readOn, page, plan.crop, mm]);
   /** The rooms, with their walls, or what the sheet shows when none is outlined. */
   const lifted = !inRoom || again ? undefined : outer.length ? outer : [cornersOf(tool === "crop" && crop ? crop : plan.crop)];
   const step: StageStep = tool === "select" ? "lines" : tool === "trace" ? (marking === "room" ? "room" : "openings") : tool;
@@ -1031,6 +1048,7 @@ export function PlanEditor({
             unscaled={plan.unscaled}
             marks={tool === "trace" && walled ? { mmPerUnit: mm, pick: (o) => (mark(o.kind), openings.pick(o)), behind, onThick: (i, to, across) => (setThick(i, to), setTurned(turned !== across)), told: !plan.unscaled } : undefined}
             traced={traced}
+            catches={catches}
             kept={shown}
             lifted={lifted}
             placed={placed}
