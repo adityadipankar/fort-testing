@@ -378,7 +378,7 @@ const INDEX_ROW_MM = 6;
 /** The title block's height, as on every sheet. */
 const TITLE_MM = 19;
 /** Light behind the room on the cover, so that its glass stands out. */
-const COVER_BACK = `linear-gradient(180deg, ${palette.neutral[225]} 0%, ${palette.neutral[150]} 55%, ${palette.neutral[0]} 100%)`;
+const COVER_BACK = `linear-gradient(0deg, ${palette.neutral[225]} 0%, ${palette.neutral[150]} 55%, ${palette.neutral[0]} 100%)`;
 /** The list beside the 3D view: the room under the name of each drawing, in a fifth of the cover (Aditya, 2026-12-26). */
 const SLIM_ROW_MM = 10;
 /** On small paper the names still need this much. */
