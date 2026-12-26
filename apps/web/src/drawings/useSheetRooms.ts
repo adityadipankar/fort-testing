@@ -4,9 +4,10 @@ import { drawsRoom, PLAN_OPACITY, paperToPlan, planInPlace, planToPaper, swing, 
 import { palette, radius } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
-import { linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PictureLines, type PlanPage } from "./planFile";
+import { linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PlanPage } from "./planFile";
+import { behindWalls, catchAmong, type Catch, type Caught } from "./lineCatch";
 import { resizeCursor } from "./planDrag";
-import { extrasOf, quarterCircles, readPlanShapes, writePlanShapes } from "./planShapes";
+import { extrasOf, linesToCatch, quarterCircles, readPlanShapes, writePlanShapes } from "./planShapes";
 import { movedCorner, nextCorner } from "./roomSnap";
 import type { usePlanPlacing } from "./usePlanPlacing";
 import type { SheetTool } from "./useSheetTools";
@@ -80,6 +81,8 @@ const NEAR_PX = 12;
 const SNAP_PX = 6;
 /** A corner this close to a wall corner or wall line in the picture lands on it (Aditya, 2026-12-25). */
 const CATCH_PX = 10;
+/** How far behind a wall's face its back may be, of the room's longest side. */
+const MOST_BEHIND = 0.15;
 /** A press this far off the picture, in pixels, still belongs to its trace. */
 const EDGE_PX = 12;
 /** A wall is never pulled thinner than this. */
@@ -101,7 +104,7 @@ export const ROOMS_CSS =
   `.fp-rm-gap{stroke:${AZURE};stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke;opacity:0.6;}.fp-rm-gap:hover,.fp-rm-gap.on{opacity:1;}` +
   `[data-corner]:hover .fp-rm-knob{stroke-width:3;}body:not(.drawing) .fp-found-one:hover path{stroke-width:0.8;}` +
   `.fp-lens{position:fixed;overflow:hidden;border:1px solid ${AZURE};border-radius:${radius.lg}px;background:${palette.print.paper};pointer-events:none;}` +
-  `.fp-lens img{position:absolute;max-width:none;}.fp-lens svg{position:absolute;inset:0;}.fp-lens-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}`;
+  `.fp-lens img{position:absolute;max-width:none;}.fp-lens svg{position:absolute;inset:0;}.fp-lens-line{fill:none;stroke:${AZURE};vector-effect:non-scaling-stroke;}`;
 
 /** The tools of a trace. With another in hand, such as Dimension, a press off the picture is that tool's. */
 const TRACE_TOOLS = new Set<string>(["select", "room", "door", "window", "gap", "auto"]);
@@ -111,6 +114,9 @@ const ARROWS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: 
 export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, onChange, onPickSheet, onDone, onLeave, peek, cut }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose room the tools draw and change. */ tracing: string | null; canEdit: boolean; /** The sheet tool in hand. */ tool: SheetTool; /** Where a stored drawing can be read from, by its key. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Auto draw is done: back to Select. */ onDone: () => void; /** A press outside the picture being traced, and what is drawn over it (Aditya, 2026-12-26): the trace is done. */ onLeave: () => void; /** Where a door, window or gap is being put, for the zoomed-in view (Aditya, 2026-12-25). */ peek?: { part: string; at: Point; lines: Point[][] } | null; /** Where a wall is being cut for an opening not saved yet (Aditya, 2026-12-25). */ cut?: { part: string; room: number; wall: number; from: Point; to: Point } | null }) {
   const { sheetOf, svgOf, drawingBox } = placing;
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
+  /** The sheet as it is now, for what was started on an earlier one and took a while. */
+  const latest = useRef(sheetOf);
+  latest.current = sheetOf;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [pickedWall, setPickedWall] = useState<PickedWall | null>(null);
@@ -127,7 +133,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
   const pages = useRef(new Map<string, Promise<PlanPage>>());
   /** The pages that are read, the lines their pictures have to catch on, and the lines behind each wall of a room: by what they were read for. */
   const seen = useRef(new Map<string, PlanPage>());
-  const lines = useRef(new Map<string, PictureLines | "loading">());
+  const lines = useRef(new Map<string, Catch | "loading">());
   const behind = useRef(new Map<string, number[][] | "loading">());
 
   // A drawing whose corners can be worked on: one room of its own, not several picked from a plan.
@@ -177,21 +183,10 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
   type Keys = Pick<PointerEvent, "shiftKey" | "metaKey" | "ctrlKey">;
   const isFree = (e: Keys) => e.metaKey || e.ctrlKey;
   /** The wall corner or wall line the picture has within reach of `at`, once the picture has been read. */
-  const catchOn = (s: Sheet, at: Point): { point: Point; caught: PictureLine | null } | null => {
+  const catchOn = (s: Sheet, at: Point): Caught | null => {
     const found = pictureOf(s);
     if (!found) return null;
-    const tol = CATCH_PX / pxOf(s);
-    const off = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y);
-    const corner = found.corners.reduce<Point | null>((best, p) => (off(p) <= tol && (!best || off(p) < off(best)) ? p : best), null);
-    if (corner) return { point: { ...corner }, caught: null };
-    let best: { point: Point; caught: PictureLine } | null = null;
-    for (const line of found.lines) {
-      const [dx, dy] = [line.b.x - line.a.x, line.b.y - line.a.y];
-      const t = Math.min(1, Math.max(0, ((at.x - line.a.x) * dx + (at.y - line.a.y) * dy) / (dx * dx + dy * dy)));
-      const point = { x: line.a.x + t * dx, y: line.a.y + t * dy };
-      if (off(point) <= tol && (!best || off(point) < off(best.point))) best = { point, caught: line };
-    }
-    return best;
+    return found(at, CATCH_PX / pxOf(s));
   };
   /** The guides through the corners that `point` is level or plumb with, wherever it was put (Aditya, 2026-12-25). */
   const linedUp = (corners: Point[], point: Point, px: number): SnapGuide[] => {
@@ -235,7 +230,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     return page;
   };
   /** The lines the picture has to catch on, once Rigg has read them; reading starts the first time. */
-  const pictureOf = (s: Sheet): PictureLines | undefined => {
+  const pictureOf = (s: Sheet): Catch | undefined => {
     const key = `${s.plan.key} ${JSON.stringify(s.plan.crop)}`;
     const have = lines.current.get(key);
     if (have && have !== "loading") return have;
@@ -244,7 +239,14 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       if (!loading) return;
       lines.current.set(key, "loading");
       void loading
-        .then((page) => pictureLines(page, s.plan.crop, scaleOf(s)))
+        .then(async (page): Promise<Catch> => {
+          // A drawing's own lines are caught exactly (Aditya, 2026-12-26). A scan has none, so Rigg goes by the walls it can make out.
+          const shapes = page.svg ? readPlanShapes(page.svg) : null;
+          const own = shapes && linesToCatch(shapes, s.plan.crop);
+          if (own?.lines.length && !own.scan) return catchAmong(own.corners, own.lines, true);
+          const seen = await pictureLines(page, s.plan.crop, scaleOf(s));
+          return catchAmong([...(own?.corners ?? []), ...seen.corners], [...(own?.lines ?? []), ...seen.lines], !!own?.lines.length);
+        })
         .then((found) => lines.current.set(key, found), () => lines.current.delete(key));
     }
     return;
@@ -258,7 +260,19 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       const loading = pageOf(s);
       if (!loading) return;
       behind.current.set(key, "loading");
-      void loading.then((page) => linesBehind(page, s.plan.room)).then((found) => behind.current.set(key, found), () => behind.current.delete(key));
+      const exact = (page: PlanPage): number[][] => {
+        const shapes = page.svg ? readPlanShapes(page.svg) : null;
+        const { room } = s.plan;
+        const [xs, ys] = [room.map((p) => p.x), room.map((p) => p.y)];
+        const most = MOST_BEHIND * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+        return shapes ? behindWalls(linesToCatch(shapes, { x: 0, y: 0, width: page.width, height: page.height }).lines, room.map((_, i) => wallLine(room, i)), most) : room.map(() => []);
+      };
+      void loading.then(async (page) => {
+        // Where the drawing has lines along a wall they are caught exactly; elsewhere Rigg goes by how it looks.
+        const own = exact(page);
+        const looks = own.every((b) => b.length) ? own : await linesBehind(page, s.plan.room);
+        return own.map((b, i) => (b.length ? b : (looks[i] ?? [])));
+      }).then((found) => behind.current.set(key, found), () => behind.current.delete(key));
     }
     return;
   };
@@ -270,8 +284,9 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     const page = s && (await pageOf(s)?.catch(() => null));
     if (!s || !page) return;
     const walls = await measureWalls(page, scaleOf(s), room).catch(() => null);
-    const now = sheetOf(part);
-    if (!walls || !now || JSON.stringify(now.plan.room) !== JSON.stringify(room)) return;
+    const now = latest.current(part);
+    // One that is only picked isn't the one that was drawn, even along the same corners.
+    if (!walls || !now || now.plan.traced === false || JSON.stringify(now.plan.room) !== JSON.stringify(room)) return;
     // The walls measured as they were drawn are kept; the rest are filled in.
     onChange(part, { ...now.plan, walls: walls.map((w, i) => (open && i === room.length - 1 ? 0 : (now.plan.walls?.[i] ?? w))) });
   };
@@ -306,7 +321,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       const seen = await lookAtRoom(page, s.plan.crop, scaleOf(s));
       if (!seen.room) return toast(seen.look === "several" ? "Rigg sees several rooms here. Crop to one, or draw its boundary." : "Rigg couldn't make out the room. Draw its boundary instead.");
       const read = await readRoom(page, scaleOf(s), seen.room, () => []);
-      const now = sheetOf(part);
+      const now = latest.current(part);
       if (!now) return;
       onChange(part, withRoom(now, seen.room, { walls: read.walls, openings: read.openings.length ? read.openings : undefined }));
     } catch {
@@ -333,7 +348,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       const arcs = shapes ? quarterCircles(shapes, extras) : [];
       const rooms = [s.plan.room, ...(s.plan.moreRooms ?? []).map((r) => r.room)];
       const read = await Promise.all(rooms.map((r) => readRoom(bare ?? page, scaleOf(s), r, (mm) => doorsInWalls(arcs, r, mm))));
-      const now = sheetOf(part);
+      const now = latest.current(part);
       // Changed meanwhile, it is no longer what was read.
       if (!now || now.plan.key !== s.plan.key || JSON.stringify([now.plan.room, now.plan.moreRooms]) !== JSON.stringify([s.plan.room, s.plan.moreRooms])) return false;
       const [first, ...more] = rooms.map((room, i) => ({ room, walls: read[i]!.walls, openings: read[i]!.openings.length ? read[i]!.openings : undefined }));
@@ -437,11 +452,13 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     };
     let html = "";
     /** Where the zoomed-in view looks, and the lines it shows. */
-    let spot: { at: Point; lines: Point[][] } | null = null;
+    let spot: { at: Point; lines: Point[][]; caught?: PictureLine | null } | null = null;
     if (draft) {
       const { points, hover } = draft;
       html += points.slice(1).map((p, i) => line(points[i]!, p, "fp-rm-line")).join("");
-      if (hover && points.length) html += line(points[points.length - 1]!, hover, "fp-rm-line") + guides(draft.guides, draft.caught);
+      if (hover && points.length) html += line(points[points.length - 1]!, hover, "fp-rm-line");
+      // What it lands on lights up, from the first corner on (Aditya, 2026-12-26).
+      if (hover) html += guides(draft.guides, draft.caught);
       // Each wall at the thickness the picture shows there, as soon as it is measured.
       html += points
         .slice(1)
@@ -458,14 +475,14 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
         .join("");
       html += points.map((p, i) => knob(p, i, i === 0 && draft.closes)).join("");
       if (hover && !draft.closes) html += knob(hover, -1, false);
-      if (hover) spot = { at: hover, lines: points.length ? [[points[points.length - 1]!, hover]] : [] };
+      if (hover) spot = { at: hover, lines: points.length ? [[points[points.length - 1]!, hover]] : [], caught: draft.caught };
     } else if (t?.now) {
       const pts = t.now;
       // Only the sides with a wall are drawn: not an open outline's way back, nor a gap.
       const sides = pts.length < 3 ? [[pts[0]!, pts[1]!] as [Point, Point]] : pts.map((p, i) => [p, pts[(i + 1) % pts.length]!] as [Point, Point]).filter((_, i) => !noWall(s.plan, i));
       html += sides.map(([p, q]) => line(p, q, "fp-rm-line")).join("") + guides(t.guides, t.caught);
       html += pts.map((p, i) => knob(p, i, t.group.includes(i))).join("");
-      spot = { at: pts[t.i]!, lines: sides };
+      spot = { at: pts[t.i]!, lines: sides, caught: t.caught };
     } else if (pulled && pulled.part === s.part.id) {
       const thick = pulled.now ?? pulled.was;
       const room = pulled.room ?? s.plan.room;
@@ -549,10 +566,10 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     }
     if (!spot && peek && peek.part === s.part.id) spot = { at: peek.at, lines: peek.lines };
     if (!spot && over.current && over.current.part === s.part.id) spot = over.current;
-    if (spot) lens(s, b, spot.at, spot.lines);
+    if (spot) lens(s, b, spot.at, spot.lines, spot.caught);
   };
   /** The picture seen closer, beside the pointer, where a corner or a wall's edge is put (Aditya, 2026-12-25). In the window's pixels; the sheet may be zoomed, so what is laid out is divided by that. */
-  const lens = (s: Sheet, b: { left: number; top: number; px: number }, spotAt: Point, shown: Point[][]) => {
+  const lens = (s: Sheet, b: { left: number; top: number; px: number }, spotAt: Point, shown: Point[][], caught?: PictureLine | null) => {
     const d = frame.current?.contentDocument;
     const page = pageSeen(s);
     if (!d || !page) return;
@@ -575,6 +592,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     const half = LENS_WIDE / 2 / LENS_CLOSER;
     const path = (pts: Point[]) => pts.map((p) => `${win(p).x.toFixed(2)},${win(p).y.toFixed(2)}`).join(" ");
     const el = d.createElement("div");
+    // Its lines are as thick at any zoom.
     el.className = "fp-lens";
     el.setAttribute("aria-hidden", "true");
     // Below and to the right, where the sheet is: above would be under the toolbar over the room.
@@ -587,7 +605,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     el.append(img);
     el.insertAdjacentHTML(
       "beforeend",
-      `<svg width="${px(LENS_WIDE)}" height="${px(LENS_WIDE)}" viewBox="${at.x - half} ${at.y - half} ${2 * half} ${2 * half}">${shown.map((pts) => `<polyline class="fp-lens-line" points="${path(pts)}"/>`).join("")}<path class="fp-lens-line" d="M${at.x - 3} ${at.y}h6M${at.x} ${at.y - 3}v6"/></svg>`,
+      `<svg style="stroke-width:${px(1.5)}" width="${px(LENS_WIDE)}" height="${px(LENS_WIDE)}" viewBox="${at.x - half} ${at.y - half} ${2 * half} ${2 * half}">${caught ? `<polyline class="fp-lens-line caught" style="stroke-width:${px(3)}" points="${path([caught.a, caught.b])}"/>` : ""}${shown.map((pts) => `<polyline class="fp-lens-line" points="${path(pts)}"/>`).join("")}<path class="fp-lens-line" d="M${at.x - 3} ${at.y}h6M${at.x} ${at.y - 3}v6"/></svg>`,
     );
     d.body.append(el);
   };
@@ -826,7 +844,8 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
         const same = isFree(e) ? null : sameThick(s.plan, pl.wall, raw, px);
         const line = near !== undefined && Math.abs(near - raw) * px <= CATCH_PX ? near : undefined;
         pl.match = same && (line === undefined || Math.abs(same.thick - raw) <= Math.abs(line - raw)) ? same.wall : undefined;
-        pl.now = pl.match !== undefined ? same!.thick : (line ?? raw);
+        // Where the two are the same line to the eye, the drawing's own says how thick, as it is exact.
+        pl.now = pl.match !== undefined && (line === undefined || Math.abs(same!.thick - line) * px >= 1) ? same!.thick : (line ?? raw);
         pl.along = Math.min(l.long, Math.max(0, (p.x - l.p.x) * l.u.x + (p.y - l.p.y) * l.u.y));
         return paint.current();
       }

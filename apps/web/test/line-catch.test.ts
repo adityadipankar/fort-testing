@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { behindWalls, catchAmong, crossingOf } from "../src/drawings/lineCatch";
+import { linesToCatch, type PlanShapes } from "../src/drawings/planShapes";
+
+type Shape = PlanShapes["shapes"][number];
+const shape = (d: string, box: Shape["box"], more: Partial<Shape> = {}): Shape => ({ style: 'fill="none"', d, wrap: "", box, look: "thin", line: 1, words: false, ...more });
+const page = (...shapes: Shape[]): PlanShapes => ({ width: 100, height: 100, steps: 10, open: "<svg>", defs: "", shapes });
+const all = { x: 0, y: 0, width: 100, height: 100 };
+
+describe("what a traced corner lands on in a drawing with its own lines", () => {
+  const l = page(shape("M100 100l300 0l0 200", [100, 100, 400, 300]));
+
+  it("has the lines where the file has them, with their ends and corners", () => {
+    const { lines, corners } = linesToCatch(l, all);
+    expect(lines).toEqual([{ a: { x: 10, y: 10 }, b: { x: 40, y: 10 } }, { a: { x: 40, y: 10 }, b: { x: 40, y: 30 } }]);
+    expect(corners).toEqual([{ x: 10, y: 10 }, { x: 40, y: 30 }, { x: 40, y: 10 }]);
+  });
+
+  it("goes to a corner before a line, then anywhere along the line, and nowhere further off", () => {
+    const { lines, corners } = linesToCatch(l, all);
+    const near = catchAmong(corners, lines, true);
+    expect(near({ x: 39.2, y: 10.1 }, 1)).toEqual({ point: { x: 40, y: 10 }, caught: null });
+    expect(near({ x: 25.3, y: 10.4 }, 1)).toEqual({ point: { x: 25.3, y: 10 }, caught: lines[0] });
+    expect(near({ x: 25, y: 14 }, 1)).toBeNull();
+  });
+
+  it("finds where two lines cross, but not where the pieces of a curve meet", () => {
+    const [a, b] = [{ a: { x: 0, y: 5 }, b: { x: 10, y: 5 } }, { a: { x: 4, y: 0 }, b: { x: 4, y: 10 } }];
+    expect(catchAmong([], [a, b], true)({ x: 4.3, y: 5.2 }, 1)).toEqual({ point: { x: 4, y: 5 }, caught: null });
+    expect(crossingOf(a, { a: { x: 10, y: 5 }, b: { x: 19, y: 7 } })).toBeNull();
+    // One that ends on the other, as walls that meet in a T.
+    expect(crossingOf(a, { a: { x: 6, y: 5 }, b: { x: 6, y: 9 } })).toEqual({ x: 6, y: 5 });
+    const { corners } = linesToCatch(page(shape("M100 300c0 -110 90 -200 200 -200", [100, 100, 300, 300])), all);
+    expect(corners).toEqual([{ x: 10, y: 30 }, { x: 30, y: 10 }]);
+  });
+
+  it("leaves out words, hatching and what was cropped away", () => {
+    const { lines } = linesToCatch(page(shape("M100 100l100 0", [100, 100, 200, 100], { words: true }), shape("M100 200l100 0", [100, 200, 200, 200], { whole: true }), shape("M100 300l100 0", [100, 300, 200, 300]), shape("M100 900l100 0", [100, 900, 200, 900])), { x: 0, y: 0, width: 15, height: 50 });
+    expect(lines).toEqual([{ a: { x: 10, y: 30 }, b: { x: 15, y: 30 } }]);
+  });
+
+  it("finds the lines behind a wall, along it only", () => {
+    const wall = { p: { x: 0, y: 0 }, u: { x: 1, y: 0 }, out: { x: 0, y: -1 }, long: 20 };
+    const at = (y: number, from = 0, to = 20) => ({ a: { x: from, y }, b: { x: to, y } });
+    expect(behindWalls([at(-2), at(-2), at(-3.5, 5, 9), at(3), at(-9), at(-1, 0, 1), { a: { x: 3, y: 0 }, b: { x: 3, y: -2 } }], [wall, null], 5)).toEqual([[2, 3.5], []]);
+  });
+});

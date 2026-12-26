@@ -431,6 +431,72 @@ export function linesAround(lines: PlanShapes): { lines: PlanLine[]; swings: num
   return { lines: out, swings };
 }
 
+/** A line that turns more than this has a corner there; less, and it is a curve in pieces. */
+const CORNER = (20 * Math.PI) / 180;
+
+/** What is left of a line inside a box, or null. */
+function within(a: Point, b: Point, [x0, y0, x1, y1]: Box): { a: Point; b: Point } | null {
+  let [from, to] = [0, 1];
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  for (const [d, low, high] of [[dx, x0 - a.x, x1 - a.x], [dy, y0 - a.y, y1 - a.y]] as const) {
+    if (d === 0) {
+      if (low > 0 || high < 0) return null;
+      continue;
+    }
+    [from, to] = [Math.max(from, Math.min(low / d, high / d)), Math.min(to, Math.max(low / d, high / d))];
+  }
+  if (from > to) return null;
+  const on = (t: number) => (t === 0 ? a : t === 1 ? b : { x: a.x + t * dx, y: a.y + t * dy });
+  return { a: on(from), b: on(to) };
+}
+
+/**
+ * The drawing's own lines within `crop`, exactly as the file has them, with
+ * their ends and corners, in page units: what a room traced by hand lands on
+ * (Aditya, 2026-12-26). Without its words, hatching and backdrop. `scan`: it
+ * also has a picture in it.
+ */
+export function linesToCatch({ shapes, steps, width, height }: PlanShapes, crop: Crop): { corners: Point[]; lines: PlanLine[]; scan: boolean } {
+  const page = width * height * steps * steps;
+  const kept: Box = [crop.x * steps, crop.y * steps, (crop.x + crop.width) * steps, (crop.y + crop.height) * steps];
+  const toPage = (p: Point) => ({ x: p.x / steps, y: p.y / steps });
+  const corners: Point[] = [];
+  const lines: PlanLine[] = [];
+  const inBox = (p: Point, b: Box) => p.x >= b[0] && p.y >= b[1] && p.x <= b[2] && p.y <= b[3];
+  for (const s of shapes) {
+    if (s.words || s.whole || s.style === null) continue;
+    const filled = !s.style.includes('fill="none"');
+    if (filled && !s.line && (isPaper(s.style) || (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) > page * BACKDROP)) continue;
+    const box = meet(s.box, kept);
+    if (box[0] > box[2] || box[1] > box[3]) continue;
+    const corner = (p: Point) => inBox(p, box) && corners.push(toPage(p));
+    let run: { a: Point; b: Point }[] = [];
+    const end = () => {
+      const [first, last] = [run[0], run[run.length - 1]];
+      if (first && last) {
+        const closed = run.length > 1 && first.a.x === last.b.x && first.a.y === last.b.y;
+        if (!closed) (corner(first.a), corner(last.b));
+        run.forEach((p, i) => {
+          const next = run[i + 1] ?? (closed ? first : undefined);
+          if (next && bend(p.a, p.b, next.b) > CORNER) corner(p.b);
+        });
+      }
+      run = [];
+    };
+    for (const { a, b, closing } of piecesOf(s.d)) {
+      // The side that only closes a fill isn't drawn.
+      if ((closing && !filled) || (a.x === b.x && a.y === b.y)) continue;
+      const last = run[run.length - 1];
+      if (last && (last.b.x !== a.x || last.b.y !== a.y)) end();
+      run.push({ a, b });
+      const seen = within(a, b, box);
+      if (seen && (seen.a.x !== seen.b.x || seen.a.y !== seen.b.y)) lines.push({ a: toPage(seen.a), b: toPage(seen.b) });
+    }
+    end();
+  }
+  return { corners, lines, scan: shapes.some((s) => s.look === "picture") };
+}
+
 /** How near a room's outline a point may be and still be on it, of the room's size: traced corners are only so exact, and a wall's inside face is drawn right along it. */
 const ON_OUTLINE = 0.01;
 /** How far into the wall a door's hinge may be, of its swing: in the wall, however thick. */

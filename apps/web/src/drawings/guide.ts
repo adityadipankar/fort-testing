@@ -40,7 +40,7 @@ export const GUIDE: { id: string; title: string; tools: GuideTool[] }[] = [
     tools: [
       { icon: "tidy", name: "Auto trace", how: "Rigg draws the walls, doors and windows from your PDF or drawing. Press Edit trace to change them." },
       { icon: "pen", name: "Trace", how: "Opens the tools below, so you can draw the room yourself over your plan or picture." },
-      { icon: "wall", name: "Wall", keys: [["W"]], how: "Click each corner of the room. Click the first corner again to close it, or press Esc to leave it open." },
+      { icon: "wall", name: "Wall", keys: [["W"]], how: "Click each corner of the room. It lands on the corners and lines of the drawing. Click the first corner again to close it, or press Esc to leave it open." },
       { icon: "door", name: "Door", how: "Click where it starts on a wall, then where it ends." },
       { icon: "window", name: "Window", how: "Click where it starts on a wall, then where it ends." },
       { icon: "wallGap", name: "Gap", how: "An opening with nothing in it. Click both of its ends on a wall." },
