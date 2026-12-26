@@ -26,8 +26,8 @@ export const COVER_VIEW_NOTE = "Illustrative. Devices are not shown as the exact
 const BOARD = { wide: 190, long: 1900, most: 46 };
 const TABLE = { margins: [420, 300, 180, 60], top: 40, leg: 60, inset: 90 };
 const FLUSH = 25;
-/** How far the shadow under the case reaches. It has no base (Aditya, 2026-12-26). */
-const SHADOW = 380;
+/** How far the shadow under the case reaches: wide and very faint. It has no base (Aditya, 2026-12-26). */
+const SHADOW = 560;
 
 interface Face {
   /** A place on it, from its top left as someone in front of it sees it, in shares of its width and height. */
@@ -137,7 +137,7 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
     .flatMap(shadow)
     .join("")}</g>`;
   // The case stands on the page itself: a soft shadow under it, round at its corners and fading out in many small steps.
-  const under = Array.from({ length: 12 }, (_, i) => `<path d="${outline}" fill="${N[900]}" stroke="${N[900]}" stroke-width="${n(2 * SHADOW * scale * (1 - i / 12) ** 1.4)}" stroke-linejoin="round" opacity="0.016"/>`).join("");
+  const under = Array.from({ length: 16 }, (_, i) => `<path d="${outline}" fill="${N[900]}" stroke="${N[900]}" stroke-width="${n(2 * SHADOW * scale * (1 - i / 16) ** 1.4)}" stroke-linejoin="round" opacity="0.06"/>`).join("");
 
   // ── The glass ───────────────────────────────────────────────────────────
   const drawWall = (w: RoomWall): string => {
@@ -272,7 +272,7 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
   };
 
   const drawn = standing.map((t) => ("holes" in t ? drawWall(t) : "table" in t ? drawTable(t) : `<g class="cv-device" data-key="${esc(t.d.key)}">${draw(t)}</g>`));
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="cover-room" viewBox="0 0 ${n(space.width)} ${n(height)}">${under}${floor}${drawn.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="cover-room" viewBox="0 0 ${n(space.width)} ${n(height)}"><g opacity="0.08">${under}</g>${floor}${drawn.join("")}</svg>`;
 }
 
 /** The outline around these places. */
