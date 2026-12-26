@@ -21,7 +21,7 @@ export interface BarButton {
   disabled?: boolean;
   /** The tool in hand. */
   on?: boolean;
-  /** What is still missing: a small yellow mark under its icon, read out after its name (Aditya, 2026-12-26). */
+  /** What is still missing: a small yellow mark in its bottom right corner, read out after its name (Aditya, 2026-12-26). */
   missing?: string;
 }
 /** Where the toolbar goes, in pixels: above what can be seen of the room, within the sheet. */
@@ -136,7 +136,7 @@ export function PlanBar({ at, tip, onTool, onScroll, onTipClose }: { at: PlanBar
               </button>
             ) : (
               <ToolButton data-tool={b.tool} icon={ICONS[b.tool]} text={cropping ? b.label : undefined} aria-label={b.missing ? `${b.label}, ${b.missing}` : b.label} title={b.title ?? b.label} className={b.main ? "main" : b.missing ? "missing" : undefined} disabled={b.disabled} on={b.on} onClick={() => onTool(b.tool)}>
-                {b.missing && <Icon name="error" size="xs" weight="fill" />}
+                {b.missing && <Icon name="error" size="sm" weight="fill" />}
               </ToolButton>
             )}
           </span>

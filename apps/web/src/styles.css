@@ -613,9 +613,9 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 /* A tool with its name written beside the icon. */
 .toolbar .icon-btn.labeled { display: inline-flex; align-items: center; gap: var(--gap-sm); width: auto; padding: 0 var(--inset-md) 0 var(--inset-sm); font-weight: var(--weight-medium); white-space: nowrap; }
 /* The one to do next. */
-/* A tool that still needs something: its icon, with a small yellow mark right below (Aditya, 2026-12-26). */
-.toolbar .icon-btn.missing { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; }
-.toolbar .icon-btn.missing svg + svg { margin-top: calc(-1 * var(--gap-xs)); color: var(--icon-caution); }
+/* A tool that still needs something: a small yellow mark in its bottom right corner, with the icon where it always is (Aditya, 2026-12-26). */
+.toolbar .icon-btn.missing { position: relative; }
+.toolbar .icon-btn.missing svg + svg { position: absolute; right: 0; bottom: 0; color: var(--icon-caution); }
 .toolbar .icon-btn.main { background: var(--bg-action-primary); color: var(--text-on-primary); }
 .toolbar .icon-btn.main:hover:not(:disabled):not(.on) { background: var(--bg-action-primary-hover); }
 /* Above what is selected, where its own style puts it. */
@@ -2126,6 +2126,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .dp-guide-tool > svg { color: var(--icon-default); }
 .dp-guide-name { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-sm); min-height: var(--size-icon-lg); font-weight: var(--weight-medium); }
 .dp-guide-tool p { grid-column: 2; margin: 0; }
+/* A close-up of the tool in use, as wide as the guide (Aditya, 2026-12-26). */
+.dp-guide-tool img { grid-column: 1 / -1; display: block; width: 100%; height: auto; margin-top: var(--gap-sm); border-radius: var(--radius-md); box-shadow: 0 0 0 1px var(--border-group); }
 /*
  * Cover panel sections: one rhythm for every row. The heading keeps its usual
  * space below it, and each row after that (picture, buttons, Layout, the
@@ -2752,7 +2754,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-over { overflow: visible; position: absolute; inset: 0; }
 .fp-grid { position: absolute; inset: 0; background-image: radial-gradient(var(--site-dot) 1px, transparent 1px); pointer-events: none; }
 /* As the sheets have it (TOOLS_CSS). */
-.fp-grid.paper { mix-blend-mode: multiply; }
+.fp-grid.paper { background-image: radial-gradient(var(--paper-dot) 1px, transparent 1px); mix-blend-mode: multiply; }
 .fp-outside { fill: var(--bg-page); opacity: var(--opacity-soft); pointer-events: none; }
 /* Outside the crop: nothing, as on the sheet. */
 .fp-outside.gone { opacity: 1; }

@@ -60,4 +60,7 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
+/** The theme as it is shown now. */
+export const useShownTheme = () => useSyncExternalStore(subscribe, () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
+
 export const useThemePreference = () => useSyncExternalStore(subscribe, () => preference);

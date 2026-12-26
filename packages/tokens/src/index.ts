@@ -73,6 +73,7 @@ const semanticRefs = {
   "logo-lines": ["logo.white", "logo.white"],
   "device-bezel": ["neutral.900", "neutral.950"], // the phone frame around Rigg Survey screens on the website (code only)
   "site-guide": ["neutral.300", "neutral.800"], // the website's guide lines: the lines that have content on them (code only)
+  "paper-dot": ["neutral.200", "neutral.200"], // the dot grid on a white sheet, the same in both themes (code only)
   "site-dot": ["neutral.200", "neutral.850"], // the dot grid of the website and the drawing sheets, quieter than the editors' (code only)
   // The website's four teals, and no others: what can be clicked, points of focus, lines, fills (code only).
   "site-teal": ["primary.800", "primary.300"],

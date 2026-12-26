@@ -1,10 +1,15 @@
 import { useState } from "react";
 import { ShortcutKeys } from "../editor/ShortcutsModal";
+import { useShownTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { GUIDE } from "./guide";
 
-/** The guide to the drawing tools, in the right pane (Aditya, 2026-12-26). One part is open at a time. */
+/** The close-ups, by file name. */
+const SHOTS = import.meta.glob<string>("./guide-shots/*.webp", { eager: true, query: "?url", import: "default" });
+
+/** The guide to the drawing tools, in the right pane (Aditya, 2026-12-26). One part is open at a time, and only its pictures are loaded. */
 export function DrawingGuide({ onClose }: { onClose: () => void }) {
+  const theme = useShownTheme();
   const [open, setOpen] = useState<string | null>(GUIDE[0]!.id);
   return (
     <div className="dp-guide">
@@ -33,6 +38,7 @@ export function DrawingGuide({ onClose }: { onClose: () => void }) {
                     {t.keys && <ShortcutKeys keys={t.keys} />}
                   </div>
                   <p className="faint">{t.how}</p>
+                  {t.shot && <img src={SHOTS[`./guide-shots/${t.shot.id}-${theme}.webp`]} alt={t.shot.alt} width={984} height={615} decoding="async" />}
                 </div>
               ))}
           </section>
