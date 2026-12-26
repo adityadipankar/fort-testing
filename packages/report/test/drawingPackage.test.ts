@@ -216,6 +216,8 @@ describe("drawing package", () => {
     const [editing, printed] = [draw(parts, true), draw(parts, false)];
     expect(printed.pages.map((p) => [p.number, p.title])).toEqual([["AV-001", "Cover and sheet index"], ["AV-101", "Floor plan"], ["AV-102", "Furniture plan"], ["AV-103", "Drawing page"]]);
     expect(editing.pages[2]!.html).toContain("Drag and drop a drawing here");
+    // The formats it takes are on the line below (Aditya, 2026-12-26).
+    expect(editing.pages[2]!.html).toContain("<br/>PDF, DWG, DXF, PNG, JPG or WebP</p>");
     expect(printed.pages[2]!.html).not.toContain("plan-drop");
     expect(printed.pages[2]!.label).toBe("Furniture plan · Room 0");
     expect(changedSheets(printed, editing)).toEqual({ changed: [], removed: [] });

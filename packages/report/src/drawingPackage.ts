@@ -408,7 +408,7 @@ const COVER_ISSUES = 8;
  * however small the page is shown.
  */
 const planDrop = (what: string) =>
-  `<div class="plan-drop"><p>Drag and drop ${esc(what)} here, or <button type="button" title="A PDF, a DWG or DXF drawing, or a picture" aria-label="Upload ${esc(what)}">upload it</button></p></div>`;
+  `<div class="plan-drop"><p>Drag and drop ${esc(what)} here, or <button type="button" aria-label="Upload ${esc(what)}">upload it</button><br/>PDF, DWG, DXF, PNG, JPG or WebP</p></div>`;
 
 /** The notes on one of a part's `sheets`. One from a sheet that is no longer there is on the last. */
 const notesOn = (notes: readonly SheetNote[] | undefined, page: number, sheets: number) => (notes ?? []).filter((n) => Math.min(n.page, sheets - 1) === page);
