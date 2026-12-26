@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type FloorPlan, type PackagePart, type Placing } from "@signal/core";
-import { drawsRoom, frameBox, isClean, outerCorners, paperToPlan, planOutline, planPart, planRoom, planToPaper, turnedWith, turnOf, type PlanFrame } from "@signal/report";
+import { drawsRoom, frameBox, isClean, outerCorners, paperToPlan, planOnSheet, planOutline, planPart, planRoom, planToPaper, turnedWith, turnOf, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R, ROTATE_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
@@ -16,8 +16,9 @@ import type { usePlanPlacing } from "./usePlanPlacing";
  * (usePlanMove.ts), and two presses put a frame round what the sheet keeps, to
  * pull, or to slide the drawing in. Its lock and handles only show while the
  * drawing itself is picked: a press anywhere else, or Esc, lets go of it
- * (Aditya, 2026-12-25). The kept part fills the sheet, with some of
- * the page around it; pulled past the edge, it zooms out.
+ * (Aditya, 2026-12-25). It is cropped where it is, at the size it has
+ * there; only a picture that just landed fills the sheet. Pulled past the
+ * edge, it zooms out.
  */
 
 /** How near a handle or a side counts as on it. */
@@ -39,6 +40,8 @@ interface Pull {
   x: number;
   y: number;
   was: Crop;
+  /** Where the pointer was when it was taken hold of. */
+  began: { x: number; y: number };
   /** Where on the page it was taken hold of. */
   from: { x: number; y: number };
 }
@@ -46,6 +49,8 @@ interface Cropping {
   part: string;
   crop: Crop;
   view: CropView;
+  /** The view in which it is as big, and where, as it is on its sheet. It is shown so, and stays so (Aditya, 2026-12-26). None for one that just landed. */
+  home?: CropView;
   /** Afterwards the kept part goes to the middle of the sheet at the size a room lands at: a picture just dropped (Aditya, 2026-12-25). */
   land?: boolean;
   /** On its way there: nothing to pull any more. */
@@ -53,12 +58,18 @@ interface Cropping {
 }
 /** Nearer to the edge of the drawing's space than this, a pull zooms out. */
 const EDGE_PX = 24;
+/** A handle right at that edge isn't pulled outwards until it has gone this far. */
+const OUT_PX = 3;
 /** How much smaller each time, and how often. */
 const ZOOM_OUT = 0.97;
 const TICK_MS = 30;
 const SETTLE_MS = 160;
 /** How long a cropped part takes to ease into its place on the sheet, so it doesn't look like a jump (Aditya, 2026-12-25). */
 const LAND_MS = 300;
+/** This near the middle of the sheet, of its size, a drawing is in the middle. */
+const IN_MIDDLE = 0.02;
+
+const sameView = (a: CropView, b: CropView) => a.x === b.x && a.y === b.y && a.perUnit === b.perUnit;
 
 export function usePlanCrop({
   placing,
@@ -152,10 +163,18 @@ export function usePlanCrop({
     };
     step();
   };
-  /** Bring the kept part back to filling the sheet. */
+  /** Whether all of the kept part is on the sheet in a view. */
+  const inView = (crop: Crop, v: CropView, space: { width: number; height: number }) =>
+    Math.abs(crop.x + crop.width / 2 - v.x) + crop.width / 2 <= space.width / 2 / v.perUnit && Math.abs(crop.y + crop.height / 2 - v.y) + crop.height / 2 <= space.height / 2 / v.perUnit;
+  /** Once a pull ends: one that just landed fills the sheet again, any other goes back to its own size and place if that shows all of it. */
   const settle = () => {
-    const s = live.current && sheetOf(live.current.part);
-    if (s && live.current) glide(viewOf(live.current.crop, s.space), SETTLE_MS);
+    const c = live.current;
+    const s = c && sheetOf(c.part);
+    if (!s || !c) return;
+    if (!c.home) return glide(viewOf(c.crop, s.space), SETTLE_MS);
+    if (sameView(c.view, c.home)) return;
+    if (inView(c.crop, c.home, s.space)) glide(c.home, SETTLE_MS);
+    else if (!inView(c.crop, c.view, s.space)) glide(viewOf(c.crop, s.space), SETTLE_MS);
   };
   /** The view that shows the plan where its frame is on the sheet. */
   const viewAt = (s: Sheet, f: PlanFrame, crop: Crop): CropView => ({ perUnit: f.perUnit, x: (s.space.width / 2 - (f.x - crop.x * f.perUnit)) / f.perUnit, y: (s.space.height / 2 - (f.y - crop.y * f.perUnit)) / f.perUnit });
@@ -168,12 +187,12 @@ export function usePlanCrop({
     hold(part);
     // An odd shape is changed corner by corner.
     if (s.plan.cropShape) return onShape(s.part), true;
-    // A plan already placed on its sheet is cropped at the size and place it has there (Aditya, 2026-12-25); one just dropped fills the space.
-    const placed = !land && s.plan.sheet && !s.plan.angle;
-    const view: CropView = placed ? viewAt(s, s.frame, s.plan.crop) : viewOf(s.plan.crop, s.space);
+    // It is cropped at the size and place it has on its sheet (Aditya, 2026-12-25); one just dropped fills the space.
+    const home = land ? undefined : viewAt(s, s.frame, s.plan.crop);
+    const view = home ?? viewOf(s.plan.crop, s.space);
     setPast([]);
     setFuture([]);
-    setCropping({ part, crop: s.plan.crop, view, ...(land ? { land } : {}) });
+    setCropping({ part, crop: s.plan.crop, view, home, ...(land ? { land } : {}) });
     return true;
   };
   const finish = (keep: boolean) => {
@@ -188,6 +207,23 @@ export function usePlanCrop({
     if (!(keep && changed)) {
       setCropping(null);
       return void (cropping.land && onPlace(s.part, { plan: s.plan, design: s.design }, false));
+    }
+    const { home, crop } = cropping;
+    if (home) {
+      const was = viewAt(s, s.frame, s.plan.crop);
+      // Slid under its frame, the drawing is somewhere else on the sheet, and the frame is where it was.
+      const slid = Math.hypot(home.x - was.x, home.y - was.y) * home.perUnit > 0.01;
+      const size = { w: crop.width * home.perUnit, h: crop.height * home.perUnit };
+      const mid = { x: s.frame.x + s.frame.width / 2, y: s.frame.y + s.frame.height / 2 };
+      // Still in the middle of the sheet, where it was put when it was added, the kept part goes there too; moved from there by hand, it stays (Aditya, 2026-12-26).
+      const middle = slid ? undefined : [s.space, s.fit].find((a) => Math.abs(mid.x - a.width / 2) <= a.width * IN_MIDDLE && Math.abs(mid.y - a.height / 2) <= a.height * IN_MIDDLE);
+      const at = middle ? { x: (middle.width - size.w) / 2, y: (middle.height - size.h) / 2 } : { x: s.space.width / 2 + (crop.x - home.x) * home.perUnit, y: s.space.height / 2 + (crop.y - home.y) * home.perUnit };
+      if (slid || middle) next.plan = planOnSheet(next.plan, s.kept, at, s.plan.mmPerUnit / home.perUnit);
+      const to = viewAt(s, { ...s.frame, ...at }, crop);
+      const done = () => (setCropping(null), onPlace(s.part, next));
+      if (sameView(cropping.view, to)) return done();
+      setCropping({ ...cropping, settling: true });
+      return glide(to, LAND_MS, done);
     }
     // The kept part eases to where it lands, rather than jumping there (Aditya, 2026-12-25).
     const frame = cropping.land ? landedFrame?.(s.part, next.plan) : undefined;
@@ -393,7 +429,8 @@ export function usePlanCrop({
     if (p.side !== "slide") return setCropping({ ...c, view, crop: pullCrop(p.was, p.side, dx, dy, s.plan) });
     // What was taken hold of stays under the pointer, and the view goes along with the crop.
     const crop = moveCrop(c.crop, -dx, -dy, s.plan);
-    setCropping({ ...c, crop, view: { ...view, x: view.x + crop.x - c.crop.x, y: view.y + crop.y - c.crop.y } });
+    const along = (v: CropView): CropView => ({ ...v, x: v.x + crop.x - c.crop.x, y: v.y + crop.y - c.crop.y });
+    setCropping({ ...c, crop, view: along(view), home: c.home && along(c.home) });
   };
   /** Held at the edge of the sheet's space, there is more of the page to come into view. */
   const zoomOut = () => {
@@ -403,8 +440,14 @@ export function usePlanCrop({
     const b = s && drawingBox(s);
     if (!p || !c || !s || !b) return;
     const [x, y] = [p.x - b.left, p.y - b.top];
-    const pulls = (sides: string) => p.side !== "slide" && [...sides].some((q) => p.side.includes(q));
-    const past = (pulls("w") && x < EDGE_PX) || (pulls("e") && x > s.space.width * b.px - EDGE_PX) || (pulls("n") && y < EDGE_PX) || (pulls("s") && y > s.space.height * b.px - EDGE_PX);
+    const { crop } = c;
+    // Pulled out towards an edge of the sheet, where the page goes on: a handle that only happens to be there stays (Aditya, 2026-12-26).
+    const pulls = (side: string, out: number, more: number) => p.side !== "slide" && p.side.includes(side) && out > OUT_PX && (more > 0 || !inView(crop, c.view, s.space));
+    const past =
+      (x < EDGE_PX && pulls("w", p.began.x - p.x, crop.x)) ||
+      (x > s.space.width * b.px - EDGE_PX && pulls("e", p.x - p.began.x, s.plan.width - crop.x - crop.width)) ||
+      (y < EDGE_PX && pulls("n", p.began.y - p.y, crop.y)) ||
+      (y > s.space.height * b.px - EDGE_PX && pulls("s", p.y - p.began.y, s.plan.height - crop.y - crop.height));
     const least = leastView(s.plan, s.space);
     if (past && c.view.perUnit > least) follow({ ...c.view, perUnit: Math.max(least, c.view.perUnit * ZOOM_OUT) });
   };
@@ -459,7 +502,7 @@ export function usePlanCrop({
       stop();
       const from = pageAt(s, cropping.view, e.clientX, e.clientY);
       if (!from) return;
-      pull.current = { side: side ?? "slide", x: e.clientX, y: e.clientY, was: cropping.crop, from };
+      pull.current = { side: side ?? "slide", x: e.clientX, y: e.clientY, began: { x: e.clientX, y: e.clientY }, was: cropping.crop, from };
       timer.current = window.setInterval(() => tick.current(), TICK_MS);
     },
     move: (e) => {
