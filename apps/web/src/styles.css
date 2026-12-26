@@ -2101,13 +2101,17 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 /* Editor: page thumbnails (drag to reorder) · the PDF preview · settings. */
 .pp-pages { display: flex; flex-direction: column; }
 .pp-list { display: flex; flex-direction: column; gap: var(--gap-xs); padding: 0 var(--inset-sm) var(--inset-lg); overflow: auto; min-height: 0; }
+.pp-heading { position: relative; display: flex; flex: none; padding: var(--inset-sm) var(--inset-xs) var(--inset-xs); border-radius: var(--radius-md); color: var(--text-primary); font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); font-weight: var(--weight-medium); }
+.pp-heading[draggable="true"] { cursor: grab; }
+.pp-heading[draggable="true"]:hover { background: var(--bg-hover); }
+.pp-heading.dragging { opacity: var(--opacity-disabled); }
 .pp-group { position: relative; display: flex; flex-direction: column; gap: var(--gap-xs); padding: var(--inset-xs); border-radius: var(--radius-md); transition: background var(--motion-fast), opacity var(--motion-fast); }
 .pp-group[draggable="true"] { cursor: grab; }
 .pp-group:hover { background: var(--bg-hover); }
 .pp-group.on, .pp-group.on:hover { background: var(--bg-selected); }
 .pp-group.dragging { opacity: var(--opacity-disabled); }
-.pp-group.drop-before::before, .pp-group.drop-after::after { content: ""; position: absolute; left: var(--inset-xs); right: var(--inset-xs); height: 2px; border-radius: var(--radius-full); background: var(--border-selected); }
-.pp-group.drop-before::before { top: calc(-1 * var(--gap-xs)); }
+.pp-heading.drop-before::before, .pp-group.drop-before::before, .pp-group.drop-after::after { content: ""; position: absolute; left: var(--inset-xs); right: var(--inset-xs); height: 2px; border-radius: var(--radius-full); background: var(--border-selected); }
+.pp-heading.drop-before::before, .pp-group.drop-before::before { top: calc(-1 * var(--gap-xs)); }
 .pp-group.drop-after::after { bottom: calc(-1 * var(--gap-xs)); }
 .pp-thumb-btn { display: flex; flex-direction: column; align-items: center; gap: var(--gap-xs); width: 100%; padding: var(--inset-xs) 0; border: 0; background: none; color: var(--text-secondary); cursor: inherit; }
 .pp-group.on .pp-thumb-btn { color: var(--text-selected); }

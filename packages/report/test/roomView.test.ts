@@ -106,10 +106,13 @@ describe("the 3D view on the cover", () => {
     expect(count(cover(content({ mics: 2 }))!, /class="cv-table"/g)).toBe(1);
   });
 
-  it("has the list of sheets beside it in two columns, with each room under its drawing", () => {
+  it("has the list of sheets beside it in two columns, with each room over its drawings", () => {
     const { html } = pages(content())[0]!;
     expect(html).toContain("<tr><th>Sheet</th><th>Drawing</th></tr>");
-    expect(html).toContain("Floor plan<small>Room a</small>");
+    expect(html).toMatch(/<tr class="room"><th colspan="2">Room a<\/th><\/tr><tr data-to="sheet-AV-101">/);
+    // Under its drawing on packages issued before the headings.
+    const { roomHeadings: _, ...before } = content();
+    expect(pages(before)[0]!.html).toContain("Floor plan<small>Room a</small>");
   });
 
   it("runs a long list on to a sheet of its own, without losing a row", () => {

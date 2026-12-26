@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageVersion, Person, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertInRooms, isEmptyPatch, mergePlaces, packagePart, packageParts, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withRoomOrder, withViewParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, versionName, withFloorParts, type Replaced } from "@signal/core";
+import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertInRooms, isEmptyPatch, mergePlaces, moveRoom, packagePart, packageParts, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withRoomOrder, withViewParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, versionName, withFloorParts, type Replaced } from "@signal/core";
 import { canView, changedSheets, drawsRoom, isClean, packageCloseUps, planInPlace, planLanded as landPlan, planSheet, renderPackage, roomDims, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { palette, cursor } from "@signal/tokens";
 import { api, newId } from "../api";
@@ -666,11 +666,12 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       parts.splice(at < 0 ? parts.length : at, 0, part);
       return { ...d, parts };
     });
-  // One place up or down in the list, past any parts that have no sheet.
+  // One place up or down in its room, past any parts that have no sheet.
   const nudge = (id: string, by: -1 | 1) => {
     const shown = [...new Set((draft?.pages ?? []).flatMap((p) => p.blockId ?? []))];
     const i = shown.indexOf(id);
-    if (i < 0 || !shown[i + by]) return;
+    const roomOfPart = (part: string | undefined) => draft?.pages.find((p) => p.blockId === part)?.heading?.id;
+    if (i < 0 || !shown[i + by] || roomOfPart(shown[i + by]) !== roomOfPart(id)) return;
     move(id, by < 0 ? shown[i - 1]! : (shown[i + 2] ?? null));
   };
   /** Go a step back or forward, and show what that changed. */
@@ -1110,6 +1111,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               pick(...to);
             }}
             onMove={move}
+            onMoveHeading={(id, before) => update((d) => ({ ...d, parts: moveRoom(d.parts, roomFlowmaps(tree), id, before) }))}
             onMenu={(id, at) => !issue && setMenu({ id, at })}
             onOpen={issue ? undefined : openPart}
           />

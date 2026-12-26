@@ -80,6 +80,9 @@ export interface PackageSheet {
   room: string;
   /** For the page list. */
   label: string;
+  /** The room it is listed under, and what it is called there. */
+  heading?: { id: string; name: string };
+  short?: string;
   html: string;
   /** What is drawn, without the title block: two packages can be compared by it. */
   drawing: string;
@@ -384,7 +387,10 @@ const SLIM_ROW_MM = 10;
 /** On small paper the names still need this much. */
 const SLIM_MIN_MM = 60;
 const SLIM_NUMBER_MM = 16;
-type IndexRow = Pick<PackageSheet, "number" | "title" | "room">;
+/** Under its room's name a sheet takes one line, and the name has some air above it. */
+const HEADED_ROW_MM = 7;
+const ROOM_ROW_MM = 11;
+type IndexRow = Pick<PackageSheet, "number" | "title" | "room" | "heading">;
 
 /** What a link to a sheet goes by. */
 const sheetId = (number: string) => `sheet-${number}`;
@@ -397,6 +403,31 @@ const slimIndex = (rows: IndexRow[]) =>
   `<table class="index slim"><tr><th>Sheet</th><th>Drawing</th></tr>${rows
     .map((r) => `<tr data-to="${esc(sheetId(r.number))}">${indexCell(r, r.number, true)}<td><a href="#${esc(sheetId(r.number))}" tabindex="-1">${esc(r.title)}${r.room ? `<small>${esc(r.room)}</small>` : ""}</a></td></tr>`)
     .join("")}</table>`;
+
+/** Whether a row starts a room: on every sheet of the index, so that one that runs on says again whose sheets these are. */
+const startsRoom = (rows: readonly IndexRow[], i: number) => !!rows[i]!.heading && rows[i]!.heading!.id !== rows[i - 1]?.heading?.id;
+/** With each room's sheets under its name (Aditya, 2026-12-26). */
+const headedIndex = (rows: readonly IndexRow[], slim: boolean) =>
+  `<table class="index headed${slim ? " slim" : ""}"><tr><th>Sheet</th><th>Drawing</th></tr>${rows
+    .map((r, i) => `${startsRoom(rows, i) ? `<tr class="room"><th colspan="2">${esc(r.room)}</th></tr>` : ""}<tr data-to="${esc(sheetId(r.number))}">${indexCell(r, r.number, true)}${indexCell(r, r.title)}</tr>`)
+    .join("")}</table>`;
+/** The rows on each sheet of that index, the cover first. */
+function headedPages(rows: readonly IndexRow[], heightMm: number): IndexRow[][] {
+  const pages: IndexRow[][] = [];
+  let left = 0;
+  for (const r of rows) {
+    const page = pages.at(-1);
+    const need = HEADED_ROW_MM + (r.heading && page?.at(-1)?.heading?.id !== r.heading.id ? ROOM_ROW_MM : 0);
+    if (page && need <= left) {
+      page.push(r);
+      left -= need;
+    } else {
+      pages.push([r]);
+      left = heightMm - INDEX_ROW_MM - HEADED_ROW_MM - (r.heading ? ROOM_ROW_MM : 0);
+    }
+  }
+  return pages;
+}
 
 const versionsTable = (versions: PackageVersionInfo[], locale: string) =>
   `<table class="issues"><tr><th>Rev</th><th>Date</th><th>Version</th><th>Description</th><th>By</th></tr>${[...versions]
@@ -480,6 +511,10 @@ const css = `
 .index.slim small { display: block; overflow: hidden; text-overflow: ellipsis; color: ${P.grey}; font-size: ${print.type.caption}pt; }
 .index.slim th:first-child { width: ${SLIM_NUMBER_MM}mm; }
 .index.slim th:nth-child(2) { width: auto; }
+.index.headed td { height: auto; vertical-align: top; }
+.index.headed a { height: calc(${HEADED_ROW_MM}mm - ${print.rule}pt); padding-top: 0; line-height: calc(${HEADED_ROW_MM}mm - ${print.rule}pt); }
+.index.headed .room th { height: ${ROOM_ROW_MM}mm; box-sizing: border-box; padding-bottom: ${print.space[2]}mm; vertical-align: bottom; border-bottom-color: ${P.ink}; color: ${P.ink}; font-size: ${print.type.body}pt; font-weight: ${fontWeight.medium}; line-height: ${print.line.snug}; text-transform: none; letter-spacing: normal; }
+.index.headed:not(.slim) th:nth-child(2) { width: auto; }
 .issues th:first-child { width: 8%; }
 .issues th:nth-child(2) { width: 17%; }
 .issues th:nth-child(3) { width: 20%; }
@@ -509,13 +544,18 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   // A small plan leads to its room's floor plan (Aditya, 2026-12-26), which can come later in the package, so pages are made once all have a number.
   const planOf = new Map<string, string>();
   const make: (() => void)[] = [];
-  for (const part of doc.parts) {
+  const headed = !!content.roomHeadings;
+  const roomOf = (p: PackagePart) => content.flowmaps[p.optionId]?.roomId ?? content.flowmaps[p.optionId]?.roomName;
+  // A room has one heading, also in a package last saved before its rooms were kept together.
+  const rooms = [...new Set(doc.parts.map(roomOf))];
+  for (const part of headed ? rooms.flatMap((r) => doc.parts.filter((p) => roomOf(p) === r)) : doc.parts) {
     const f = content.flowmaps[part.optionId];
     if (!f) continue;
+    const under = headed ? { heading: { id: f.roomId ?? f.roomName, name: f.roomName } } : {};
     if (part.kind === "floor" && !part.plan) {
       if (!input.waiting) continue;
       const room = f.roomCode ? `${f.roomName} (${f.roomCode})` : f.roomName;
-      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(`the ${f.roomName} floor plan`), text: true, full: true, kind: "Floor plan", name: "", room, over: notesHtml(notesOn(part.notes, 0, 1)) }, part.id), drawing: "", waiting: true });
+      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, ...under, ...(headed ? { short: "Floor plan" } : {}), html: sheetPage({ ...base, svg: planDrop(`the ${f.roomName} floor plan`), text: true, full: true, kind: "Floor plan", name: "", room, over: notesHtml(notesOn(part.notes, 0, 1)) }, part.id), drawing: "", waiting: true });
       continue;
     }
     // An added page is a sheet of its own from the start, with room to draw on when it is printed.
@@ -532,13 +572,16 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
       const title = [d.kind, name].filter(Boolean).join(" · ");
       const over = notesHtml(notesOn(part.notes, i, drawn.length));
       if (part.kind === "floor" && !planOf.has(part.optionId)) planOf.set(part.optionId, sheetId(number));
+      const short = d.kind === "Close-up" ? `${d.kind} ${d.name}` : part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [partLabel(part), d.part?.toLowerCase()].filter(Boolean).join(", ");
       const sheet: PackageSheet = {
         blockId: part.id,
         kind: part.kind,
         number,
         title,
         room,
-        label: `${d.kind === "Close-up" ? `${d.kind} ${d.name}` : part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [partLabel(part), d.part?.toLowerCase()].filter(Boolean).join(", ")} · ${f.roomName}`,
+        label: `${short} · ${f.roomName}`,
+        ...under,
+        ...(headed ? { short } : {}),
         html: "",
         drawing: [f.roomName, d.kind, d.name, d.scale ?? "", d.legend ? JSON.stringify(d.legend) : "", part.kind === "page" && !part.plan ? "" : d.svg, ...(over ? [over] : [])].join("\n"),
       };
@@ -561,11 +604,14 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   // The cover sheets are in the index too, and how many there are depends on its length.
   let covers = 1;
   const drawn = sheets.filter((s) => !s.waiting);
-  while (drawn.length + covers > first + (covers - 1) * rest) covers++;
-  const all: IndexRow[] = [
+  const listing = (): IndexRow[] => [
     ...Array.from({ length: covers }, (_, i) => ({ number: sheetNumber(0, i + 1), title: i ? "Sheet index, continued" : "Cover and sheet index", room: "" })),
     ...drawn,
   ];
+  if (headed) while (headedPages(listing(), area.height).length > covers) covers++;
+  else while (drawn.length + covers > first + (covers - 1) * rest) covers++;
+  const all = listing();
+  const lists = headed ? headedPages(all, area.height) : Array.from({ length: covers }, (_, i) => (i ? all.slice(first + (i - 1) * rest, first + i * rest) : all.slice(0, first)));
   const about = [
     ["Client", project.client],
     ["Site", project.site],
@@ -575,16 +621,16 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   const heading = `<h1>${esc(doc.title || project.name)}</h1><p class="what">${esc(["Drawing package", base.status].filter(Boolean).join(" · "))}</p>`;
   const facts = `<dl>${about.map(([k, v]) => `<dt>${esc(k!)}</dt><dd>${esc(v!)}</dd>`).join("")}</dl>`;
   const saved = versionRows ? versionsTable(versions, locale) : "";
-  const listed = all.slice(0, first);
+  const listed = lists[0]!;
   let cover: string;
   if (wide) {
     const view = coverViewSvg(content, { width: area.width - Math.max(area.width / 5, SLIM_MIN_MM) - print.space[8], height: area.height - versionsMm });
-    cover = `<div class="cover-sheet wide${view ? " lit" : ""}"><div class="about">${logo}${view ? `<div class="view">${view}</div><p class="view-note">${COVER_VIEW_NOTE}</p>` : ""}<div class="foot"><div>${heading}</div>${facts}</div>${saved}</div><div class="lists">${slimIndex(listed)}</div></div>`;
+    cover = `<div class="cover-sheet wide${view ? " lit" : ""}"><div class="about">${logo}${view ? `<div class="view">${view}</div><p class="view-note">${COVER_VIEW_NOTE}</p>` : ""}<div class="foot"><div>${heading}</div>${facts}</div>${saved}</div><div class="lists">${headed ? headedIndex(listed, true) : slimIndex(listed)}</div></div>`;
   } else cover = `<div class="cover-sheet"><div class="about">${logo}${heading}${facts}</div><div class="lists">${indexTable(listed)}${saved}</div></div>`;
   const coverSheets = Array.from({ length: covers }, (_, i): PackageSheet => {
     const { number, title } = all[i]!;
-    const from = first + (i - 1) * rest;
-    const body = i ? indexTable(all.slice(from, from + rest)) : cover;
+    const rows = lists[i] ?? [];
+    const body = i ? (headed ? headedIndex(rows, false) : indexTable(rows)) : cover;
     return { blockId: null, kind: "cover", number, title, room: "", label: i ? "Index" : "Cover", html: sheetPage({ ...base, svg: body, text: true, kind: "", name: title, sheet: number, over: notesHtml(notesOn(doc.notes, i, covers)) }, undefined, sheetId(number)), drawing: body };
   });
 

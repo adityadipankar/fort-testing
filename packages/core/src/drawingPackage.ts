@@ -270,6 +270,8 @@ export const versionName = (v: Pick<PackageVersionInfo, "name" | "purpose" | "re
 /** A flowmap as the sheets show it. */
 export interface PackageFlowmap {
   name: string;
+  /** Not in packages issued before sheets were listed under their room. */
+  roomId?: string;
   roomName: string;
   roomCode: string;
   status: string;
@@ -309,6 +311,8 @@ export interface PackageContent {
   views?: boolean;
   /** One of them is on the cover. Packages issued before keep the cover they had. */
   coverViews?: boolean;
+  /** Sheets are listed under their room's name (Aditya, 2026-12-26). The same goes for packages issued before. */
+  roomHeadings?: boolean;
   /** Drawing pages can be added. The same goes for an earlier server. */
   pages?: boolean;
   /** Every wall of the floor plan has its own elevation, and the plan is marked with their numbers (Aditya, 2026-12-26). Packages issued before stay as they were sent out. */
@@ -361,7 +365,7 @@ export function packageContent(src: PackageSource): PackageContent {
     const o = src.options.find((x) => x.id === optionId);
     const room = o && src.rooms.find((r) => r.id === o.roomId);
     if (!o || !room) continue;
-    flowmaps[optionId] = { name: o.name, roomName: room.name, roomCode: room.code ?? "", status: o.status, design: withCatalogSizes(packageDesign(o.design, src.lookup, src.pricing), src.library ?? []) };
+    flowmaps[optionId] = { name: o.name, roomId: room.id, roomName: room.name, roomCode: room.code ?? "", status: o.status, design: withCatalogSizes(packageDesign(o.design, src.lookup, src.pricing), src.library ?? []) };
   }
   return {
     doc: src.doc,
@@ -380,6 +384,7 @@ export function packageContent(src: PackageSource): PackageContent {
     ceilings: true,
     views: true,
     coverViews: true,
+    roomHeadings: true,
     pages: true,
     walls: true,
     closeUps: true,
@@ -411,10 +416,42 @@ const roomPlace = (rooms: RoomFlowmaps, p: PackagePart) => {
   return at < 0 ? rooms.length : at;
 };
 
-/** The package with everything for one room together, then the next room (Aditya, 2026-12-26). Done once, so the order can be changed by hand after. */
+/** Each room's parts together, where its first one is, in the order they have. The same list when they already are. */
+function roomsTogether(parts: PackagePart[], rooms: RoomFlowmaps): PackagePart[] {
+  const by = new Map<number, PackagePart[]>();
+  for (const p of parts) {
+    const place = roomPlace(rooms, p);
+    by.set(place, [...(by.get(place) ?? []), p]);
+  }
+  const out = [...by.values()].flat();
+  return out.every((p, i) => p === parts[i]) ? parts : out;
+}
+
+/**
+ * The package with everything for one room together, then the next room
+ * (Aditya, 2026-12-26). Sorted once, so the order can be changed by hand after:
+ * within a room, and of the rooms.
+ */
 export function withRoomOrder(doc: PackageDoc, rooms: RoomFlowmaps): PackageDoc {
-  if (doc.byRoom) return doc;
+  if (doc.byRoom) {
+    const parts = roomsTogether(doc.parts, rooms);
+    return parts === doc.parts ? doc : { ...doc, parts };
+  }
   return { ...doc, byRoom: true, parts: [...doc.parts].sort((a, b) => roomPlace(rooms, a) - roomPlace(rooms, b) || rank(a) - rank(b)) };
+}
+
+/** Move the whole room a part is of ahead of the room another part is of, or to the end. */
+export function moveRoom(parts: readonly PackagePart[], rooms: RoomFlowmaps, id: string, beforeId: string | null): PackagePart[] {
+  const placeOf = (of: string | null) => {
+    const p = parts.find((x) => x.id === of);
+    return p && roomPlace(rooms, p);
+  };
+  const [room, before] = [placeOf(id), placeOf(beforeId)];
+  if (room === undefined || room === before) return [...parts];
+  const others = parts.filter((p) => roomPlace(rooms, p) !== room);
+  const at = others.findIndex((p) => roomPlace(rooms, p) === before);
+  others.splice(at < 0 ? others.length : at, 0, ...parts.filter((p) => roomPlace(rooms, p) === room));
+  return others;
 }
 
 /**

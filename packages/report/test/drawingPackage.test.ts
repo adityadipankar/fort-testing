@@ -87,6 +87,32 @@ describe("drawing package", () => {
     }
   });
 
+  it("lists each room's sheets under its name, said again where they run on to another sheet of the index", () => {
+    const c = content(undefined, 14);
+    // As in a package saved before rooms were kept together.
+    const mixed = { ...c, doc: { ...c.doc, parts: [...c.doc.parts].sort((a, b) => a.kind.localeCompare(b.kind)) } };
+    const r = renderPackage({ content: mixed, name: "Drawings", issues: [], draft: true });
+    const covers = r.pages.filter((p) => p.kind === "cover").map((p) => p.html);
+    expect(covers.length).toBeGreaterThan(1);
+    const names = covers.map((html) => [...html.matchAll(/<tr class="room"><th colspan="2">(.*?)<\/th>/g)].map((m) => m[1]!));
+    expect(new Set(names.flat()).size).toBe(14);
+    for (const [i, on] of names.entries()) {
+      expect(new Set(on).size).toBe(on.length);
+      // Never a name alone at the foot, and every sheet starts with whose sheets come first.
+      expect(covers[i]).not.toMatch(/<th colspan="2">[^<]*<\/th><\/tr>(<tr class="room">|<\/table>)/);
+      if (i) expect(covers[i]).toMatch(/<th>Drawing<\/th><\/tr><tr (class="room"|data-to="sheet-AV-0)/);
+    }
+    const drawn = r.pages.filter((p) => p.kind !== "cover");
+    expect(drawn.map((p) => p.heading!.id).filter((id, i, all) => id !== all[i - 1])).toHaveLength(14);
+    expect(drawn.some((p) => p.short!.includes("Room "))).toBe(false);
+
+    const { roomHeadings: _, ...before } = c;
+    const old = renderPackage({ content: before, name: "Drawings", issues: [], draft: false });
+    expect(old.pages[0]!.html).toContain("<small>");
+    expect(old.pages[0]!.html).not.toContain('class="room"');
+    expect(old.pages.some((p) => p.heading)).toBe(false);
+  });
+
   it("says which parts have nothing to draw instead of printing empty sheets", () => {
     const r = renderPackage({ content: content((d) => ((d.racks = []), (d.objects = d.objects.filter((o) => o.placement.kind !== "rack")), (d.connections = []))), name: "Drawings", issues: [], draft: true });
     expect(r.empty.map((p) => p.kind)).toEqual(expect.arrayContaining(["racks", "cables"]));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FloorPlan, PackageDoc, packagePlanKeys, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertInRooms, insertParts, packageDesign, packageParts, packageWarnings, productLookup, remapPackageDoc, planOfPart, sampleDesign, withCeilingParts, withFloorParts, withPlanOfPart, withRoomOrder, withViewParts } from "../src/index";
+import { FloorPlan, PackageDoc, packagePlanKeys, SAMPLE_PRODUCTS, defaultPackageFlowmaps, deviceSchedule, insertInRooms, insertParts, moveRoom, packageDesign, packageParts, packageWarnings, productLookup, remapPackageDoc, planOfPart, sampleDesign, withCeilingParts, withFloorParts, withPlanOfPart, withRoomOrder, withViewParts } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -76,6 +76,17 @@ describe("drawing packages", () => {
     expect(PackageDoc.parse(doc).byRoom).toBe(true);
     const moved = { ...doc, parts: [...doc.parts].reverse() };
     expect(withRoomOrder(moved, rooms)).toBe(moved);
+    // A sheet that ended up among another room's goes back to its own.
+    const strayed = { ...doc, parts: [...doc.parts.slice(1), doc.parts[0]!] };
+    expect(short(withRoomOrder(strayed, rooms).parts).slice(0, 5)).toEqual(["b:view", "b:elevations", "b:flowmap", "b:floor", "a:floor"]);
+
+    const order = (id: string, before: string | null) => [...new Set(moveRoom(doc.parts, rooms, id, before).map((p) => p.optionId))];
+    const [b, a, gone] = [doc.parts[1]!.id, doc.parts[5]!.id, doc.parts[9]!.id];
+    expect(order(a, b)).toEqual(["a", "b", "gone"]);
+    expect(order(b, gone)).toEqual(["a", "b", "gone"]);
+    expect(order(b, null)).toEqual(["a", "gone", "b"]);
+    expect(moveRoom(doc.parts, rooms, b, doc.parts[2]!.id)).toEqual(doc.parts);
+    expect(short(moveRoom(doc.parts, rooms, a, b)).slice(0, 4)).toEqual(kinds.map((k) => `a:${k}`));
 
     const add = (optionId: string, kind: "racks" | "ceiling" | "floor", after?: string) => short(insertInRooms(doc.parts, [{ id: "x", kind, optionId }], rooms, after));
     expect(add("b", "ceiling").slice(1, 4)).toEqual(["b:view", "b:ceiling", "b:elevations"]);

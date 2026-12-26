@@ -1,6 +1,6 @@
 import { DESK_CSS } from "@signal/report";
 import { inset, palette, print, size } from "@signal/tokens";
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { HEAD_ROOM } from "./EditorHeader";
 import { Icon } from "./Icon";
 
@@ -19,6 +19,9 @@ export interface PageLike {
   label: string;
   /** Its own number, when it isn't its place in the document. */
   number?: string;
+  /** What it is listed under, and its name there. */
+  heading?: { id: string; name: string };
+  short?: string;
   /** The page's element. */
   html: string;
 }
@@ -64,6 +67,7 @@ export function PageList({
   warn,
   warning,
   onMove,
+  onMoveHeading,
   onMenu,
   onOpen,
 }: {
@@ -79,6 +83,8 @@ export function PageList({
   warn?: Set<string>;
   warning?: string;
   onMove: (id: string, beforeId: string | null) => void;
+  /** Everything under the heading one part is under goes ahead of the heading another is under, or to the end. */
+  onMoveHeading?: (id: string, beforeId: string | null) => void;
   onMenu: (id: string, at: { x: number; y: number }) => void;
   /** Double-click: open what the page is drawn from. */
   onOpen?: (id: string) => void;
@@ -86,8 +92,31 @@ export function PageList({
   const [drag, setDrag] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string | null; after: boolean } | null>(null);
   const blockGroups = groups.filter((g) => g.blockId);
+  const headingOf = (g: PageGroup | undefined) => g?.pages[0]?.heading;
+  /** The headings, each with its parts. */
+  const under = groups.reduce<{ id: string; name: string; parts: PageGroup[] }[]>((out, g) => {
+    const h = headingOf(g);
+    if (h && out.at(-1)?.id === h.id) out.at(-1)!.parts.push(g);
+    else if (h) out.push({ ...h, parts: [g] });
+    return out;
+  }, []);
+  const [lifted, setLifted] = useState<string | null>(null);
+  const [onto, setOnto] = useState<{ id: string; after: boolean } | null>(null);
+  const movable = canEdit && !!onMoveHeading && under.length > 1;
+  const at = (id: string | undefined) => under.findIndex((h) => h.id === id);
+  /** A heading dragged onto another takes its place. */
+  const overHeading = (e: DragEvent, id: string | undefined) => {
+    if (!lifted || !id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setOnto(id === lifted ? null : { id, after: at(id) > at(lifted) });
+  };
+  const done = () => (setDrag(null), setDrop(null), setLifted(null), setOnto(null));
   const over = (e: DragEvent, g: PageGroup) => {
+    if (lifted) return overHeading(e, headingOf(g)?.id);
     if (!drag || !g.blockId) return;
+    // A part stays under its heading.
+    if (headingOf(g)?.id !== headingOf(groups.find((x) => x.blockId === drag))?.id) return setDrop(null);
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     const r = e.currentTarget.getBoundingClientRect();
@@ -101,56 +130,80 @@ export function PageList({
       const before = drop.after ? (blockGroups.slice(i + 1).find((g) => g.blockId !== drop.id)?.blockId ?? null) : drop.id;
       if (before !== drag) onMove(drag, before);
     }
-    setDrag(null);
-    setDrop(null);
+    if (lifted && onto) {
+      const to = under[at(onto.id) + (onto.after ? 1 : 0)];
+      onMoveHeading?.(under[at(lifted)]!.parts[0]!.blockId!, to?.parts[0]!.blockId ?? null);
+    }
+    done();
   };
   return (
-    <div className="pp-list" onDragOver={(e) => drag && e.preventDefault()} onDrop={dropped}>
+    <div className="pp-list" onDragOver={(e) => (drag || lifted) && e.preventDefault()} onDrop={dropped}>
       {groups.map((g, gi) => {
         const on = g.kind === "cover" ? sel?.kind === "cover" : !!g.blockId && sel?.kind === "block" && sel.id === g.blockId;
-        const target = drop && drop.id === g.blockId && drag !== g.blockId ? (drop.after ? " drop-after" : " drop-before") : "";
+        const heading = under.find((h) => h.parts[0] === g);
+        const lastOf = onto?.after && under[at(onto.id)]?.parts.at(-1) === g;
+        const target = lastOf ? " drop-after" : drop && drop.id === g.blockId && drag !== g.blockId ? (drop.after ? " drop-after" : " drop-before") : "";
         return (
-          <div
-            key={`${g.blockId ?? g.kind}-${gi}`}
-            className={`pp-group${on ? " on" : ""}${drag && drag === g.blockId ? " dragging" : ""}${target}${g.kind === "blank" ? " blank" : ""}`}
-            draggable={canEdit && !!g.blockId}
-            onDragStart={(e) => {
-              if (!g.blockId) return;
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", g.blockId);
-              setDrag(g.blockId);
-            }}
-            onDragEnd={() => (setDrag(null), setDrop(null))}
-            onDragOver={(e) => over(e, g)}
-            onDoubleClick={() => g.blockId && onOpen?.(g.blockId)}
-            onContextMenu={(e) => {
-              if (!g.blockId) return;
-              e.preventDefault();
-              onPick({ kind: "block", id: g.blockId });
-              onMenu(g.blockId, { x: e.clientX, y: e.clientY });
-            }}
-          >
-            {g.pages.map((p, pi) => (
-              <button
-                key={pi}
-                type="button"
-                className="pp-thumb-btn"
-                title={g.blockId && canEdit ? `${p.label}. Drag to move, right-click for more.` : p.label}
-                onClick={() => onPick(g.kind === "cover" ? { kind: "cover" } : g.blockId ? { kind: "block", id: g.blockId } : null, g.start + pi)}
+          <Fragment key={`${g.blockId ?? g.kind}-${gi}`}>
+            {heading && (
+              <div
+                className={`pp-heading${lifted === heading.id ? " dragging" : ""}${onto && !onto.after && onto.id === heading.id ? " drop-before" : ""}`}
+                role="heading"
+                aria-level={3}
+                title={movable ? `${heading.name}. Drag to move all its sheets.` : heading.name}
+                draggable={movable}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", heading.name);
+                  setLifted(heading.id);
+                }}
+                onDragEnd={done}
+                onDragOver={(e) => overHeading(e, heading.id)}
               >
-                <Thumb head={head} html={p.html} pxW={pxW} pxH={pxH} width={thumbW} />
-                <span className="pp-thumb-label">
-                  <span className="mono">{p.number ?? g.start + pi + 1}</span>
-                  <span className="ellipsis">{g.kind === "blank" ? "Blank" : p.label}</span>
-                  {g.blockId && warn?.has(g.blockId) && (
-                    <span className="pp-thumb-warn" title={warning}>
-                      <Icon name="alert" size="sm" />
-                    </span>
-                  )}
-                </span>
-              </button>
-            ))}
-          </div>
+                <span className="ellipsis">{heading.name}</span>
+              </div>
+            )}
+            <div
+              className={`pp-group${on ? " on" : ""}${(drag && drag === g.blockId) || (lifted && headingOf(g)?.id === lifted) ? " dragging" : ""}${target}${g.kind === "blank" ? " blank" : ""}`}
+              draggable={canEdit && !!g.blockId}
+              onDragStart={(e) => {
+                if (!g.blockId) return;
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", g.blockId);
+                setDrag(g.blockId);
+              }}
+              onDragEnd={done}
+              onDragOver={(e) => over(e, g)}
+              onDoubleClick={() => g.blockId && onOpen?.(g.blockId)}
+              onContextMenu={(e) => {
+                if (!g.blockId) return;
+                e.preventDefault();
+                onPick({ kind: "block", id: g.blockId });
+                onMenu(g.blockId, { x: e.clientX, y: e.clientY });
+              }}
+            >
+              {g.pages.map((p, pi) => (
+                <button
+                  key={pi}
+                  type="button"
+                  className="pp-thumb-btn"
+                  title={g.blockId && canEdit ? `${p.label}. Drag to move, right-click for more.` : p.label}
+                  onClick={() => onPick(g.kind === "cover" ? { kind: "cover" } : g.blockId ? { kind: "block", id: g.blockId } : null, g.start + pi)}
+                >
+                  <Thumb head={head} html={p.html} pxW={pxW} pxH={pxH} width={thumbW} />
+                  <span className="pp-thumb-label">
+                    <span className="mono">{p.number ?? g.start + pi + 1}</span>
+                    <span className="ellipsis">{g.kind === "blank" ? "Blank" : (p.short ?? p.label)}</span>
+                    {g.blockId && warn?.has(g.blockId) && (
+                      <span className="pp-thumb-warn" title={warning}>
+                        <Icon name="alert" size="sm" />
+                      </span>
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </Fragment>
         );
       })}
     </div>
