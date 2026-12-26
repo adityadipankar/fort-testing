@@ -217,6 +217,8 @@ export const PackageDoc = z.object({
   ceilings: z.boolean().optional(),
   /** And for its 3D view. */
   views: z.boolean().optional(),
+  /** Its sheets have been put together by room, so any other order is one someone chose. */
+  byRoom: z.boolean().optional(),
   /** The flowmap whose room is in 3D on the cover (Aditya, 2026-12-26). Null for none, and absent for the first that can be. */
   coverView: id.nullable().optional(),
   /** On the cover and the sheets of its index. Any other sheet's are with its part. */
@@ -394,16 +396,56 @@ export interface PackageFlowmapSource {
   updatedAt: string;
 }
 
-/** One of each part for these flowmaps, a kind at a time: every room's elevations, then every room's flow, and so on. */
+/** One of each part for these flowmaps, a kind at a time. `withRoomOrder` puts them together by room. */
 export function packageParts(optionIds: readonly string[], newId: (prefix: string) => string, kinds: readonly PackagePartKind[] = FLOWMAP_PARTS.map((p) => p.kind)): PackagePart[] {
   return kinds.flatMap((kind) => optionIds.map((optionId) => ({ id: newId("dp"), kind, optionId })));
 }
 
-/** Add parts after a picked one; with none picked, each goes in with the others of its kind, where a new package would have it. */
+const rank = (p: PackagePart) => PART_KINDS.indexOf(p.kind);
+
+/** The flowmaps of each room, with the rooms in the project's order. */
+export type RoomFlowmaps = readonly (readonly string[])[];
+/** Where a part's room comes; one whose flowmap is gone is last. */
+const roomPlace = (rooms: RoomFlowmaps, p: PackagePart) => {
+  const at = rooms.findIndex((ids) => ids.includes(p.optionId));
+  return at < 0 ? rooms.length : at;
+};
+
+/** The package with everything for one room together, then the next room (Aditya, 2026-12-26). Done once, so the order can be changed by hand after. */
+export function withRoomOrder(doc: PackageDoc, rooms: RoomFlowmaps): PackageDoc {
+  if (doc.byRoom) return doc;
+  return { ...doc, byRoom: true, parts: [...doc.parts].sort((a, b) => roomPlace(rooms, a) - roomPlace(rooms, b) || rank(a) - rank(b)) };
+}
+
+/**
+ * Add parts to a package that is in room order: each goes in with its own room,
+ * after the picked part when that is of the same room, else where a new package
+ * would have it. A room with no sheets yet comes ahead of the rooms after it.
+ */
+export function insertInRooms(parts: readonly PackagePart[], added: readonly PackagePart[], rooms: RoomFlowmaps, after?: string): PackagePart[] {
+  const out = [...parts];
+  let picked = after;
+  for (const p of added) {
+    const room = roomPlace(rooms, p);
+    const own = (x: PackagePart) => roomPlace(rooms, x) === room;
+    const at = out.findIndex((x) => x.id === picked && own(x));
+    if (at >= 0) {
+      out.splice(at + 1, 0, p);
+      picked = p.id;
+      continue;
+    }
+    const first = out.findIndex(own);
+    const last = out.map((x) => own(x) && rank(x) <= rank(p)).lastIndexOf(true);
+    const next = out.findIndex((x) => roomPlace(rooms, x) > room);
+    out.splice(last >= 0 ? last + 1 : first >= 0 ? first : next >= 0 ? next : out.length, 0, p);
+  }
+  return out;
+}
+
+/** Add parts after a picked one; with none picked, each goes in with the others of its kind. */
 export function insertParts(parts: readonly PackagePart[], added: readonly PackagePart[], after?: string): PackagePart[] {
   const at = after ? parts.findIndex((p) => p.id === after) : -1;
   if (at >= 0) return [...parts.slice(0, at + 1), ...added, ...parts.slice(at + 1)];
-  const rank = (p: PackagePart) => PART_KINDS.indexOf(p.kind);
   const out = [...parts];
   for (const p of added) {
     const last = out.map((x) => rank(x) <= rank(p)).lastIndexOf(true);
