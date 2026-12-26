@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, hasWalls, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
+import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryFills, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, hasWalls, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
 import { changedSheets, isClean, planInPlace, planLanded as landPlan, planSheet, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { palette, cursor } from "@signal/tokens";
 import { api, newId } from "../api";
@@ -41,6 +41,7 @@ import { PlanTools } from "./PlanTools";
 import { useSketchView } from "../survey/viewPrefs";
 import { SheetToolbar } from "./SheetToolbar";
 import { CROP_CSS, usePlanCrop } from "./usePlanCrop";
+import { FILLS_CSS, useSheetFills } from "./useSheetFills";
 import { OPENINGS_CSS, useSheetOpenings } from "./useSheetOpenings";
 import { ROOMS_CSS, useSheetRooms } from "./useSheetRooms";
 import { MOVE_CSS, usePlanMove } from "./usePlanMove";
@@ -55,7 +56,7 @@ const partId = () => newId("dp");
 /** The picked sheet stands out clearly (Aditya, 2026-12-25); thinner while something on it is picked, so that it doesn't vie with that. */
 const PICKED_CSS = `.page.sel{outline:calc(2px / var(--z,1)) solid ${palette.azure[600]};}.page.sel:not(:has(.fp-tools,.fp-turn,.note.on)){outline-width:calc(4px / var(--z,1));}`;
 // The sheets show the same arrow as the flowmap's canvas while nothing is picked (Aditya, 2026-12-25); the tools set their own.
-const SHEET_CSS = `html,body,.page{cursor:${cursor.select};}` + PICKED_CSS + PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS + NOTES_CSS + OPENINGS_CSS + ROOMS_CSS;
+const SHEET_CSS = `html,body,.page{cursor:${cursor.select};}` + PICKED_CSS + PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS + NOTES_CSS + OPENINGS_CSS + ROOMS_CSS + FILLS_CSS;
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 /** The value already held when the new one says the same, so nothing is drawn again for it. */
 const unlessSame = <T,>(next: T) => (now: T) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
@@ -431,12 +432,23 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     setDropped(docNow.current);
   };
   const measurable = !!doc?.parts.some((p) => p.plan || p.kind === "elevations");
+  const fillable = !!doc?.parts.some((p) => p.plan);
   const toolsOn = canEdit && !planning && !cropper.cropping;
-  const tools = useSheetTools({ content: drawnContent, on: toolsOn, placing, hanging, onDims, onPickSheet: pickSheet, drawing: !!tracing });
+  const tools = useSheetTools({ content: drawnContent, on: toolsOn, placing, hanging, onDims, onPickSheet: pickSheet, drawing: !!tracing, fillable });
   toolNow.current = tools.tool;
   const onToolsDrawn = tools.onDraw;
   // Rooms, doors, windows and gaps are drawn right on the sheet with its tools (Aditya, 2026-12-25).
-  const changePlanOf = (id: string, plan: FloorPlan) => (update((d) => (d.parts.some((p) => p.id === id) ? withPlanOfPart(d, d.parts.find((p) => p.id === id)!, plan) : d)), setDropped(docNow.current));
+  const changePlanOf = (id: string, plan: FloorPlan) => {
+    update((d) => {
+      const part = d.parts.find((p) => p.id === id);
+      const was = part && planOfPart(d, part);
+      // A color goes along with its room and walls (Aditya, 2026-12-26).
+      return part ? withPlanOfPart(d, part, was && was.key === plan.key && was.fills === plan.fills ? { ...plan, fills: carryFills(was, plan) } : plan) : d;
+    });
+    setDropped(docNow.current);
+  };
+  const fills = useSheetFills({ placing, on: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onChange: changePlanOf, onPickSheet: pickSheet });
+  const onFillsDrawn = fills.onDraw;
   const openings = useSheetOpenings({ placing, tracing, canEdit: canEdit && !cropper.cropping, tool: tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" ? tools.tool : null, onPickSheet: pickSheet, onChange: changePlanOf, onEditTrace: (id) => { const part = doc?.parts.find((p) => p.id === id); if (part) startTrace(part); } });
   const onOpeningsDrawn = openings.onDraw;
   const rooms = useSheetRooms({ placing, tracing, canEdit: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onPickSheet: pickSheet, onChange: changePlanOf, onDone: () => tools.choose("select"), onLeave: () => endTrace(true), peek: openings.peek ?? tools.peek, cut: openings.cut });
@@ -521,7 +533,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const dotted = useRef(dots);
   dotted.current = dots;
   useEffect(() => void preview.current?.frame()?.contentDocument?.documentElement.classList.toggle("dots", dots), [dots]);
-  const onDraw = useCallback((el: HTMLIFrameElement) => (el.contentDocument?.documentElement.classList.toggle("dots", dotted.current), onNotesDrawn(el), onRoomsDrawn(el), onOpeningsDrawn(el), onToolsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el), onKeysDrawn(el)), [onKeysDrawn, onNotesDrawn, onToolsDrawn, onRoomsDrawn, onPlansDrawn, onWallsDrawn, onOpeningsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
+  const onDraw = useCallback((el: HTMLIFrameElement) => (el.contentDocument?.documentElement.classList.toggle("dots", dotted.current), onNotesDrawn(el), onFillsDrawn(el), onRoomsDrawn(el), onOpeningsDrawn(el), onToolsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el), onKeysDrawn(el)), [onKeysDrawn, onNotesDrawn, onFillsDrawn, onToolsDrawn, onRoomsDrawn, onPlansDrawn, onWallsDrawn, onOpeningsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
 
   // ── Parts ───────────────────────────────────────────────────────────────
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
@@ -980,7 +992,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               onScroll={(by) => preview.current?.frame()?.contentWindow?.scrollBy({ top: by, behavior: "instant" })}
             />
           )}
-          {toolsOn && <SheetToolbar tools={tools} measurable={measurable} notable={!!content.notes} hint={rooms.hint || openings.hint || tools.hint} undo={undo} redo={redo} />}
+          {toolsOn && <SheetToolbar tools={tools} fills={fills} fillable={fillable} measurable={measurable} notable={!!content.notes} hint={rooms.hint || openings.hint || tools.hint} undo={undo} redo={redo} />}
           {planning && (
             <OnSheet over={() => preview.current?.frame() ?? null} partId={planning.partId} fresh={"file" in planning.source} paper={doc.paper} head={render.head} html={render.pages.find((p) => p.blockId === planning.partId && planning.partId)?.html}>
               {planning.tool && "plan" in planning.source ? (

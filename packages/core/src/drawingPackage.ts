@@ -8,6 +8,7 @@ import { partyLabel } from "./parties";
 import type { Pricing } from "./pricing";
 import { defaultFlowmapOf } from "./proposal";
 import { isBlankPanel } from "./objectTypes";
+import { PlanFill } from "./planFills";
 import { planDevices } from "./planPlaces";
 import { areaWalls, objectSurface, usualHeight } from "./roomPlaces";
 import { needsAnything, siteNeedsOf, usualRackNeeds, usualSiteNeeds } from "./siteWork";
@@ -153,6 +154,8 @@ export const FloorPlan = z.object({
   placed: z.array(z.object({ key: z.string().min(1).max(110), x: at, y: at, angle: z.number().finite().min(-360).max(360) })).max(2000).optional(),
   /** Dimensions put on it by hand. */
   dims: z.array(SheetDim).max(500).optional(),
+  /** The areas filled with a color, the last one on top (Aditya, 2026-12-26). */
+  fills: z.array(PlanFill).max(500).optional(),
 });
 export type FloorPlan = z.infer<typeof FloorPlan>;
 /** The rooms next door stay in sight, but clearly aren't the room the sheet is about. */

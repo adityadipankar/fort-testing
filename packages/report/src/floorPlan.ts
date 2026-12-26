@@ -1,4 +1,4 @@
-import { DEFAULT_AROUND_FADE, DEFAULT_FADE, designLookup, formatLength, formatSize, hasWalls, isImperial, noWallSpans, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot, windingOf } from "@signal/core";
+import { DEFAULT_AROUND_FADE, DEFAULT_FADE, designLookup, formatLength, areaOf, formatSize, alongWall, hasWalls, isClosedRoom, nearestWall, noWall, onWall, wallLine, isImperial, noWallSpans, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type FillColor, type OpeningOnWall, type PlanFill, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot, windingOf } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { dimsSvg, lengthSize, planDims } from "./dims";
 import { sheetDrawingArea, type SheetLegend } from "./export";
@@ -45,7 +45,7 @@ export interface PlanFrame {
   angle?: number;
 }
 
-type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet" | "unscaled" | "moreRooms" | "around" | "lengths" | "angle">>;
+type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet" | "unscaled" | "moreRooms" | "around" | "lengths" | "angle" | "fills">>;
 type Pt = { x: number; y: number };
 
 /** A step across the sheet, turned clockwise. */
@@ -442,15 +442,19 @@ function fadeAround(rooms: Pt[][], f: PlanFrame, fade: number, by = 0): string {
 }
 
 /** The room's corners moved out by the thickness of the walls that meet there, in the plan's units. Sharp corners are cut short so none runs off. */
-export function outerCorners(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">): Pt[] {
+export const outerCorners = (plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">): Pt[] => outerCornersOf(plan).flat();
+
+/** The same, corner by corner: one point, two where the walls don't meet, or none for a corner that is on the next one. */
+function outerCornersOf(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">): Pt[][] {
   const { room } = plan;
   const turn = windingOf(room);
-  const pts = room.map((p, i) => ({ ...p, by: wallThick(plan, i) })).filter((p, i) => Math.hypot(p.x - room[(i + 1) % room.length]!.x, p.y - room[(i + 1) % room.length]!.y) > 1e-6);
+  const all: Pt[][] = room.map(() => []);
+  const pts = room.map((p, i) => ({ ...p, i, by: wallThick(plan, i) })).filter((p, i) => Math.hypot(p.x - room[(i + 1) % room.length]!.x, p.y - room[(i + 1) % room.length]!.y) > 1e-6);
   const out = (a: Pt, b: Pt) => {
     const l = Math.hypot(b.x - a.x, b.y - a.y) * turn;
     return { x: (b.y - a.y) / l, y: -(b.x - a.x) / l };
   };
-  return pts.flatMap((p, i) => {
+  const at = (p: (typeof pts)[number], i: number): Pt[] => {
     const before = pts[(i + pts.length - 1) % pts.length]!;
     const [m, n] = [out(before, p), out(p, pts[(i + 1) % pts.length]!)];
     const [dm, dn] = [before.by, p.by];
@@ -462,7 +466,9 @@ export function outerCorners(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit
     if (k < 0.2 || (Math.abs(across) < 0.2 && Math.abs(dm - dn) > 1e-6)) return [{ x: p.x + m.x * dm, y: p.y + m.y * dm }, { x: p.x + n.x * dn, y: p.y + n.y * dn }];
     if (Math.abs(across) < 0.2) return [{ x: p.x + ((m.x + n.x) / k) * dm, y: p.y + ((m.y + n.y) / k) * dm }];
     return [{ x: p.x + (dm * n.y - dn * m.y) / across, y: p.y + (dn * m.x - dm * n.x) / across }];
-  });
+  };
+  pts.forEach((p, i) => (all[p.i] = at(p, i)));
+  return all;
 }
 const ring = (pts: Pt[]) => `M${pts.map((p) => `${n2(p.x)} ${n2(p.y)}`).join("L")}Z`;
 
@@ -551,6 +557,102 @@ export function wallShapes(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">
   };
 }
 
+// ── Colors ──────────────────────────────────────────────────────────────────
+
+/** Soft enough for lines and text to stay easy to read on them. */
+export const FILLS: Record<FillColor, string> = { green: palette.primary[250], blue: palette.info[250], violet: palette.violet[250], red: palette.error[250], amber: palette.warning[250], gray: palette.neutral[300] };
+
+/** Whether the sheet draws a room of its own on this plan, whose floor and walls can be filled. */
+export const drawsRoom = (plan: Shown) => hasWalls(plan) && !plan.moreRooms?.length;
+
+/**
+ * The traced wall at a place, as far as it goes on without an opening, around
+ * corners too: the closed shape that its lines make on the sheet, in pieces, in
+ * the plan's units.
+ */
+export function wallRun(plan: Shown, at: Pt): Pt[][] {
+  const near = nearestWall(plan.room, at, plan.walls);
+  if (!near) return [];
+  const n = plan.room.length;
+  const cuts = openingsOnWalls(plan);
+  /** What is left of a wall between its openings, along it. */
+  const parts = (wall: number): [number, number][] => {
+    const line = noWall(plan, wall) ? null : wallLine(plan.room, wall);
+    if (!line) return [];
+    const holes = cuts.filter((o) => o.wall === wall).map((o) => [alongWall(line, o.from), alongWall(line, o.to)].sort((a, b) => a - b) as [number, number]).sort((a, b) => a[0] - b[0]);
+    const out: [number, number][] = [];
+    let from = 0;
+    for (const [a, b] of [...holes, [line.long, line.long]]) (a! - from > 1e-6 && out.push([from, a!]), (from = Math.max(from, b!)));
+    return out;
+  };
+  const corners = outerCornersOf(plan);
+  const off = (part: [number, number]) => Math.max(part[0] - near.along, near.along - part[1], 0);
+  const first = parts(near.wall).sort((a, b) => off(a) - off(b))[0];
+  if (!first) return [];
+  const run: { wall: number; part: [number, number] }[] = [{ wall: near.wall, part: first }];
+  const longOf = (wall: number) => wallLine(plan.room, wall)!.long;
+  const whole = (e: { wall: number; part: [number, number] }) => e.part[1] >= longOf(e.wall) - 1e-6;
+  for (let e = run[0]!; whole(e) && run.length <= n; ) {
+    const wall = (e.wall + 1) % n;
+    const part = parts(wall)[0];
+    if (!part || part[0] > 1e-6 || (wall === near.wall && part[0] === first[0])) break;
+    run.push((e = { wall, part }));
+  }
+  for (let e = run[0]!; e.part[0] <= 1e-6 && run.length <= n; ) {
+    const wall = (e.wall + n - 1) % n;
+    const part = parts(wall).at(-1);
+    if (!part || part[1] < longOf(wall) - 1e-6 || run.some((r) => r.wall === wall && r.part[0] === part[0])) break;
+    run.unshift((e = { wall, part }));
+  }
+  return run.flatMap(({ wall, part: [a, b] }) => {
+    const line = wallLine(plan.room, wall)!;
+    const thick = wallThick(plan, wall);
+    const [start, end] = [corners[wall]!, corners[(wall + 1) % n]!];
+    const cut = (t: number, out: Pt[], which: "first" | "last"): Pt => (which === "last" && t <= 1e-6 && out.length ? out[out.length - 1]! : which === "first" && t >= line.long - 1e-6 && out.length ? out[0]! : onWall(line, t, thick));
+    // An open outline's end is cut square, whatever is listed for its corner.
+    const outA = noWall(plan, (wall + n - 1) % n) ? onWall(line, a, thick) : cut(a, start, "last");
+    const outB = noWall(plan, (wall + 1) % n) ? onWall(line, b, thick) : cut(b, end, "first");
+    const piece = [onWall(line, a), onWall(line, b), outB, outA];
+    // Where two walls meet too sharply for their faces to, the corner between them is cut short.
+    const next = b >= line.long - 1e-6 && end.length === 2 && !noWall(plan, (wall + 1) % n) && run.some((r) => r.wall === (wall + 1) % n && r.part[0] <= 1e-6);
+    return next ? [piece, [onWall(line, b), end[0]!, end[1]!]] : [piece];
+  });
+}
+
+/** An area of the drawing this much of the traced room's size, or that much larger, is the room. */
+const THE_ROOM = 0.5;
+
+/** What a color covers, as rings to fill in the plan's units, or null when it has nothing to: a room that was opened again waits until it is closed. */
+export function fillRings(plan: Shown, fill: Pick<PlanFill, "at" | "rings" | "traced">): Pt[][] | null {
+  if (!fill.traced) {
+    if (!isClean(plan)) return fill.rings ?? null;
+    // With the picture hidden, what was filled on it has nothing around it, but for the room itself.
+    const share = fill.rings && isClosedRoom(plan) && isIn(fill.at, plan.room) ? areaOf(fill.rings[0]!) / areaOf(plan.room) : 0;
+    return share > THE_ROOM && share < 1 / THE_ROOM ? [plan.room] : null;
+  }
+  if (!drawsRoom(plan)) return null;
+  if (fill.traced === "room") return isClosedRoom(plan) ? [plan.room] : null;
+  const run = wallRun(plan, fill.at);
+  return run.length ? run : null;
+}
+
+/** An area as a path on the paper. The pieces of a wall lie side by side and all go the same way round; an area's holes are left out by the even-odd rule. */
+export const fillPath = (plan: Shown, f: PlanFrame, rings: readonly Pt[][]) => rings.map((r) => ring(r.map((p) => planToPaper(plan, f, p)))).join("");
+
+/**
+ * The colors. Under a clean room's own lines they are drawn as they are. Over
+ * the architect's drawing they darken the paper and leave its lines showing.
+ */
+export function planFills(plan: Shown, f: PlanFrame): string {
+  const clean = isClean(plan);
+  const paths = (plan.fills ?? []).flatMap((fill, i) => {
+    const rings = fillRings(plan, fill);
+    return rings ? [`<path data-fill="${i}" fill="${FILLS[fill.color]}" fill-rule="${fill.traced ? "nonzero" : "evenodd"}" d="${fillPath(plan, f, rings)}"/>`] : [];
+  });
+  // Each over the last one, and all of them together over the drawing.
+  return paths.length ? `<g class="fp-fills" pointer-events="none">${paths.join("")}</g>` : "";
+}
+
 /** The room drawn afresh from its corners: walls in one even hatch, as areas have on the flowmap, around a white floor, with its doors and windows. */
 export function cleanRoom(plan: Shown, f: PlanFrame, over = false): string {
   const { inside, outside, openings, holes, face, back } = wallShapes(plan, openingsOnWalls(plan), (p) => planToPaper(plan, f, p), f.perUnit);
@@ -562,7 +664,7 @@ export function cleanRoom(plan: Shown, f: PlanFrame, over = false): string {
         .join("");
   // Each hatch line is drawn, not a pattern: the same sheet is on the page more than once, and ids would meet.
   const [l, t, r, b] = [Math.min(...outside.map((p) => p.x)), Math.min(...outside.map((p) => p.y)), Math.max(...outside.map((p) => p.x)), Math.max(...outside.map((p) => p.y))];
-  return `<g class="fp-clean"${over ? "" : ' pointer-events="none"'}>${over ? `<g pointer-events="none">${hatched([outside, inside], holes, { l, t, r, b })}</g>` : `<path d="${ring(inside)}" fill="${P.white}"/>${hatched([outside, inside], holes, { l, t, r, b })}`}<path d="${back + face}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linejoin="miter" stroke-linecap="square" pointer-events="none"/>${drawn}</g>`;
+  return `<g class="fp-clean"${over ? "" : ' pointer-events="none"'}>${over ? `<g pointer-events="none">${hatched([outside, inside], holes, { l, t, r, b })}</g>` : `<path d="${ring(inside)}" fill="${P.white}"/>${planFills(plan, f)}${hatched([outside, inside], holes, { l, t, r, b })}`}<path d="${back + face}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linejoin="miter" stroke-linecap="square" pointer-events="none"/>${drawn}</g>`;
 }
 
 /** The room drawn from its corners lies over the picture as a layer of its own (Aditya, 2026-12-25), unless it is hidden. */
@@ -651,7 +753,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   const kept = `x="${n(f.x - 1)}" y="${n(f.y - 1)}" width="${n(f.width + 2)}" height="${n(f.height + 2)}"`;
   const drawing =
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
-    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}${plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden">${isDrawnOver(plan) ? cleanRoom(plan, flat, true) : foundOpenings(plan, flat)}</svg>` : ""}`;
+    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${plan.fills?.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none" style="mix-blend-mode:multiply">${planFills(plan, flat)}</svg>` : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}${plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden">${isDrawnOver(plan) ? cleanRoom(plan, flat, true) : foundOpenings(plan, flat)}</svg>` : ""}`;
   return `${open}<g class="fp-drawing"${f.angle ? ` transform="${turnOf(f)}"` : ""}>${drawing}</g>${walls}${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
 }
 

@@ -1,7 +1,9 @@
-import { areaOf, doorsAmong, isJagged, linesBehindWalls, roomClutter, roomsAmong, wallThickness, windowsInWalls, type FloorPlan, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
+import { areaOf, doorsAmong, isJagged, linesBehindWalls, MOST_LINES, roomClutter, roomsAmong, wallThickness, windowsInWalls, type FloorPlan, type PlanArea, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
 import { api } from "../api";
 import type { CadAnswer } from "./cad.worker";
 import { cropAround } from "./crop";
+import type { AreasAsked } from "./planAreas.worker";
+import { linesAround, readPlanShapes } from "./planShapes";
 import { pageSvg } from "./planSvg";
 import { turnedSize } from "./planTurn";
 import { outerCorners } from "@signal/report";
@@ -592,3 +594,46 @@ export async function uploadPackagePlan(packageId: string, blob: Blob): Promise<
   if (!res.ok) throw new Error("The upload failed. Check the connection and try again.");
   return form.key;
 }
+
+// ── Areas to fill ───────────────────────────────────────────────────────────
+
+/** The longest side of the picture areas are found in. */
+const AREAS_PX = 2000;
+/** Lines that miss each other by this much were meant to meet: in millimeters, and at most of what the sheet shows. */
+const [MEET_MM, MEET_SHARE] = [12, 0.0005];
+/** How wide a door usually is, to tell a page's scale by. */
+const DOOR_MM = 850;
+
+/**
+ * Every closed area of a stored page, smallest first, in its units (Aditya,
+ * 2026-12-26). From its own lines where it has them, so that even a thin wall
+ * keeps its edges; a scan, or a page with too many lines, is looked at as a
+ * picture. `mmPerUnit` is null for a picture without a scale.
+ */
+export async function closedAreasOf(page: PlanPage, crop: Crop, mmPerUnit: number | null, guessed = false): Promise<PlanArea[]> {
+  const shapes = page.svg ? readPlanShapes(page.svg) : null;
+  if (shapes) {
+    const { lines, swings } = linesAround(shapes);
+    if (lines.length <= MOST_LINES) {
+      const most = Math.max(crop.width, crop.height) * MEET_SHARE;
+      const usual = swings.sort((a, b) => a - b)[Math.floor(swings.length / 2)];
+      const mm = guessed && usual ? DOOR_MM / usual : (mmPerUnit ?? GUESSED_MM_PER_UNIT);
+      return askAreas({ lines, mmPerUnit: mm, slack: guessed ? most : Math.min(most, MEET_MM / mm) });
+    }
+  }
+  const k = AREAS_PX / Math.max(crop.width, crop.height);
+  const [picture, rooms] = await Promise.all([page.picture(crop, crop.width * k, crop.height * k), findAllRooms(page, crop, mmPerUnit).catch(() => [])]);
+  if (!picture) throw new Error("The drawing couldn't be read.");
+  const areas = await askAreas({ picture, rooms: rooms.map((r) => r.map((p) => ({ x: (p.x - crop.x) * k, y: (p.y - crop.y) * k }))) });
+  const back = (r: Point[]) => r.map((p) => ({ x: crop.x + p.x / k, y: crop.y + p.y / k }));
+  return areas.map((a) => ({ ring: back(a.ring), holes: a.holes.map(back) }));
+}
+const askAreas = (ask: AreasAsked): Promise<PlanArea[]> => {
+  const worker = new Worker(new URL("./planAreas.worker.ts", import.meta.url), { type: "module" });
+  return new Promise<PlanArea[]>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("The drawing took too long to read.")), WALLS_MS);
+    worker.onmessage = (e: MessageEvent<PlanArea[]>) => (clearTimeout(timer), resolve(e.data));
+    worker.onerror = () => (clearTimeout(timer), reject(new Error("The drawing couldn't be read.")));
+    worker.postMessage(ask);
+  }).finally(() => worker.terminate());
+};

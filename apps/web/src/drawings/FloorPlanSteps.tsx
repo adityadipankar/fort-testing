@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { carryDims, formatLength, keepWalls, LENGTH_UNITS, lengthFieldValue, parseLength, tiltOf, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point } from "@signal/core";
+import { carryDims, formatLength, keepWalls, LENGTH_UNITS, lengthFieldValue, movedFills, parseLength, tiltOf, typedUnit, type FloorPlan, type LengthUnit, type PlanOpening, type Point } from "@signal/core";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
 import { createPortal } from "react-dom";
@@ -178,6 +178,7 @@ export function FloorPlanSteps({
   const [tilt, setTilt] = useState<number | null>(null);
   const placed = useRef(stored?.placed);
   const dims = useRef(stored?.dims);
+  const fills = useRef(stored?.fills);
   const cropNow = useRef(crop);
   cropNow.current = crop;
   const straighten = async (by: number) => {
@@ -218,6 +219,7 @@ export function FloorPlanSteps({
       openings.turn(to);
       placed.current = placed.current?.map((p) => ({ ...p, ...to(p), angle: ((((p.angle + by) % 360) + 540) % 360) - 180 }));
       dims.current = carryDims(dims.current, to, by);
+      fills.current = movedFills(fills.current, to);
     } catch {
       if (live.current) setError("Couldn't straighten this drawing. Try again.");
     } finally {
@@ -261,6 +263,7 @@ export function FloorPlanSteps({
     openings.put(c.openings ?? []);
     placed.current = c.placed;
     dims.current = c.dims;
+    fills.current = c.fills;
     sheet.current = c.sheet;
     angle.current = c.angle;
     setClean(!!was.plan.clean && !isCad(file?.name ?? ""));
@@ -290,6 +293,7 @@ export function FloorPlanSteps({
     openings.put([]);
     placed.current = undefined;
     dims.current = undefined;
+    fills.current = undefined;
     sheet.current = undefined;
     angle.current = undefined;
     setEnds([]);
@@ -540,7 +544,7 @@ export function FloorPlanSteps({
     setError("");
     const shown = !stored && !cropped && closed ? cropAround(room, mmPerUnit, page) : crop;
     const thick = closed && traced ? await lookAtWalls() : undefined;
-    const rest = { ...(placed.current ? { placed: placed.current } : {}), ...(dims.current ? { dims: dims.current } : {}), ...(carried === "yes" ? { sheet: sheet.current, angle: angle.current, fade: old?.fade, unlocked: old?.unlocked } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, ...(measured && ends.length === 2 ? { unscaled: undefined } : {}), room: room.length >= 3 ? room : [], walls: thick, openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
+    const rest = { ...(placed.current ? { placed: placed.current } : {}), ...(dims.current ? { dims: dims.current } : {}), ...(fills.current ? { fills: fills.current } : {}), ...(carried === "yes" ? { sheet: sheet.current, angle: angle.current, fade: old?.fade, unlocked: old?.unlocked } : {}), width: page.width, height: page.height, crop: shown, cropShape: cut, mmPerUnit, ...(measured && ends.length === 2 ? { unscaled: undefined } : {}), room: room.length >= 3 ? room : [], walls: thick, openings: closed ? openings.kept : undefined, clean: (closed && clean) || undefined, ...(ends.length === 2 ? { measure: ends } : {}) };
     try {
       if (stored && !edited) return onDone({ ...stored, ...rest });
       const { blob, picture } = await (making.current ?? page.file());

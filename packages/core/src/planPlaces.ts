@@ -8,6 +8,7 @@ import { areaWalls, isDisplay, objectSurface, setObjectSurface, usualHeight } fr
 import { deviceSize, rackSize, type DeviceSize } from "./sizes";
 import type { FloorPlan } from "./drawingPackage";
 import type { ElevationOpening } from "./elevations";
+import { carryFills } from "./planFills";
 import { hasWalls, isGap, noWall, openingsOnWalls, windingOf } from "./planOpenings";
 
 /**
@@ -494,7 +495,9 @@ export function carryPlan(before: FloorPlan, after: FloorPlan, design: RoomDesig
   const move = <T extends PlanSpot>(p: T): T => (same ? p : { ...p, x: to.x + (p.x - from.x) * k, y: to.y + (p.y - from.y) * k });
   const placed = !same && after.placed ? after.placed : (before.placed ?? []).map(move);
   const dims = same ? before.dims : after.dims;
-  const next = { ...plan, ...(placed.length ? { placed } : {}), dims };
+  // Colors are of the drawing they were put on.
+  const fills = same ? carryFills(before, plan) : after.fills;
+  const next = { ...plan, ...(placed.length ? { placed } : {}), dims, fills };
   const sized = takeLengths(design, next, before);
   if (!same || next.front === undefined || !planRoom(next)) return { plan: next, design: sized };
   const on = planDevices(before, design, lookup, team).placed.filter((p) => p.side);

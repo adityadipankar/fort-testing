@@ -1,4 +1,4 @@
-import { pointInPolygon, quarterCircle, type PlanArc, type Point } from "@signal/core";
+import { pointInPolygon, quarterCircle, type PlanArc, type PlanLine, type Point } from "@signal/core";
 import { CAD_LINE, type Crop } from "./crop";
 
 /**
@@ -369,6 +369,57 @@ export function quarterCircles({ shapes, steps }: PlanShapes, gone: ReadonlySet<
     const leaf = ends.map((e) => drawnAlong(straight, center, e) > 0.8);
     return { center: toPage(center), ends: ends.map(toPage) as PlanArc["ends"], of, ...(leaf[0] !== leaf[1] ? { open: leaf[0] ? (0 as const) : (1 as const) } : {}) };
   });
+}
+
+/** A fill this light is there to cover what is under it. */
+const PAPER = 0.93;
+const isPaper = (style: string) => {
+  const hex = /fill="#([0-9a-f]{6})"/i.exec(style)?.[1];
+  return !!hex && [0, 2, 4].every((i) => parseInt(hex.slice(i, i + 2), 16) / 255 > PAPER);
+};
+/** A doorway's line is this much longer than the door at each end, of its width, to reach the wall whatever the frame looks like. */
+const PAST = 0.08;
+/** How far from a door's swing its line may be, of its size. */
+const OFF_SWING = 0.05;
+
+/**
+ * What can go around an area to fill, in page units (Aditya, 2026-12-26): the
+ * drawing's lines, without its words and hatching. A door is shut: its swing
+ * goes, and a line goes across the doorway instead. `swings` are how wide the
+ * doors are.
+ */
+export function linesAround(lines: PlanShapes): { lines: PlanLine[]; swings: number[] } {
+  const { shapes, steps, width, height } = lines;
+  const page = width * height * steps * steps;
+  const doors = quarterCircles(lines, new Set());
+  const swinging = new Map<number, typeof doors>();
+  for (const d of doors) for (const i of d.of) swinging.set(i, [...(swinging.get(i) ?? []), d]);
+  const swings = doors.map(({ center, ends }) => Math.hypot(ends[0].x - center.x, ends[0].y - center.y));
+  const out: PlanLine[] = [];
+  const toPage = (p: Point) => ({ x: p.x / steps, y: p.y / steps });
+  shapes.forEach((s, i) => {
+    if (s.words || s.whole || s.style === null) return;
+    const filled = !s.style.includes('fill="none"');
+    if (filled && !s.line && (isPaper(s.style) || (s.box[2] - s.box[0]) * (s.box[3] - s.box[1]) > page * BACKDROP)) return;
+    for (const piece of piecesOf(s.d)) {
+      // The side that only closes a fill isn't drawn.
+      if (piece.closing && !filled) continue;
+      const [a, b] = [toPage(piece.a), toPage(piece.b)];
+      const onSwing = swinging.get(i)?.some(({ center, ends }) => {
+        const r = Math.hypot(ends[0].x - center.x, ends[0].y - center.y);
+        return [a, b].every((p) => Math.abs(Math.hypot(p.x - center.x, p.y - center.y) - r) < OFF_SWING * r);
+      });
+      if (!onSwing) out.push({ a, b });
+    }
+  });
+  for (const { center, ends, open } of doors) {
+    for (const [k, e] of ends.entries()) {
+      if (k === open) continue;
+      const [ux, uy] = [(e.x - center.x) * PAST, (e.y - center.y) * PAST];
+      out.push({ a: { x: center.x - ux, y: center.y - uy }, b: { x: e.x + ux, y: e.y + uy } });
+    }
+  }
+  return { lines: out, swings };
 }
 
 /** How near a room's outline a point may be and still be on it, of the room's size: traced corners are only so exact, and a wall's inside face is drawn right along it. */

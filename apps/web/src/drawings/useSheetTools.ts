@@ -16,7 +16,7 @@ import type { useWallPlacing } from "./useWallPlacing";
  * them and pressing Delete, so there is no eraser.
  */
 
-export type SheetTool = "select" | "dim" | "note" | "room" | "door" | "window" | "gap" | "auto";
+export type SheetTool = "select" | "dim" | "note" | "fill" | "room" | "door" | "window" | "gap" | "auto";
 /** The tools that draw a room on a sheet, or on its walls: their presses are theirs (useSheetRooms, useSheetOpenings). */
 export const DRAW_TOOLS: ReadonlySet<SheetTool> = new Set<SheetTool>(["room", "door", "window", "gap", "auto"]);
 /** A press that moves less than this is a click. */
@@ -73,10 +73,13 @@ export function useSheetTools({
   onDims,
   onPickSheet,
   drawing = false,
+  fillable = false,
 }: {
   content: PackageContent | null;
   /** Whether a picture is being traced (Aditya, 2026-12-25): then its drawing tools, Wall first, can be taken up. */
   drawing?: boolean;
+  /** Whether there is a floor plan to fill areas of. */
+  fillable?: boolean;
   /** Off while something else has the sheets: a crop, a floor plan being added, an issue. */
   on: boolean;
   placing: ReturnType<typeof usePlanPlacing>;
@@ -191,8 +194,8 @@ export function useSheetTools({
     restore: (part, d) => onDims(part, (dims) => [...dims, d]),
     /** Whether the press was for a tool, and not for what is under it. */
     down: (e) => {
-      // Notes, rooms and openings have presses of their own (useSheetNotes, useSheetRooms, useSheetOpenings).
-      if (!on || e.button !== 0 || tool === "note" || DRAW_TOOLS.has(tool)) return false;
+      // Notes, colors, rooms and openings have presses of their own (useSheetNotes, useSheetFills, useSheetRooms, useSheetOpenings).
+      if (!on || e.button !== 0 || tool === "note" || tool === "fill" || DRAW_TOOLS.has(tool)) return false;
       const t = e.target as Element;
       const g = t.closest?.<SVGGElement>(".sh-dim");
       const i = Number(g?.dataset.dim);
@@ -282,6 +285,7 @@ export function useSheetTools({
       else if (dim && (key === "delete" || key === "backspace")) remove(dim.part, dim.i);
       else if (key === "v") choose("select");
       else if (key === "d") choose("dim");
+      else if (key === "f" && fillable) choose("fill");
       else if (key === "w" && drawing) choose("room");
       else if (key === "t" && content?.notes) choose("note");
       else return false;
@@ -296,7 +300,7 @@ export function useSheetTools({
     const d = frame.current?.contentDocument;
     if (!d) return;
     const { dim, tool, on } = now.current;
-    for (const [name, is] of [["selecting", on && tool === "select"], ["dimming", tool === "dim"], ["drawing", DRAW_TOOLS.has(tool)]] as const) d.body.classList.toggle(name, is);
+    for (const [name, is] of [["selecting", on && tool === "select"], ["dimming", tool === "dim"], ["drawing", tool === "fill" || DRAW_TOOLS.has(tool)]] as const) d.body.classList.toggle(name, is);
     for (const g of d.querySelectorAll<SVGGElement>(".sh-dim")) {
       g.classList.toggle("on", !!dim && g.dataset.dim === String(dim.i) && g.closest<HTMLElement>(".page")?.dataset.block === dim.part);
       if (!g.querySelector(".sh-box") && !g.closest(".sh-ghost")) {

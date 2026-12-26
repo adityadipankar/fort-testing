@@ -1,4 +1,4 @@
-import { carryDims, lineUp, normaliseDeg, wallsDrawn, type FloorPlan, type PlanPicture, type Point } from "@signal/core";
+import { carryDims, lineUp, movedFills, normaliseDeg, wallsDrawn, type FloorPlan, type PlanPicture, type Point } from "@signal/core";
 import { swing } from "@signal/report";
 import { cropAround, type Crop } from "./crop";
 import type { PlanPage } from "./planFile";
@@ -67,6 +67,7 @@ export function carriedOver(old: FloorPlan, moved: Moved, page: Size, mmPerUnit:
     measure: old.measure?.map(to),
     placed: old.placed?.map((p) => ({ ...p, ...to(p), angle: ((((p.angle + moved.deg) % 360) + 540) % 360) - 180 })),
     dims: carryDims(old.dims, to, moved.deg),
+    fills: movedFills(old.fills, to),
     sheet: old.sheet && { ...old.sheet, x: old.sheet.x + (by.x * mmPerUnit) / old.sheet.scale, y: old.sheet.y + (by.y * mmPerUnit) / old.sheet.scale },
     angle,
   };

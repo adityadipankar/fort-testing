@@ -3,6 +3,7 @@ import {
   Books,
   Broom,
   DotsThree,
+  PaintBucket,
   Prohibit,
   UploadSimple,
   TextB,
@@ -230,6 +231,9 @@ const ICONS = {
   pen: PenNib,
   /** The wall drawing tool. */
   wall: Wall,
+  /** Fill a closed area with a color. */
+  fill: PaintBucket,
+  noFill: Prohibit,
   flipH: FlipHorizontal,
   flipV: FlipVertical,
   line: LineSegment,
