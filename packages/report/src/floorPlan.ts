@@ -29,8 +29,8 @@ const IMPERIAL = [
   { n: 192, label: `1/16" = 1'-0"` },
   { n: 384, label: `1/32" = 1'-0"` },
 ];
-/** How strongly the architect's lines print. */
-const PLAN_OPACITY = 0.45;
+/** How strongly the architect's lines show under a room that is being traced, or was. */
+export const PLAN_OPACITY = 0.45;
 
 export interface PlanFrame {
   /** Where the cropped part starts on the paper. */
@@ -805,7 +805,7 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { widt
 }
 
 /** The plan as it prints. `href` is a link to the stored drawing. One that was put somewhere runs on for `below` mm, under the legend, down to the title block. */
-export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades, softens, fills, lengths }: Pick<PackageContent, "outlines" | "fades" | "softens" | "fills" | "lengths"> = {}, below = 0, layer: PlanLayer = "floor"): string {
+export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades, softens, strong, fills, lengths }: Pick<PackageContent, "outlines" | "fades" | "softens" | "strong" | "fills" | "lengths"> = {}, below = 0, layer: PlanLayer = "floor"): string {
   const f = planFrame(plan, space, unit, fills);
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
   const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer, space.width), unit) : "";
@@ -822,7 +822,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   const kept = `x="${n(f.x - 1)}" y="${n(f.y - 1)}" width="${n(f.width + 2)}" height="${n(f.height + 2)}"`;
   const drawing =
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
-    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${plan.fills?.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none" style="mix-blend-mode:multiply">${planFills(plan, flat)}</svg>` : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}${plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden">${isDrawnOver(plan) ? cleanRoom(plan, flat, true) : foundOpenings(plan, flat)}</svg>` : ""}`;
+    `<image class="fp-source" href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none"${strong && !isDrawnOver(plan) ? "" : ` opacity="${PLAN_OPACITY}"`}/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${plan.fills?.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none" style="mix-blend-mode:multiply">${planFills(plan, flat)}</svg>` : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}${plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden">${isDrawnOver(plan) ? cleanRoom(plan, flat, true) : foundOpenings(plan, flat)}</svg>` : ""}`;
   return `${open}<g class="fp-drawing"${f.angle ? ` transform="${turnOf(f)}"` : ""}>${drawing}</g>${walls}${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
 }
 

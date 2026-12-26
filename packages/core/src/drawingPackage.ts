@@ -274,6 +274,8 @@ export interface PackageContent {
   fades?: boolean;
   /** What is outside the room is gray, and the space around it goes to nothing at its edge. The same goes for packages issued before. */
   softens?: boolean;
+  /** The architect's drawing is as strong as in its file, and pale only under a room drawn over it (Aditya, 2026-12-26). It is always pale in packages issued before. */
+  strong?: boolean;
   /** Floor plans fill their sheet, up to its frame and the title block. The same goes for packages issued before. */
   fills?: boolean;
   /** Whether Rigg writes each wall's length by itself: it no longer does (Aditya, 2026-12-26). True and absent are packages issued before, with them on the architect's drawing too, or on a clean room only. */
@@ -338,6 +340,7 @@ export function packageContent(src: PackageSource): PackageContent {
     outlines: true,
     fades: true,
     softens: true,
+    strong: true,
     fills: true,
     lengths: false,
     ceilings: true,

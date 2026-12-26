@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { alongWall, doorsInWalls, isGap, isOpen, joinWalls, keepWalls, noWall, onWall, openingsOnWalls, wallLine, type FloorPlan, type Point, type SnapGuide } from "@signal/core";
-import { drawsRoom, paperToPlan, planInPlace, planToPaper, swing, wallThick } from "@signal/report";
+import { drawsRoom, PLAN_OPACITY, paperToPlan, planInPlace, planToPaper, swing, wallThick } from "@signal/report";
 import { palette, radius } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
@@ -384,6 +384,9 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
   paint.current = () => {
     const d = frame.current?.contentDocument;
     d?.querySelectorAll(".fp-room-tools, .fp-lens, .fp-cut-mask").forEach((g) => g.remove());
+    // The architect's drawing steps back while a room is traced over it (Aditya, 2026-12-26).
+    d?.querySelectorAll<SVGImageElement>("image.fp-source").forEach((g) => (g.style.opacity = ""));
+    if (held) svgOf(held)?.querySelectorAll<SVGImageElement>("image.fp-source").forEach((g) => (g.style.opacity = String(PLAN_OPACITY)));
     d?.querySelectorAll("[data-cut-masked]").forEach((g) => (g.removeAttribute("mask"), g.removeAttribute("data-cut-masked")));
     const t = drag.current;
     const part = draft?.part ?? t?.part ?? pull.current?.part ?? corners?.part ?? wallOn?.part ?? peek?.part ?? cut?.part ?? over.current?.part ?? (tool === "room" ? held : null);

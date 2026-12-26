@@ -60,6 +60,17 @@ describe("the rooms around the one the sheet is for", () => {
     expect(faded({ clean: true })).toBeUndefined();
     expect(faded({}, { fades: undefined })).toBeUndefined();
   });
+  it("keeps the architect's lines as strong as in the file, and pale under a room drawn over them", () => {
+    const image = (change: Partial<FloorPlan> = {}, more: Partial<PackageContent> = {}) => {
+      const c = { ...content(), ...more };
+      c.doc.parts[0]!.plan = { ...c.doc.parts[0]!.plan!, ...change };
+      return sheet(c).match(/<image class="fp-source"[^>]*>/)![0];
+    };
+    expect(image({ traced: false })).not.toContain("opacity");
+    expect(image({ traced: true })).toContain('opacity="0.45"');
+    // Issued before (Aditya, 2026-12-26).
+    expect(image({ traced: false }, { strong: undefined })).toContain('opacity="0.45"');
+  });
   it("are gray, and the space shown around the room goes to nothing at its edge", () => {
     const drawn = (change: Partial<FloorPlan> = {}, more: Partial<PackageContent> = {}) => {
       const c = { ...content(), ...more };
