@@ -7,10 +7,11 @@ const obj = (id: string, objectType: string) => ({ id, ref: id.toUpperCase(), na
 const corners = [[100, 100], [900, 100], [900, 650], [100, 650]].map(([x, y]) => ({ x: x!, y: y! }));
 
 /** A room for each flowmap, with a display on its front wall, a speaker in its ceiling and a floor box. */
-function content({ rooms = ["a"], plan: more = {}, heightMm }: { rooms?: string[]; plan?: object; heightMm?: number } = {}) {
+function content({ rooms = ["a"], plan: more = {}, heightMm, mics = 0 }: { rooms?: string[]; plan?: object; heightMm?: number; mics?: number } = {}) {
   const plan = FloorPlan.parse({ key: "k", width: 1000, height: 800, crop: { x: 0, y: 0, width: 1000, height: 800 }, mmPerUnit: 10, clean: true, traced: true, room: corners, openings: [{ kind: "door", a: { x: 750, y: 100 }, b: { x: 840, y: 100 } }], ...more });
-  let now = { plan, design: RoomDesign.parse({ objects: [{ ...obj("tv", "flat_panel_display"), ...(heightMm ? { heightAffMm: heightMm } : {}) }, obj("sp", "ceiling_speaker"), obj("fb", "floor_box")] }) };
+  let now = { plan, design: RoomDesign.parse({ objects: [{ ...obj("tv", "flat_panel_display"), ...(heightMm ? { heightAffMm: heightMm } : {}) }, obj("sp", "ceiling_speaker"), obj("fb", "floor_box"), ...Array.from({ length: mics }, (_, i) => obj(`tm${i}`, "table_mic"))] }) };
   for (const [key, x, y] of [["tv", 400, 105], ["sp", 300, 300], ["fb", 500, 400]] as const) now = placeOnPlan(now, key, { x, y, angle: 0 }, 30, lookup);
+  for (let i = 0; i < mics; i++) now = placeOnPlan(now, `tm${i}`, { x: 450 + i * 60, y: 350, angle: 0 }, 30, lookup);
   let n = 0;
   return packageContent({
     doc: withViewParts(PackageDoc.parse({ parts: rooms.map((optionId) => ({ id: `f-${optionId}`, kind: "floor", optionId, plan: now.plan })) }), () => `v${++n}`),
@@ -71,8 +72,8 @@ describe("the 3D view on the cover", () => {
     const c = content({ rooms: ["a", "b"] });
     expect(coverViewsOf(c)).toEqual(["a", "b"]);
     expect(cover(c)).toContain('data-key="tv"');
-    expect(cover(c)).not.toContain("rv-tag");
-    expect(cover(c)).not.toContain("rv-note");
+    expect(cover(c)).not.toContain("rv-");
+    expect(pages(c)[0]!.html).toContain("Illustrative. Devices are not shown as the exact models.");
   });
 
   it("follows the corner of the room's own sheet, and stays when that sheet is deleted", () => {
@@ -88,6 +89,19 @@ describe("the 3D view on the cover", () => {
     expect(cover(withDoc(c, { coverView: null }))).toBeUndefined();
     // A room that has gone gives way to the first.
     expect(cover(withDoc(c, { coverView: "gone" }))).toBe(cover(c));
+  });
+
+  it("shows two walls, and no bad numbers, from every corner", () => {
+    for (const corner of [0, 1, 2, 3]) {
+      const svg = cover(turned(content(), corner))!;
+      expect(count(svg, /class="cv-wall"/g)).toBe(2);
+      expect(svg).not.toMatch(/NaN|Infinity/);
+    }
+  });
+
+  it("puts a table only under what is on one", () => {
+    expect(cover(content())).not.toContain("cv-table");
+    expect(count(cover(content({ mics: 2 }))!, /class="cv-table"/g)).toBe(1);
   });
 
   it("has the list of sheets beside it in two columns, with each room under its drawing", () => {
