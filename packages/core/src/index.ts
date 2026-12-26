@@ -84,6 +84,7 @@ export * from "./libraryUse";
 export * from "./brands";
 export * from "./sharedCatalog";
 export * from "./baseCatalog";
+export * from "./baseProducts";
 export * from "./revisions";
 export * from "./objectStroke";
 export * from "./indicative";

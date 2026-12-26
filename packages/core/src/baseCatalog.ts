@@ -1,3 +1,4 @@
+import { BASE_ENTRIES } from "./baseProducts";
 import { guessItemType, guessScreenInches } from "./itemTypeGuess";
 import { LIBRARY_BRANDS, type LibraryEntry } from "./library";
 import { port } from "./library/define";
@@ -8,8 +9,9 @@ import { CatalogFacts, catalogKey, catalogSearchText, type CatalogProduct } from
  * The base catalog: real products that come with Rigg, for every team (decided
  * by Aditya, 2026-12-25). Facts only, never prices.
  *
- *  - What a product is and its ports come from the starter library (library/).
- *    Its estimated prices are never read here.
+ *  - What a product is and its ports come from the starter library (library/),
+ *    whose estimated prices are never read here, or from baseProducts.ts for
+ *    brands added later.
  *  - Size, weight and power are below, read again from the maker's own pages.
  *    A figure the maker doesn't state, or states so it can't be told apart
  *    (sizes without saying which is height, carton weights, typical draw
@@ -17,7 +19,7 @@ import { CatalogFacts, catalogKey, catalogSearchText, type CatalogProduct } from
  *  - `checked` is the day the maker's page was read. Change it only when the
  *    facts were read again; people see it as "Up to date as of".
  */
-interface BaseSpecs {
+export interface BaseSpecs {
   brand: string;
   /** The library entry it starts from. */
   of: string;
@@ -210,7 +212,7 @@ export interface BaseProduct extends CatalogProduct {
 
 const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 
-function baseProduct(s: BaseSpecs, e: LibraryEntry): BaseProduct {
+function baseProduct(s: Omit<BaseSpecs, "of">, e: Pick<LibraryEntry, "model" | "name" | "category" | "ports" | "rackUnits" | "capacityU" | "source">): BaseProduct {
   const model = s.model ?? e.model;
   const [widthMm, depthMm, heightMm] = s.size ?? [];
   const named = { id: "", name: e.name, category: e.category };
@@ -243,11 +245,14 @@ function baseProduct(s: BaseSpecs, e: LibraryEntry): BaseProduct {
 const byName = (a: BaseProduct, b: BaseProduct) => a.facts.brand.toLowerCase().localeCompare(b.facts.brand.toLowerCase()) || a.facts.model.localeCompare(b.facts.model);
 
 /** Every product that comes with Rigg, by brand and model. */
-export const BASE_CATALOG: readonly BaseProduct[] = BASE_SPECS.map((s) => {
-  const entry = LIBRARY_BRANDS.find((b) => b.brand === s.brand)?.entries.find((e) => e.model === s.of);
-  if (!entry) throw new Error(`No library entry for ${s.brand} ${s.of}`);
-  return baseProduct(s, entry);
-}).sort(byName);
+export const BASE_CATALOG: readonly BaseProduct[] = [
+  ...BASE_SPECS.map((s) => {
+    const entry = LIBRARY_BRANDS.find((b) => b.brand === s.brand)?.entries.find((e) => e.model === s.of);
+    if (!entry) throw new Error(`No library entry for ${s.brand} ${s.of}`);
+    return baseProduct(s, entry);
+  }),
+  ...BASE_ENTRIES.map((e) => baseProduct(e, e)),
+].sort(byName);
 
 /** Which products the base catalog already covers, as catalogKey. */
 export const BASE_KEYS: readonly string[] = BASE_CATALOG.map((p) => catalogKey(p.facts.brand, p.facts.model));
