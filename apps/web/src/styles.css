@@ -90,19 +90,17 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .pad-section { display: flex; flex-direction: column; gap: var(--gap-sm); padding: 0 var(--inset-md) var(--inset-md); }
 
 /* ------------------------------------------------------ Buttons & inputs */
+/* Every button that isn't the main one has this soft fill, so it reads as a button wherever it is, in either theme (Aditya, 2026-12-26). There is no plain one. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--gap-sm); height: var(--size-control-md); padding: 0 var(--inset-md); border-radius: var(--radius-md); border: 1px solid transparent; background: var(--bg-action-secondary); font-weight: var(--weight-medium); white-space: nowrap; transition: background var(--motion-fast), color var(--motion-fast), opacity var(--motion-fast); }
 .btn:hover:not(:disabled) { background: var(--bg-action-secondary-hover); }
 .btn:active:not(:disabled) { background: var(--bg-action-secondary-active); }
 .btn.primary { background: var(--bg-action-primary); color: var(--text-on-primary); }
 .btn.primary:hover:not(:disabled) { background: var(--bg-action-primary-hover); }
 .btn.primary:active:not(:disabled) { background: var(--bg-action-primary-active); }
-.btn.ghost { background: transparent; }
-.btn.ghost:hover:not(:disabled) { background: var(--bg-hover); }
-.btn.ghost:active:not(:disabled) { background: var(--bg-pressed); }
 /* Next to gray fields, where a gray button reads as one more of them. */
 .btn.outline { background: var(--bg-surface); border-color: var(--border-selected); color: var(--text-selected); }
 .btn.outline:hover:not(:disabled), .btn.outline:active:not(:disabled) { background: var(--bg-selected); }
-.btn.danger { color: var(--text-error); }
+.btn.danger { color: var(--text-error-on-action); }
 .btn.danger-solid { background: var(--bg-error-subtle); color: var(--text-error); box-shadow: inset 0 0 0 1px var(--border-error); }
 /* A one-field prompt (New room, Rename…) is three-quarters of a standard modal. */
 .dialog-modal.narrow { width: min(calc(var(--size-modal-w) * 3 / 4), 92vw); }
@@ -981,7 +979,7 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .tier-fill { display: flex; flex-direction: column; gap: var(--gap-xs); margin-top: var(--gap-sm); }
 .tier-chips { display: flex; flex-wrap: wrap; gap: var(--gap-xs); }
 .tier-chips .filter-chip { max-width: 100%; padding: 0 var(--inset-md); background: none; font-family: inherit; }
-.tier-add { justify-self: start; margin-left: calc(-1 * var(--inset-md)); }
+.tier-add { justify-self: start; }
 /* The device's tiers, switched like the BOM's, in a row of their own right above the product. Long names shorten. */
 .tier-head { margin-bottom: var(--gap-sm); }
 .tier-head .seg { display: flex; width: 100%; }
@@ -1038,7 +1036,7 @@ button.auth-google { cursor: pointer; }
 .pw-hint { margin: 0; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--text-secondary); }
 .pw-label { font-weight: var(--weight-medium); color: var(--text-primary); }
 .auth-error { display: flex; align-items: flex-start; gap: var(--gap-sm); width: 100%; padding: var(--inset-sm) var(--inset-md); border-radius: var(--radius-md); background: var(--bg-warning-subtle); color: var(--text-error); font-size: var(--text-caption-size); line-height: var(--text-caption-line); margin-top: var(--gap-lg); }
-.auth-form .auth-error { margin-top: 0; }
+.auth-form .auth-error, .feedback-form .auth-error { margin-top: 0; }
 .auth-error svg { flex: none; margin-top: 1px; }
 .auth-submit, .auth-secondary { display: inline-flex; align-items: center; justify-content: center; gap: var(--gap-sm); width: 100%; height: var(--size-control-lg); border-radius: var(--radius-md); border: 0; font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); font-weight: var(--weight-medium); transition: background var(--motion-fast), opacity var(--motion-fast); }
 .auth-submit { margin-top: var(--gap-sm); background: var(--bg-inverse); color: var(--text-inverse); }
@@ -1128,7 +1126,9 @@ button.auth-google { cursor: pointer; }
 .webhook { margin-top: var(--gap-lg); padding-top: var(--gap-md); border-top: 1px solid var(--line-subtle); }
 .webhook-actions { gap: var(--gap-xs); }
 .deliveries { list-style: none; margin: var(--gap-sm) 0 0; padding: 0; }
-.delivery-row { justify-content: flex-start; text-align: left; }
+/* A row that opens its details, not a button. */
+.delivery-row { display: flex; align-items: center; gap: var(--gap-xs); height: var(--size-control-sm); padding: 0 var(--inset-sm); border: 0; border-radius: var(--radius-md); background: none; font-weight: var(--weight-medium); text-align: left; }
+.delivery-row:hover { background: var(--bg-hover); }
 .delivery-detail { padding: 0 0 var(--inset-sm) var(--inset-lg); }
 .delivery-body { margin: var(--gap-xs) 0 0; padding: var(--inset-sm); max-height: var(--size-popover-sm); overflow: auto; border-radius: var(--radius-md); background: var(--bg-surface-subtle); font-size: var(--text-mono-caption-sm-size); line-height: var(--text-mono-caption-sm-line); white-space: pre; }
 .chip.ok { background: var(--bg-success-subtle); color: var(--text-success); }
@@ -1577,7 +1577,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .port-list-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) var(--size-control-md); align-items: center; gap: var(--gap-sm); }
 .port-list p { margin: 0; }
 .product-shared { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-xs); margin: var(--gap-sm) 0; }
-.panel .section:not(.row) > * + .btn.ghost { margin-top: var(--gap-sm); }
+.panel .section:not(.row) > * + .btn { margin-top: var(--gap-sm); }
 
 /* ------------------------------------------------------ Proposal dialog */
 .proposal-modal { display: flex; flex-direction: column; gap: var(--gap-lg); }
@@ -1813,7 +1813,6 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .pricing-block .input.pricing-num { width: calc(var(--space-11) + var(--space-8)); text-align: right; }
 .pricing-block .input.pricing-name { width: calc(var(--space-12) + var(--space-8)); }
 .pricing-tier { width: 100%; }
-.pricing-add { margin-left: calc(-1 * var(--inset-md)); }
 .pricing-note { margin-top: calc(-1 * var(--gap-sm)); }
 .pricing-note.warn { color: var(--text-warning); }
 .pricing-taxes { align-items: flex-start; }
@@ -1976,6 +1975,25 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .help-btn { width: var(--size-control-md); height: var(--size-control-md); display: grid; place-items: center; padding: 0; border: 1px solid var(--border-default); border-radius: var(--radius-full); background: var(--bg-surface-raised); color: var(--icon-default); box-shadow: var(--elevation-1); }
 .help-btn:hover, .help-btn[aria-expanded="true"] { color: var(--text-primary); background: var(--bg-hover); }
 .help-menu { top: auto; bottom: calc(var(--size-control-md) + var(--gap-sm)); animation: none; }
+
+/* ------------------------------------------------------- Send feedback */
+.feedback { min-height: 100%; background: var(--bg-surface); }
+.feedback-body { max-width: var(--size-measure); margin: 0 auto; padding: var(--inset-2xl) var(--inset-xl); }
+.feedback-body h1 { font-size: var(--text-h2-size); line-height: var(--text-h2-line); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); }
+.feedback-body h1 + p { margin-top: var(--gap-sm); color: var(--text-secondary); }
+.feedback-form { display: flex; flex-direction: column; gap: var(--gap-xl); margin-top: var(--gap-xl); }
+.feedback-field { display: flex; flex-direction: column; gap: var(--gap-sm); min-width: 0; margin: 0; padding: 0; border: 0; }
+.feedback-field > :is(label, legend) { padding: 0; font-weight: var(--weight-medium); }
+.feedback-field > legend { margin-bottom: var(--gap-sm); }
+.feedback-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-sm); }
+.feedback-kind { position: relative; display: flex; align-items: center; justify-content: center; min-height: var(--size-control-lg); padding: var(--inset-sm) var(--inset-md); border: 1px solid var(--border-default); border-radius: var(--radius-md); text-align: center; font-weight: var(--weight-medium); }
+.feedback-kind:hover { background: var(--bg-hover); }
+.feedback-kind:has(:checked) { background: var(--bg-selected); border-color: var(--border-selected); color: var(--text-selected); }
+.feedback-kind:has(:focus-visible) { border-color: var(--border-focus); }
+.feedback-kind input { position: absolute; inset: 0; margin: 0; opacity: 0; }
+.feedback-form .textarea { min-height: calc(2 * var(--space-12)); }
+.feedback-foot { display: flex; justify-content: flex-end; }
+.feedback-sent { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-lg); }
 
 /* -------------------------------------------------------- Guided tours */
 /* A popup beside the control it's about: a short film, what it's for, Next and Skip (tour/Tour.tsx). */

@@ -692,7 +692,7 @@ function NewProject({ first, onCancel, onSample }: { first: boolean; onCancel?: 
             {busy === "create" ? "Creating…" : "Create project"}
           </button>
           {onCancel && (
-            <button type="button" className="btn ghost" onClick={onCancel} disabled={!!busy}>
+            <button type="button" className="btn" onClick={onCancel} disabled={!!busy}>
               Cancel
             </button>
           )}

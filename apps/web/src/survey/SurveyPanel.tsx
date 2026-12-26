@@ -240,7 +240,7 @@ function ObjectPane(p: SurveyPanelProps & { object: DeviceObject }) {
           >
             <Icon name="copy" /> Duplicate
           </button>
-          <button className="btn danger ghost" onClick={() => (apply(deleteObject(design, o.id)), p.select(null))}>
+          <button className="btn danger" onClick={() => (apply(deleteObject(design, o.id)), p.select(null))}>
             <Icon name="trash" /> Delete object
           </button>
         </div>
@@ -353,7 +353,7 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
           </button>
         </div>
         <FlipButtons onFlip={(axis) => apply(flipShape(design, shape.id, axis))} />
-        <button className="btn danger ghost" onClick={() => (apply(deleteShape(design, shape.id)), p.select(null))}>
+        <button className="btn danger" onClick={() => (apply(deleteShape(design, shape.id)), p.select(null))}>
             <Icon name="trash" /> Delete
           </button>
         </div>
@@ -409,7 +409,7 @@ function ShapePane(p: SurveyPanelProps & { shape: Shape; area: Area | undefined 
         </div>
         <FlipButtons onFlip={(axis) => apply(flipShape(design, shape.id, axis))} />
         <button
-          className="btn danger ghost"
+          className="btn danger"
           onClick={async () => {
             if (objects.length && !(await confirmDeleteArea(area.name, objects.length))) return;
             apply(deleteShape(design, shape.id));
@@ -452,7 +452,7 @@ function FixturePane(p: SurveyPanelProps & { fixture: Fixture }) {
             <Icon name="rotate" /> Rotate
           </button>
           <FlipButtons onFlip={(axis) => apply(flipFixture(design, f.id, axis))} />
-          <button className="btn danger ghost" onClick={() => (apply(deleteFixture(design, f.id)), p.select(null))}>
+          <button className="btn danger" onClick={() => (apply(deleteFixture(design, f.id)), p.select(null))}>
             <Icon name="trash" /> Delete
           </button>
         </div>
@@ -473,7 +473,7 @@ function NotePane(p: SurveyPanelProps & { note: Annotation }) {
         </div>
       </div>
       <div className="section">
-        <button className="btn danger ghost" onClick={() => (apply(deleteAnnotation(design, a.id)), p.select(null))}>
+        <button className="btn danger" onClick={() => (apply(deleteAnnotation(design, a.id)), p.select(null))}>
           <Icon name="trash" /> Delete
         </button>
       </div>

@@ -92,7 +92,7 @@ export function TeamProjects({ members, projects, reload }: { members: Member[];
               </Select>
             </label>
             {!p.deletedAt && (
-              <button className="btn ghost small" title="Who has access" onClick={() => shareProject({ projectId: p.id })}>
+              <button className="btn small" title="Who has access" onClick={() => shareProject({ projectId: p.id })}>
                 <Icon name="share" /> Share
               </button>
             )}
@@ -432,7 +432,7 @@ function ActivityLog({ members, projects }: { members: Member[]; projects: TeamP
     <div className="card-block">
       <div className="row audit-head">
         <h3 className="grow">Activity log</h3>
-        <button className="btn ghost small" onClick={() => void download()} title="Download what's shown, as a spreadsheet">
+        <button className="btn small" onClick={() => void download()} title="Download what's shown, as a spreadsheet">
           <Icon name="download" /> CSV
         </button>
       </div>

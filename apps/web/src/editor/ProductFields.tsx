@@ -85,7 +85,7 @@ export function ProductFields({
       {!libraryItem && <ProductIdentity product={product} readOnly={readOnly} brands={brands} onChange={onChange} />}
       <ProductPricing product={product} readOnly={readOnly} currency={currency} pricing={pricing} priceUnit={priceUnit} onChange={onChange} />
       {libraryItem && !readOnly && !hasStandardValues(product, libraryItem, quantity) && (
-        <button className="btn ghost" onClick={() => (onUseStandard ? onUseStandard(libraryItem) : onChange(standardValues(libraryItem)))} title="Put back the standard price, cost, install time and quantity from your team's catalog">
+        <button className="btn" onClick={() => (onUseStandard ? onUseStandard(libraryItem) : onChange(standardValues(libraryItem)))} title="Put back the standard price, cost, install time and quantity from your team's catalog">
           <Icon name="library" size="xs" /> Reset to catalog values
         </button>
       )}
@@ -101,7 +101,7 @@ export function ProductFields({
         </div>
       )}
       {!readOnly && !libraryItem && onSaveToLibrary && (
-        <button className="btn ghost" onClick={onSaveToLibrary} title="Reuse it in this team's other designs">
+        <button className="btn" onClick={onSaveToLibrary} title="Reuse it in this team's other designs">
           <Icon name="plus" size="xs" /> Save to team catalog
         </button>
       )}

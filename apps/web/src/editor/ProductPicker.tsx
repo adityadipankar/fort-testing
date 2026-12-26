@@ -204,7 +204,7 @@ export function ProductPicker({
           {total} option{total === 1 ? "" : "s"}
         </span>
         {onOpenCatalog ? (
-          <button type="button" className="btn ghost small" onClick={() => onOpenCatalog()}>
+          <button type="button" className="btn small" onClick={() => onOpenCatalog()}>
             <Icon name="library" size="xs" />
             Open catalog
           </button>

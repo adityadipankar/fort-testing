@@ -124,7 +124,7 @@ function TypeSpecs({ type, items, team, onChange }: { type: DeviceType; items: r
         {team?.[type.id] && (
           <button
             type="button"
-            className="btn ghost"
+            className="btn"
             title="Put back the specs and switches Rigg ships. Your own specs on this type are removed."
             onClick={() => {
               const { [type.id]: _mine, ...others } = team;
@@ -199,7 +199,7 @@ function TypeSpecs({ type, items, team, onChange }: { type: DeviceType; items: r
             </button>
           )}
           {hidden.map((s) => (
-            <button key={s.id} type="button" className="btn ghost" title="Show this spec again" onClick={() => change(s, { hidden: false })}>
+            <button key={s.id} type="button" className="btn" title="Show this spec again" onClick={() => change(s, { hidden: false })}>
               <Icon name="eye" size="sm" /> {s.name}
             </button>
           ))}
@@ -261,7 +261,7 @@ function NewSpec({ taken, onAdd, onCancel }: { taken: readonly string[]; onAdd: 
       <button type="submit" className="btn primary" disabled={!ok} title={twice ? "This type already has a spec with that name" : undefined}>
         Add
       </button>
-      <button type="button" className="btn ghost" onClick={onCancel}>
+      <button type="button" className="btn" onClick={onCancel}>
         Cancel
       </button>
     </form>

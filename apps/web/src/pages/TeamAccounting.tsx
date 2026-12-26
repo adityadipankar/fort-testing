@@ -127,7 +127,7 @@ function ProviderBlock({ p, canManage, reload }: { p: AccountingOverview["provid
                 </button>
               )}
               <span className="grow" />
-              <button className="btn ghost" onClick={() => void disconnect()}>
+              <button className="btn" onClick={() => void disconnect()}>
                 Disconnect
               </button>
             </div>

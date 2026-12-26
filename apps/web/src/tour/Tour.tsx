@@ -163,7 +163,7 @@ function Step({ step, n, of, onNext, onSkip }: { step: TourStep; n: number; of: 
               {n + 1} of {of}
             </span>
             {!last && (
-              <button type="button" className="btn ghost" onClick={onSkip}>
+              <button type="button" className="btn" onClick={onSkip}>
                 Skip tour
               </button>
             )}

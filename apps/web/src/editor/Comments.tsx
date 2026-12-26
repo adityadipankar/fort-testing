@@ -199,7 +199,7 @@ function Composer({ placeholder, initial = "", initialMentions, submitLabel, aut
       />
       <div className="comment-composer-actions">
         {onCancel && (
-          <button className="btn small ghost" onClick={onCancel}>
+          <button className="btn small" onClick={onCancel}>
             Cancel
           </button>
         )}
@@ -301,7 +301,7 @@ export function ThreadView({ thread, actions, onClose, compact, autoFocus }: { t
       <Composer placeholder="Reply" submitLabel="Reply" autoFocus={autoFocus} onSubmit={(t, m) => actions.reply(root.id, t, m)} />
       {compact && (
         <div className="comment-thread-foot">
-          <button className="btn small ghost" onClick={() => actions.resolve(root.id, !root.resolved)}>
+          <button className="btn small" onClick={() => actions.resolve(root.id, !root.resolved)}>
             {root.resolved ? "Reopen" : "Resolve"}
           </button>
         </div>

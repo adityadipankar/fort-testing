@@ -869,7 +869,7 @@ function PicturePicker({
   };
   const presetStyle = style === "sketch" ? "sketch" : "photo";
   const removeButton = canEdit && (
-    <button className="btn ghost" onClick={() => onPick(null)}>
+    <button className="btn" onClick={() => onPick(null)}>
       Remove
     </button>
   );
@@ -1298,7 +1298,7 @@ function BlockSettings({
           <button className="btn" onClick={duplicate}>
             <Icon name="copy" size="sm" /> Duplicate
           </button>
-          <button className="btn ghost danger" onClick={remove} title="Takes this part out of the proposal. Nothing in the project changes.">
+          <button className="btn danger" onClick={remove} title="Takes this part out of the proposal. Nothing in the project changes.">
             <Icon name="trash" size="sm" /> Remove
           </button>
         </div>

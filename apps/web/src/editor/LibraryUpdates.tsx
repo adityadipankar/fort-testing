@@ -88,7 +88,7 @@ function ReviewDialog({ changed, onReview, onClose }: { changed: Changed; onRevi
                     <Icon name="arrowRight" size="xs" />
                     <span>{c.to || "Not set"}</span>
                   </span>
-                  <button type="button" className="btn ghost" aria-label={`Ignore ${c.label}`} onClick={() => void onReview([{ update, attributes: [c.attribute] }], false)}>
+                  <button type="button" className="btn" aria-label={`Ignore ${c.label}`} onClick={() => void onReview([{ update, attributes: [c.attribute] }], false)}>
                     Ignore
                   </button>
                   <button type="button" className="btn" aria-label={`Accept ${c.label}`} onClick={() => void onReview([{ update, attributes: [c.attribute] }], true)}>

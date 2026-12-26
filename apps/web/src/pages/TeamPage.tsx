@@ -359,7 +359,7 @@ function InviteBlock({ info, billing, run }: { info: TeamInfo; billing: BillingI
                 {SEAT_LABEL[inv.role === "member" ? (inv.seat ?? "editor") : "editor"]}
               </span>
               <span className="faint text-caption">expires {new Date(inv.expiresAt).toLocaleDateString()}</span>
-              <button className="btn ghost small danger" onClick={() => run(() => api.revokeInvite(inv.id))}>
+              <button className="btn small danger" onClick={() => run(() => api.revokeInvite(inv.id))}>
                 Revoke
               </button>
             </div>
@@ -410,7 +410,7 @@ function LeaveButton({ info, run }: { info: TeamInfo; run: (f: () => Promise<unk
   const session = useSession()!;
   return (
     <button
-      className="btn ghost small danger"
+      className="btn small danger"
       onClick={async () => {
         if (!(await confirmDialog({ title: `Leave ${info.team.name}?`, body: "Projects you own here go to one of its owners.", action: "Leave team", danger: true }))) return;
         run(async () => {
@@ -563,7 +563,7 @@ function PeopleTable({ info, projects, onRemove, run }: { info: TeamInfo; projec
                       <LeaveButton info={info} run={run} onRemove={() => onRemove(m)} />
                     ) : (
                       (m.role !== "owner" || isOwner) && (
-                        <button className="btn ghost small danger" onClick={() => onRemove(m)}>
+                        <button className="btn small danger" onClick={() => onRemove(m)}>
                           Remove
                         </button>
                       )
@@ -769,7 +769,7 @@ function SeatsBlock({ members, billing, run }: { members: Member[]; billing: Bil
                 <div className="ellipsis">{m.name || m.email}</div>
                 <div className="faint ellipsis text-caption">asked {new Date(m.seatRequestedAt!).toLocaleDateString()}</div>
               </div>
-              <button className="btn ghost small" onClick={() => run(() => api.declineSeatRequest(m.id))}>
+              <button className="btn small" onClick={() => run(() => api.declineSeatRequest(m.id))}>
                 Decline
               </button>
               <button className="btn primary small" disabled={full && billing?.limits.editors !== null} title={full ? "No editor seats left on this plan" : undefined} onClick={() => run(() => api.setSeat(m.id, "editor"))}>
@@ -794,7 +794,7 @@ function MySeatBlock({ requested, run }: { requested: boolean; run: (f: () => Pr
       {requested ? (
         <div className="row">
           <span className="chip match">Request sent</span>
-          <button className="btn ghost small" onClick={() => run(async () => setSession(await api.requestSeat(false)))}>
+          <button className="btn small" onClick={() => run(async () => setSession(await api.requestSeat(false)))}>
             Withdraw request
           </button>
         </div>
@@ -838,7 +838,7 @@ function RightsEditor({ initial, onSave, onCancel }: { initial: SeatRights; onSa
           {type !== "custom" ? `Same as ${SEAT_TYPE_LABEL[type]}. ` : ""}
           {isPaidRights(r) ? "Paid editor seat." : "Free viewer seat."}
         </span>
-        <button className="btn ghost small" onClick={onCancel}>
+        <button className="btn small" onClick={onCancel}>
           Cancel
         </button>
         <button className="btn primary small" onClick={() => onSave(r)}>

@@ -44,7 +44,7 @@ function SecretOnce({ label, value, onDone }: { label: string; value: string; on
           {copied ? <Icon name="check" /> : <Icon name="copy" />}
           {copied ? "Copied" : "Copy"}
         </button>
-        <button className="btn ghost" onClick={onDone}>
+        <button className="btn" onClick={onDone}>
           Done
         </button>
       </div>
@@ -101,7 +101,7 @@ function ApiKeys({ canAdd }: { canAdd: boolean }) {
                 </div>
               </div>
               <button
-                className="btn ghost small danger"
+                className="btn small danger"
                 onClick={async () => {
                   if (!(await confirmRevoke(k.name))) return;
                   try {
@@ -146,7 +146,7 @@ function Deliveries({ hook }: { hook: WebhookInfo }) {
       {list.map((d) => (
         <li key={d.id}>
           <div className="member-row">
-            <button className="btn ghost small grow delivery-row" onClick={() => setOpen(open === d.id ? null : d.id)} aria-expanded={open === d.id}>
+            <button className="grow delivery-row" onClick={() => setOpen(open === d.id ? null : d.id)} aria-expanded={open === d.id}>
               <Icon name={open === d.id ? "chevron" : "right"} size="sm" />
               <span className="grow ellipsis">{EVENT_LABEL[d.event] ?? d.event}</span>
               <span className="faint text-caption">{timeAgo(d.createdAt)}</span>
@@ -154,7 +154,7 @@ function Deliveries({ hook }: { hook: WebhookInfo }) {
             {stateChip({ state: d.state, status: d.lastStatus })}
             {d.state !== "pending" && (
               <button
-                className="btn ghost small"
+                className="btn small"
                 title="Send it again now"
                 onClick={async () => {
                   try {
@@ -270,14 +270,14 @@ function Webhooks({ canAdd }: { canAdd: boolean }) {
             <button className="btn small" disabled={!w.active} onClick={() => act(() => api.testWebhook(w.id))}>
               Send test event
             </button>
-            <button className="btn ghost small" onClick={() => setShowing(showing === w.id ? null : w.id)}>
+            <button className="btn small" onClick={() => setShowing(showing === w.id ? null : w.id)}>
               {showing === w.id ? "Hide deliveries" : "Deliveries"}
             </button>
-            <button className="btn ghost small" onClick={() => act(() => api.updateWebhook(w.id, { active: !w.active }))}>
+            <button className="btn small" onClick={() => act(() => api.updateWebhook(w.id, { active: !w.active }))}>
               {w.active ? "Switch off" : "Switch on"}
             </button>
             <button
-              className="btn ghost small"
+              className="btn small"
               onClick={async () =>
                 (await confirmDialog({ title: "Make a new signing secret?", body: "The old one stops working straight away.", action: "Make new secret" })) &&
                 act(async () => setSecret({ id: w.id, value: (await api.rotateWebhookSecret(w.id)).secret }))
@@ -286,7 +286,7 @@ function Webhooks({ canAdd }: { canAdd: boolean }) {
               New secret
             </button>
             <button
-              className="btn ghost small danger"
+              className="btn small danger"
               onClick={async () => (await confirmDialog({ title: "Delete this webhook?", body: w.url, action: "Delete webhook", danger: true })) && act(() => api.deleteWebhook(w.id))}
             >
               Delete

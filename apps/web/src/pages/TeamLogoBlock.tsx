@@ -58,7 +58,7 @@ export function TeamLogoBlock({ logoUrl, canEdit, run }: { logoUrl: string | nul
               <Icon name="plan" size="sm" /> {busy ? "Saving…" : logoUrl ? "Change logo" : "Upload logo"}
             </button>
             {logoUrl && (
-              <button className="btn ghost danger" disabled={busy} onClick={() => void remove()}>
+              <button className="btn danger" disabled={busy} onClick={() => void remove()}>
                 Remove
               </button>
             )}

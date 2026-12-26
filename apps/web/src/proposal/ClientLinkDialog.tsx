@@ -89,7 +89,7 @@ export function ClientLinkDialog({
               </span>
               <span className="grow">{accepted ? `Accepted by ${who(status.accepted ?? accepted)} on ${fmtDate(accepted.at)}` : link ? "Not accepted yet" : "No link yet"}</span>
               {history[0] && (
-                <button type="button" className="btn ghost" onClick={() => setRecord(history[0]!)}>
+                <button type="button" className="btn" onClick={() => setRecord(history[0]!)}>
                   View record
                 </button>
               )}
@@ -121,7 +121,7 @@ export function ClientLinkDialog({
                       {who(a)} on {fmtDate(a.at)}
                       {a.snapshot.total ? ` · ${formatMoney(a.snapshot.total)}` : ""}
                     </span>
-                    <button type="button" className="btn ghost" onClick={() => setRecord(a)}>
+                    <button type="button" className="btn" onClick={() => setRecord(a)}>
                       View record
                     </button>
                   </div>

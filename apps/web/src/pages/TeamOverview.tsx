@@ -98,7 +98,7 @@ export function TeamOverviewPanel({ info, billing, run }: { info: TeamInfo; bill
       ),
       action: (
         <>
-          <button className="btn ghost small" onClick={() => act(() => api.declineSeatRequest(m.id))}>
+          <button className="btn small" onClick={() => act(() => api.declineSeatRequest(m.id))}>
             Decline
           </button>
           <button className="btn primary small" disabled={limit !== null && editors >= limit && billing?.limits.editors !== null} onClick={() => act(() => api.setSeat(m.id, "editor"))}>

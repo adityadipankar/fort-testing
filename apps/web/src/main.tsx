@@ -18,6 +18,9 @@ if (!document.getElementById("signal-tokens")) {
   tokens.id = "signal-tokens";
   tokens.textContent = tokensCss();
   document.head.prepend(tokens);
+} else if (import.meta.env.DEV) {
+  // The dev server writes them into the page once, when it starts. A changed token shows without starting it again.
+  document.getElementById("signal-tokens")!.textContent = tokensCss();
 }
 startErrorTracking();
 initTheme();

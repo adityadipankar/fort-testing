@@ -620,7 +620,7 @@ function ObjectProps(p: Props & { object: DeviceObject }) {
       {!readOnly && mapLockOf(design, o.id) && <LockedNote design={design} id={o.id} apply={apply} />}
       {!readOnly && !mapLockOf(design, o.id) && (
         <div className="section">
-          <button className="btn danger ghost" onClick={() => (apply(removeObject(design, o.id)), p.select(null))}>
+          <button className="btn danger" onClick={() => (apply(removeObject(design, o.id)), p.select(null))}>
             <Icon name="trash" /> Delete {o.ref}
           </button>
         </div>
@@ -749,7 +749,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
             <span className="row gap-sm">
               <span className="muted">Pinned</span>
               {!readOnly && (
-                <button className="btn ghost small" title="Let this cable find its own path again" onClick={() => apply(tidyCables(design, c.id))}>
+                <button className="btn small" title="Let this cable find its own path again" onClick={() => apply(tidyCables(design, c.id))}>
                   <Icon name="tidy" size="xs" /> Auto-route
                 </button>
               )}
@@ -766,7 +766,7 @@ function ConnectionProps(p: Props & { connectionId: string }) {
       {p.issues.some((i) => i.refs.includes(c.id)) && <IssuesList issues={p.issues.filter((i) => i.refs.includes(c.id))} design={design} select={p.select} title="Issues" />}
       {!readOnly && (
         <div className="section">
-          <button className="btn danger ghost" onClick={() => (apply(disconnect(design, c.id)), p.select(null))}>
+          <button className="btn danger" onClick={() => (apply(disconnect(design, c.id)), p.select(null))}>
             <Icon name="trash" /> Remove connection
           </button>
         </div>
@@ -905,7 +905,7 @@ function RackProps(p: Props & { rack: Rack }) {
       {!readOnly && rack.mapLocked && <LockedNote design={design} id={rack.id} apply={apply} />}
       {!readOnly && !rack.mapLocked && (
         <div className="section">
-          <button className="btn danger ghost" onClick={() => (apply(removeRack(design, rack.id)), p.select(null))}>
+          <button className="btn danger" onClick={() => (apply(removeRack(design, rack.id)), p.select(null))}>
             <Icon name="trash" /> Delete rack{count ? ` and its ${count} device${count > 1 ? "s" : ""}` : ""}
           </button>
         </div>
@@ -980,7 +980,7 @@ function AreaProps(p: Props & { area: Area }) {
       {!readOnly && area.mapLocked && <LockedNote design={design} id={area.id} apply={apply} />}
       {!readOnly && !area.mapLocked && (
         <div className="section">
-          <button className="btn danger ghost" onClick={() => (apply(removeArea(design, area.id)), p.select(null))}>
+          <button className="btn danger" onClick={() => (apply(removeArea(design, area.id)), p.select(null))}>
             <Icon name="trash" /> Delete area
           </button>
           {objects.length > 0 && (
@@ -1040,7 +1040,7 @@ function LockedNote({ design, id, apply }: { design: RoomDesign; id: string; app
   const parent = parentId ? (design.areas.find((a) => a.id === parentId)?.name ?? design.racks.find((r) => r.id === parentId)?.name) : undefined;
   return (
     <div className="section">
-      <button className="btn ghost" onClick={() => apply(setMapLocked(design, [parentId ?? id], false))}>
+      <button className="btn" onClick={() => apply(setMapLocked(design, [parentId ?? id], false))}>
         <Icon name="unlock" /> {parent ? `Unlock ${parent}` : "Unlock"}
       </button>
       <div className="hint">{parent ? `Locked with ${parent}: it can't be moved or deleted until that's unlocked.` : "Locked: it can't be moved, resized or deleted on the map until it's unlocked."}</div>

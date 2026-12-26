@@ -138,7 +138,7 @@ export function DeviceTiers(p: Props & { children: ReactNode; lineTotal: (produc
             </button>
           )}
           {fills.length > here.length && (
-            <button className="btn ghost" onClick={() => apply(applyTierFill(design, fills))} title="Give every device on this flowmap your team catalog's first choice in each tier it has none for. Alternatives you chose stay.">
+            <button className="btn" onClick={() => apply(applyTierFill(design, fills))} title="Give every device on this flowmap your team catalog's first choice in each tier it has none for. Alternatives you chose stay.">
               Fill the whole flowmap ({fills.length})
             </button>
           )}
@@ -199,7 +199,7 @@ function NoAlternative({ tier, base, same, needs, first, ...p }: Props & { tier:
               Use the {base.name} one
             </button>
           )}
-          <button className="btn ghost" onClick={(e) => p.pick(tier.id, anchorAt(e))}>
+          <button className="btn" onClick={(e) => p.pick(tier.id, anchorAt(e))}>
             <Icon name="plus" size="xs" /> Pick {same ? "another product" : "a product"}
           </button>
         </>
@@ -339,7 +339,7 @@ function TierDetails(p: Props & { tier: TeamTier; base: TeamTier; other: Product
           ))}
           {!readOnly && extras.length < 20 && (
             <button
-              className="btn ghost tier-add"
+              className="btn tier-add"
               onClick={() => setExtras([...extras, BomItem.parse({ id: p.newId("bi"), unitPrice: { amount: 0, currency: other.unitPrice.amount ? other.unitPrice.currency : (p.currency ?? other.unitPrice.currency) } })])}
             >
               <Icon name="plus" size="xs" /> Add a line
@@ -348,7 +348,7 @@ function TierDetails(p: Props & { tier: TeamTier; base: TeamTier; other: Product
         </div>
       )}
       {!readOnly && (
-        <button className="btn ghost" onClick={() => apply(keepStandard(design, tier.id, product.id))} title={`${tier.name} goes back to the same product as ${p.base.name}`}>
+        <button className="btn" onClick={() => apply(keepStandard(design, tier.id, product.id))} title={`${tier.name} goes back to the same product as ${p.base.name}`}>
           Use the {p.base.name} one
         </button>
       )}

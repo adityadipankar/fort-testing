@@ -47,7 +47,7 @@ export function ProjectInvoices({ projectId, canEdit }: { projectId: string; can
         )}
         <span className="grow" />
         {canEdit && !locked && (
-          <button className="btn ghost small" onClick={() => void create()}>
+          <button className="btn small" onClick={() => void create()}>
             <Icon name="plus" size="sm" /> Invoice
           </button>
         )}

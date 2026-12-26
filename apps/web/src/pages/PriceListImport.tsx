@@ -441,7 +441,7 @@ export function PriceListImport({ library, onClose, onDone }: { library: Product
 
         <div className="proposal-foot">
           {step !== "file" && (
-            <button type="button" className="btn ghost" disabled={busy} onClick={() => setStep(step === "review" ? "columns" : "file")}>
+            <button type="button" className="btn" disabled={busy} onClick={() => setStep(step === "review" ? "columns" : "file")}>
               Back
             </button>
           )}

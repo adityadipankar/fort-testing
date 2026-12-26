@@ -151,10 +151,10 @@ function NewProposalDialog({ projectId, onClose }: { projectId: string; onClose:
             </div>
             <div className="np-bar">
               <span className="text-label grow">Rooms</span>
-              <button type="button" className="btn ghost small" disabled={picked === all.length} onClick={() => set(all, true)}>
+              <button type="button" className="btn small" disabled={picked === all.length} onClick={() => set(all, true)}>
                 Select all
               </button>
-              <button type="button" className="btn ghost small" disabled={picked === 0} onClick={() => set(all, false)}>
+              <button type="button" className="btn small" disabled={picked === 0} onClick={() => set(all, false)}>
                 Clear
               </button>
             </div>

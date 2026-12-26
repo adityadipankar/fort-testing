@@ -86,9 +86,10 @@ const semanticRefs = {
   "bg-action-primary-hover": ["primary.900", "primary.900"],
   "bg-action-primary-active": ["primary.950", "primary.950"],
   "bg-action-primary-disabled": ["neutral.200", "neutral.800"],
-  "bg-action-secondary": ["neutral.200", "neutral.800"],
-  "bg-action-secondary-hover": ["neutral.250", "neutral.750"],
-  "bg-action-secondary-active": ["neutral.300", "neutral.700"],
+  // In the dark clearly lighter than bg-surface-raised, or it can't be seen on toolbars and dialogs (Aditya, 2026-12-26; not yet in Figma).
+  "bg-action-secondary": ["neutral.200", "neutral.700"],
+  "bg-action-secondary-hover": ["neutral.250", "neutral.650"],
+  "bg-action-secondary-active": ["neutral.300", "neutral.600"],
   "bg-action-destructive": ["error.600", "error.600"],
   "bg-action-destructive-hover": ["error.700", "error.700"],
   "bg-action-destructive-active": ["error.800", "error.800"],
@@ -121,6 +122,7 @@ const semanticRefs = {
   "text-success": ["success.800", "success.300"],
   "text-warning": ["warning.800", "warning.300"],
   "text-error": ["error.800", "error.300"],
+  "text-error-on-action": ["error.800", "error.200"], // red text on a secondary button's fill, 4.5:1 or more in both themes (code only)
   "text-info": ["info.800", "info.300"],
   "text-canvas": ["azure.600", "azure.500"], // names on the canvas while hovered or selected, to match border-canvas (code only)
   // Borders and lines

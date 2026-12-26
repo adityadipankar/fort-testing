@@ -388,7 +388,7 @@ function DraftPanel({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
             </div>
           </div>
         ))}
-        <button className="btn ghost" onClick={() => saveLines([...lines, { id: newId("ln"), description: "", quantity: "1", unit: "0.00" }])}>
+        <button className="btn" onClick={() => saveLines([...lines, { id: newId("ln"), description: "", quantity: "1", unit: "0.00" }])}>
           <Icon name="plus" size="sm" /> Add a line
         </button>
         {bad && <p className="hint pattern-error">Check the quantities and prices: numbers only, up to two decimals.</p>}
@@ -423,7 +423,7 @@ function DraftPanel({ inv, onChange }: { inv: Invoice; onChange: (i: Invoice) =>
         ))}
         {frozenTaxes && <p className="hint">Tax amounts are this stage's share of the accepted tax, so the stages add up exactly. Changing a line works them out again.</p>}
         {!frozenTaxes && taxes.length < 10 && (
-          <button className="btn ghost" onClick={() => setTaxes([...taxes, { name: "Tax", percent: 0 }])}>
+          <button className="btn" onClick={() => setTaxes([...taxes, { name: "Tax", percent: 0 }])}>
             <Icon name="plus" size="sm" /> Add a tax
           </button>
         )}

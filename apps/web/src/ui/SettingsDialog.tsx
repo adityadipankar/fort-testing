@@ -246,7 +246,7 @@ function AccountTab({ onClose }: { onClose: () => void }) {
                 {busy === "photo" ? "Uploading…" : user.avatar ? "Change photo" : "Upload photo"}
               </button>
               {user.avatar && (
-                <button className="btn ghost" disabled={busy === "photo"} onClick={() => void run("photo", async () => setSession(await api.setAvatar(null)))}>
+                <button className="btn" disabled={busy === "photo"} onClick={() => void run("photo", async () => setSession(await api.setAvatar(null)))}>
                   Remove
                 </button>
               )}
@@ -289,7 +289,7 @@ function AccountTab({ onClose }: { onClose: () => void }) {
                   <button className="btn primary" type="submit" disabled={busy === "email"}>
                     {busy === "email" ? "Saving…" : "Change email"}
                   </button>
-                  <button className="btn ghost" type="button" onClick={() => setEmailForm(null)}>
+                  <button className="btn" type="button" onClick={() => setEmailForm(null)}>
                     Cancel
                   </button>
                 </div>
@@ -504,7 +504,7 @@ function FontsSection() {
                   {f.licenceNote ? ` (${f.licenceNote})` : ""}
                 </span>
               </div>
-              <button className="btn ghost small danger" onClick={() => void remove(f)}>
+              <button className="btn small danger" onClick={() => void remove(f)}>
                 Remove
               </button>
             </li>
@@ -537,7 +537,7 @@ function FontsSection() {
               <button className="btn primary" type="submit" disabled={busy || !draft.licensed || !draft.family.trim()}>
                 {busy ? "Uploading…" : "Add font"}
               </button>
-              <button className="btn ghost" type="button" onClick={() => setDraft(null)}>
+              <button className="btn" type="button" onClick={() => setDraft(null)}>
                 Cancel
               </button>
             </div>
@@ -848,7 +848,7 @@ function SecurityTab({ onClose }: { onClose: () => void }) {
               <button className="btn primary" type="submit" disabled={busy}>
                 {busy ? "Saving…" : hasPassword ? "Change password" : "Set password"}
               </button>
-              <button className="btn ghost" type="button" onClick={() => setPw(null)}>
+              <button className="btn" type="button" onClick={() => setPw(null)}>
                 Cancel
               </button>
             </div>

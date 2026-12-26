@@ -154,7 +154,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
             </div>
           ))}
           {canEdit && unused && (
-            <button type="button" className="btn ghost pricing-add" onClick={() => edit({ rates: [...v.rates, { code: unused, rate: "" }] })}>
+            <button type="button" className="btn" onClick={() => edit({ rates: [...v.rates, { code: unused, rate: "" }] })}>
               <Icon name="plus" size="sm" /> Add a rate
             </button>
           )}
@@ -191,7 +191,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
             </div>
           ))}
           {canEdit && v.taxes.length < 20 && (
-            <button type="button" className="btn ghost pricing-add" onClick={() => edit({ taxes: [...v.taxes, { id: newTaxId(), name: "", percent: "", default: v.taxes.length === 0 }] })}>
+            <button type="button" className="btn" onClick={() => edit({ taxes: [...v.taxes, { id: newTaxId(), name: "", percent: "", default: v.taxes.length === 0 }] })}>
               <Icon name="plus" size="sm" /> Add a tax
             </button>
           )}
@@ -278,7 +278,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
             </div>
           ))}
           {canEdit && v.labour.length < 20 && (
-            <button type="button" className="btn ghost pricing-add" onClick={() => edit({ labour: [...v.labour, { id: newLabourId(), name: v.labour.length ? "" : "Installation", rate: "", cost: "", default: v.labour.length === 0 }] })}>
+            <button type="button" className="btn" onClick={() => edit({ labour: [...v.labour, { id: newLabourId(), name: v.labour.length ? "" : "Installation", rate: "", cost: "", default: v.labour.length === 0 }] })}>
               <Icon name="plus" size="sm" /> Add a labor rate
             </button>
           )}
@@ -333,7 +333,7 @@ export function PricingBlock({ settings, canEdit, run }: { settings?: TeamSettin
             </div>
           ))}
           {canEdit && v.tiers.length < MAX_TIERS && (
-            <button type="button" className="btn ghost pricing-add" onClick={() => edit({ tiers: addTier(v.tiers) })}>
+            <button type="button" className="btn" onClick={() => edit({ tiers: addTier(v.tiers) })}>
               <Icon name="plus" size="sm" /> Add a tier
             </button>
           )}

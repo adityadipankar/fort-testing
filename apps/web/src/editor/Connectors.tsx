@@ -122,7 +122,7 @@ export function PortList({ product, team, readOnly, onChange }: { product: Produ
             <Icon name="plus" size="sm" /> Add a port
           </button>
           {!ports.length && typical.length > 0 && (
-            <button type="button" className="btn ghost" onClick={() => onChange(typical.map((p) => ({ ...p })))}>
+            <button type="button" className="btn" onClick={() => onChange(typical.map((p) => ({ ...p })))}>
               Use the type's ports
             </button>
           )}

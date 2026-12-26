@@ -98,7 +98,7 @@ export function PlanSection({
               <Icon name="plan" /> {busy ? "Importing…" : "Replace plan"}
             </button>
             <button
-              className="btn danger ghost"
+              className="btn danger"
               onClick={async () => {
                 if (await confirmDialog({ title: "Remove the floor plan?", body: "What you drew on it stays.", action: "Remove plan", danger: true })) apply(removeBackground(design));
               }}
@@ -169,7 +169,7 @@ export function ScalePane({
               <button type="submit" className="btn primary" disabled={!ready}>
                 Apply scale
               </button>
-              <button type="button" className="btn ghost" onClick={onCancel}>
+              <button type="button" className="btn" onClick={onCancel}>
                 Cancel
               </button>
             </div>
@@ -178,7 +178,7 @@ export function ScalePane({
       )}
       {points.length < 2 && (
         <div className="section">
-          <button className="btn ghost" onClick={onCancel}>
+          <button className="btn" onClick={onCancel}>
             Cancel
           </button>
         </div>

@@ -159,7 +159,7 @@ function PricingDialog({ projectId, canEdit, onSaved, onClose }: Request & { onC
               {isAdmin && (
                 <button
                   type="button"
-                  className="btn ghost"
+                  className="btn"
                   onClick={() => {
                     onClose();
                     navigate("/team");

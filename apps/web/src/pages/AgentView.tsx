@@ -81,7 +81,7 @@ function Connected() {
                 Reads {a.team.name} · {a.lastUsedAt ? `last used ${timeAgo(a.lastUsedAt)}` : "not used yet"}
               </div>
             </div>
-            <button type="button" className="btn ghost small danger" onClick={() => void disconnect(a)}>
+            <button type="button" className="btn small danger" onClick={() => void disconnect(a)}>
               Disconnect
             </button>
           </div>

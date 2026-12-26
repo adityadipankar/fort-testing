@@ -46,6 +46,12 @@ describe("styles.css uses tokens only", () => {
     expect(bad.map((d) => `${d.prop}: ${d.value}`)).toEqual([]);
   });
 
+  it("gives every text button a fill (Aditya, 2026-12-26)", () => {
+    const plain = [...css.matchAll(/([^{}]*\.btn(?![\w-])[^{}]*)\{([^}]*)\}/g)].filter((m) => /background(-color)?\s*:\s*(transparent|none)/.test(m[2]!));
+    expect(plain.map((m) => m[1]!.trim())).toEqual([]);
+    expect(files(SRC).filter((f) => f.endsWith(".tsx") && /["'`]btn[^"'`]*\bghost\b/.test(readFileSync(f, "utf8"))).map(rel)).toEqual([]);
+  });
+
   it("only uses custom properties that the tokens define", () => {
     // Tokens, plus layout variables this stylesheet declares itself (as the repo-wide on-ramp guard allows).
     const defined = new Set([...tokensCss().matchAll(/--([\w-]+):/g), ...css.matchAll(/(?:^|[;{\s])--([\w-]+)\s*:/g)].map((m) => m[1]));
