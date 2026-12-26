@@ -21,6 +21,8 @@ export interface BarButton {
   disabled?: boolean;
   /** The tool in hand. */
   on?: boolean;
+  /** What is still missing: a small yellow mark under its icon, read out after its name (Aditya, 2026-12-26). */
+  missing?: string;
 }
 /** Where the toolbar goes, in pixels: above what can be seen of the room, within the sheet. */
 export interface PlanBarAt {
@@ -48,7 +50,7 @@ export function barButtons({ open, unscaled, crops, cropped, cleans, messy, room
     ...(open && autoTraces ? [{ tool: "autoTrace" as const, label: "Auto trace" }] : []),
     ...(open && traces === "trace" ? [{ tool: "trace" as const, label: "Trace" }] : []),
     ...(open && traces === "editTrace" ? [{ tool: "editTrace" as const, label: "Edit trace" }] : []),
-    ...(unscaled ? [{ tool: "scale" as const, label: "Set scale" }] : open ? [{ tool: "scale" as const, label: "Scale" }] : []),
+    ...(unscaled ? [{ tool: "scale" as const, label: "Set scale", missing: "no scale yet" }] : open ? [{ tool: "scale" as const, label: "Scale" }] : []),
     ...(open && cleans ? [{ tool: "clean" as const, label: "Clean up", disabled: messy === false }] : []),
     ...(open && rooms ? [{ tool: "rooms" as const, label: "View other rooms", title: "Other rooms" }] : []),
   ];
@@ -133,7 +135,9 @@ export function PlanBar({ at, tip, onTool, onScroll, onTipClose }: { at: PlanBar
                 {b.label}
               </button>
             ) : (
-              <ToolButton data-tool={b.tool} icon={ICONS[b.tool]} text={cropping ? b.label : undefined} aria-label={b.label} title={b.title ?? b.label} className={b.main ? "main" : undefined} disabled={b.disabled} on={b.on} onClick={() => onTool(b.tool)} />
+              <ToolButton data-tool={b.tool} icon={ICONS[b.tool]} text={cropping ? b.label : undefined} aria-label={b.missing ? `${b.label}, ${b.missing}` : b.label} title={b.title ?? b.label} className={b.main ? "main" : b.missing ? "missing" : undefined} disabled={b.disabled} on={b.on} onClick={() => onTool(b.tool)}>
+                {b.missing && <Icon name="error" size="xs" weight="fill" />}
+              </ToolButton>
             )}
           </span>
         ))}

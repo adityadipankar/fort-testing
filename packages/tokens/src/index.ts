@@ -154,6 +154,7 @@ const semanticRefs = {
   "icon-on-paper": ["neutral.900", "neutral.900"], // dark ink on the sketch paper tile (code only)
   "icon-success": ["success.600", "success.400"],
   "icon-warning": ["warning.600", "warning.400"],
+  "icon-caution": ["warning.500", "warning.500"], // a small filled mark on a tool that still needs something, yellower than icon-warning (code only)
   "icon-error": ["error.600", "error.400"],
   "icon-info": ["info.600", "info.400"],
   // Site-survey (sketch) stage accents (code only)

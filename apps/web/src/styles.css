@@ -613,6 +613,9 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 /* A tool with its name written beside the icon. */
 .toolbar .icon-btn.labeled { display: inline-flex; align-items: center; gap: var(--gap-sm); width: auto; padding: 0 var(--inset-md) 0 var(--inset-sm); font-weight: var(--weight-medium); white-space: nowrap; }
 /* The one to do next. */
+/* A tool that still needs something: its icon, with a small yellow mark right below (Aditya, 2026-12-26). */
+.toolbar .icon-btn.missing { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; }
+.toolbar .icon-btn.missing svg + svg { margin-top: calc(-1 * var(--gap-xs)); color: var(--icon-caution); }
 .toolbar .icon-btn.main { background: var(--bg-action-primary); color: var(--text-on-primary); }
 .toolbar .icon-btn.main:hover:not(:disabled):not(.on) { background: var(--bg-action-primary-hover); }
 /* Above what is selected, where its own style puts it. */

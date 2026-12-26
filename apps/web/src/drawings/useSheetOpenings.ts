@@ -3,6 +3,7 @@ import { alongWall, hasWalls, nearestWall, onWall, openingsOnWalls, splitWall, w
 import { openingShape, paperToPlan, planToPaper, wallThick, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
+import { caughtAlong, caughtMove } from "./openingCatch";
 import type { usePlanPlacing } from "./usePlanPlacing";
 
 /*
@@ -13,7 +14,8 @@ import type { usePlanPlacing } from "./usePlanPlacing";
  * with Delete. Door, Window and Gap are tools of the sheet's toolbar (Aditya,
  * 2026-12-25): with one in hand, two clicks on a wall of any room add one, it
  * stays picked, and the tool stays in hand for the next. An end snaps to the
- * wall's ends and to the other openings on it. Every change is one the undo
+ * wall's ends and to the other openings on it, and lines up with the corners and
+ * openings straight above, below, left or right of it. Every change is one the undo
  * takes back. Tracing isn't needed, and the room's other rooms are changed
  * alike.
  */
@@ -26,6 +28,10 @@ interface Spot {
   room: RoomAt;
   wall: number;
   along: number;
+  /** How far out from the wall's inner edge its point shows: none, or the wall's thickness on the outer edge (Aditya, 2026-12-26). */
+  off: number;
+  /** The point it lined up with, for the dashed guide. */
+  to?: Point | null;
 }
 
 export interface PickedOpening {
@@ -35,6 +41,7 @@ export interface PickedOpening {
 }
 /** A place on a wall of one of the rooms of a part. */
 type SpotOn = Spot & { part: string };
+type Keys = Pick<PointerEvent, "metaKey" | "ctrlKey">;
 interface Adding {
   /** The part being worked on: where the first click was, else where the pointer is. */
   part: string | null;
@@ -52,6 +59,8 @@ interface Drag {
   on: OpeningOnWall;
   /** Where it is now, once it has moved. */
   now?: PlanOpening;
+  /** The end that lined up with a point, and that point. */
+  guide?: { at: Point; to: Point } | null;
 }
 
 /** Narrower than this is a slip of the hand. */
@@ -67,7 +76,7 @@ export const OPENINGS_CSS =
   // Hovered, an opening shows in its own colour, clearly (Aditya, 2026-12-25): a window violet, a door amber.
   `.fp-found .fp-found-one.hover{color:${AZURE};}.fp-found .fp-found-one.hover[data-kind=door]{color:${palette.warning[600]};}.fp-found .fp-found-one.hover[data-kind=window]{color:${palette.violet[700]};}` +
   `.fp-found .fp-found-one.hover .fp-found-band{fill-opacity:0.5;}.fp-found .fp-found-one.hover .fp-found-in{fill-opacity:0.3;}` +
-  `.fp-op-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;cursor:grab;}.fp-op-knob:active{cursor:grabbing;}.fp-op-hit{fill:transparent;cursor:grab;}.fp-op-first{fill:${AZURE};}` +
+  `.fp-op-knob{fill:${palette.print.paper};stroke:${AZURE};stroke-width:2;cursor:grab;}.fp-op-knob:active{cursor:grabbing;}.fp-op-hit{fill:transparent;cursor:grab;}.fp-op-first{fill:${AZURE};}.fp-op-guide{stroke:${AZURE};opacity:0.7;pointer-events:none;}` +
   // An end lights up under the pointer, to say it can be dragged (Aditya, 2026-12-25).
   `.fp-op-tools [data-end]:hover .fp-op-knob{fill:${AZURE};}` +
   `.adding .fig>svg,.adding .fig>svg *{cursor:crosshair !important;}`;
@@ -101,9 +110,11 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
     const r = s && roomsOf(s.plan)[spot.room];
     const l = r && wallLine(r.room, spot.wall);
     if (!s || !l) return null;
-    const lines = [[onWall(l, 0), onWall(l, l.long)]];
-    if (adding?.first && adding.hover && adding.first.wall === adding.hover.wall && adding.first.room === adding.hover.room) lines.push([onWall(l, adding.first.along), onWall(l, adding.hover.along)]);
-    return { part: s.part.id, at: onWall(l, spot.along), lines };
+    // Along the edge the pointer is nearer to.
+    const { off } = spot;
+    const lines = [[onWall(l, 0, off), onWall(l, l.long, off)]];
+    if (adding?.first && adding.hover && adding.first.wall === adding.hover.wall && adding.first.room === adding.hover.room) lines.push([onWall(l, adding.first.along, off), onWall(l, adding.hover.along, off)]);
+    return { part: s.part.id, at: onWall(l, spot.along, off), lines };
   })();
   const drag = useRef<Drag | null>(null);
   /** The opening being dragged, where it is now, so the wall is cut there meanwhile (Aditya, 2026-12-25). */
@@ -181,7 +192,7 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
   };
   /** The nearest wall of any room to a point, within reach. */
   const wallAt = (s: Sheet, p: Point, room?: RoomAt): Spot | null => {
-    let best: (Spot & { far: number }) | null = null;
+    let best: (Omit<Spot, "off"> & { far: number; outward: number }) | null = null;
     // A room that is only outlined shows no walls to put them in.
     if (s.plan.traced === false) return null;
     roomsOf(s.plan).forEach((r, at) => {
@@ -190,21 +201,49 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
       if (near && (!best || near.far < best.far)) best = { room: at, ...near };
     });
     const reach = REACH_MM / s.plan.mmPerUnit;
-    const found = best as (Spot & { far: number; outward: number }) | null;
+    const found = best as (Omit<Spot, "off"> & { far: number; outward: number }) | null;
     // Anywhere across the wall's thickness counts (Aditya, 2026-12-25).
-    return found && (room !== undefined || withinWall(found, (roomsOf(s.plan)[found.room]?.walls?.[found.wall] ?? 0) / s.plan.mmPerUnit, reach)) ? found : null;
+    const walls = found ? roomsOf(s.plan)[found.room]?.walls : undefined;
+    if (!found || (room === undefined && !withinWall(found, (walls?.[found.wall] ?? 0) / s.plan.mmPerUnit, reach))) return null;
+    const thick = wallThick({ walls, mmPerUnit: s.plan.mmPerUnit }, found.wall);
+    return { room: found.room, wall: found.wall, along: found.along, off: found.outward > thick / 2 ? thick : 0 };
   };
-  /** A place on a wall, caught on the wall's ends and on the other openings there when it is close. */
-  const snapped = (s: Sheet, spot: Spot): Spot => {
+  /** What an end on a wall can catch on, besides the opening being dragged: the wall's ends and the other openings along it, and the corners and openings everywhere else to line up with (Aditya, 2026-12-26). */
+  const catchesOf = (s: Sheet, room: RoomAt, wall: number, but?: number): { marks: number[]; others: Point[] } => {
+    const marks: number[] = [];
+    const others: Point[] = [];
+    roomsOf(s.plan).forEach((r, at) => {
+      const own = at === room;
+      const line = own ? wallLine(r.room, wall) : null;
+      if (line) marks.push(0, line.long);
+      r.room.forEach((q, i) => !(own && (i === wall || i === (wall + 1) % r.room.length)) && others.push(q));
+      const openings = (r.openings ?? []).filter((_, i) => !(own && i === but));
+      for (const o of openingsOnWalls({ room: r.room, walls: r.walls, openings, mmPerUnit: s.plan.mmPerUnit })) {
+        if (line && o.wall === wall) marks.push(alongWall(line, o.from), alongWall(line, o.to));
+        else others.push(o.from, o.to);
+      }
+    });
+    return { marks, others };
+  };
+  /** How far an end may slide to what it catches on, in the plan's units. Cmd or Ctrl leaves it free. */
+  const reachOf = (s: Sheet, e: Keys): number => {
+    const b = drawingBox(s);
+    return b && !e.metaKey && !e.ctrlKey ? SNAP_PX / (b.px * s.frame.perUnit) : 0;
+  };
+  /** A place on a wall, caught on what is close to it along the wall or in line with it. */
+  const snapped = (s: Sheet, spot: Spot, e: Keys): Spot => {
     const r = roomOf(s, spot.room);
     const line = r && wallLine(r.room, spot.wall);
+    if (!line) return spot;
+    const { marks, others } = catchesOf(s, spot.room, spot.wall);
+    return { ...spot, ...caughtAlong(line, spot.along, spot.off, reachOf(s, e), marks, others) };
+  };
+  /** The dashed line from an end to the point it lined up with. */
+  const guideOf = (s: Sheet, at: Point, to: Point | null | undefined): string => {
     const b = drawingBox(s);
-    if (!r || !line || !b) return spot;
-    const reach = SNAP_PX / (b.px * s.frame.perUnit);
-    const marks = [0, line.long, ...openingsOnWalls({ room: r.room, walls: r.walls, openings: r.openings ?? [], mmPerUnit: s.plan.mmPerUnit }).flatMap((o) => (o.wall === spot.wall ? [alongWall(line, o.from), alongWall(line, o.to)] : []))];
-    let [along, far] = [spot.along, reach];
-    for (const m of marks) if (Math.abs(m - spot.along) < far) [along, far] = [m, Math.abs(m - spot.along)];
-    return { ...spot, along };
+    if (!b || !to) return "";
+    const [p, q] = [planToPaper(s.plan, s.frame, at), planToPaper(s.plan, s.frame, to)];
+    return `<line class="fp-op-guide" x1="${p.x.toFixed(2)}" y1="${p.y.toFixed(2)}" x2="${q.x.toFixed(2)}" y2="${q.y.toFixed(2)}" stroke-width="${(1.5 / b.px).toFixed(3)}" stroke-dasharray="${(4 / b.px).toFixed(2)} ${(3 / b.px).toFixed(2)}"/>`;
   };
   const markOf = (s: Sheet, at: RoomAt, o: PlanOpening, cls: string) => {
     const r = roomOf(s, at)!;
@@ -237,15 +276,18 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
       const r = adding.first && roomOf(s, adding.first.room);
       const line = r && wallLine(r.room, adding.first!.wall);
       if (adding.first && line) {
-        html += knob(s, onWall(line, adding.first.along), "fp-op-knob fp-op-first");
-        if (adding.hover?.part === s.part.id && adding.hover.wall === adding.first.wall && adding.hover.room === adding.first.room && Math.abs(adding.hover.along - adding.first.along) * s.plan.mmPerUnit >= LEAST_MM) {
-          const [p, q] = [Math.min(adding.first.along, adding.hover.along), Math.max(adding.first.along, adding.hover.along)];
-          html += markOf(s, adding.first.room, { kind: adding.kind, a: onWall(line, p), b: onWall(line, q) }, "on ghost");
+        const { first: f, hover: h } = adding;
+        const both = h?.part === s.part.id && h.wall === f.wall && h.room === f.room;
+        if (both && Math.abs(h.along - f.along) * s.plan.mmPerUnit >= LEAST_MM) {
+          const [p, q] = [Math.min(f.along, h.along), Math.max(f.along, h.along)];
+          html += markOf(s, f.room, { kind: adding.kind, a: onWall(line, p), b: onWall(line, q) }, "on ghost");
+          html += guideOf(s, onWall(line, h.along, h.off), h.to) + knob(s, onWall(line, h.along, h.off), "fp-op-knob");
         }
+        html += knob(s, onWall(line, f.along, f.off), "fp-op-knob fp-op-first");
       } else if (adding.hover) {
         const hr = roomOf(s, adding.hover.room);
         const hl = hr && wallLine(hr.room, adding.hover.wall);
-        if (hl) html += knob(s, onWall(hl, adding.hover.along), "fp-op-knob");
+        if (hl) html += guideOf(s, onWall(hl, adding.hover.along, adding.hover.off), adding.hover.to) + knob(s, onWall(hl, adding.hover.along, adding.hover.off), "fp-op-knob");
       }
     } else if (picked && now) {
       const t = drag.current;
@@ -260,6 +302,7 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
         mark?.removeAttribute("visibility");
         mark?.classList.add("on");
       }
+      if (t?.guide) html += guideOf(s, t.guide.at, t.guide.to);
       if (on) html += knob(s, on.from, "fp-op-knob", ' data-end="from"') + knob(s, on.to, "fp-op-knob", ' data-end="to"');
     }
     if (!html) return;
@@ -339,7 +382,7 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
         const found = p && (was ? wallAt(s, p, was.room) : wallAt(s, p));
         e.preventDefault();
         if (!found) return;
-        const spot = snapped(s, found);
+        const spot = snapped(s, found, e);
         onPickSheet(part!);
         if (!was || spot.wall !== was.wall) return setFirst({ ...spot, part: part! });
         if (Math.abs(spot.along - was.along) * s.plan.mmPerUnit < LEAST_MM) return;
@@ -386,8 +429,8 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
         const s = part ? sheetOf(part) : null;
         const p = s && spotAt(s, e);
         const found = p && (adding.first ? wallAt(s, p, adding.first.room) : wallAt(s, p));
-        const spot = found && part ? { ...snapped(s, found), part } : null;
-        if (spot?.part !== hover?.part || spot?.room !== hover?.room || spot?.wall !== hover?.wall || spot?.along !== hover?.along) setHover(spot);
+        const spot = found && part ? { ...snapped(s, found, e), part } : null;
+        if (spot?.part !== hover?.part || spot?.room !== hover?.room || spot?.wall !== hover?.wall || spot?.along !== hover?.along || spot?.off !== hover?.off || spot?.to !== hover?.to) setHover(spot);
         return;
       }
       if (!t) {
@@ -405,15 +448,27 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
       const least = LEAST_MM / s.plan.mmPerUnit;
       const [from, to] = [alongWall(line, t.on.from), alongWall(line, t.on.to)];
       const along = alongWall(line, p);
+      const { marks, others } = catchesOf(s, t.picked.room, t.on.wall, t.picked.index);
+      const reach = reachOf(s, e);
       let next: [number, number];
+      let lined: { along: number; to: Point | null } | null = null;
       if (t.end === "move") {
         const wide = to - from;
         const start = Math.min(line.long - wide, Math.max(0, from + along - t.grab));
-        next = [start, start + wide];
-      } else if (t.end === "from") next = [Math.min(along, to - least), to];
-      else next = [from, Math.max(along, from + least)];
+        const caught = caughtMove(line, start, wide, reach, marks, others);
+        const at = caught?.from ?? start;
+        next = [at, at + wide];
+        lined = caught && { along: caught.end === "from" ? next[0] : next[1], to: caught.to };
+      } else {
+        const caught = caughtAlong(line, along, 0, reach, marks, others);
+        const at = caught?.along ?? along;
+        next = t.end === "from" ? [Math.min(at, to - least), to] : [from, Math.max(at, from + least)];
+        // Held at its least width, it isn't in line any more.
+        lined = caught && next.includes(caught.along) ? caught : null;
+      }
       const [a, b] = [onWall(line, next[0]), onWall(line, next[1])];
       t.now = t.on.turned ? { ...t.was, a: b, b: a } : { ...t.was, a, b };
+      t.guide = lined?.to ? { at: onWall(line, lined.along), to: lined.to } : null;
       setDragged({ part: t.picked.part, room: t.picked.room, wall: t.on.wall, from: a, to: b });
       paint.current();
     },
