@@ -7,7 +7,7 @@ import { esc } from "./svg";
 /*
  * The room on the cover of a drawing package, as a model in a glass case
  * (Aditya, 2026-12-26): at the angle of the 3D view on its own sheet, with
- * walls that are single sheets of clear glass, a wood floor, soft shadows, and
+ * walls that are single clear sheets with no shine on them, a wood floor, soft shadows, and
  * devices that look like what they are. The other stays a technical drawing.
  *
  * It is drawn from the floor plan like every other sheet. Everything is a flat
@@ -69,7 +69,7 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
   // Of what is set into the ceiling, only the part below it shows.
   const devices = scene.devices.map((d) => (d.height.on === "ceiling" && (d.d.icon === "speaker" || d.d.icon === "wifi") && d.to >= ceilingMm - 5 ? { ...d, from: Math.max(d.from, d.to - FLUSH) } : d));
   const things = [...devices, ...tableOf(devices, floors)];
-  // Glass hides nothing, but the light on it falls over what is behind.
+  // Glass hides nothing, but tints what is behind it.
   const standing = byDepth<Thing>([...scene.walls, ...things]);
   const isNear = (w: RoomWall) => faces(inward(w)) < 0;
 
@@ -156,7 +156,7 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
           ? panes(h.a, h.b).map(([p, q]) => {
               const f = faceOf(p, q, h.from + 60, h.to - 60);
               const all = ring([f.at(0, 0), f.at(1, 0), f.at(1, 1), f.at(0, 1)]);
-              return shape(all, I[200], near ? 0.2 : 0.55) + shape(ring([f.at(0.12, 0), f.at(0.42, 0), f.at(0.12, 1), f.at(0, 1), f.at(0, 0.4)]), WHITE, near ? 0.25 : 0.5) + stroke(all, N[350], 0.1);
+              return shape(all, I[200], near ? 0.2 : 0.55) + stroke(all, N[350], 0.1);
             })
           : Array.from({ length: leaves }, (_, i) => {
               const f = faceOf(between(h.a, h.b, i / leaves), between(h.a, h.b, (i + 1) / leaves), h.from, h.to);
@@ -167,19 +167,9 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
       const trim = Math.max(0.3, (near ? 40 : 60) * scale);
       return fill.join("") + stroke(frame, N[350], +n(trim + 0.2)) + stroke(frame, WHITE, +n(trim));
     });
-    // Light running down the glass, in a broad streak and a fine one.
-    const f = faceOf(w.a, w.b, 0, w.to);
-    const lean = (0.55 * f.h) / f.w;
-    const streak = (u: number, mm: number) => {
-      const s = mm / f.w;
-      return u + lean + s < 0.98 ? shape(ring([f.at(u + lean, 0), f.at(u + lean + s, 0), f.at(u + s, 1), f.at(u, 1)]), WHITE, near ? 0.16 : 0.5) : "";
-    };
-    const start = 0.08 + 0.12 * scatter(Math.round(f.w));
-    const step = 3600 / f.w;
-    const shine = Array.from({ length: Math.min(4, Math.ceil(1 / step)) }, (_, i) => streak(start + i * step, 520) + streak(start + i * step + 680 / f.w, 130)).join("");
     // Where a sheet of glass ends is one fine line: there to see, but no frame (Aditya, 2026-12-26).
     const edges = upright(w.a, w.b, 0, w.to);
-    return `<g class="cv-wall${near ? " near" : ""}"><path d="${sheet}" fill="${lit ? I[100] : I[200]}" fill-opacity="${near ? 0.12 : 0.5}" fill-rule="evenodd"/>${shine}${openings.join("")}${stroke(edges, near ? I[350] : I[300], 0.25)}</g>`;
+    return `<g class="cv-wall${near ? " near" : ""}"><path d="${sheet}" fill="${lit ? I[100] : I[200]}" fill-opacity="${near ? 0.12 : 0.5}" fill-rule="evenodd"/>${openings.join("")}${stroke(edges, near ? I[350] : I[300], 0.25)}</g>`;
   };
 
   // ── The devices ─────────────────────────────────────────────────────────
