@@ -255,8 +255,8 @@ const CURVE_STEPS = 12;
 /** More of the page than this, and a fill is what the drawing is on. */
 const BACKDROP = 0.8;
 
-/** A path's lines, with curves as short straight ones. `closing` ones are only there for its fill. */
-function* piecesOf(path: string): Generator<{ a: Point; b: Point; closing: boolean }> {
+/** A path's lines, with curves as short straight ones, told by `curve`. `closing` ones are only there for its fill. */
+function* piecesOf(path: string): Generator<{ a: Point; b: Point; closing: boolean; curve?: boolean }> {
   let at: Point = { x: 0, y: 0 };
   let start = at;
   for (const [, op, rest] of path.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
@@ -278,10 +278,10 @@ function* piecesOf(path: string): Generator<{ a: Point; b: Point; closing: boole
         const t = i / CURVE_STEPS;
         const on = (c1: number, c2: number, end: number) => 3 * (1 - t) ** 2 * t * c1 + 3 * (1 - t) * t ** 2 * c2 + t ** 3 * end;
         const next = { x: from.x + on(n[0]!, n[2]!, n[4]!), y: from.y + on(n[1]!, n[3]!, n[5]!) };
-        yield { a: at, b: next, closing: false };
+        yield { a: at, b: next, closing: false, curve: true };
         at = next;
       }
-    yield { a: at, b: to, closing: false };
+    yield { a: at, b: to, closing: false, curve: n.length === 6 };
     at = to;
   }
   if (at !== start) yield { a: at, b: start, closing: true };
@@ -431,8 +431,24 @@ export function linesAround(lines: PlanShapes): { lines: PlanLine[]; swings: num
   return { lines: out, swings };
 }
 
-/** A line that turns more than this has a corner there; less, and it is a curve in pieces. */
+interface Piece {
+  a: Point;
+  b: Point;
+  curve: boolean;
+}
+/** Two curves that meet with more of a turn than this have a corner there; less, and they go on as one. */
 const CORNER = (20 * Math.PI) / 180;
+/** Straight lines have one at any turn that shows, however slight, and not only from how finely the file is read, in its steps. */
+const [SLIGHT, OFF_LINE] = [(1 * Math.PI) / 180, 1];
+/** Whether there is a corner where a line goes on in the next one: wherever its angle changes (Aditya, 2026-12-26), and where a straight line becomes a curve. */
+function turns(p: Piece, next: Piece): boolean {
+  if (p.curve !== next.curve) return true;
+  const turn = bend(p.a, p.b, next.b);
+  if (p.curve) return turn > CORNER;
+  const [x, y] = [next.b.x - p.a.x, next.b.y - p.a.y];
+  const off = Math.abs(x * (p.b.y - p.a.y) - y * (p.b.x - p.a.x)) / (Math.hypot(x, y) || 1);
+  return turn > SLIGHT && (off > OFF_LINE || turn > CORNER);
+}
 
 /** What is left of a line inside a box, or null. */
 function within(a: Point, b: Point, [x0, y0, x1, y1]: Box): { a: Point; b: Point } | null {
@@ -470,7 +486,7 @@ export function linesToCatch({ shapes, steps, width, height }: PlanShapes, crop:
     const box = meet(s.box, kept);
     if (box[0] > box[2] || box[1] > box[3]) continue;
     const corner = (p: Point) => inBox(p, box) && corners.push(toPage(p));
-    let run: { a: Point; b: Point }[] = [];
+    let run: Piece[] = [];
     const end = () => {
       const [first, last] = [run[0], run[run.length - 1]];
       if (first && last) {
@@ -478,17 +494,17 @@ export function linesToCatch({ shapes, steps, width, height }: PlanShapes, crop:
         if (!closed) (corner(first.a), corner(last.b));
         run.forEach((p, i) => {
           const next = run[i + 1] ?? (closed ? first : undefined);
-          if (next && bend(p.a, p.b, next.b) > CORNER) corner(p.b);
+          if (next && turns(p, next)) corner(p.b);
         });
       }
       run = [];
     };
-    for (const { a, b, closing } of piecesOf(s.d)) {
+    for (const { a, b, closing, curve = false } of piecesOf(s.d)) {
       // The side that only closes a fill isn't drawn.
       if ((closing && !filled) || (a.x === b.x && a.y === b.y)) continue;
       const last = run[run.length - 1];
       if (last && (last.b.x !== a.x || last.b.y !== a.y)) end();
-      run.push({ a, b });
+      run.push({ a, b, curve });
       const seen = within(a, b, box);
       if (seen && (seen.a.x !== seen.b.x || seen.a.y !== seen.b.y)) lines.push({ a: toPage(seen.a), b: toPage(seen.b) });
     }

@@ -24,6 +24,21 @@ describe("what a traced corner lands on in a drawing with its own lines", () => 
     expect(near({ x: 25, y: 14 }, 1)).toBeNull();
   });
 
+  it("has a corner wherever the angle changes, however little, but not along a curve", () => {
+    // 6 degrees, then 45, then straight on.
+    const { corners } = linesToCatch(page(shape("M100 100l200 0l200 21l100 100l100 100", [100, 100, 700, 321])), all);
+    expect(corners).toEqual([{ x: 10, y: 10 }, { x: 70, y: 32.1 }, { x: 30, y: 10 }, { x: 50, y: 12.1 }]);
+    // Rounded to the file's steps, a straight line isn't quite.
+    expect(linesToCatch(page(shape("M100 100l30 1l30 0", [100, 100, 160, 101])), all).corners).toHaveLength(2);
+    // Where a straight line becomes a curve, and nowhere on the curve.
+    expect(linesToCatch(page(shape("M100 100l200 0c110 0 200 90 200 200", [100, 100, 500, 300])), all).corners).toEqual([{ x: 10, y: 10 }, { x: 50, y: 30 }, { x: 30, y: 10 }]);
+  });
+
+  it("goes to a slanted corner a wall comes at, though its square end is nearer", () => {
+    const { lines, corners } = linesToCatch(page(shape("M500 0l0 400l-300 300", [200, 0, 500, 700])), all);
+    expect(catchAmong(corners, lines, true)({ x: 48.4, y: 41 }, 3, { from: [{ x: 10, y: 5 }] })).toEqual({ point: { x: 50, y: 40 }, caught: null });
+  });
+
   it("finds where two lines cross, but not where the pieces of a curve meet", () => {
     const [a, b] = [{ a: { x: 0, y: 5 }, b: { x: 10, y: 5 } }, { a: { x: 4, y: 0 }, b: { x: 4, y: 10 } }];
     expect(catchAmong([], [a, b], true)({ x: 4.3, y: 5.2 }, 1)).toEqual({ point: { x: 4, y: 5 }, caught: null });
@@ -45,9 +60,10 @@ describe("what a traced corner lands on in a drawing with its own lines", () => 
     const p = catchAmong([], [slant], true)({ x: 25.5, y: 25 }, 3, { from })!.point;
     expect([p.x, p.y].map((v) => +v.toFixed(6))).toEqual([25, 25]);
     expect(catchAmong([], [slant], true)({ x: 39.5, y: 41 }, 3, { from })?.point.y).toBeCloseTo(40);
-    // A corner right under the pointer still goes first; one further off than the square end doesn't.
+    // A corner within reach goes first, also when the square end is nearer.
     expect(catchAmong([{ x: 50, y: 41 }], [up], true)({ x: 50, y: 41.2 }, 3, { from })?.point.y).toBe(41);
-    expect(catchAmong([{ x: 50, y: 42.5 }], [up], true)({ x: 50, y: 40.2 }, 3, { from })?.point.y).toBe(40);
+    expect(catchAmong([{ x: 50, y: 42.5 }], [up], true)({ x: 50, y: 40.2 }, 3, { from })?.point.y).toBe(42.5);
+    expect(catchAmong([{ x: 50, y: 44 }], [up], true)({ x: 50, y: 40.2 }, 3, { from })?.point.y).toBe(40);
     // Held at 45 degrees it lands where it meets the line, and never off its way.
     expect(near({ x: 49, y: 79 }, 3, { from, held: true })?.point).toEqual({ x: 50, y: 80 });
     expect(near({ x: 40, y: 70 }, 3, { from, held: true })).toBeNull();
