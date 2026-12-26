@@ -488,13 +488,19 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     // Going to another sheet is done with this one, as a click beside the picture is (Aditya, 2026-12-26).
     if (tracing && (!canEdit || planning || sel?.kind !== "block" || sel.id !== tracing)) endTrace(canEdit && !planning);
   });
+  // What Auto trace did is told over the drawing it was pressed on.
+  const heldBlock = sel?.kind === "block" ? sel.id : null;
+  useEffect(() => () => setTip((t) => (t === "trace_auto" ? null : t)), [heldBlock]);
   const traceToolOn: TraceTool | null = tools.tool === "room" ? "wall" : tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" || tools.tool === "auto" ? tools.tool : null;
   // No count of what was marked under the buttons (Aditya, 2026-12-25): only what the tool in hand asks for next.
   const bar = cropper.bar && tracing === cropper.bar.part ? { ...cropper.bar, buttons: traceButtons(traceToolOn, !!doc?.parts.find((p) => p.id === tracing)?.plan?.moreRooms?.length), hint: openings.hint } : cropper.bar && openings.hint ? { ...cropper.bar, hint: openings.hint } : cropper.bar;
   const planTool = (part: PackagePart, tool: BarTool) => {
     if (tool === "trace" || tool === "editTrace") return startTrace(part);
     if (tool === "done") return endTrace(true);
-    if (tool === "autoTrace") return void rooms.autoTrace(part.id);
+    if (tool === "autoTrace") {
+      setTip("trace_auto");
+      return void rooms.autoTrace(part.id).then((drawn) => !drawn && setTip((t) => (t === "trace_auto" ? null : t)));
+    }
     if (TRACE_TOOLS.includes(tool as TraceTool)) {
       const t: SheetTool = tool === "wall" ? "room" : (tool as SheetTool);
       return tools.choose(tools.tool === t ? "select" : t);
@@ -993,7 +999,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
           {canEdit && !planning && bar && (
             <PlanBar
               at={bar}
-              tip={tracing === bar.part ? tip : null}
+              tip={tracing === bar.part || tip === "trace_auto" ? tip : null}
               onTipClose={() => setTip(null)}
               onTool={(tool) => {
                 const part = doc.parts.find((p) => p.id === cropper.bar!.part);

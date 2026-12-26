@@ -317,11 +317,11 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     }
   };
   /** Rigg traces the rooms picked from a PDF or a DWG (Aditya, 2026-12-26): their walls, doors, windows and gaps, inside the outlines they were picked by. The drawing is hidden under them. */
-  const autoTrace = async (part: string) => {
+  const autoTrace = async (part: string): Promise<boolean> => {
     const s = sheetOf(part);
     const loading = s && pageOf(s);
-    if (!s || !loading) return toast("The drawing is still loading. Try again in a moment.");
-    if (busy) return;
+    if (!s || !loading) return toast("The drawing is still loading. Try again in a moment."), false;
+    if (busy) return false;
     setBusy(part);
     let bare: PlanPage | undefined;
     try {
@@ -335,11 +335,13 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
       const read = await Promise.all(rooms.map((r) => readRoom(bare ?? page, scaleOf(s), r, (mm) => doorsInWalls(arcs, r, mm))));
       const now = sheetOf(part);
       // Changed meanwhile, it is no longer what was read.
-      if (!now || now.plan.key !== s.plan.key || JSON.stringify([now.plan.room, now.plan.moreRooms]) !== JSON.stringify([s.plan.room, s.plan.moreRooms])) return;
+      if (!now || now.plan.key !== s.plan.key || JSON.stringify([now.plan.room, now.plan.moreRooms]) !== JSON.stringify([s.plan.room, s.plan.moreRooms])) return false;
       const [first, ...more] = rooms.map((room, i) => ({ room, walls: read[i]!.walls, openings: read[i]!.openings.length ? read[i]!.openings : undefined }));
       onChange(part, { ...now.plan, ...first!, moreRooms: more.length ? more : undefined, traced: true, clean: true, sheet: now.plan.sheet ?? planInPlace(now.plan, now) });
+      return true;
     } catch {
       toast("Rigg couldn't trace this room. Draw it by hand instead.");
+      return false;
     } finally {
       if (bare) URL.revokeObjectURL(bare.url);
       setBusy(null);
