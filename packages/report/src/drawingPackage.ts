@@ -38,6 +38,7 @@ import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument,
 import { floorPlanSvg, isClean, planSheet } from "./floorPlan";
 import { flowSize, type FlowBundling } from "./flow";
 import { rackSvg } from "./rack";
+import { coverViewSvg, packageRoomView } from "./roomView";
 import { formatDate, paginate } from "./report";
 import { esc } from "./svg";
 
@@ -121,6 +122,10 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
       // Without anything on its ceiling, a room has no use for a drawing of it.
       if (part.kind === "ceiling" && !devices?.items.length) return [];
       return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind === "ceiling" ? "ceiling" : "floor", marks), kind: partLabel(part), name: "", scale: frame.scaleLabel, legend, full: content.fills, file: isClean(plan) ? undefined : plan.key }];
+    }
+    case "view": {
+      const svg = packageRoomView(content, part, sheetDrawingArea({ paper, full: content.fills }));
+      return svg ? [{ svg, kind: partLabel(part), name: "", scale: "Not to scale", full: content.fills }] : [];
     }
     case "elevations":
       return [...elevationSheets({ ...ctx, walls: packageWalls(design, content, part.optionId), unit, name: f.name, dims: part.dims }), ...closeUpSheets({ ...ctx, closeUps: packageCloseUps(design, content, part), unit })];
@@ -369,6 +374,11 @@ function tables(cols: { label: string; width: number }[], rows: string[][], ctx:
 // ---------------------------------------------------------------------------
 
 const INDEX_ROW_MM = 6;
+/** The list beside the 3D view: the room under the name of each drawing, in a fifth of the cover (Aditya, 2026-12-26). */
+const SLIM_ROW_MM = 10;
+/** On small paper the names still need this much. */
+const SLIM_MIN_MM = 60;
+const SLIM_NUMBER_MM = 16;
 type IndexRow = Pick<PackageSheet, "number" | "title" | "room">;
 
 /** What a link to a sheet goes by. */
@@ -377,6 +387,11 @@ const sheetId = (number: string) => `sheet-${number}`;
 const indexCell = (r: IndexRow, text: string, stop = false) => `<td>${text ? `<a href="#${esc(sheetId(r.number))}"${stop ? "" : ' tabindex="-1"'}>${esc(text)}</a>` : ""}</td>`;
 const indexTable = (rows: IndexRow[]) =>
   `<table class="index"><tr><th>Sheet</th><th>Drawing</th><th>Room</th></tr>${rows.map((r) => `<tr data-to="${esc(sheetId(r.number))}">${indexCell(r, r.number, true)}${indexCell(r, r.title)}${indexCell(r, r.room)}</tr>`).join("")}</table>`;
+/** In two columns, with the room below the drawing. */
+const slimIndex = (rows: IndexRow[]) =>
+  `<table class="index slim"><tr><th>Sheet</th><th>Drawing</th></tr>${rows
+    .map((r) => `<tr data-to="${esc(sheetId(r.number))}">${indexCell(r, r.number, true)}<td><a href="#${esc(sheetId(r.number))}" tabindex="-1">${esc(r.title)}${r.room ? `<small>${esc(r.room)}</small>` : ""}</a></td></tr>`)
+    .join("")}</table>`;
 
 const versionsTable = (versions: PackageVersionInfo[], locale: string) =>
   `<table class="issues"><tr><th>Rev</th><th>Date</th><th>Version</th><th>Description</th><th>By</th></tr>${[...versions]
@@ -432,11 +447,19 @@ const css = `
 .cover-sheet .logo img { display: block; max-width: 70%; height: 100%; object-fit: contain; object-position: left center; }
 .cover-sheet .logo span { font-size: ${print.type.title}pt; }
 .cover-sheet h1 { margin: auto 0 0; font-size: ${print.type.display}pt; line-height: ${print.line.title}; letter-spacing: ${print.tracking.display}; font-weight: ${fontWeight.regular}; overflow-wrap: anywhere; }
+.cover-sheet .view { flex: 1 1 0; min-height: 0; margin: ${print.space[8]}mm 0; }
+.cover-sheet .view svg { display: block; width: 100%; height: 100%; }
 .cover-sheet .what { margin: ${print.space[5]}mm 0 0; font-size: ${print.type.subtitle}pt; color: ${P.grey}; }
 .cover-sheet dl { display: grid; grid-template-columns: max-content 1fr; gap: ${print.space[2]}mm ${print.space[8]}mm; margin: ${print.space[13]}mm 0 0; font-size: ${print.type.emphasis}pt; }
 .cover-sheet dt { color: ${P.grey}; }
 .cover-sheet dd { margin: 0; overflow-wrap: anywhere; }
 .cover-sheet .lists { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.cover-sheet.wide { grid-template-columns: minmax(0, 1fr) max(20%, ${SLIM_MIN_MM}mm); grid-template-rows: 100%; column-gap: ${print.space[8]}mm; }
+.cover-sheet.wide .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: ${print.space[13]}mm; margin: auto 0 0; }
+.cover-sheet.wide .view + .foot { margin-top: 0; }
+.cover-sheet.wide .foot > div { min-width: 0; }
+.cover-sheet.wide dl { flex: none; max-width: 50%; margin: 0; }
+.cover-sheet.wide .issues { margin: ${print.space[8]}mm 0 0; }
 .index, .issues { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type.body}pt; }
 .index th, .index td, .issues th, .issues td { height: ${INDEX_ROW_MM}mm; padding: 0 ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .index tr:first-child th, .issues tr:first-child th { border-bottom-color: ${P.ink}; }
@@ -444,6 +467,11 @@ const css = `
 @media screen { .index tr[data-to] { cursor: pointer; } .index tr[data-to]:hover, .index tr[data-to]:focus-within { background: ${palette.neutral[100]}; } }
 .index th:first-child { width: 14%; }
 .index th:nth-child(2) { width: 52%; }
+.index.slim td { height: auto; vertical-align: top; }
+.index.slim a { height: calc(${SLIM_ROW_MM}mm - ${print.rule}pt); box-sizing: border-box; padding-top: ${print.space[2]}mm; line-height: ${print.line.snug}; }
+.index.slim small { display: block; overflow: hidden; text-overflow: ellipsis; color: ${P.grey}; font-size: ${print.type.caption}pt; }
+.index.slim th:first-child { width: ${SLIM_NUMBER_MM}mm; }
+.index.slim th:nth-child(2) { width: auto; }
 .issues th:first-child { width: 8%; }
 .issues th:nth-child(2) { width: 17%; }
 .issues th:nth-child(3) { width: 20%; }
@@ -509,7 +537,9 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   const area = sheetDrawingArea({ paper: doc.paper });
   const versionRows = Math.min(versions.length, COVER_VERSIONS);
   const versionsMm = versionRows ? (versionRows + 1) * INDEX_ROW_MM + print.space[10] : 0;
-  const first = Math.max(1, Math.floor((area.height - versionsMm) / INDEX_ROW_MM) - 1);
+  // With a 3D view the list has the full height, and the versions are under the project's name.
+  const wide = !!content.coverViews;
+  const first = Math.max(1, wide ? Math.floor((area.height - INDEX_ROW_MM) / SLIM_ROW_MM) : Math.floor((area.height - versionsMm) / INDEX_ROW_MM) - 1);
   const rest = Math.max(1, Math.floor(area.height / INDEX_ROW_MM) - 1);
   // The cover sheets are in the index too, and how many there are depends on its length.
   let covers = 1;
@@ -524,11 +554,16 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     ["Site", project.site],
     ["Prepared by", content.companyName],
   ].filter(([, v]) => v);
-  const cover = `<div class="cover-sheet"><div class="about"><div class="logo">${
-    input.logoUrl ? `<img src="${esc(input.logoUrl)}" alt="">` : `<span>${esc(content.companyName)}</span>`
-  }</div><h1>${esc(doc.title || project.name)}</h1><p class="what">${esc(["Drawing package", base.status].filter(Boolean).join(" · "))}</p><dl>${about.map(([k, v]) => `<dt>${esc(k!)}</dt><dd>${esc(v!)}</dd>`).join("")}</dl></div><div class="lists">${indexTable(all.slice(0, first))}${
-    versionRows ? versionsTable(versions, locale) : ""
-  }</div></div>`;
+  const logo = `<div class="logo">${input.logoUrl ? `<img src="${esc(input.logoUrl)}" alt="">` : `<span>${esc(content.companyName)}</span>`}</div>`;
+  const heading = `<h1>${esc(doc.title || project.name)}</h1><p class="what">${esc(["Drawing package", base.status].filter(Boolean).join(" · "))}</p>`;
+  const facts = `<dl>${about.map(([k, v]) => `<dt>${esc(k!)}</dt><dd>${esc(v!)}</dd>`).join("")}</dl>`;
+  const saved = versionRows ? versionsTable(versions, locale) : "";
+  const listed = all.slice(0, first);
+  let cover: string;
+  if (wide) {
+    const view = coverViewSvg(content, { width: area.width - Math.max(area.width / 5, SLIM_MIN_MM) - print.space[8], height: area.height - versionsMm });
+    cover = `<div class="cover-sheet wide"><div class="about">${logo}${view ? `<div class="view">${view}</div>` : ""}<div class="foot"><div>${heading}</div>${facts}</div>${saved}</div><div class="lists">${slimIndex(listed)}</div></div>`;
+  } else cover = `<div class="cover-sheet"><div class="about">${logo}${heading}${facts}</div><div class="lists">${indexTable(listed)}${saved}</div></div>`;
   const coverSheets = Array.from({ length: covers }, (_, i): PackageSheet => {
     const { number, title } = all[i]!;
     const from = first + (i - 1) * rest;

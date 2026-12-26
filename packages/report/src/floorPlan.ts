@@ -490,7 +490,7 @@ const PAST_WALL = 0.25;
 export const shownCorners = (plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit" | "traced">): Pt[] => outerCorners(plan.traced === false ? { ...plan, walls: plan.room.map((_, i) => wallThick(plan, i) * (1 + PAST_WALL)) } : plan);
 
 /** A room's outer corners, corner by corner: one point, two where the walls don't meet, or none for a corner that is on the next one. */
-function outerCornersOf(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">): Pt[][] {
+export function outerCornersOf(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">): Pt[][] {
   const { room } = plan;
   const turn = windingOf(room);
   const all: Pt[][] = room.map(() => []);

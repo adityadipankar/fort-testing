@@ -43,12 +43,13 @@ export const DEFAULT_SHEET_SIZE: SheetSize = "A3";
 
 /**
  * What a part of a package draws, in the order a new package has them. Each
- * kind has its own hundred (added drawing pages count on from the floor plans), "AV-301" being the first elevation, so a sheet
+ * kind has its own hundred (added drawing pages and 3D views count on from the floor plans), "AV-301" being the first elevation, so a sheet
  * number is never taken for a device tag. 0 is the cover.
  */
 export const PACKAGE_PARTS = [
   { kind: "floor", label: "Floor plan", hundred: 1 },
   { kind: "page", label: "Drawing page", hundred: 1 },
+  { kind: "view", label: "3D view", hundred: 1 },
   { kind: "ceiling", label: "Ceiling plan", hundred: 2 },
   { kind: "elevations", label: "Wall elevations", hundred: 3 },
   { kind: "flowmap", label: "Signal flow", hundred: 4 },
@@ -60,8 +61,8 @@ export const PACKAGE_PARTS = [
 ] as const;
 export type PackagePartKind = (typeof PACKAGE_PARTS)[number]["kind"];
 const PART_KINDS = PACKAGE_PARTS.map((p) => p.kind) as [PackagePartKind, ...PackagePartKind[]];
-/** The parts a flowmap has by itself. A floor plan and an added page come from a file instead, and the ceiling plan is drawn on the floor plan. */
-export const FLOWMAP_PARTS = PACKAGE_PARTS.filter((p) => p.kind !== "floor" && p.kind !== "page" && p.kind !== "ceiling");
+/** The parts a flowmap has by itself. A floor plan and an added page come from a file instead, and the ceiling plan and the 3D view are drawn from the floor plan. */
+export const FLOWMAP_PARTS = PACKAGE_PARTS.filter((p) => p.kind !== "floor" && p.kind !== "page" && p.kind !== "ceiling" && p.kind !== "view");
 export const sheetNumber = (hundred: number, n: number): string => `AV-${hundred}${String(n).padStart(2, "0")}`;
 export const packagePart = (kind: PackagePartKind) => PACKAGE_PARTS.find((p) => p.kind === kind)!;
 
@@ -197,6 +198,8 @@ export const PackagePart = z.object({
   dims: z.array(SheetDim).max(MOST_DIMS).optional(),
   /** On elevations: the close-ups switched on or off by hand, by the id of the device or rack (closeUps.ts). */
   closeUps: z.record(id, z.boolean()).optional(),
+  /** On a 3D view: the corner of the room it is seen from, a quarter turn clockwise each. Absent, the one that shows the most devices. */
+  corner: z.number().int().min(0).max(3).optional(),
   notes: z.array(SheetNote).max(200).optional(),
 });
 export type PackagePart = z.infer<typeof PackagePart>;
@@ -212,6 +215,10 @@ export const PackageDoc = z.object({
   floors: z.boolean().optional(),
   /** The same for its ceiling plan. */
   ceilings: z.boolean().optional(),
+  /** And for its 3D view. */
+  views: z.boolean().optional(),
+  /** The flowmap whose room is in 3D on the cover (Aditya, 2026-12-26). Null for none, and absent for the first that can be. */
+  coverView: id.nullable().optional(),
   /** On the cover and the sheets of its index. Any other sheet's are with its part. */
   notes: z.array(SheetNote).max(200).optional(),
 });
@@ -296,6 +303,10 @@ export interface PackageContent {
   lengths?: boolean;
   /** Ceiling plans can be kept: an earlier server would turn a package with one away. */
   ceilings?: boolean;
+  /** Rooms have a 3D view (Aditya, 2026-12-26). The same goes for an earlier server. */
+  views?: boolean;
+  /** One of them is on the cover. Packages issued before keep the cover they had. */
+  coverViews?: boolean;
   /** Drawing pages can be added. The same goes for an earlier server. */
   pages?: boolean;
   /** Every wall of the floor plan has its own elevation, and the plan is marked with their numbers (Aditya, 2026-12-26). Packages issued before stay as they were sent out. */
@@ -365,6 +376,8 @@ export function packageContent(src: PackageSource): PackageContent {
     fills: true,
     lengths: false,
     ceilings: true,
+    views: true,
+    coverViews: true,
     pages: true,
     walls: true,
     closeUps: true,
@@ -411,6 +424,13 @@ export function withCeilingParts(doc: PackageDoc, newId: (prefix: string) => str
   return { ...doc, ceilings: true, parts: insertParts(doc.parts, packageParts(lacking, newId, ["ceiling"])) };
 }
 
+/** The package with a 3D view for every room that has a floor plan sheet (Aditya, 2026-12-26). It only takes a sheet once the room is traced or found. */
+export function withViewParts(doc: PackageDoc, newId: (prefix: string) => string): PackageDoc {
+  const has = new Set(doc.parts.filter((p) => p.kind === "view").map((p) => p.optionId));
+  const lacking = doc.parts.filter((p) => p.kind === "floor" && !has.has(p.optionId)).map((p) => p.optionId);
+  return { ...doc, views: true, parts: insertParts(doc.parts, packageParts(lacking, newId, ["view"])) };
+}
+
 /** What a part's drawing is called: an added page goes by the name it was given. */
 export const partLabel = (part: Pick<PackagePart, "kind" | "name">): string => (part.kind === "page" && part.name?.trim()) || packagePart(part.kind).label;
 
@@ -447,7 +467,9 @@ export const packagePlanKeys = (doc: PackageDoc): string[] => [...new Set(doc.pa
 
 /** A package for a copied project, pointing at the copied flowmaps. */
 export function remapPackageDoc(doc: PackageDoc, optionIds: ReadonlyMap<string, string>): PackageDoc {
-  return { ...doc, parts: doc.parts.flatMap((p) => (optionIds.has(p.optionId) ? [{ ...p, optionId: optionIds.get(p.optionId)! }] : [])) };
+  const { coverView, ...rest } = doc;
+  const cover = coverView ? optionIds.get(coverView) : coverView;
+  return { ...rest, ...(cover === undefined ? {} : { coverView: cover }), parts: doc.parts.flatMap((p) => (optionIds.has(p.optionId) ? [{ ...p, optionId: optionIds.get(p.optionId)! }] : [])) };
 }
 
 /** One row of the device schedule. */

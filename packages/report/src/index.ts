@@ -15,6 +15,7 @@ export * from "./elevationMarks";
 export * from "./drawingPackage";
 export * from "./floorPlan";
 export * from "./miniPlan";
+export * from "./roomView";
 export * from "./dims";
 export * from "./vsdx";
 export * from "./formats";

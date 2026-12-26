@@ -76,6 +76,7 @@ export * from "./planWallThickness";
 export * from "./planPlaces";
 export * from "./closeUps";
 export * from "./standing";
+export * from "./deviceHeights";
 export * from "./wallFaces";
 export * from "./planOpenings";
 export * from "./planAreas";
