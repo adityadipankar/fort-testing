@@ -250,7 +250,7 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
 .tb.scaled.issued { grid-template-columns: var(--plan,) 1.3fr 1fr 1.6fr .9fr .7fr .8fr .9fr .5fr; }
 .tb div { padding: ${print.space[4]}mm ${print.space[5]}mm; border-left: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; overflow: hidden; }
 .tb div:first-child { border-left: none; }
-.tb .plan { display: flex; align-items: center; padding-block: 0; background: ${PLAN_BACK}; }
+.tb .plan { display: flex; align-items: center; padding: 0 ${print.space[1]}mm; background: ${PLAN_BACK}; }
 .tb span { display: block; margin-top: ${print.space[3]}mm; font-size: ${print.type.emphasis}pt; text-transform: none; letter-spacing: 0; color: ${P.ink}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb div { color: ${P.grey}; }
 `;
