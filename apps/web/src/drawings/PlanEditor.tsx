@@ -1069,7 +1069,7 @@ export function PlanEditor({
         (offers || seeking || inRoom) &&
         createPortal(
           seeking ? (
-            <Toolbar label="Looking for rooms" className="fp-editing">
+            <Toolbar label="Looking for rooms" className="fp-editing fp-centered">
               <span className="fp-editing-name fp-seeking" role="status">
                 <span className="auth-spinner" aria-hidden="true" /> Looking for rooms…
               </span>

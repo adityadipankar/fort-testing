@@ -2724,6 +2724,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .pp-workspace.in-room, .in-room > .pp-stage { background: var(--bg-canvas); }
 .in-room > .panel.left, .in-room > .panel-handle.left { visibility: hidden; }
 .toolbar.fp-editing { top: var(--inset-lg); bottom: auto; gap: var(--gap-lg); }
+/* In the middle of the page, over the drawing being read (Aditya, 2026-12-26). */
+.toolbar.fp-centered { top: 50%; translate: 0 -50%; }
 .fp-editing-name { max-width: var(--size-popover-w); padding-left: var(--inset-sm); font-weight: var(--weight-medium); }
 .fp-seeking { display: flex; align-items: center; gap: var(--gap-sm); white-space: nowrap; }
 .fp-over { overflow: visible; position: absolute; inset: 0; }
