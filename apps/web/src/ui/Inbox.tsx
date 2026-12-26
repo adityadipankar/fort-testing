@@ -147,6 +147,7 @@ function describe(n: InboxItem): { verb: string; icon: IconName } {
 async function open(n: InboxItem) {
   if (!n.readAt) void markRead([n.id]);
   if (n.optionId) navigate(`/options/${encodeURIComponent(n.optionId)}${n.commentId ? `?comment=${encodeURIComponent(n.commentId)}` : ""}`);
+  else if (n.packageId) navigate(`/drawings/${encodeURIComponent(n.packageId)}${n.commentId ? `?comment=${encodeURIComponent(n.commentId)}` : ""}`);
   else if (n.projectId) navigate(`/projects/${encodeURIComponent(n.projectId)}`);
   else if (n.reason === "seat_request") navigate("/team");
 }
@@ -168,7 +169,7 @@ function group(list: InboxItem[]): Row[] {
   const rows: Row[] = [];
   for (const n of list) {
     const last = rows[rows.length - 1];
-    if (last && n.reason === "comment" && last.first.reason === "comment" && last.first.actorId === n.actorId && last.first.optionId === n.optionId) last.all.push(n);
+    if (last && n.reason === "comment" && last.first.reason === "comment" && last.first.actorId === n.actorId && last.first.optionId === n.optionId && last.first.packageId === n.packageId) last.all.push(n);
     else rows.push({ key: n.id, first: n, all: [n] });
   }
   return rows;

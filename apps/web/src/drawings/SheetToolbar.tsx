@@ -45,11 +45,36 @@ function FillColors({ fills: { color, setColor, hint } }: { fills: ReturnType<ty
   );
 }
 
-/** The tools for the sheets, at the bottom of them. */
-export function SheetToolbar({ tools, fills, measurable, notable, fillable, hint = tools.hint, undo, redo }: { tools: ReturnType<typeof useSheetTools>; fills: ReturnType<typeof useSheetFills>; /** Whether any sheet can take a dimension. */ measurable: boolean; /** Whether the server keeps notes. */ notable: boolean; /** Whether there is a floor plan to fill areas of, and the server keeps colors. */ fillable: boolean; /** What to do next with the tool in hand. */ hint?: string; undo?: () => void; redo?: () => void }) {
+/** Read the sheets or comment on them: all there is for those who can't change them. */
+export function ReadToolbar({ commenting, onComment }: { commenting: boolean; onComment: (on: boolean) => void }) {
   return (
     <>
-      {hint && (
+      {commenting && <CommentHint />}
+      <Toolbar label="Sheet tools">
+        <ToolButton on={!commenting} title="Select (V)" aria-label="Select" onClick={() => onComment(false)}>
+          <Icon name="select" size="lg" />
+        </ToolButton>
+        <CommentButton on={commenting} onClick={() => onComment(!commenting)} />
+      </Toolbar>
+    </>
+  );
+}
+const CommentButton = ({ on, onClick }: { on: boolean; onClick: () => void }) => (
+  <ToolButton on={on} title="Comment (C)" aria-label="Comment" onClick={onClick}>
+    <Icon name="comment" size="lg" />
+  </ToolButton>
+);
+const CommentHint = () => (
+  <div className="chip floating sketch-hint dp-tool-hint" role="status">
+    Click a sheet to leave a comment
+  </div>
+);
+
+/** The tools for the sheets, at the bottom of them. */
+export function SheetToolbar({ commenting, onComment, tools, fills, measurable, notable, fillable, hint = tools.hint, undo, redo }: { /** The Comment tool is in hand. */ commenting: boolean; onComment: (on: boolean) => void; tools: ReturnType<typeof useSheetTools>; fills: ReturnType<typeof useSheetFills>; /** Whether any sheet can take a dimension. */ measurable: boolean; /** Whether the server keeps notes. */ notable: boolean; /** Whether there is a floor plan to fill areas of, and the server keeps colors. */ fillable: boolean; /** What to do next with the tool in hand. */ hint?: string; undo?: () => void; redo?: () => void }) {
+  return (
+    <>
+      {commenting ? <CommentHint /> : hint && (
         <div className="chip floating sketch-hint dp-tool-hint" role="status">
           {hint}
         </div>
@@ -57,10 +82,11 @@ export function SheetToolbar({ tools, fills, measurable, notable, fillable, hint
       {tools.tool === "fill" && <FillColors fills={fills} />}
       <Toolbar label="Sheet tools">
         {TOOLS.filter((t) => (t.id === "dim" ? measurable : t.id === "note" ? notable : t.id === "fill" ? fillable : true)).map((t) => (
-          <ToolButton key={t.id} on={tools.tool === t.id} title={t.title} aria-label={t.label} onClick={() => tools.choose(t.id)}>
+          <ToolButton key={t.id} on={!commenting && tools.tool === t.id} title={t.title} aria-label={t.label} onClick={() => (onComment(false), tools.choose(t.id))}>
             <Icon name={t.icon} size="lg" />
           </ToolButton>
         ))}
+        <CommentButton on={commenting} onClick={() => onComment(!commenting)} />
         <ToolSep />
         <DotGridSwitch />
         <ToolSep />

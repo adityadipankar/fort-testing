@@ -1,15 +1,17 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageParts, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts, type Replaced } from "@signal/core";
+import type { DrawingPackage, PackageVersion, Person, ProjectTree } from "@signal/client";
+import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, mergePlaces, packagePart, packageParts, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, versionName, withFloorParts, type Replaced } from "@signal/core";
 import { changedSheets, drawsRoom, isClean, packageCloseUps, planInPlace, planLanded as landPlan, planSheet, renderPackage, roomDims, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { palette, cursor } from "@signal/tokens";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
 import { ShortcutsModal } from "../editor/ShortcutsModal";
+import { currentCommenter, MentionPeople } from "../editor/Comments";
 import { Field } from "../editor/PropertiesPanel";
+import { VersionDialog } from "../editor/VersionHistory";
 import { useTabTitle } from "../desktopTabs";
 import { ago } from "../pages/HomePage";
-import { fileLinkProps, navigate, openFile } from "../router";
+import { fileLinkProps, navigate, openFile, useLocation } from "../router";
 import { AccountMenu } from "../ui/AccountMenu";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { confirmDialog } from "../ui/Dialog";
@@ -36,7 +38,6 @@ import { NoRooms, type Size } from "./NoRooms";
 import { PlanEditor, type PlanTool } from "./PlanEditor";
 import { PlanLanding, type Landed } from "./PlanLanding";
 import { FloorPlanSteps, isCad, type PlanSource, type PlanStep } from "./FloorPlanSteps";
-import { IssueDialog } from "./IssueDialog";
 import { FloorDevices } from "./FloorDevices";
 import { OnSheet } from "./OnSheet";
 import { NO_HISTORY, recorded, redone, runTag, shownBy, undone, type History, type Step } from "./packageHistory";
@@ -45,7 +46,10 @@ import { SheetSizeSelect } from "./SheetSizeSelect";
 import { PLACING_CSS, usePlanPlacing } from "./usePlanPlacing";
 import { PlanTools } from "./PlanTools";
 import { useSketchView } from "../survey/viewPrefs";
-import { SheetToolbar } from "./SheetToolbar";
+import { COMMENTS_CSS, SheetCommentsPanel, useLinkedComment, useSheetComments } from "./SheetComments";
+import { SharePackageDialog } from "./SharePackageDialog";
+import { ReadToolbar, SheetToolbar } from "./SheetToolbar";
+import { usePackageComments } from "./usePackageComments";
 import { CROP_CSS, usePlanCrop } from "./usePlanCrop";
 import { FILLS_CSS, useSheetFills } from "./useSheetFills";
 import { OPENINGS_CSS, useSheetOpenings } from "./useSheetOpenings";
@@ -62,8 +66,13 @@ const partId = () => newId("dp");
 /** The picked sheet stands out clearly (Aditya, 2026-12-25); thinner while something on it is picked, so that it doesn't vie with that. */
 const PICKED_CSS = `.page.sel{outline:calc(2px / var(--z,1)) solid ${palette.azure[600]};}.page.sel:not(:has(.fp-tools,.fp-turn,.note.on)){outline-width:calc(4px / var(--z,1));}`;
 // The sheets show the same arrow as the flowmap's canvas while nothing is picked (Aditya, 2026-12-25); the tools set their own.
-const SHEET_CSS = `html,body,.page{cursor:${cursor.select};}` + PICKED_CSS + PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS + NOTES_CSS + OPENINGS_CSS + ROOMS_CSS + FILLS_CSS;
+const SHEET_CSS = `html,body,.page{cursor:${cursor.select};}` + PICKED_CSS + PLACING_CSS + CROP_CSS + MOVE_CSS + DROP_CSS + TOOLS_CSS + NOTES_CSS + OPENINGS_CSS + ROOMS_CSS + FILLS_CSS + COMMENTS_CSS;
 const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const NO_ONE: Person[] = [];
 /** The value already held when the new one says the same, so nothing is drawn again for it. */
 const unlessSame = <T,>(next: T) => (now: T) => (JSON.stringify(now) === JSON.stringify(next) ? now : next);
 /** Where a part's drawing is edited. */
@@ -138,8 +147,9 @@ const pickFile = (accept: string) =>
 
 /**
  * A drawing package: its sheets on the left (drag a part to move it), as they
- * print in the middle, and the package's settings and issues on the right. The
- * draft is drawn from the flowmaps as they are now; an issue, from what it kept.
+ * print in the middle, and the package's settings, versions and comments on the
+ * right. It is always the current package, drawn from the flowmaps as they are
+ * now; an older version, from what it kept.
  */
 export function DrawingsPage({ packageId }: { packageId: string }) {
   const [pkg, setPkg] = useState<DrawingPackage | null>(null);
@@ -149,7 +159,9 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const [tree, setTree] = useState<ProjectTree | null>(null);
   const [error, setError] = useState("");
   const [sel, setSel] = useState<Selection>(null);
-  const [issuing, setIssuing] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  /** When the sheets last changed, for the title block. */
+  const [changedAt, setChangedAt] = useState("");
   const panelW = usePanelWidths();
   const mayEdit = pkg?.access?.role !== "view";
   const { links, add: addLinks, own: ownLink } = usePlanLinks();
@@ -176,6 +188,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         const t = await api.project(p.projectId);
         if (!live) return;
         setPkg(p);
+        setChangedAt(p.changedAt);
         addLinks(p.plans);
         setContent(p.content);
         docNow.current = p.access?.role === "view" ? p.doc : withPlans(p.doc, t, !!p.content.ceilings);
@@ -195,6 +208,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         const saved = await api.saveDrawingPackage(packageId, patch);
         addLinks(saved.plans);
         setContent(withMoves(saved.content, moves.current()));
+        setChangedAt(saved.changedAt);
       },
       [packageId, addLinks],
     ),
@@ -209,6 +223,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         setContent(unlessSame<PackageContent | null>(withMoves(p.content, moves.current())));
         // Its links differ each time; they are kept on their own.
         const { plans: _, ...same } = p;
+        setChangedAt(p.changedAt);
         setPkg(unlessSame<DrawingPackage | null>(same));
         // Its flowmaps' names, and when each was last edited.
         setTree(unlessSame<ProjectTree | null>(await api.project(p.projectId)));
@@ -271,17 +286,17 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     queue({ name: n });
   };
 
-  // ── Issues ──────────────────────────────────────────────────────────────
-  // What the newest issue kept, to say what has changed since, and the one being looked at, if any.
-  const [kept, setKept] = useState<Record<string, PackageIssue>>({});
+  // ── Versions ────────────────────────────────────────────────────────────
+  // What the newest version kept, to say what has changed since, and the one being looked at, if any.
+  const [kept, setKept] = useState<Record<string, PackageVersion>>({});
   const [viewing, setViewing] = useState<string | null>(null);
-  const latest = pkg?.latestIssue ?? null;
+  const latest = pkg?.latestVersion ?? null;
   const asked = useRef(new Set<string>());
   const fetchIssue = useCallback(
     (id: string) => {
       if (asked.current.has(id)) return;
       asked.current.add(id);
-      api.packageIssue(packageId, id).then(
+      api.packageVersion(packageId, id).then(
         ({ plans, ...i }) => {
           addLinks(plans);
           setKept((m) => ({ ...m, [id]: i }));
@@ -290,7 +305,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         },
         () => {
           asked.current.delete(id);
-          setViewing((v) => (v === id ? (toast("Couldn't open that revision. Try again."), null) : v));
+          setViewing((v) => (v === id ? (toast("Couldn't open that version. Try again."), null) : v));
         },
       );
     },
@@ -310,16 +325,18 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const [dropped, setDropped] = useState<PackageDoc | null>(null);
   const later = useDeferredValue(doc);
   const shownDoc = dropped === doc ? doc : later;
+  const changedOn = changedAt && new Date(changedAt).toDateString();
+  const movedOn = !latest || changedAt > latest.createdAt;
   const draft = useMemo(() => {
     if (!shownDoc || !content || !pkg) return null;
-    const input: PackageRenderInput = { content: { ...content, doc: shownDoc }, name, issues: pkg.issues, draft: true, logoUrl: pkg.logoUrl, locale: navigator.language, date: new Date().toISOString(), waiting: mayEdit, plans: links };
+    const input: PackageRenderInput = { content: { ...content, doc: shownDoc }, name, issues: pkg.versions, draft: movedOn, logoUrl: pkg.logoUrl, locale: navigator.language, date: changedOn ? new Date(changedOn).toISOString() : undefined, waiting: mayEdit, plans: links };
     return renderPackage(input);
-  }, [shownDoc, content, pkg, name, mayEdit, links]);
+  }, [shownDoc, content, pkg, name, mayEdit, links, changedOn, movedOn]);
   const drawIssue = useCallback(
     (id: string) => {
       const issue = kept[id];
       if (!pkg || !issue) return null;
-      const issues = pkg.issues.slice(0, pkg.issues.findIndex((i) => i.id === id) + 1);
+      const issues = pkg.versions.slice(0, pkg.versions.findIndex((i) => i.id === id) + 1);
       return renderPackage({ content: issue.content, name, issues, draft: false, logoUrl: pkg.logoUrl, locale: navigator.language, plans: links });
     },
     [kept, pkg, name, links],
@@ -327,7 +344,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const latestDrawn = useMemo(() => (latest ? drawIssue(latest.id) : null), [latest, drawIssue]);
   const issueDrawn = useMemo(() => (viewing ? (viewing === latest?.id ? latestDrawn : drawIssue(viewing)) : null), [viewing, latest, latestDrawn, drawIssue]);
   const since = useMemo(() => (latestDrawn && draft ? changedSheets(latestDrawn, draft) : null), [latestDrawn, draft]);
-  const issue = pkg?.issues.find((i) => i.id === viewing) ?? null;
+  const issue = pkg?.versions.find((i) => i.id === viewing) ?? null;
   const render = issue ? issueDrawn : draft;
   const canEdit = mayEdit && !issue;
 
@@ -471,7 +488,10 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   };
   const measurable = !!doc?.parts.some((p) => p.plan || p.kind === "elevations");
   const fillable = !!doc?.parts.some((p) => p.plan);
-  const toolsOn = canEdit && !planning && !cropper.cropping;
+  /** Comments take the right pane, and a click on a sheet leaves one. */
+  const [commenting, setCommenting] = useState(false);
+  const toolbarOn = canEdit && !planning && !cropper.cropping;
+  const toolsOn = toolbarOn && !commenting;
   const tools = useSheetTools({ content: drawnContent, on: toolsOn, placing, hanging, onDims, onPickSheet: pickSheet, drawing: !!tracing && !doc?.parts.find((p) => p.id === tracing)?.plan?.moreRooms?.length, fillable });
   toolNow.current = tools.tool;
   const onToolsDrawn = tools.onDraw;
@@ -541,6 +561,47 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     if (tool === "crop" && cropper.start(part.id)) return;
     return part.plan?.page ? workOn(part, tool === "crop" ? "crop" : "scale") : editPlan(part, "scale");
   };
+  // ── Comments ────────────────────────────────────────────────────────────
+  const backend = useMemo(() => api.packageComments(packageId), [packageId]);
+  const store = usePackageComments(backend, currentCommenter(), undefined, (s) => setChangedAt(s.changedAt));
+  const [people, setPeople] = useState<Person[]>(NO_ONE);
+  const talked = commenting || !!store.threads?.length;
+  // Again as the pane opens: a client may have signed in since.
+  useEffect(() => {
+    if (talked) api.packagePeople(packageId).then(setPeople, () => undefined);
+  }, [talked, commenting, packageId]);
+  const commentSheets = render?.pages ?? [];
+  const pins = useSheetComments({ store, sheets: commentSheets, pxW: (render?.widthMm ?? 0) * PX_PER_MM, shown: !!render && !issue && !planning && !cropper.cropping && !tracing, commenting });
+  const onPinsDrawn = pins.onDraw;
+  const comment = (on: boolean) => {
+    if (on === commenting) return;
+    setCommenting(on);
+    if (!on) return;
+    if (tracing) endTrace(true);
+    if (issue) open(null);
+    // Nothing on a sheet stays picked, so that no key changes it meanwhile.
+    tools.choose("select");
+    tools.unpick();
+    placing.setDevice(null);
+    hanging.setDevice(null);
+    cropper.hold(null);
+    setSel(null);
+  };
+  const [unfolded, setUnfolded] = useState<string | null>(null);
+  const linkedComment = useLocation().query.get("comment");
+  useLinkedComment(linkedComment, !!render, store, (id) => (comment(true), pins.showThread(id)), (id) => (comment(true), setUnfolded(id)));
+  /** Its key works for everyone; the other tools' keys put it down. */
+  const commentKey = (e: KeyboardEvent) => {
+    if (planning || cropper.cropping || pins.popup || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog'], [role='menu']")) return false;
+    const key = e.key.toLowerCase();
+    if (key === "c") comment(!commenting);
+    else if (!commenting) return false;
+    else if (key === "escape" || key === "v") comment(false);
+    else if (canEdit && ((key === "d" && measurable) || (key === "t" && content?.notes) || (key === "f" && fillable))) (comment(false), tools.choose(key === "d" ? "dim" : key === "t" ? "note" : "fill"));
+    else return false;
+    e.preventDefault();
+    return true;
+  };
   const onNotes = (part: string | null, change: (notes: SheetNote[]) => SheetNote[]) => {
     update((d) => withNotes(d, part, change));
     setDropped(docNow.current);
@@ -578,7 +639,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const dotted = useRef(dots);
   dotted.current = dots;
   useEffect(() => void preview.current?.frame()?.contentDocument?.documentElement.classList.toggle("dots", dots), [dots]);
-  const onDraw = useCallback((el: HTMLIFrameElement) => (el.contentDocument?.documentElement.classList.toggle("dots", dotted.current), onNotesDrawn(el), onFillsDrawn(el), onRoomsDrawn(el), onOpeningsDrawn(el), onToolsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el), onKeysDrawn(el)), [onKeysDrawn, onNotesDrawn, onFillsDrawn, onToolsDrawn, onRoomsDrawn, onPlansDrawn, onWallsDrawn, onOpeningsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
+  const onDraw = useCallback((el: HTMLIFrameElement) => (el.contentDocument?.documentElement.classList.toggle("dots", dotted.current), onPinsDrawn(el), onNotesDrawn(el), onFillsDrawn(el), onRoomsDrawn(el), onOpeningsDrawn(el), onToolsDrawn(el), onPlansDrawn(el), onWallsDrawn(el), onCropDrawn(el), onMoveDrawn(el), onDropDrawn(el), onKeysDrawn(el)), [onKeysDrawn, onPinsDrawn, onNotesDrawn, onFillsDrawn, onToolsDrawn, onRoomsDrawn, onPlansDrawn, onWallsDrawn, onOpeningsDrawn, onCropDrawn, onMoveDrawn, onDropDrawn]);
 
   // ── Parts ───────────────────────────────────────────────────────────────
   const selected = !issue && sel?.kind === "block" ? doc?.parts.find((p) => p.id === sel.id) : undefined;
@@ -638,7 +699,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const [keysShown, setKeysShown] = useState(false);
   const hideKeys = useCallback(() => setKeysShown(false), []);
   /** A file being added is asked about in the pane (which page, which steps), so the guide stands aside meanwhile. */
-  const guiding = guide && mayEdit && !(planning && !planning.tool);
+  const guiding = guide && mayEdit && !commenting && !(planning && !planning.tool);
   const helpKey = (e: KeyboardEvent) => {
     if (e.key !== "?" || e.metaKey || e.ctrlKey || e.defaultPrevented || !mayEdit || (e.target as Element | null)?.closest?.("input, textarea, select, [role='dialog']")) return false;
     e.preventDefault();
@@ -647,7 +708,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   };
   /** The keys for the sheets themselves, once nothing on one wants them. */
   const sheetKey = (e: KeyboardEvent) => {
-    if (helpKey(e)) return;
+    if (helpKey(e) || commentKey(e)) return;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
     const travels = mod && !e.altKey && (key === "z" || (key === "y" && !e.shiftKey));
@@ -656,7 +717,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     if (travels) {
       e.preventDefault();
       (key === "y" || e.shiftKey ? redo : undo)?.();
-    } else if (!selected || cropper.cropping) return;
+    } else if (!selected || cropper.cropping || commenting) return;
     else if (tracing) {
       // Esc leaves trace mode once the tool is down; Enter is Done. Delete is for a corner or an opening, never the sheet.
       if (key === "escape") endTrace(false);
@@ -898,20 +959,39 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       toast("Couldn't make that file. Try again, or pick another format.");
     }
   };
-  const startIssue = async () => {
+  /** Something that is to have the last changes too. */
+  const onceSaved = async (then: () => void) => {
     setBusy(true);
     const saved = await flush();
     setBusy(false);
-    if (saved) setIssuing(true);
+    if (saved) then();
     else toast("Your last changes aren't saved yet. Check the connection and try again.");
   };
-  const removeLatest = async () => {
-    if (!latest) return;
-    if (!(await confirmDialog({ title: `Remove revision ${latest.rev}?`, body: "Its sheets are deleted. Do this only if it was made by mistake, since anyone who has the PDF still holds that revision.", action: "Remove revision", danger: true }))) return;
-    await api.removePackageIssue(packageId, latest.id).then(
+  /** The version being named: a new one, or one there is. */
+  const [labeling, setLabeling] = useState<"new" | "old" | null>(null);
+  const label = async ({ name: called, description }: { name: string; description: string }) => {
+    const p = labeling === "old" && issue ? await api.labelPackageVersion(packageId, issue.id, { name: called, description }) : await api.savePackageVersion(packageId, { name: called, description, date: today() });
+    setPkg(p);
+    setChangedAt(p.changedAt);
+    setLabeling(null);
+    toast(labeling === "old" ? "Version updated" : `Saved "${called}"`);
+  };
+  const removeVersion = async () => {
+    if (!issue) return;
+    if (!(await confirmDialog({ title: `Delete "${versionName(issue)}"?`, body: "The sheets it kept are deleted. The current drawings stay as they are.", action: "Delete version", danger: true }))) return;
+    await api.removePackageVersion(packageId, issue.id).then(
       (p) => (setPkg(p), setViewing(null)),
-      (e) => toast(e instanceof Error ? e.message : "Couldn't remove the revision."),
+      (e) => toast(e instanceof Error ? e.message : "Couldn't delete the version."),
     );
+  };
+  /** Its sheets again, as they were set up then. The flowmaps are drawn as they are now: they have versions of their own. */
+  const restoreVersion = () => {
+    const was = issue && kept[issue.id]?.content.doc;
+    if (!was || !tree || !content) return;
+    setViewing(null);
+    setSel(null);
+    update(() => withPlans(was, tree, !!content.ceilings));
+    toast("Sheets restored. The flowmaps stay as they are now.", { label: "Undo", run: () => travel(undone) });
   };
 
   // A sheet just added is brought into view once it is drawn.
@@ -985,9 +1065,9 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
             <button className="btn" disabled={busy} onClick={() => void download()} title="Save the sheets as a PDF (opens the print dialog: choose Save as PDF)">
               <Icon name="pdf" size="sm" /> <span className="btn-label">Download PDF</span>
             </button>
-            {canEdit && (
-              <button className="btn primary" disabled={busy || !doc.parts.length} onClick={() => void startIssue()} title="Give the sheets a revision and keep them as they are now, to send out">
-                Issue…
+            {mayEdit && pkg.access?.canShare !== false && (
+              <button className="btn primary" disabled={busy || !doc.parts.length} onClick={() => void onceSaved(() => setSharing(true))} title="Let a client see these drawings and comment on them">
+                Share
               </button>
             )}
           </>
@@ -1032,16 +1112,16 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
             <div className="pp-banner" role="status">
               <Icon name="info" size="sm" />
               <span className="grow">
-                Revision {issue.rev}, {issuePurposeLabel(issue.purpose).toLowerCase()}
+                {versionName(issue)}, {day(issue.date)}
               </span>
               <button className="btn" onClick={() => open(null)}>
-                Back to draft
+                Back to the current version
               </button>
             </div>
           )}
           {/* A page being edited shows whole, except for setting the scale: that measures what is in view, so nothing moves (Aditya, 2026-12-26). */}
           <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} fills whole={planning?.partId && planning.tool !== "scale" ? { partId: planning.partId, pxH } : undefined} sel={sel} headRoom={!!issue} css={SHEET_CSS} onDraw={onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
-          {canEdit && !planning && bar && (
+          {canEdit && !planning && !commenting && bar && (
             <PlanBar
               at={bar}
               tip={tracing === bar.part || tip === "trace_auto" ? tip : null}
@@ -1053,7 +1133,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               onScroll={(by) => preview.current?.frame()?.contentWindow?.scrollBy({ top: by, behavior: "instant" })}
             />
           )}
-          {toolsOn && <SheetToolbar tools={tools} fills={fills} fillable={fillable} measurable={measurable} notable={!!content.notes} hint={rooms.hint || openings.hint || tools.hint} undo={undo} redo={redo} />}
+          {!mayEdit && !issue && <ReadToolbar commenting={commenting} onComment={comment} />}
+          {toolbarOn && <SheetToolbar commenting={commenting} onComment={comment} tools={tools} fills={fills} fillable={fillable} measurable={measurable} notable={!!content.notes} hint={rooms.hint || openings.hint || tools.hint} undo={undo} redo={redo} />}
           {planning && (
             <OnSheet over={() => preview.current?.frame() ?? null} partId={planning.partId} fresh={"file" in planning.source} paper={doc.paper} head={render.head} html={render.pages.find((p) => p.blockId === planning.partId && planning.partId)?.html}>
               {planning.tool && "plan" in planning.source ? (
@@ -1086,13 +1167,17 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
           )}
           <div ref={setCanvasTop} className="fp-top" />
           {noRooms && canvasTop?.parentElement && <NoRooms from={noRooms.from} canvas={canvasTop.parentElement} onClose={() => setNoRooms(null)} />}
-          <HelpMenu canEdit={canEdit} onGuide={mayEdit ? () => setGuide(true) : undefined} onShortcuts={mayEdit ? () => setKeysShown(true) : undefined} />
+          <HelpMenu canEdit={canEdit} onGuide={mayEdit ? () => (comment(false), setGuide(true)) : undefined} onShortcuts={mayEdit ? () => setKeysShown(true) : undefined} />
         </main>
 
-        <aside className={`panel right pp-inspector${guiding ? " guiding" : ""}`} aria-label={guiding ? "Guide" : "Settings"}>
+        <aside className={`panel right pp-inspector${guiding ? " guiding" : ""}`} aria-label={guiding ? "Guide" : commenting ? "Comments" : "Settings"}>
           {guiding && <DrawingGuide onClose={() => setGuide(false)} />}
           {planning ? (
             <div ref={setPanel} />
+          ) : commenting ? (
+            <MentionPeople.Provider value={people}>
+              <SheetCommentsPanel store={store} sheets={commentSheets} comments={pins} unfolded={unfolded} onUnfold={setUnfolded} onClose={() => comment(false)} />
+            </MentionPeople.Provider>
           ) : selected ? (
             <>
               <div className="panel-head">
@@ -1289,20 +1374,25 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                 </div>
               )}
               <div className="section">
-                <h3>Issues</h3>
-                {!pkg.issues.length && <p className="faint">Not issued yet. Issue the package to give its sheets a revision and keep them as they are that day.</p>}
-                {pkg.issues.length > 0 && (
+                <h3>
+                  <span className="grow">Versions</span>
+                  {canEdit && doc.parts.length > 0 && (
+                    <button className="icon-btn" disabled={busy} title="Save the current version with a name" aria-label="Save the current version with a name" onClick={() => void onceSaved(() => setLabeling("new"))}>
+                      <Icon name="plus" size="sm" />
+                    </button>
+                  )}
+                </h3>
+                {!pkg.versions.length && <p className="faint">{mayEdit ? "Save a version to look back at it or restore it later. Clients always see the current one." : "No versions saved yet."}</p>}
+                {pkg.versions.length > 0 && (
                   <div className="dp-issues">
                     <button type="button" className={`dp-issue${issue ? "" : " on"}`} aria-pressed={!issue} onClick={() => open(null)}>
-                      <span className="grow">Draft</span>
-                      <span className="faint">
-                        {!since ? "" : since.changed.length + since.removed.length ? `${count(since.changed.length + since.removed.length, "sheet")} changed` : `Same as ${latest!.rev}`}
-                      </span>
+                      <span className="grow">Current version</span>
+                      <span className="faint">{!since ? "" : since.changed.length + since.removed.length ? `${count(since.changed.length + since.removed.length, "sheet")} changed` : `Same as ${latest!.rev}`}</span>
                     </button>
-                    {[...pkg.issues].reverse().map((i) => (
-                      <button key={i.id} type="button" className={`dp-issue${issue?.id === i.id ? " on" : ""}`} aria-pressed={issue?.id === i.id} title={[i.description, i.by].filter(Boolean).join(" · ") || undefined} onClick={() => open(i.id)}>
+                    {[...pkg.versions].reverse().map((i) => (
+                      <button key={i.id} type="button" className={`dp-issue${issue?.id === i.id ? " on" : ""}`} aria-pressed={issue?.id === i.id} title={[versionName(i), i.description, i.by].filter(Boolean).join(" · ")} onClick={() => open(i.id)}>
                         <span className="mono">{i.rev}</span>
-                        <span className="grow ellipsis">{issuePurposeLabel(i.purpose)}</span>
+                        <span className="grow ellipsis">{versionName(i)}</span>
                         <span className="faint">{day(i.date)}</span>
                       </button>
                     ))}
@@ -1310,15 +1400,23 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                 )}
                 {!issue && since && since.changed.length + since.removed.length > 0 && (
                   <p className="faint">
-                    {since.changed.length > 0 && `Changed since revision ${latest!.rev}: ${since.changed.join(", ")}.`}
+                    {since.changed.length > 0 && `Changed since ${latest!.rev}: ${since.changed.join(", ")}.`}
                     {since.removed.length > 0 && ` No longer in the package: ${since.removed.join(", ")}.`}
                   </p>
                 )}
                 {issue && (issue.description || issue.by) && <p className="faint">{[issue.description, issue.by].filter(Boolean).join(" · ")}</p>}
-                {issue && mayEdit && issue.id === latest?.id && (
-                  <button className="btn" onClick={() => void removeLatest()}>
-                    <Icon name="trash" size="sm" /> Remove revision {issue.rev}
-                  </button>
+                {issue && mayEdit && (
+                  <div className="btn-row">
+                    <button className="btn" disabled={!kept[issue.id]} title="Put the sheets back as they were in this version" onClick={restoreVersion}>
+                      Restore
+                    </button>
+                    <button className="btn" onClick={() => setLabeling("old")}>
+                      Edit info
+                    </button>
+                    <button className="icon-btn" title="Delete version" aria-label="Delete version" onClick={() => void removeVersion()}>
+                      <Icon name="trash" size="sm" />
+                    </button>
+                  </div>
                 )}
               </div>
             </>
@@ -1342,7 +1440,9 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
           items={sheetMenu(menu.id)}
         />
       )}
-      {issuing && <IssueDialog pkg={pkg} warnings={warnings} changed={since ? [...since.changed, ...since.removed] : []} onClose={() => setIssuing(false)} onIssued={(p) => (setPkg(p), setContent(p.content), setIssuing(false), open(p.latestIssue!.id))} />}
+      <MentionPeople.Provider value={people}>{pins.popup}</MentionPeople.Provider>
+      {sharing && <SharePackageDialog pkg={pkg} name={name} warnings={warnings} onClose={() => setSharing(false)} />}
+      {labeling && <VersionDialog title={labeling === "old" ? "Edit version info" : "Save version"} name={labeling === "old" && issue ? versionName(issue) : ""} description={labeling === "old" && issue ? issue.description : ""} most={300} onSave={label} onClose={() => setLabeling(null)} />}
     </div>
   );
 }

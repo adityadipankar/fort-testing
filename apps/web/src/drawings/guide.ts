@@ -71,6 +71,15 @@ export const GUIDE: { id: string; title: string; tools: GuideTool[] }[] = [
     ],
   },
   {
+    id: "comments",
+    title: "Comments and sharing",
+    tools: [
+      { icon: "comment", name: "Comment", keys: [["C"]], how: "Click anywhere on a sheet and type. Use @ to mention someone. Resolve a thread once it's dealt with." },
+      { icon: "share", name: "Share", how: "Type your client's email. They see the sheets as they are now and can comment on them, but not change them." },
+      { icon: "history", name: "Versions", how: "Save the package under a name in the package settings, so you can look back at it or restore it." },
+    ],
+  },
+  {
     id: "devices",
     title: "Place devices",
     tools: [
@@ -89,6 +98,7 @@ export const DRAWING_SHORTCUTS: ShortcutGroup[] = [
       { label: "Dimension", keys: [["D"]] },
       { label: "Note", keys: [["T"]] },
       { label: "Fill", keys: [["F"]] },
+      { label: "Comment", keys: [["C"]] },
       { label: "Wall, while tracing", keys: [["W"]] },
       { label: "Crop, while editing a room", keys: [["C"]] },
       { label: "Scale, while editing a room", keys: [["S"]] },

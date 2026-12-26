@@ -253,6 +253,14 @@ export function describeAudit(e: AuditEvent): { verb: string; target: string; re
       return { verb: `issued revision ${str(d.rev)} of`, target: str(d.package) || t, rest: ` in ${t}${d.purpose ? `, ${issuePurposeLabel(d.purpose as IssuePurpose).toLowerCase()}` : ""}` };
     case "project.drawings_issue_removed":
       return { verb: `removed revision ${str(d.rev)} from`, target: str(d.package) || t, rest: ` in ${t}` };
+    case "project.drawings_version_saved":
+      return { verb: "saved a version of", target: str(d.package) || t, rest: `${d.name ? ` as "${str(d.name)}"` : ""} in ${t}` };
+    case "project.drawings_version_removed":
+      return { verb: "deleted a version of", target: str(d.package) || t, rest: `${d.name ? `, "${str(d.name)}",` : ""} in ${t}` };
+    case "project.drawings_shared":
+      return { verb: "shared", target: str(d.package) || t, rest: ` in ${t} with ${str(d.email)}` };
+    case "project.drawings_unshared":
+      return { verb: "stopped sharing", target: str(d.package) || t, rest: ` in ${t} with ${str(d.email)}` };
     case "project.choice_link_created":
       return { verb: "sent the client a choice of budget tiers for", target: str(d.proposal) || t, rest: ` in ${t}` };
     case "project.choice_link_updated":

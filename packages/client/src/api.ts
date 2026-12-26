@@ -1,7 +1,7 @@
 import type { FeedbackInput, NotificationPrefs, OnboardingAnswers, SeenId } from "@signal/core";
 import type { Issue, OptionStatus, Pricing, ProjectPricing, RoomDesign, RoomType, SeatRights, SurveyStatus } from "@signal/core";
 import type { LibraryAttribute, LibraryUpdate, PaidFeature } from "@signal/core";
-import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, CatalogResults, CatalogSharingInfo, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, DrawingPackage, DrawingPackageSummary, PackageIssue, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync, ProposalChoice, ClientChoice, QuickProposal } from "./types";
+import type { GeneralAccess, ProjectRole, ProjectSharing, Invite, ItemKind, TrashItem, MyFiles, FlowmapVersion, FlowmapVersionInfo, Option, OptionSite, SearchResults, Product, Project, ProjectSummary, ProjectTree, Room, Session, TeamInfo, TeamOverview, TeamRole, TeamSeat, TeamProject, AuditEvent, AuditFilter, TeamSettings, CatalogResults, CatalogSharingInfo, ProjectPricingInfo, ApprovalLink, ApprovalReview, ApprovalDecision, ProposalClientLinkStatus, ClientProposal, RoomTemplate, Proposal, ProposalSummary, DrawingPackage, DrawingPackageSummary, PackageVersion, PackageShares, PackageCommentState, SharedPackage, BomSheet, BomSheetSummary, ApiKeyInfo, ConnectedAgent, AgentSignInRequest, WebhookInfo, WebhookDelivery, BillingInfo, Insights, InsightRange, TeamFont, SessionSummary, InboxItem, Person, Invoice, InvoiceList, InvoiceSources, InvoiceSourceKind, ClientInvoice, ProposalBilling, TeamInvoicing, AccountingOverview, AccountingProvider, AccountingOptions, AccountingSettings, AccountingConnection, InvoiceSync, ProposalChoice, ClientChoice, QuickProposal } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -68,7 +68,7 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       });
       if (raw && res.ok) return (await res.text()) as T;
       const data = await res.json().catch(() => null);
-      if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/signup") && !path.startsWith("/auth/password") && path !== "/auth/verify") opts.onUnauthorized?.();
+      if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/signup") && !path.startsWith("/auth/password") && path !== "/auth/verify" && !path.startsWith("/d/")) opts.onUnauthorized?.();
       if (res.status === 402 && data) opts.onPlanLimit?.(data as PlanLimitInfo);
       if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? res.statusText, data);
       return data as T;
@@ -78,6 +78,16 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
     }
   }
   const client = opts.wantsToken ? { client: "app" as const } : {};
+  /** Comments on a drawing package, from the team's page or the client's. */
+  const commentsAt = (where: "drawing-packages" | "d") => (id: string) => {
+    const at = `/${where}/${encodeURIComponent(id)}/comments`;
+    return {
+      list: () => call<PackageCommentState>("GET", at),
+      add: (input: import("@signal/core").PackageCommentInput) => call<PackageCommentState>("POST", at, input),
+      change: (comment: string, patch: import("@signal/core").PackageCommentPatch) => call<PackageCommentState>("PATCH", `${at}/${encodeURIComponent(comment)}`, patch),
+      remove: (comment: string) => call<PackageCommentState>("DELETE", `${at}/${encodeURIComponent(comment)}`),
+    };
+  };
   return {
     health: () => call<{ ok: boolean }>("GET", "/health"),
     // Accounts
@@ -336,9 +346,29 @@ export function createApi(baseUrl: string, opts: ApiOptions = {}) {
       call<{ key: string; url: string; fields: Record<string, string>; maxBytes: number }>("POST", `/drawing-packages/${encodeURIComponent(id)}/plan/upload`, { contentType }),
     duplicateDrawingPackage: (id: string) => call<DrawingPackage>("POST", `/drawing-packages/${encodeURIComponent(id)}/duplicate`),
     deleteDrawingPackage: (id: string) => call<{ ok: true }>("DELETE", `/drawing-packages/${encodeURIComponent(id)}`),
-    issueDrawingPackage: (id: string, input: import("@signal/core").IssueInput) => call<DrawingPackage>("POST", `/drawing-packages/${encodeURIComponent(id)}/issues`, input),
-    packageIssue: (id: string, issueId: string) => call<PackageIssue>("GET", `/drawing-packages/${encodeURIComponent(id)}/issues/${encodeURIComponent(issueId)}`),
-    removePackageIssue: (id: string, issueId: string) => call<DrawingPackage>("DELETE", `/drawing-packages/${encodeURIComponent(id)}/issues/${encodeURIComponent(issueId)}`),
+    /** Keep the package as it is now under a name. */
+    savePackageVersion: (id: string, input: import("@signal/core").VersionInput) => call<DrawingPackage>("POST", `/drawing-packages/${encodeURIComponent(id)}/versions`, input),
+    packageVersion: (id: string, versionId: string) => call<PackageVersion>("GET", `/drawing-packages/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`),
+    labelPackageVersion: (id: string, versionId: string, label: { name: string; description?: string }) => call<DrawingPackage>("PATCH", `/drawing-packages/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`, label),
+    removePackageVersion: (id: string, versionId: string) => call<DrawingPackage>("DELETE", `/drawing-packages/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`),
+    /** The clients a package is shared with. */
+    packageShares: (id: string) => call<PackageShares>("GET", `/drawing-packages/${encodeURIComponent(id)}/shares`),
+    /** Share it and email them a way in. For someone it is shared with already, the email goes out again. */
+    sharePackage: (id: string, input: { email: string; message?: string }) => call<PackageShares>("POST", `/drawing-packages/${encodeURIComponent(id)}/shares`, input),
+    unsharePackage: (id: string, shareId: string) => call<PackageShares>("DELETE", `/drawing-packages/${encodeURIComponent(id)}/shares/${encodeURIComponent(shareId)}`),
+    /** Everyone who can be mentioned on a package: the team, and its clients who have signed in. */
+    packagePeople: (id: string) => call<Person[]>("GET", `/drawing-packages/${encodeURIComponent(id)}/people`),
+    packageComments: commentsAt("drawing-packages"),
+    // The page a client opens. What they may see goes by their email, whichever way they signed in.
+    sharedPackage: (id: string, locale?: string) => call<SharedPackage>("GET", `/d/${encodeURIComponent(id)}${locale ? `?locale=${encodeURIComponent(locale)}` : ""}`),
+    /** Email a way in, if it is shared with them. The answer doesn't say. */
+    sharedPackageLink: (id: string, email: string) => call<{ ok: true }>("POST", `/d/${encodeURIComponent(id)}/link`, { email }),
+    /** Whose link this is, without using it up. */
+    sharedPackageKey: (id: string, key: string) => call<{ email: string }>("POST", `/d/${encodeURIComponent(id)}/sign-in/check`, { key }),
+    sharedPackageSignIn: (id: string, by: { key: string } | { email: string; code: string }) => call<{ name: string }>("POST", `/d/${encodeURIComponent(id)}/sign-in`, by),
+    sharedPackageName: (id: string, name: string) => call<{ ok: true }>("POST", `/d/${encodeURIComponent(id)}/name`, { name }),
+    sharedPackageSignOut: () => call<{ ok: true }>("POST", "/d/sign-out", {}),
+    sharedPackageComments: commentsAt("d"),
     /** A project's independent BOMs (a flowmap's own BOM is its BOM tab). */
     bomSheets: (projectId: string) => call<BomSheetSummary[]>("GET", `/projects/${encodeURIComponent(projectId)}/bom-sheets`),
     createBomSheet: (projectId: string, input: { name?: string; doc?: import("@signal/core").BomSheetDoc; sourceOptionId?: string } = {}) =>

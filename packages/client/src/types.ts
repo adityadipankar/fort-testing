@@ -328,8 +328,8 @@ export interface ProposalSummary {
   updatedAt: string;
 }
 
-/** One time a drawing package was sent out. */
-export type PackageIssueSummary = import("@signal/core").IssueInput & { id: string; createdAt: string };
+/** A version of a drawing package someone named, without the drawings it kept. */
+export type PackageVersionSummary = import("@signal/core").PackageVersionInfo & { id: string; createdAt: string };
 
 /** A drawing package as the gallery lists it. */
 export interface DrawingPackageSummary {
@@ -337,26 +337,77 @@ export interface DrawingPackageSummary {
   projectId: string;
   name: string;
   paper: string;
-  /** The newest issue; null while nothing has been sent out. */
-  latestIssue: PackageIssueSummary | null;
+  /** The newest version; null while none has been named. */
+  latestVersion: PackageVersionSummary | null;
   createdByName: string;
   createdAt: string;
   updatedAt: string;
 }
 
-/** A drawing package to edit: its document, what its sheets are drawn from now, and every issue, oldest first. */
+/** A drawing package to edit: its document, what its sheets are drawn from now, and every version, oldest first. */
 export interface DrawingPackage extends DrawingPackageSummary {
   doc: import("@signal/core").PackageDoc;
   content: import("@signal/core").PackageContent;
-  issues: PackageIssueSummary[];
+  versions: PackageVersionSummary[];
+  /** When its sheets last changed: here, or on a flowmap they show. */
+  changedAt: string;
   /** Links to its floor plans, by key; each works for about an hour. Older servers leave it out. */
   plans?: Record<string, string>;
   logoUrl: string | null;
   access?: { role: ProjectRole; canShare: boolean };
 }
 
-/** An issue with everything its sheets showed. */
-export type PackageIssue = PackageIssueSummary & { content: import("@signal/core").PackageContent; plans?: Record<string, string> };
+/** A version with everything its sheets showed. */
+export type PackageVersion = PackageVersionSummary & { content: import("@signal/core").PackageContent; plans?: Record<string, string> };
+
+/** Someone outside the team a drawing package is shared with. */
+export interface PackageShare {
+  id: string;
+  email: string;
+  /** Once they have signed in. */
+  name: string;
+  createdAt: string;
+  lastOpenedAt: string | null;
+}
+export interface PackageShares {
+  shares: PackageShare[];
+  /** Whether this server can send the invitations. */
+  canEmail: boolean;
+}
+
+/** A package's comments, and whether its sheets have changed since: `stamp` moves when they have. */
+export interface PackageCommentState {
+  comments: import("@signal/core").PackageComment[];
+  changedAt: string;
+  stamp: string;
+}
+
+/** A sheet as a client gets it, already drawn. */
+export interface SharedSheet {
+  blockId: string | null;
+  kind: string;
+  number: string;
+  title: string;
+  room: string;
+  label: string;
+  html: string;
+  waiting?: boolean;
+}
+/** A drawing package on its shared page. "none": they have to sign in first. "team": they open the package itself. */
+export type SharedPackage = { access: "none" } | { access: "team" } | SharedPackageView;
+export interface SharedPackageView extends PackageCommentState {
+  access: "client";
+  me: { id: string; /** Empty until they have said it. */ name: string; email: string; /** Signed in from an email, without a Rigg account. */ guest: boolean };
+  /** Who they can mention. */
+  people: Person[];
+  name: string;
+  project: string;
+  company: string;
+  head: string;
+  pages: SharedSheet[];
+  widthMm: number;
+  heightMm: number;
+}
 
 /** A proposal to edit: its document, signed links for its images, and the viewer's access. */
 export interface Proposal extends ProposalSummary {
@@ -945,6 +996,8 @@ export interface InboxItem {
   actorAvatar: string | null;
   projectId: string | null;
   optionId: string | null;
+  /** The drawing package it is about. Older servers leave it out. */
+  packageId?: string | null;
   commentId: string | null;
   title: string;
   body: string;

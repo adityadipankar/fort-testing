@@ -33,6 +33,7 @@ import { NewProposalHost } from "./proposal/newProposal";
 import { DialogHost } from "./ui/Dialog";
 import { ExportHost } from "./ui/ExportDialog";
 import { RevisionsHost } from "./ui/RevisionsDialog";
+import { SharedPackagePage } from "./pages/SharedPackagePage";
 import { ReviewPage } from "./pages/ReviewPage";
 import { DrawingsPage } from "./drawings/DrawingsPage";
 import { ProposalPage } from "./proposal/ProposalPage";
@@ -66,9 +67,9 @@ export function App() {
     startInbox();
     loadTeamFonts();
   }, [signedIn]);
-  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/") && !path.startsWith("/c/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" && path !== AGENT_SIGN_IN_PATH ? "Onboarding" : undefined;
+  const screen = session === null && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/") && !path.startsWith("/c/") && !path.startsWith("/d/") ? (query.has("signup") || query.has("invite") ? "Sign up" : "Log in") : session && session.user.onboarded === false && path !== "/join" && path !== AGENT_SIGN_IN_PATH ? "Onboarding" : undefined;
   useEffect(() => {
-    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/") && !path.startsWith("/c/")) return;
+    if (session === undefined && !PUBLIC.has(path) && !path.startsWith("/review/") && !path.startsWith("/p/") && !path.startsWith("/i/") && !path.startsWith("/c/") && !path.startsWith("/d/")) return;
     pageView(path, screen);
   }, [path, screen, session === undefined]);
   // Back from Google sign-in: the API marks whether it was a sign-up.
@@ -115,6 +116,9 @@ export function App() {
   // An invoice's client link: read it and download it, no account needed.
   const clientInvoice = match("/i/:token", path);
   if (clientInvoice) return <ClientInvoicePage token={clientInvoice.token!} />;
+  // A drawing package shared with a client: they sign in there with a link or a code from their email.
+  const shared = match("/d/:id", path);
+  if (shared) return <SharedPackagePage key={shared.id} id={shared.id!} />;
   if (session === undefined) return <AppLoading />;
   if (session === null) return <AuthPage />;
   // ChatGPT, Claude or another agent asking to read this person's team; new accounts answer this before the questions.

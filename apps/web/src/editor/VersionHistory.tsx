@@ -365,7 +365,7 @@ export function VersionBar({ version, actions, onClose }: { version: FlowmapVers
 }
 
 /** Name the current version or an older one, with an optional description. */
-export function VersionDialog({ title, name: was, description: wasDescription, onSave, onClose }: { title: string; name: string; description: string; onSave: (label: { name: string; description: string }) => Promise<void>; onClose: () => void }) {
+export function VersionDialog({ title, name: was, description: wasDescription, most = 2000, onSave, onClose }: { title: string; name: string; description: string; /** How long the description may be. */ most?: number; onSave: (label: { name: string; description: string }) => Promise<void>; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useExitAnimation(ref);
   const [name, setName] = useState(was);
@@ -409,7 +409,7 @@ export function VersionDialog({ title, name: was, description: wasDescription, o
           </label>
           <label className="col gap-xs text-caption">
             <span className="muted">Description (optional)</span>
-            <textarea className="textarea multi" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What changed" maxLength={2000} />
+            <textarea className="textarea multi" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What changed" maxLength={most} />
           </label>
           {error && (
             <div className="auth-error" role="alert">

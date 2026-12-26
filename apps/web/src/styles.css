@@ -928,6 +928,11 @@ body:has(.toolbar.two-row) .toast { bottom: calc(var(--inset-lg) + 2 * var(--siz
 .comment-composer-actions { display: flex; justify-content: flex-end; gap: var(--gap-xs); }
 .comment-item { display: flex; align-items: flex-start; gap: var(--gap-sm); width: 100%; padding: var(--inset-sm); border: 0; border-radius: var(--radius-md); background: none; text-align: left; cursor: var(--cursor-arrow); }
 .comment-item:hover { background: var(--bg-hover); }
+.comment-item.on { background: var(--bg-selected); }
+.sheet-threads { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--inset-sm)); }
+.sheet-threads > div { padding: var(--inset-sm); }
+.sheet-threads > div > .comment-item-meta { margin: 0; }
+.sheet-threads:empty { display: none; }
 .comment-item.resolved { opacity: var(--opacity-muted); }
 .comment-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--gap-xs); }
 .comment-item-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--text-body-sm-size); line-height: var(--text-body-sm-line); color: var(--text-primary); }
@@ -2115,6 +2120,23 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .toolbar.fill-colors { bottom: calc(var(--inset-lg) + var(--size-dock-btn) + 2 * var(--inset-xs) + var(--gap-md)); }
 .fill-swatch { width: var(--size-icon-lg); height: var(--size-icon-lg); border-radius: var(--radius-sm); border: 1px solid var(--border-strong); }
 .chip.floating.dp-tool-hint { top: auto; position: absolute; left: 50%; bottom: calc(var(--inset-lg) + var(--size-dock-btn) + 2 * var(--inset-xs) + var(--gap-md)); transform: translateX(-50%); pointer-events: none; }
+/* A drawing package as a client sees it (SharedPackagePage). */
+.shared-shell { display: grid; grid-template-rows: var(--size-topbar) minmax(0, 1fr); height: 100%; }
+.shared-shell > .topbar { gap: var(--gap-sm); }
+.shared-shell > .topbar .btn { flex: none; }
+.shared-title { display: flex; flex-direction: column; min-width: 0; margin-left: var(--gap-xs); }
+.shared-work { display: grid; grid-template-columns: var(--size-sidebar-w) minmax(0, 1fr); min-height: 0; }
+.shared-work.listed { grid-template-columns: var(--size-sidebar-w) minmax(0, 1fr) var(--size-panel-w); }
+@media (max-width: 960px) {
+  .shared-work { grid-template-columns: minmax(0, 1fr); }
+  .shared-work.listed { grid-template-columns: minmax(0, 1fr) var(--size-panel-w); }
+  .shared-work > .panel.left { display: none; }
+}
+@media (max-width: 599px) {
+  .shared-word, .shared-out { display: none; }
+  .shared-work.listed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .shared-work > .panel.right { border-left: 0; border-top: 1px solid var(--border-default); }
+}
 .pp-preview { display: block; width: 100%; height: 100%; border: 0; }
 .pp-inspector { display: flex; flex-direction: column; }
 /* The guide to the tools lies in the pane's place; what was there stays as it was left, and comes back when it closes (Aditya, 2026-12-26). */
@@ -2660,9 +2682,6 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 /* A linked flowmap: its name, then when it was last edited. */
 .dp-issue:has(.dp-flowmap) { padding-block: var(--inset-xs); }
 .dp-flowmap { display: flex; flex-direction: column; min-width: 0; }
-.dp-issue-modal { display: flex; flex-direction: column; gap: var(--gap-md); }
-.dp-issue-modal .modal-head, .dp-issue-modal .field { margin-bottom: 0; }
-.dp-issue-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-md); }
 .dp-warn-list { display: flex; flex-direction: column; gap: var(--gap-xs); min-width: 0; }
 /* Floor plans: a row per room in the package's settings, and the window that adds one. */
 .dp-room { display: flex; align-items: center; gap: var(--gap-sm); min-height: var(--size-control-md); }

@@ -19,6 +19,8 @@ import { Icon } from "../ui/Icon";
 
 /** People who can be @mentioned here (everyone who can open the file). Empty: no mentions. */
 export const MentionPeople = createContext<Person[]>([]);
+/** Who is writing, where that isn't the signed-in user: a client on a shared package. They aren't offered themselves. */
+export const CommenterId = createContext<string | undefined>(undefined);
 const nameOf = (p: Person) => p.name || p.email;
 
 /** Who is commenting: the signed-in user (comments from before accounts have only a name). */
@@ -42,6 +44,9 @@ export interface CommentActions {
   remove: (id: string) => void;
   resolve: (rootId: string, resolved: boolean) => void;
 }
+
+/** What can be done in a thread that is there already. */
+export type ThreadActions = Omit<CommentActions, "post">;
 
 export function makeCommentActions(update: (change: (cs: Comment[]) => Comment[]) => void, me: Commenter): CommentActions {
   const now = () => new Date().toISOString();
@@ -115,7 +120,7 @@ function Composer({ placeholder, initial = "", initialMentions, submitLabel, aut
     el.setSelectionRange(el.value.length, el.value.length);
   }, [autoFocus]);
   const q = people.length ? mentionQuery(text, caret) : null;
-  const meId = getSession()?.user.id;
+  const meId = useContext(CommenterId) ?? getSession()?.user.id;
   const matches = q && dismissed !== q.start ? people.filter((p) => p.id !== meId && (nameOf(p).toLowerCase().includes(q.query) || p.email.toLowerCase().startsWith(q.query))).slice(0, 6) : [];
   const choose = (p: Person) => {
     if (!q) return;
@@ -178,7 +183,7 @@ function Composer({ placeholder, initial = "", initialMentions, submitLabel, aut
             >
               <Avatar id={p.id} name={nameOf(p)} avatar={p.avatar} size="small" />
               <span className="grow ellipsis">{nameOf(p)}</span>
-              {p.name && <span className="faint text-caption ellipsis">{p.email}</span>}
+              {p.name && p.email && <span className="faint text-caption ellipsis">{p.email}</span>}
             </button>
           ))}
         </div>
@@ -221,7 +226,7 @@ function CommentText({ c }: { c: Comment }) {
   return <div className="comment-text">{parts}</div>;
 }
 
-function Message({ c, actions, first, onRemoved }: { c: Comment; actions: CommentActions; first: boolean; onRemoved?: () => void }) {
+function Message({ c, actions, first, onRemoved }: { c: Comment; actions: ThreadActions; first: boolean; onRemoved?: () => void }) {
   const [editing, setEditing] = useState(false);
   const mine = isMine(c, actions.me);
   const author = useContext(MentionPeople).find((p) => p.id === c.authorId);
@@ -275,7 +280,7 @@ function Message({ c, actions, first, onRemoved }: { c: Comment; actions: Commen
 }
 
 /** One thread: its messages, resolve, and a reply box. Used on map pins and in the side panel. */
-export function ThreadView({ thread, actions, onClose, compact, autoFocus }: { thread: CommentThread; actions: CommentActions; onClose?: () => void; compact?: boolean; autoFocus?: boolean }) {
+export function ThreadView({ thread, actions, onClose, compact, autoFocus }: { thread: CommentThread; actions: ThreadActions; onClose?: () => void; compact?: boolean; autoFocus?: boolean }) {
   const { root, replies } = thread;
   return (
     <div className={`comment-thread${compact ? " compact" : ""}${root.resolved ? " resolved" : ""}`}>

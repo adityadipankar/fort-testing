@@ -18,7 +18,7 @@ import { Icon } from "../ui/Icon";
 
 /** Links to one file, or to the Sign in with Rigg page, still open after logging in. */
 const keepsPlace = (path: string) =>
-  /^\/(projects|options|rooms|proposals)\//.test(path) ||
+  /^\/(projects|options|rooms|proposals|drawings|d)\//.test(path) ||
   path === AGENT_SIGN_IN_PATH;
 
 type Invite = { teamName: string; email: string; role: string };

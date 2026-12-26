@@ -59,6 +59,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { EditableName } from "../ui/EditableName";
 import { Icon } from "../ui/Icon";
 import { Logo } from "../ui/Logo";
+import { COMMENT_CURSOR } from "../ui/commentCursor";
 import { PinBubble } from "./Comments";
 import { pressOf } from "./press";
 import { TypeSymbol } from "../ui/TypeSymbol";
@@ -218,10 +219,6 @@ const CABLE_STUB = space[10];
 const ROUTING = { lead: sizes["map-cable-lead"], clearance: sizes["map-cable-clear"], lane: sizes["map-cable-lane"], labelGap: sizes["map-cable-label-gap"] };
 /** Dragged things snap into line when an edge or centre comes within this many screen px. */
 const SNAP_PX = 6;
-/** The Comment tool's cursor, like Figma's: a speech bubble whose square corner (bottom left) is the point that drops the pin. */
-const COMMENT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M3 21V12a9 9 0 1 1 9 9Z' fill='${palette.neutral[0]}' stroke='${palette.neutral[950]}' stroke-width='1.5' stroke-linejoin='round'/></svg>`,
-)}") 3 21, crosshair`;
 
 interface Frame {
   id: string;

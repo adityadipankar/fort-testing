@@ -1,5 +1,5 @@
 import { defaultLengthUnit } from "@signal/core";
-import type { PackageIssueSummary } from "@signal/client";
+import type { PackageVersionSummary } from "@signal/client";
 import { api } from "../api";
 import { navigate } from "../router";
 import { confirmDialog } from "../ui/Dialog";
@@ -14,8 +14,8 @@ export async function newDrawings(projectId: string): Promise<void> {
 }
 
 /** Ask, then delete a package. True once it's gone. */
-export async function deleteDrawings(p: { id: string; name: string; latestIssue: PackageIssueSummary | null }): Promise<boolean> {
-  const body = p.latestIssue ? "Every revision you issued is deleted with it. The flowmaps stay in the project." : "The flowmaps it shows stay in the project.";
+export async function deleteDrawings(p: { id: string; name: string; latestVersion: PackageVersionSummary | null }): Promise<boolean> {
+  const body = p.latestVersion ? "Its comments and every version you saved are deleted with it, and clients can no longer open it. The flowmaps stay in the project." : "Its comments are deleted with it, and clients can no longer open it. The flowmaps it shows stay in the project.";
   if (!(await confirmDialog({ title: `Delete ${p.name}?`, body, action: "Delete drawing package", danger: true }))) return false;
   return api.deleteDrawingPackage(p.id).then(
     () => true,

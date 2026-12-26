@@ -20,7 +20,7 @@ import { shareProject } from "../ui/ShareDialog";
 import { newProposal } from "../proposal/newProposal";
 import { newBomSheet } from "../bom/newBomSheet";
 import { deleteDrawings, newDrawings } from "../drawings/actions";
-import { PAPER_SIZES, SHEET_SIZES, issuePurposeLabel, type PaperSize, type SheetSize } from "@signal/core";
+import { PAPER_SIZES, SHEET_SIZES, versionName, type PaperSize, type SheetSize } from "@signal/core";
 import { editProjectPricing, pricingText } from "../ui/PricingDialog";
 import { HelpMenu } from "../ui/HelpMenu";
 import { HistoryArrows } from "../ui/HistoryArrows";
@@ -514,7 +514,7 @@ export function GalleryPage({ projectId }: { projectId: string }) {
           <section className="room" aria-label="Drawing packages">
             <div className="sheets">
               {drawings.map((d) => {
-                const issued = d.latestIssue ? `Rev ${d.latestIssue.rev}, ${issuePurposeLabel(d.latestIssue.purpose).toLowerCase()}` : "Not issued yet";
+                const version = d.latestVersion && versionName(d.latestVersion);
                 return (
                   <div key={d.id} className="project-card">
                     <SelectCard
@@ -522,10 +522,10 @@ export function GalleryPage({ projectId }: { projectId: string }) {
                       onSelect={() => setSelProposal(d.id)}
                       onOpen={() => openFile(`/drawings/${d.id}`)}
                       onMenu={(e) => setDrawingsMenu({ at: { x: e.clientX, y: e.clientY }, d })}
-                      title={`${SHEET_SIZES[d.paper as SheetSize]?.label ?? d.paper} · ${issued}${d.createdByName ? ` · by ${d.createdByName}` : ""}`}
+                      title={`${SHEET_SIZES[d.paper as SheetSize]?.label ?? d.paper} ${version ? ` · ${version}` : ""}${d.createdByName ? ` · by ${d.createdByName}` : ""}`}
                     >
                       <div className="sheet proposal-sheet">
-                        <ProposalThumb name={d.name} project={issued} portrait={false} />
+                        <ProposalThumb name={d.name} project={version ?? tree.name} portrait={false} />
                       </div>
                       <CardFoot kind="drawings" name={d.name} sub={`${tree.name} · Edited ${ago(d.updatedAt)}`} />
                     </SelectCard>
