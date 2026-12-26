@@ -1,4 +1,4 @@
-import { designLookup, planElevations, planOfPart, planWallOpenings, wallElevations, type FloorPlan, type PackageContent, type PlanElevations, type PlanWall, type RoomDesign } from "@signal/core";
+import { closeUps, designLookup, planElevations, planOfPart, planWallOpenings, wallElevations, type CloseUp, type FloorPlan, type PackageContent, type PackagePart, type PlanElevations, type PlanWall, type RoomDesign } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { esc } from "./svg";
 
@@ -22,6 +22,9 @@ export function packageElevations(design: RoomDesign, content: Pick<PackageConte
   return { ...all, walls: all.walls.map((w) => (openings[w.side]?.length ? { ...w, openings: openings[w.side] } : w)) };
 }
 export const packageWalls = (...args: Parameters<typeof packageElevations>) => packageElevations(...args).walls;
+
+/** The close-ups that follow a part's walls, a sheet each. */
+export const packageCloseUps = (design: RoomDesign, content: Pick<PackageContent, "closeUps" | "deviceTypes">, part: Pick<PackagePart, "closeUps">): CloseUp[] => (content.closeUps ? closeUps(design, designLookup(design), content.deviceTypes, part.closeUps) : []);
 
 /** The room's floor plan in the package, and the part it is on. */
 export function floorOf({ doc }: Partial<Pick<PackageContent, "doc">>, optionId?: string) {
@@ -51,6 +54,8 @@ export function elevationMarks(content: PackageContent, optionId: string, number
         const number = numberOf(++n);
         return w.on ? [{ number, wall: w.on }] : [];
       });
+      // Its close-ups take the numbers after its walls.
+      n += packageCloseUps(f.design, content, part).length;
       if (!all.has(part.optionId)) all.set(part.optionId, marks);
     }
     made.set(content, all);

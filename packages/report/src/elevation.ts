@@ -1,8 +1,10 @@
-import { formatLength, formatSize, fromNearestCorner, HELD_MM, isImperial, type ElevationDevice, type ElevationOpening, type LengthUnit, type SheetDim, type WallElevation } from "@signal/core";
+import { formatLength, formatSize, fromNearestCorner, HELD_MM, type CloseUp, type ElevationDevice, type ElevationOpening, type LengthUnit, type SheetDim, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
+import { drawCloseUps } from "./closeUp";
 import { dimsSvg, wallDims } from "./dims";
 import { Dxf, type DrawingPen } from "./dxf";
 import { drawingSheetsHtml, sheetDrawingArea, type DrawingSheetInput, type SheetLegend } from "./export";
+import { sheetScale } from "./scales";
 import { esc } from "./svg";
 
 /*
@@ -15,19 +17,6 @@ import { esc } from "./svg";
 const P = palette.print;
 const MONO = fontFamily.mono.replace(/"/g, "'");
 const SANS = `'Report Sans', 'Merriweather Sans', Arial, sans-serif`;
-
-/** The scales drawings are made to, largest first. */
-const METRIC = [5, 10, 20, 25, 50, 100, 200].map((n) => ({ n, label: `1:${n}` }));
-const IMPERIAL = [
-  { n: 8, label: `1 1/2" = 1'-0"` },
-  { n: 12, label: `1" = 1'-0"` },
-  { n: 16, label: `3/4" = 1'-0"` },
-  { n: 24, label: `1/2" = 1'-0"` },
-  { n: 32, label: `3/8" = 1'-0"` },
-  { n: 48, label: `1/4" = 1'-0"` },
-  { n: 96, label: `1/8" = 1'-0"` },
-  { n: 192, label: `1/16" = 1'-0"` },
-];
 
 export interface ElevationOptions {
   unit: LengthUnit;
@@ -104,8 +93,7 @@ export function elevationFrame(wall: WallElevation, opts: ElevationOptions): Ele
   let scale = fit(rows);
   let scaleLabel: string | undefined;
   if (opts.toScale) {
-    const list = isImperial(opts.unit) ? IMPERIAL : METRIC;
-    const s = list.find((x) => 1 / x.n <= scale) ?? { n: Math.ceil(1 / scale / 100) * 100, label: `1:${Math.ceil(1 / scale / 100) * 100}` };
+    const s = sheetScale(scale, opts.unit);
     scale = 1 / s.n;
     // A wall whose size nobody has given can't be measured off the sheet.
     scaleLabel = wall.length === "none" || !wall.heightKnown ? undefined : s.label;
@@ -374,12 +362,12 @@ export function elevationSheets({ walls, unit, name: _name, dims, ...ctx }: Elev
 /** Space between two walls in the DXF. */
 const APART = 1500;
 
-/** The walls side by side in real millimetres, standing on one floor line. */
-export function elevationsDxf(walls: WallElevation[], unit: LengthUnit): string {
-  return drawElevations(new Dxf({ units: "mm" }), walls, unit).toString();
+/** The walls side by side in real millimetres, standing on one floor line, and the close-ups after them. */
+export function elevationsDxf(walls: WallElevation[], unit: LengthUnit, closeUps: readonly CloseUp[] = []): string {
+  return drawElevations(new Dxf({ units: "mm" }), walls, unit, closeUps).toString();
 }
 
-export function drawElevations<Pen extends DrawingPen>(d: Pen, walls: WallElevation[], unit: LengthUnit): Pen {
+export function drawElevations<Pen extends DrawingPen>(d: Pen, walls: WallElevation[], unit: LengthUnit, closeUps: readonly CloseUp[] = []): Pen {
   d.layer("WALLS", 7).layer("WALL-NAMES", 8).layer("DEVICES", 1).layer("DEVICE-TAGS", 1).layer("DIMENSIONS", 4);
   if (walls.some((w) => w.devices.some(isOffWall))) d.layer("DEVICES-OFF-WALL", 8);
   let x0 = 0;
@@ -400,5 +388,5 @@ export function drawElevations<Pen extends DrawingPen>(d: Pen, walls: WallElevat
     }
     x0 += wall.lengthMm + APART;
   }
-  return d;
+  return drawCloseUps(d, closeUps, unit, x0);
 }

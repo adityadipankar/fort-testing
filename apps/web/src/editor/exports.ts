@@ -1,4 +1,4 @@
-import { ADVANCED_EXPORT_FORMATS, bomTable, type LengthUnit, type WallElevation, sheetBom, type BomSheetDoc, cableSchedule, cableScheduleTable, generateBom, latestRevision, productLookup, type Pricing, type ProductLookup, type RoomDesign, drawnDesign } from "@signal/core";
+import { ADVANCED_EXPORT_FORMATS, bomTable, type CloseUp, type LengthUnit, type WallElevation, sheetBom, type BomSheetDoc, cableSchedule, cableScheduleTable, generateBom, latestRevision, productLookup, type Pricing, type ProductLookup, type RoomDesign, drawnDesign } from "@signal/core";
 import type { ItemKind } from "@signal/client";
 import {
   designXml,
@@ -131,13 +131,13 @@ export async function exportFlowmap(
   if (!paid) logged("option", ctx.optionId, format, "flowmap");
 }
 
-/** Download a room's wall elevations from its drawing package: its sheets as a PDF (`html`), or all the walls in one DXF at full size. */
-export async function exportElevations(format: "pdf" | "dxf", walls: WallElevation[], html: (title: string) => string, ctx: DrawingContext & { optionId: string; unit: LengthUnit }) {
+/** Download a room's wall elevations from its drawing package: its sheets as a PDF (`html`), or all its walls and close-ups in one DXF at full size. */
+export async function exportElevations(format: "pdf" | "dxf", walls: WallElevation[], closeUps: CloseUp[], html: (title: string) => string, ctx: DrawingContext & { optionId: string; unit: LengthUnit }) {
   const paid = needsPaidPlan(format);
   if (paid && !(await planAllows("option", ctx.optionId, format, "elevations"))) return;
   const name = fileName([...base(ctx), "Elevations"], EXT[format]);
   const title = name.replace(/\.pdf$/, "");
-  if (format === "dxf") downloadDxf(name, elevationsDxf(walls, ctx.unit));
+  if (format === "dxf") downloadDxf(name, elevationsDxf(walls, ctx.unit, closeUps));
   else printHtml(html(title), title);
   if (!paid) logged("option", ctx.optionId, format, "elevations");
 }

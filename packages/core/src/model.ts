@@ -180,6 +180,9 @@ export const Product = z.object({
   widthMm: z.number().positive().max(100_000).optional(),
   depthMm: z.number().positive().max(100_000).optional(),
   heightMm: z.number().positive().max(100_000).optional(),
+  /** Between the mounting holes on its back, center to center, across and down: a display's VESA pattern. */
+  holesWidthMm: z.number().positive().max(100_000).optional(),
+  holesHeightMm: z.number().positive().max(100_000).optional(),
   source: ProductSource.optional(),
   /** When the price was last confirmed: a supplier price list import, or someone typing it in the team library. ISO date-time. */
   priceUpdatedAt: z.string().max(40).optional(),

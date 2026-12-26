@@ -32,8 +32,9 @@ import {
   type SignalSystem,
 } from "@signal/core";
 import { fontFamily, fontWeight, letterSpacing, palette, print, textStyle } from "@signal/tokens";
+import { closeUpSheets } from "./closeUp";
 import { elevationSheets } from "./elevation";
-import { packageWalls } from "./elevationMarks";
+import { packageCloseUps, packageWalls } from "./elevationMarks";
 import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument, sheetsHead, type DrawingSheetInput, type SheetLegend } from "./export";
 import { floorPlanSvg, isClean, planSheet } from "./floorPlan";
 import { flowSize, type FlowBundling } from "./flow";
@@ -128,7 +129,7 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
       return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind === "ceiling" ? "ceiling" : "floor", marks), kind: partLabel(part), name: "", scale: frame.scaleLabel, legend, full: content.fills, file: isClean(plan) ? undefined : plan.key }];
     }
     case "elevations":
-      return elevationSheets({ ...ctx, walls: packageWalls(design, content, part.optionId), unit, name: f.name, dims: part.dims });
+      return [...elevationSheets({ ...ctx, walls: packageWalls(design, content, part.optionId), unit, name: f.name, dims: part.dims }), ...closeUpSheets({ ...ctx, closeUps: packageCloseUps(design, content, part), unit })];
     case "flowmap": {
       if (!design.objects.length) return [];
       // Installers pull from this sheet, so no cable hides in a bundle: each has its own line and number.
@@ -497,7 +498,7 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
         number,
         title,
         room,
-        label: `${part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [partLabel(part), d.part?.toLowerCase()].filter(Boolean).join(", ")} · ${f.roomName}`,
+        label: `${d.kind === "Close-up" ? `${d.kind} ${d.name}` : part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [partLabel(part), d.part?.toLowerCase()].filter(Boolean).join(", ")} · ${f.roomName}`,
         html: sheetPage({ ...base, ...d, svg: d.file ? d.svg.replace(`href="${esc(d.file)}"`, () => `href="${esc(input.plans?.[d.file!] ?? "")}"`) : d.svg, name, room, sheet: number, over }, part.id),
         drawing: [f.roomName, d.kind, d.name, d.scale ?? "", d.legend ? JSON.stringify(d.legend) : "", part.kind === "page" && !part.plan ? "" : d.svg, ...(over ? [over] : [])].join("\n"),
       });
