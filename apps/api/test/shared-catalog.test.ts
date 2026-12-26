@@ -232,13 +232,34 @@ describe("the products that come with Rigg", () => {
     while (items.length < first.total) items.push(...(await a.call("GET", `/shared-catalog?offset=${items.length}`)).body.items);
     expect(new Set(items.map((i: { id: string }) => i.id)).size).toBe(BASE_CATALOG.length);
     expect(JSON.stringify(items)).not.toMatch(/price|cost|"note"/i);
-    const [p] = (await a.call("GET", "/shared-catalog?q=neat%20board&category=display")).body.items;
-    expect(p).toMatchObject({ base: true, facts: { brand: "Neat", weightKg: 50, source: { checked: "2026-12-25" } } });
+    const [p] = (await a.call("GET", "/shared-catalog?q=benq%20rp7504&category=display")).body.items;
+    expect(p).toMatchObject({ base: true, facts: { brand: "BenQ", weightKg: 52.2, source: { checked: "2026-12-25" } } });
 
     const took = (await a.call("POST", `/shared-catalog/${p.id}/take`)).body;
-    expect(took).toMatchObject({ added: true, item: { brand: "Neat", model: "Board Pro", name: p.name, widthMm: 1470, unitPrice: { amount: 0 } } });
+    expect(took).toMatchObject({ added: true, item: { brand: "BenQ", model: "RP7504", name: p.name, widthMm: 1709.4, unitPrice: { amount: 0 } } });
     expect((await a.call("POST", `/shared-catalog/${p.id}/take`)).body.added).toBe(false);
     expect((await a.call("POST", "/shared-catalog/base_nope/take")).status).toBe(404);
+  });
+
+  it("leave out the held brands, but not a team's own copy", async () => {
+    app = createApp(h.db, { sampleProject: false });
+    const a = await signUp();
+    expect((await a.call("GET", "/shared-catalog?q=neat")).body.total).toBe(0);
+    expect((await a.call("POST", "/shared-catalog/base_neat_board_pro/take")).status).toBe(404);
+    // Added before the brand was held: the team's copy and a flowmap that uses it carry their own data.
+    const board = { id: "copy", brand: "Neat", model: "Board Pro", name: "Neat Board Pro", category: "display", weightKg: 50, ports: [], unitPrice: { amount: 0, currency: "USD" } };
+    await a.save("copy", board);
+    const own = (await a.call("GET", "/library")).body.find((p: { id: string }) => p.id === "copy");
+    expect(own).toMatchObject({ brand: "Neat", model: "Board Pro", weightKg: 50 });
+    const project = (await a.call("POST", "/projects", { name: "Refit" })).body;
+    const room = (await a.call("POST", `/projects/${project.id}/rooms`, { name: "Hall" })).body;
+    const opt = (await a.call("POST", `/rooms/${room.id}/options`, { name: "Option A" })).body;
+    const objects = [{ id: "o1", ref: "FP-01", name: "Display", objectType: "flat_panel_display", productId: "copy", placement: { kind: "room" }, ports: [] }];
+    const put = await a.call("PUT", `/options/${opt.id}/design`, { baseVersion: opt.version, design: { ...opt.design, products: { copy: board }, objects } });
+    expect(put.status).toBe(200);
+    const opened = (await a.call("GET", `/options/${opt.id}`)).body;
+    expect(opened.design.objects[0].productId).toBe("copy");
+    expect(opened.design.products.copy).toMatchObject({ brand: "Neat", model: "Board Pro", weightKg: 50 });
   });
 
   it("stand in front of what teams shared about the same product", async () => {
