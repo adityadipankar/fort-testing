@@ -63,6 +63,7 @@ export function PlanEditor({
   source,
   start = "select",
   rooms = false,
+  fresh = false,
   noun = "floor plan",
   panel,
   sheetOf,
@@ -78,6 +79,8 @@ export function PlanEditor({
   start?: PlanTool;
   /** Opened from its sheet to pick another room: done with that, it goes back there. */
   rooms?: boolean;
+  /** Its file was just put on the sheet. */
+  fresh?: boolean;
   noun?: "floor plan" | "ceiling plan" | "drawing";
   /** Where what can be done goes: the settings beside the sheet. */
   panel: HTMLElement | null;
@@ -150,11 +153,13 @@ export function PlanEditor({
     waiting.current = { svg, whole: !gone.size && !cad, timer: window.setTimeout(() => void storeNow.current().catch(() => undefined), STORE_MS) };
   });
   /** A CAD drawing's lines get thinner the less of it is shown, or a room's would be as thick as a building's. */
+  const thinned = (crop: Crop) => (cad && lines.lines ? thinFor(writePlanShapes(lines.lines, lines.gone), crop, lines.lines) : undefined);
   const thin = () => {
     const l = lines.lines;
-    if (!cad || !l) return;
+    const svg = thinned(now.current.crop);
+    if (!l || !svg) return;
     clearTimeout(waiting.current?.timer);
-    const svg = (latest.current = thinFor(writePlanShapes(l, lines.gone), now.current.crop, l));
+    latest.current = svg;
     waiting.current = { svg, whole: false, timer: 0 };
     void linesPage(svg, l.width, page?.height ?? l.height).then((p) => live.current && latest.current === svg && setPage(p));
   };
@@ -188,6 +193,9 @@ export function PlanEditor({
   /** Choosing among them, on the whole page: from the start, and again when asked for. */
   const [choosing, setChoosing] = useState(rooms || !source.plan.room.length);
   const shapes = lines.lines;
+  const sole = useRef(fresh);
+  const adding = useRef<Promise<void> | null>(null);
+  const addNow = useRef<(rooms: Point[][]) => Promise<void>>(async () => {});
   /** The rooms among what is closed on the page. A CAD drawing's walls are often loose lines, so there its thick walls are gone by as well (Aditya, 2026-12-26): those on its layers of walls, when it has them. */
   const roomsOn = async (on: PlanPage, all: PlanShapes) => {
     const found = await findRooms(on, now.current.mmPerUnit, closedShapes(cad ? { ...all, shapes: all.shapes.filter((_, i) => !lines.gone.has(i)) } : all));
@@ -208,7 +216,11 @@ export function PlanEditor({
       () =>
         void roomsOn(page, shapes).then(
           (all) => {
-            if (!on) return;
+            if (!on || adding.current) return;
+            // The only room of a file that just landed needs no picking (Aditya, 2026-12-26). It is looked for once: what is found later, with other layers on, is for them to pick.
+            const only = sole.current && all.length === 1;
+            sole.current = false;
+            if (only) return void (adding.current = addNow.current(all).catch((e) => (live.current && (setOffered(all), setBusy(false), setError(e instanceof Error ? e.message : "The room couldn't be added. Pick it here.")), undefined)).finally(() => (adding.current = null)));
             setOffered(all);
             // Opened to pick other rooms, it starts with the ones on the sheet marked as added (Aditya, 2026-12-25).
             const had = rooms ? [now.current.room, ...(now.current.moreRooms ?? []).map((r) => r.room)] : [];
@@ -224,8 +236,8 @@ export function PlanEditor({
   const [drawn, setDrawn] = useState<Point[][] | null>(null);
   const offering = tool === "select" ? (choosing && offered?.length ? offered : null) : tool === "trace" ? drawn : null;
   const offers = offering?.length ? { rooms: offering, picked, pick: (i: number) => setPicked((was) => (was.includes(i) ? was.filter((k) => k !== i) : [...was, i])) } : undefined;
-  const useRooms = async () => {
-    const chosen = picked.map((i) => offers!.rooms[i]!);
+  const useRooms = () => addRooms(picked.map((i) => offers!.rooms[i]!)).catch((e) => live.current && (setBusy(false), setError(e instanceof Error ? e.message : "The room couldn't be added. Try again.")));
+  const addRooms = async (chosen: Point[][]) => {
     if (!chosen.length || !page || busy) return;
     setBusy(true);
     // Its doors from their swings, and its windows and gaps from the breaks in its walls (Aditya, 2026-12-25): marked now, to be checked on the sheet.
@@ -236,8 +248,13 @@ export function PlanEditor({
     const picks = { around: undefined, aroundFade: undefined, room: first!.room, walls: first!.walls, openings: first!.openings, moreRooms: more.length ? more : undefined };
     // Everything else on the page is hidden, up to the back of the walls. The slider for what is around the room brings it back.
     const next: FloorPlan = { ...now.current, ...picks, crop: cropToRooms({ ...now.current, ...picks }), cropShape: undefined, clean: undefined, fade: 100, sheet: undefined };
-    save(planLanded(next, sheetOf(next), unit));
-    thin();
+    // Its thinner lines come along in the same step, so one undo takes back all of it.
+    const thinner = thinned(next.crop);
+    const stored = thinner === undefined ? undefined : new Blob([thinner], { type: "image/svg+xml" });
+    if (stored) (clearTimeout(waiting.current?.timer), (waiting.current = null), await storing.current);
+    const kept = stored && { key: await uploadPackagePlan(packageId, stored), full: whole.current };
+    if (!live.current) return;
+    save({ ...planLanded(next, sheetOf(next), unit), ...kept }, stored);
     // Trace starts from the outline that was picked.
     newOutline();
     setOpen(false);
@@ -249,6 +266,7 @@ export function PlanEditor({
     // It is there, cropped and ready to be moved: nothing more to be done here (Aditya, 2026-12-25).
     await leave();
   };
+  addNow.current = addRooms;
 
   // ── Crop ────────────────────────────────────────────────────────────────
   const [crop, setCrop] = useState<Crop | null>(null);

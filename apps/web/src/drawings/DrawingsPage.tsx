@@ -421,7 +421,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, tracing, hovering: () => toolNow.current === "select" && !tracingNow.current, onPlace: (part, next, land) => onPlace(part, { ...next, plan: land ? landed(part, next.plan) : cropped(part, next.plan) }), landedFrame: (part, plan) => (content ? planSheet(landed(part, plan), part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor").frame : undefined), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page && !part.plan.picture && !hasWalls(part.plan) ? (workOn(part), true) : false), messy });
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping && !tracing, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
-  const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean } | null>(null);
+  const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean; /** Its file was just put on the sheet. */ fresh?: boolean } | null>(null);
   const onDims = (id: string, change: (dims: SheetDim[]) => SheetDim[]) => {
     update((d) => {
       const part = d.parts.find((p) => p.id === id);
@@ -736,7 +736,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     showPlan(id);
     // What says it is loading stays until the picture is on the sheet, so the empty page never shows again in between.
     if (picture) setCropNext(id);
-    else setPlanning({ ...planning, partId: id, source: { plan, link: URL.createObjectURL(blob), full: whole && URL.createObjectURL(whole) }, tool: "select" });
+    else setPlanning({ ...planning, partId: id, source: { plan, link: URL.createObjectURL(blob), full: whole && URL.createObjectURL(whole) }, tool: "select", fresh: true });
     if (note) toast(note);
   };
   /** A picture that just landed, to open in crop mode once its sheet is drawn. */
@@ -1005,6 +1005,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   source={planning.source}
                   start={planning.tool}
                   rooms={planning.rooms}
+                  fresh={planning.fresh}
                   noun={nounOf(planningPart)}
                   panel={panel}
                   sheetOf={(plan) => planSheet(plan, planning.optionId, content, planningPart?.kind === "ceiling" || planningPart?.kind === "page" ? planningPart.kind : "floor")}
