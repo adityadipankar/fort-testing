@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { areaOf, formatLength, gridStepMm, inOutline, roomMiddle, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
-import { planOutside, swing, type PlanFrame } from "@signal/report";
+import { alongWall, areaOf, formatLength, gridStepMm, inOutline, onWall, roomMiddle, wallLine, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
+import { cleanRoom, planOutside, planPart, swing, wallShapes, wallThick, type PlanFrame } from "@signal/report";
+import { resizeCursor } from "../ui/resizeCursor";
+import { Lens } from "./Lens";
 import { applyTyped, TYPED_LABELS, TypedBox, typeLength, type Draft, type Typed } from "../survey/typedLength";
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
@@ -15,7 +17,7 @@ import { layerOutline, outlineOf } from "./planShapes";
 import { INSIDE_MM } from "./OnSheet";
 import { DOTS_MM } from "./useSheetTools";
 import { DotGridSwitch } from "./SheetToolbar";
-import { movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
+import { measuredEnd, movedCorner, nextCorner, type CornerSnap, type PlanGrid } from "./roomSnap";
 import type { Openings } from "./useOpenings";
 import type { PlanLines } from "./usePlanLines";
 
@@ -80,12 +82,25 @@ const MAX_ZOOM = 40;
 const CLICK_PX = 4;
 /** How near a corner counts as on it. */
 const NEAR_PX = 12;
+/** Which way each arrow key moves things. */
+const ARROWS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 /** How far from a thin line a press still picks it. */
 const LINE_PX = 5;
 /** Between a part of the drawing and what floats above it. */
 const GAP = 8;
+/** How wide the strip along the back of a wall is that it can be pulled by, and the thinnest it can be pulled to. */
+const BACK_PX = 18;
+const LEAST_WALL_PX = 2;
+/** The thinnest a wall shows while tracing (Aditya, 2026-12-25), so doors and windows can be seen in it. The sheet has it as it is. */
+const LEAST_SEEN_PX = 10;
+/** A wall shorter than this on the screen has no room for how thick it is. */
+const PILL_WALL_PX = 28;
+/** How big the box is that its thickness is typed in. */
+const PILL_BOX = { w: 120, h: 28 };
 /** How near another corner's line a corner snaps to it, as on the sketch. */
 const SNAP_PX = 6;
+/** A corner being dropped lines up with the others from further off: nothing on the page shows yet where it belongs (Aditya, 2026-12-25). */
+const DROP_PX = 10;
 /** How near a wall a press is on it, and how near an edge the drawing shows it lands on that. */
 const WALL_PX = 24;
 const WALL_REACH_MM = 350;
@@ -105,17 +120,23 @@ export function Stage({
   cut,
   room,
   byHand,
+  open,
+  shape = room,
   looking,
-  corner,
+  corners,
   onCorner,
+  onNudge,
   onCrop,
   onEnds,
   onRoom,
   onClosed,
+  onGoOn,
+  onJoin,
   onInside,
   children,
   unscaled,
   marks,
+  traced,
   kept,
   placed,
   offers,
@@ -138,21 +159,35 @@ export function Stage({
   /** The shape of a crop that isn't a rectangle. */
   cut?: Point[];
   room: Point[];
+  /** Each press adds a corner to it. */
   byHand: boolean;
+  /** While tracing: whether the outline is open, with no wall from its last corner back to its first. Its walls show from the first one on. */
+  open?: boolean;
+  /** The outline as its walls go by it, where that isn't the way it was drawn: a single wall can be on either side. */
+  shape?: Point[];
   looking: boolean;
-  corner: number | null;
-  onCorner: (i: number | null) => void;
+  /** The picked corners. */
+  corners: number[];
+  onCorner: (to: number[]) => void;
+  /** The arrow keys move the picked corners by `d`, on the page; `repeat` while the key is held down. */
+  onNudge?: (d: Point, repeat: boolean) => void;
   onCrop: (c: Crop) => void;
   onEnds: (p: Point[]) => void;
   onRoom: (p: Point[]) => void;
   onClosed: () => void;
+  /** While the outline is open and not being drawn: a click on one of its open ends goes on drawing from there (Aditya, 2026-12-25). */
+  onGoOn?: (end: "first" | "last") => void;
+  /** While drawing: a click on corner `i` joins the last corner to it, and the corners before it are dropped. */
+  onJoin?: (i: number) => void;
   onInside: (p: Point) => void;
   /** Asks how long the line between the two ends is, right beside it. */
   children: ReactNode;
   /** `mmPerUnit` is a guess: no lengths by it. */
   unscaled?: boolean;
-  /** The doors and windows in the outline while its corners are moved, and what a press on one does. */
-  marks?: { mmPerUnit: number; pick: (opening: PlanOpening) => void };
+  /** A finished outline, with its walls and what is in them: what a press on a door or window does, the lines `behind` each wall that its back catches on (for a single wall, then those on its other side), `onThick` for one that is pulled, `across` when that is to its other side, and `told` when the scale is, so that a wall can say how thick it is. */
+  marks?: { mmPerUnit: number; pick: (opening: PlanOpening) => void; behind: number[][]; onThick: (wall: number, to: number, across: boolean) => void; told: boolean };
+  /** The room as it was traced, to measure on: it is shown in place of the page, and the ends land on its corners, its walls and the edges of its doors and windows (`spots`). */
+  traced?: { plan: FloorPlan; spots: Point[] };
   /** Show only what the sheet will: nothing outside the crop, and what is around the rooms as faded as it is there. */
   kept?: FloorPlan;
   /** Where the page is on the sheet, in millimeters of paper from the sheet's frame, and how many a page unit takes. It is worked on right there. */
@@ -173,6 +208,8 @@ export function Stage({
   // The room's corners snap as on the sketch, and "Snap to grid" is the sketch's own setting.
   const [prefs, setPrefs] = useSketchView();
   const [guides, setGuides] = useState<SnapGuide[]>([]);
+  /** ⌘/Ctrl is held: the page shows instead of the trace, to measure something on it. */
+  const [free, setFree] = useState(false);
   const [typed, setTyped] = useState<Typed | null>(null);
   const taps = useSnapTaps();
   useLayoutEffect(() => {
@@ -187,6 +224,16 @@ export function Stage({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const tracing = !!traced;
+  useEffect(() => {
+    if (!tracing) return;
+    const onKey = (e: KeyboardEvent) => setFree(e.metaKey || e.ctrlKey);
+    const off = () => setFree(false);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    window.addEventListener("blur", off);
+    return () => (window.removeEventListener("keydown", onKey), window.removeEventListener("keyup", onKey), window.removeEventListener("blur", off), off());
+  }, [tracing]);
   // The crop step shows the whole page; the rest, only what was kept.
   const cropNow = useRef(crop);
   cropNow.current = crop;
@@ -286,6 +333,9 @@ export function Stage({
   };
   const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) * view!.k <= NEAR_PX;
 
+  /** Seen closer: where a corner or the back of a wall is being put. `held` while it is dragged there. */
+  const [lens, setLens] = useState<{ at: Point; held: boolean } | null>(null);
+
   // ── Snapping the room's corners ─────────────────────────────────────────
   /** The grid runs through the first corner, so walls along it get round lengths. */
   const grid: PlanGrid | null = outlining && view && mmPerUnit ? { step: gridStepMm(view.k / mmPerUnit) / mmPerUnit, origin: room[0] ?? crop } : null;
@@ -294,8 +344,10 @@ export function Stage({
   const snapped = (e: Keys, raw: Point, by: (g: PlanGrid | null) => CornerSnap, prev?: Point): CornerSnap => {
     const free = e.metaKey || e.ctrlKey;
     const s = free ? { point: raw, guides: [], closes: false } : by(prefs.snapGrid ? grid : null);
-    setGuides(s.guides);
-    const square = free || !prev || near(prev, s.point) ? [] : (["x", "y"] as const).filter((k) => s.point[k] === prev[k]).map((k) => `square-${k}`);
+    const squareOn = free || !prev || near(prev, s.point) ? [] : (["x", "y"] as const).filter((k) => s.point[k] === prev[k]);
+    // A wall held level or plumb shows its line too, as the lined-up corners do.
+    setGuides([...s.guides, ...squareOn.map((k): SnapGuide => ({ axis: k, at: prev![k], from: Math.min(prev![k === "x" ? "y" : "x"], s.point[k === "x" ? "y" : "x"]), to: Math.max(prev![k === "x" ? "y" : "x"], s.point[k === "x" ? "y" : "x"]) }))]);
+    const square = squareOn.map((k) => `square-${k}`);
     taps.hold(s.closes ? ["close"] : [...square, ...snapKeys(s.guides, prefs.snapGrid && !free ? s.point : null)]);
     return s;
   };
@@ -303,14 +355,53 @@ export function Stage({
     const last = room[room.length - 1];
     // Shift holds the wall to 45° steps instead.
     if (last && e.shiftKey) return { point: straight(p, last, true), guides: [], closes: false };
-    return snapped(e, p, (g) => nextCorner(room, p, SNAP_PX / view!.k, NEAR_PX / view!.k, g), last);
+    return snapped(e, p, (g) => nextCorner(room, p, DROP_PX / view!.k, NEAR_PX / view!.k, g), last);
   };
-  const moveCorner = (points: Point[], i: number) => (m: PointerEvent) => {
+  /** Where an end of the measured line lands. Shift holds the line to 45° steps instead. */
+  const endAt = (p: Point, e: Keys, from?: Point): Point => {
+    if (!traced || (from && e.shiftKey)) return straight(p, from, e.shiftKey);
+    return snapped(e, p, () => measuredEnd(traced.plan.room, traced.spots, p, from, SNAP_PX / view!.k, NEAR_PX / view!.k), from).point;
+  };
+  /** Corner `i` follows the pointer and catches on the drawing; the rest of `group` moves along with it (Aditya, 2026-12-25). */
+  const moveCorners = (points: Point[], i: number, group: number[]) => (m: PointerEvent) => {
     const at = toPage(m);
     const { point } = snapped(m, at, (g) => movedCorner(points, i, at, SNAP_PX / view!.k, g));
-    onRoom(points.map((q, k) => (k === i ? point : q)));
+    setLens({ at: point, held: true });
+    const d = { x: point.x - points[i]!.x, y: point.y - points[i]!.y };
+    onRoom(points.map((q, k) => (k === i ? point : group.includes(k) ? { x: q.x + d.x, y: q.y + d.y } : q)));
   };
-  const letGo = () => (setGuides([]), taps.reset());
+  const letGo = () => (setGuides([]), setLens(null), taps.reset());
+  /** Pull the back of a wall: it catches on the lines the drawing has there. ⌘/Ctrl puts it anywhere. */
+  const [pulled, setPulled] = useState<number | null>(null);
+  const pullBack = (i: number) => (e: ReactPointerEvent) => {
+    const line = wallLine(shape, i);
+    if (!marks || !line) return;
+    const out = (p: Point) => (p.x - line.p.x) * line.out.x + (p.y - line.p.y) * line.out.y;
+    const was = wallThick(seenWalls!, i);
+    const lone = open && shape.length === 2;
+    follow(
+      e,
+      (m, from) => {
+        // Never out of view, where it could not be taken hold of again.
+        const all = box.current!.getBoundingClientRect();
+        const kept = (v: number, from: number, to: number) => Math.min(to - LEAST_WALL_PX, Math.max(from + LEAST_WALL_PX, v));
+        const at = toPage({ clientX: kept(m.clientX, all.left, all.right), clientY: kept(m.clientY, all.top, all.bottom) });
+        const by = was + out(at) - out(from);
+        // A single wall can go over to the other side of its line.
+        const across = !!lone && by < 0;
+        const raw = Math.max(LEAST_WALL_PX / view!.k, across ? -by : by);
+        const near = m.metaKey || m.ctrlKey ? undefined : [...(marks.behind[across ? 1 : i] ?? [])].sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw))[0];
+        const caught = near !== undefined && Math.abs(near - raw) * view!.k <= SNAP_PX;
+        const to = caught ? near : raw;
+        taps.hold(caught ? [`back-${near}`] : []);
+        marks.onThick(i, to, across);
+        setPulled(i);
+        setLens({ at: onWall(line, alongWall(line, at), across ? -to : to), held: true });
+      },
+      (p) => byHand && addNext(p, { metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey }),
+      () => (setPulled(null), letGo()),
+    );
+  };
 
   // Typed lengths, in millimeters like the sketch's.
   const mm = mmPerUnit ?? 1;
@@ -318,6 +409,12 @@ export function Stage({
   const wall: Draft | null = outlining && byHand && !looking && !!mmPerUnit && room.length > 0 && hover ? { kind: "polygon", points: room.map(toMm), cursor: toMm(hover) } : null;
   const typedWall = wall && typed ? applyTyped(wall, typed, unit) : null;
   const to: Point | null = typedWall ? { x: typedWall.cursor!.x / mm, y: typedWall.cursor!.y / mm } : hover;
+  const addNext = (p: Point, keys: Keys) => {
+    const s = next(p, keys);
+    if (s.closes) onClosed();
+    else onRoom([...room, s.point]);
+    letGo();
+  };
   const place = (p: Point) => {
     onRoom([...room, p]);
     setTyped(null);
@@ -329,7 +426,8 @@ export function Stage({
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as Element).closest?.("input, select")) return;
       const now = wall ? typeLength(typed, e, TYPED_LABELS.polygon.length) : undefined;
-      const enter = e.key === "Enter" && (typed ? to : room.length >= 3);
+      // While tracing, Enter is Done, and the outline stays as open as it is.
+      const enter = e.key === "Enter" && (typed ? to : open === undefined && room.length >= 3);
       if (now === undefined && !enter) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -366,6 +464,14 @@ export function Stage({
   };
   const middles = useMemo(() => (offers?.rooms ?? []).map(roomMiddle), [offers?.rooms]);
   const [hoverRoom, setHoverRoom] = useState<number | null>(null);
+  /** The open end the pointer is near, to go on drawing from. */
+  const [nearEnd, setNearEnd] = useState<number | null>(null);
+  const openEnds = outlining && open && !byHand && !looking && room.length >= 2;
+  const endNear = (p: Point): number | null => {
+    if (!openEnds || !view) return null;
+    const near = (i: number) => Math.hypot(room[i]!.x - p.x, room[i]!.y - p.y) * view.k <= NEAR_PX;
+    return near(room.length - 1) ? room.length - 1 : near(0) ? 0 : null;
+  };
   const press = (e: ReactPointerEvent) => {
     if (!view) return;
     if (step === "lines" && (lines.lines || offers)) {
@@ -399,27 +505,28 @@ export function Stage({
       e,
       (m) => setView({ ...was, x: was.x + m.clientX - start.x, y: was.y + m.clientY - start.y }),
       (p) => {
-        if (step === "scale") onEnds(ends.length === 1 ? [ends[0]!, straight(p, ends[0], shift)] : [p]);
+        if (step === "scale") (onEnds(ends.length === 1 ? [ends[0]!, endAt(p, keys, ends[0])] : [endAt(p, keys)]), setGuides([]));
         else if (step === "openings" && walls.on) walls.pick(null);
         else if (step === "openings") openings.press(p, reach(), keys.metaKey || keys.ctrlKey);
+        else if (outlining && walls.picked !== null) walls.pick(null);
         else if (outlining && !looking) {
           // A press beside a picked corner lets go of it, rather than starting on another room.
-          if (corner !== null) return onCorner(null);
-          if (!byHand) onInside(p);
+          if (corners.length) return onCorner([]);
+          // The rooms Rigg drew are picked by a click inside, as on the whole page.
+          const offered = offers ? roomAt(p) : null;
+          if (offered !== null) offers!.pick(offered);
+          else if (!byHand) onInside(p);
           else if (typedWall && to) place(to);
-          else {
-            const s = next(p, keys);
-            if (s.closes) onClosed();
-            else onRoom([...room, s.point]);
-            letGo();
-          }
+          else addNext(p, keys);
         }
       },
     );
   };
   /** The wall's own thickness counts as on it, however small it is drawn. */
   const reach = () => ({ wall: Math.max(WALL_PX / view!.k, WALL_REACH_MM / mm), edge: EDGE_PX / view!.k });
-  const pullEdge = (end: "from" | "to") => (e: ReactPointerEvent) => follow(e, (m) => openings.pull(end, toPage(m), reach(), m.metaKey || m.ctrlKey));
+  /** The edge of an opening that is being pulled. */
+  const [edge, setEdge] = useState<"from" | "to" | null>(null);
+  const pullEdge = (end: "from" | "to") => (e: ReactPointerEvent) => follow(e, (m) => (setEdge(end), openings.pull(end, toPage(m), reach(), m.metaKey || m.ctrlKey)), undefined, () => setEdge(null));
   const resize = (side: CropSide) => (e: ReactPointerEvent) => {
     const was = crop;
     follow(e, (m, from) => {
@@ -428,17 +535,45 @@ export function Stage({
     });
   };
   const dragEnd = (i: number) => (e: ReactPointerEvent) =>
-    follow(e, (m) => onEnds(ends.map((p, k) => (k === i ? straight(toPage(m), ends.length === 2 ? ends[1 - i] : undefined, m.shiftKey) : p))));
-  const dragCorner = (i: number) => (e: ReactPointerEvent) =>
+    follow(e, (m) => onEnds(ends.map((p, k) => (k === i ? endAt(toPage(m), m, ends.length === 2 ? ends[1 - i] : undefined) : p))), undefined, letGo);
+  const dragCorner = (i: number) => (e: ReactPointerEvent) => {
+    // Dragging a picked corner takes the other picked ones along; another corner is picked alone.
+    const picked = corners.includes(i);
+    const move = moveCorners(room, i, picked ? corners : [i]);
+    let began = false;
     follow(
       e,
-      moveCorner(room, i),
+      (m) => {
+        if (!began && !picked) onCorner([i]);
+        began = true;
+        move(m);
+      },
       () => {
         if (byHand && i === 0 && room.length >= 3) onClosed();
-        else onCorner(i === corner ? null : i);
+        // Joined to a corner further back: the loop closes there (Aditya, 2026-12-25).
+        else if (byHand && onJoin && i > 0 && i < room.length - 1 && room.length - i >= 3) onJoin(i);
+        else if (openEnds && onGoOn && (i === 0 || i === room.length - 1)) (setNearEnd(null), onGoOn(i === 0 ? "first" : "last"));
+        // Shift adds a corner to the picked ones, or takes it out again.
+        else if (e.shiftKey) onCorner(picked ? corners.filter((k) => k !== i) : [...corners, i]);
+        else onCorner(picked && corners.length === 1 ? [] : [i]);
       },
       letGo,
     );
+  };
+  /** The arrow keys move the picked corners: 1 mm of the room, 10 with Shift; before the scale is set, 1 or 10 pixels. */
+  useEffect(() => {
+    if (!outlining || looking || !corners.length || !onNudge) return;
+    const onKey = (e: KeyboardEvent) => {
+      const d = ARROWS[e.key];
+      if (!d || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest?.("input, select, [role='dialog']")) return;
+      e.preventDefault();
+      const by = e.shiftKey ? 10 : 1;
+      const px = unscaled ? by : (by / mm) * view!.k;
+      onNudge(swing({ x: (d.x * px) / view!.k, y: (d.y * px) / view!.k }, -deg), e.repeat);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   /** Press a wall to put a corner there, and pull it on from there. */
   const addCorner = (i: number) => (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
@@ -448,8 +583,8 @@ export function Stage({
     const t = Math.min(1, Math.max(0, ((p.x - a.x) * l.x + (p.y - a.y) * l.y) / (l.x * l.x + l.y * l.y || 1)));
     const next = [...room.slice(0, i + 1), { x: a.x + t * l.x, y: a.y + t * l.y }, ...room.slice(i + 1)];
     onRoom(next);
-    onCorner(i + 1);
-    follow(e, moveCorner(next, i + 1), undefined, letGo);
+    onCorner([i + 1]);
+    follow(e, moveCorners(next, i + 1, [i + 1]), undefined, letGo);
   };
 
   /** What the sheet shows of the page, as it is on the screen. */
@@ -457,6 +592,9 @@ export function Stage({
     const [mid, width, height] = [S({ x: c.x + c.width / 2, y: c.y + c.height / 2 }), c.width * k, c.height * k];
     return { x: mid.x - width / 2, y: mid.y - height / 2, width, height, perUnit: k, scaleLabel: "", ...(deg ? { angle: deg } : {}) };
   };
+  /** Screen pixels to a millimeter of the sheet, and a frame in those: the trace is drawn with the sheet's own line widths. */
+  const sheetPx = placed && view ? view.k / placed.perUnit : 1;
+  const onPaper = (f: PlanFrame): PlanFrame => ({ ...f, x: f.x / sheetPx, y: f.y / sheetPx, width: f.width / sheetPx, height: f.height / sheetPx, perUnit: f.perUnit / sheetPx });
   const cropRing = (c: Crop, by: number): Point[] => [
     { x: c.x + by, y: c.y + by },
     { x: c.x + c.width - by, y: c.y + by },
@@ -465,8 +603,30 @@ export function Stage({
   ];
   const drawing = (step === "scale" && ends.length === 1) || (outlining && byHand && room.length > 0);
   const path = (pts: Point[]) => pts.map((p) => `${S(p).x},${S(p).y}`).join(" ");
+  /** The walls as they show while tracing: never so thin that what is in them can't be seen. The one that is pulled is as thick as it is. */
+  const seenWalls = marks && view ? { mmPerUnit: marks.mmPerUnit, walls: shape.map((_, i) => { const t = wallThick({ walls: walls.all, mmPerUnit: marks.mmPerUnit }, i); return t && (i === pulled ? t : Math.max(t, LEAST_SEEN_PX / view.k)); }) } : null;
   const back = walls.picked !== null && mmPerUnit ? wallBand({ room, walls: walls.all, mmPerUnit }, walls.picked) : null;
-  const outlined = outlining && room.length >= 3 && !byHand;
+  const outlined = outlining && (open === undefined ? room.length >= 3 && !byHand : room.length >= (open ? 2 : 3));
+  /** Across the whole drawing area, so they show beyond the wall that lies on them, and turned with the page. */
+  const cutOut = openings.drawing ? [...openings.placed, openings.drawing] : openings.placed;
+  const shellOf = (all: (number | null)[]) => {
+    const { face, back, fill } = wallShapes({ room: shape, walls: all, mmPerUnit: marks!.mmPerUnit }, cutOut, S, view!.k);
+    return (
+      <>
+        <path className="fp-shell" fillRule="evenodd" d={fill} />
+        <path className="fp-shell-back" d={back} />
+        <path className="fp-shell-face" d={face} />
+      </>
+    );
+  };
+  const sideAt = (i: number) => open && i === room.length - 1;
+  // Where the drawing is seen closer: what is being put or pulled, whatever that is.
+  const spot = edge && openings.picked ? { at: openings.picked[edge], held: true } : marks && step === "openings" && openings.hover ? { at: openings.pointAt(openings.hover), held: true } : lens && (lens.held || (outlining && byHand) || (openEnds && nearEnd !== null)) ? lens : null;
+  const guideLines = guides.map((l, i) => {
+    const far = (size.w + size.h) / view!.k;
+    const [a, b] = l.axis === "x" ? [S({ x: l.at, y: l.from - far }), S({ x: l.at, y: l.to + far })] : [S({ x: l.from - far, y: l.at }), S({ x: l.to + far, y: l.at })];
+    return <line key={`g${i}`} className="sk-guide fp-guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
+  });
   /** A dot on every crossing. On a turned page the dots are turned with it, from a square large enough to still cover the stage. */
   const gridStyle = ({ step, origin }: PlanGrid): CSSProperties => {
     const by = step * view!.k;
@@ -529,30 +689,40 @@ export function Stage({
       onPointerMove={(e) => {
         if (step === "openings" && walls.on) return;
         if (step === "openings" && view && !e.buttons) return openings.move((e.target as Element).closest(".fp-mark, .fp-corner") && !openings.first ? null : toPage(e), reach(), e.metaKey || e.ctrlKey);
+        if (outlining && offers && view && !e.buttons) setHoverRoom(roomAt(toPage(e)));
         if (step === "lines" && view && !e.buttons) {
           const i = e.altKey ? null : roomAt(toPage(e));
           setHoverRoom(i);
           return aim(i === null ? toPage(e) : null, e.altKey);
         }
+        if (traced && view && !e.buttons && !ends.length) return setHover(endAt(toPage(e), e));
+        if (outlining && byHand && !looking && view && !e.buttons) setLens((e.target as Element).closest(".fp-above") ? null : { at: next(toPage(e), e).point, held: false });
+        if (openEnds && view && !e.buttons) {
+          const end = endNear(toPage(e));
+          setNearEnd(end);
+          setLens(end === null ? null : { at: room[end]!, held: false });
+        }
         if (!drawing || !view || e.buttons) return;
-        setHover(outlining ? next(toPage(e), e).point : straight(toPage(e), ends[0], e.shiftKey));
+        setHover(outlining ? next(toPage(e), e).point : endAt(toPage(e), e, ends[0]));
       }}
       onPointerLeave={(e) => {
         if (step === "lines" && view) (aim(null), setHoverRoom(null));
         // A length being typed still needs its direction.
         if (typed || e.buttons) return;
         setHover(null);
+        setLens(null);
+        setNearEnd(null);
         setGuides([]);
         if (step === "openings" && view) openings.move(null, reach(), false);
       }}
     >
       {view && (
         <>
-          <img className="fp-image" src={page.url} alt="" draggable={false} style={{ left: view.x, top: view.y, width: page.width * view.k, height: page.height * view.k, ...(deg ? { transform: `rotate(${deg}deg)`, transformOrigin: "0 0" } : {}) }} />
+          <img className="fp-image" hidden={!!traced && !free} src={page.url} alt="" draggable={false} style={{ left: view.x, top: view.y, width: page.width * view.k, height: page.height * view.k, ...(deg ? { transform: `rotate(${deg}deg)`, transformOrigin: "0 0" } : {}) }} />
           {grid && prefs.showGrid && <div className="fp-grid" style={gridStyle(grid)} />}
           <svg className="fp-over" width={size.w} height={size.h} aria-hidden="true">
             {/* As the sheet shows it: this veil is the sheet's own. */}
-            {kept && !whole && <g dangerouslySetInnerHTML={{ __html: planOutside({ ...kept, clean: undefined }, cropFrame(crop, view.k)) }} />}
+            {kept && !whole && (!traced || free) && <g dangerouslySetInnerHTML={{ __html: planOutside({ ...kept, clean: undefined }, cropFrame(crop, view.k)) }} />}
             {(step !== "lines" || kept) && <path
               className={kept && !whole ? "fp-outside gone" : "fp-outside"}
               fillRule="evenodd"
@@ -579,7 +749,7 @@ export function Stage({
                 {boxed && <polygon className="fp-box" points={path([boxed[0], { x: boxed[1].x, y: boxed[0].y }, boxed[1], { x: boxed[0].x, y: boxed[1].y }])} />}
               </>
             )}
-            {step === "lines" && offers?.rooms.map((r, i) => <polygon key={`o${i}`} className={`fp-offer${offers.picked.includes(i) ? " on" : i === hoverRoom ? " over" : ""}`} points={path(r)} />)}
+            {(step === "lines" || step === "room") && offers?.rooms.map((r, i) => <polygon key={`o${i}`} className={`fp-offer${offers.picked.includes(i) ? " on" : i === hoverRoom ? " over" : ""}`} points={path(r)} />)}
             {step === "crop" && !shaping && (
               <>
                 <rect className="fp-frame" x={S(crop).x} y={S(crop).y} width={crop.width * view.k} height={crop.height * view.k} />
@@ -597,6 +767,10 @@ export function Stage({
                 })}
               </>
             )}
+            {traced && (free ? <polygon className="fp-line" points={path(traced.plan.room)} /> : <g transform={`scale(${sheetPx})`} dangerouslySetInnerHTML={{ __html: cleanRoom(traced.plan, onPaper(cropFrame(planPart(traced.plan), view.k))) }} />)}
+            {traced && guideLines}
+            {/* The dot where an end of the measured line would land, for the second end as for the first (Aditya, 2026-12-25). */}
+            {traced && ends.length < 2 && hover && <circle className="fp-corner" cx={S(hover).x} cy={S(hover).y} r={4} pointerEvents="none" />}
             {step === "scale" && ends.length > 0 && (
               <>
                 <polyline className="fp-line" points={path(ends.length === 1 && hover ? [ends[0]!, hover] : ends)} />
@@ -607,20 +781,36 @@ export function Stage({
             )}
             {step === "openings" && mmPerUnit && (
               <>
-                <OpeningMarks openings={openings} walls={walls} room={room} S={S} unitPx={view.k} mmPerUnit={mmPerUnit} unit={unscaled ? null : unit} onPick={(o, e) => !walls.on && !openings.first && follow(e, () => undefined, () => openings.pick(o.opening))} />
+                {marks && <g className="fp-trace">{shellOf(seenWalls!.walls)}</g>}
+                <OpeningMarks bare={!!marks} openings={openings} walls={seenWalls ? { ...walls, all: seenWalls.walls } : walls} room={shape} S={S} unitPx={view.k} mmPerUnit={mmPerUnit} unit={unscaled ? null : unit} onPick={(o, e) => !walls.on && !openings.first && follow(e, () => undefined, () => openings.pick(o.opening))} />
                 {openings.picked && !openings.first && (["from", "to"] as const).map((end) => <Knob key={end} at={S(openings.picked![end])} onPointerDown={pullEdge(end)} />)}
               </>
             )}
             {outlining && room.length > 0 && (
               <>
-                {outlined ? <polygon className="fp-room" points={path(room)} /> : <polyline className="fp-line" points={path(to ? [...room, to] : room)} />}
-                {guides.map((l, i) => {
-                  const [a, b] = l.axis === "x" ? [S({ x: l.at, y: l.from }), S({ x: l.at, y: l.to })] : [S({ x: l.from, y: l.at }), S({ x: l.to, y: l.at })];
-                  return <line key={`g${i}`} className="sk-guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
+                {outlined && marks && <g className="fp-trace">{shellOf(seenWalls!.walls)}</g>}
+                {outlined && marks && shape.map((_, i) => {
+                  const band = wallBand({ room: shape, ...seenWalls! }, i);
+                  const line = wallLine(shape, i);
+                  if (!band || !line || sideAt(i)) return null;
+                  const [a, b] = [S(band[3]), S(band[2])];
+                  const out = swing(line.out, deg);
+                  // Mostly beyond the wall: on its other side, the face is there to be pressed.
+                  const off = BACK_PX / 2 - 3;
+                  return (
+                    <g key={`b${i}`} className="fp-back" style={{ cursor: `${resizeCursor(out.x, out.y)}-resize` }} onPointerDown={pullBack(i)}>
+                      <title>Drag to set how thick this wall is</title>
+                      <line className="fp-wall-hit" x1={a.x + out.x * off} y1={a.y + out.y * off} x2={b.x + out.x * off} y2={b.y + out.y * off} strokeWidth={BACK_PX} />
+                      <line className="fp-back-line" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+                    </g>
+                  );
                 })}
+                {outlined && !byHand && <polygon className={`fp-room${marks ? " floor" : ""}`} points={path(room)} />}
+                {(byHand || !outlined) && <polyline className="fp-line" points={path(!to ? room : outlined ? [room[room.length - 1]!, to] : [...room, to])} />}
+                {guideLines}
                 {!looking &&
                   room.map((p, i) => {
-                    if (!outlined && i === room.length - 1) return null;
+                    if ((open ?? !outlined) && i === room.length - 1) return null;
                     const [a, b] = [S(p), S(room[(i + 1) % room.length]!)];
                     // A small dot halfway shows that a wall can be pressed, where there is room for one.
                     const dot = Math.hypot(b.x - a.x, b.y - a.y) > 5 * NEAR_PX;
@@ -633,20 +823,34 @@ export function Stage({
                       </g>
                     );
                   })}
-                {step === "room" && marks && <OpeningMarks bare openings={openings} walls={walls} room={room} S={S} unitPx={view.k} mmPerUnit={marks.mmPerUnit} unit={null} onPick={(o, e) => follow(e, () => undefined, () => marks.pick(o.opening))} />}
+                {step === "room" && marks && <OpeningMarks bare openings={openings} walls={{ ...walls, all: seenWalls!.walls }} room={shape} S={S} unitPx={view.k} mmPerUnit={marks.mmPerUnit} unit={null} onPick={(o, e) => follow(e, () => undefined, () => marks.pick(o.opening))} />}
                 {room.map((p, i) => (
-                  <Knob key={i} at={S(p)} on={i === corner} first={byHand && i === 0 && room.length >= 3} onPointerDown={dragCorner(i)} />
+                  <Knob key={i} at={S(p)} on={corners.includes(i) || i === nearEnd} first={byHand && i === 0 && room.length >= 3} title={openEnds && (i === 0 || i === room.length - 1) ? "Click to go on drawing from here" : undefined} onPointerDown={dragCorner(i)} />
                 ))}
                 {typedWall && typed && to && <TypedBox draft={typedWall} typed={typed} v={{ scale: view.k / mm, tx: S(to).x - to.x * view.k, ty: S(to).y - to.y * view.k }} />}
-                {mmPerUnit && <Lengths room={outlined || !to ? room : [...room, to]} open={!outlined} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}
+                {mmPerUnit && <Lengths room={byHand && to ? [...room, to] : room} open={open ?? !outlined} S={S} text={(units) => formatLength(units * mmPerUnit, unit, { suffix: false })} />}
               </>
             )}
           </svg>
           {!grid && placed && prefs.showGrid && <div className="fp-grid paper" style={{ backgroundSize: `${DOTS_MM * paperPx}px ${DOTS_MM * paperPx}px`, backgroundPosition: `${-INSIDE_MM * paperPx}px ${-INSIDE_MM * paperPx}px` }} />}
-          {step === "openings" && walls.picked !== null && mmPerUnit && back && (
+          {step === "openings" && !marks && walls.picked !== null && mmPerUnit && back && (
             <LengthBox key={walls.picked} a={S(back[3])} b={S(back[2])} size={size}>
               {children}
             </LengthBox>
+          )}
+          {marks?.told && (outlined || step === "openings") && !spot?.held && shape.map((_, i) => !sideAt(i) && (
+            <WallPill key={i} still={byHand} room={shape} wall={i} thick={wallThick({ walls: walls.all, mmPerUnit: marks.mmPerUnit }, i)} size={size} S={S} k={view.k} deg={deg} text={(t) => formatLength(t * marks.mmPerUnit, unit)} editing={walls.picked === i} onEdit={(on) => walls.pick(on ? i : null)}>
+              {children}
+            </WallPill>
+          ))}
+          {/* Beside the stage, as the toolbar is, so that it comes over that. */}
+          {spot && box.current?.parentElement && createPortal(
+            <Lens at={S(spot.at)} size={size} src={page.url} image={{ x: view.x, y: view.y, width: page.width * view.k, height: page.height * view.k, deg }}>
+              {marks ? shellOf(walls.all) : !byHand && <polygon className="fp-lens-line" points={path(room)} />}
+              {byHand && !spot.held && room.length > 0 && <polyline className="fp-lens-line" points={path([room[room.length - 1]!, spot.at])} />}
+              {(!lens || !lens.held || spot !== lens) && <path className="fp-lens-line" d={`M${S(spot.at).x - 3} ${S(spot.at).y}h6M${S(spot.at).x} ${S(spot.at).y - 3}v6`} />}
+            </Lens>,
+            box.current.parentElement,
           )}
           {step === "scale" && ends.length === 2 && (
             <LengthBox a={S(ends[0]!)} b={S(ends[1]!)} size={size}>
@@ -655,8 +859,8 @@ export function Stage({
           )}
         </>
       )}
-      {view && step === "lines" && offers?.rooms.map((r, i) => <RoomButton key={i} wide={sideways(r, middles[i]!) * view.k > ROOM_BTN_PX} at={S(middles[i]!)} on={offers.picked.includes(i)} onHover={(on) => setHoverRoom(on ? i : null)} onClick={() => (lines.letGo(), offers.pick(i))} />)}
-      {view && above && above.over.length > 0 && <Above over={above.over.map(S)} by={above.bar ? 6 * GAP : 2 * GAP} size={size} bar={above.bar}>{above.children}</Above>}
+      {view && (step === "lines" || step === "room") && offers?.rooms.map((r, i) => <RoomButton key={i} wide={sideways(r, middles[i]!) * view.k > ROOM_BTN_PX} at={S(middles[i]!)} on={offers.picked.includes(i)} onHover={(on) => setHoverRoom(on ? i : null)} onClick={() => (lines.letGo(), offers.pick(i))} />)}
+      {view && above && above.over.length > 0 && <Above over={above.over.map(S)} by={above.bar ? 6 * GAP : 2 * GAP} size={size} stage={above.bar ? box.current : null}>{above.children}</Above>}
       {desk && createPortal(tools, desk)}
       {looking && (
         <div className="fp-looking">
@@ -667,8 +871,9 @@ export function Stage({
   );
 }
 
-const Knob = ({ at, first, on, onPointerDown }: { at: Point; first?: boolean; /** Picked. */ on?: boolean; onPointerDown: (e: ReactPointerEvent) => void }) => (
+const Knob = ({ at, first, on, title, onPointerDown }: { at: Point; first?: boolean; /** Picked. */ on?: boolean; title?: string; onPointerDown: (e: ReactPointerEvent) => void }) => (
   <g className={`fp-corner${first || on ? " first" : ""}`} onPointerDown={onPointerDown}>
+    {title && <title>{title}</title>}
     <circle className="fp-hit" cx={at.x} cy={at.y} r={NEAR_PX} />
     <circle className="fp-knob" cx={at.x} cy={at.y} r={first || on ? 7 : 5} />
   </g>
@@ -707,18 +912,57 @@ function RoomButton({ wide, at, on, onHover, onClick }: { wide: boolean; at: Poi
   );
 }
 
-/** Right above what it is about, or just inside its top when that is at the edge of the sheet. */
-function Above({ over, by, size, bar, children }: { bar?: boolean; over: Point[]; /** How far above it: clear of what is written there. */ by: number; size: { w: number; h: number }; children: ReactNode }) {
+/**
+ * Right above what it is about, or just inside its top when that is at the edge
+ * of the sheet. A toolbar may go out over the sheet's edge, as far as the screen
+ * has room: the walls under it have to be reached for their doors and windows.
+ */
+function Above({ over, by, size, stage, children }: { /** A toolbar's own, as the stage cuts off what is beyond it. */ stage?: Element | null; over: Point[]; /** How far above it: clear of what is written there. */ by: number; size: { w: number; h: number }; children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  /** Room over the stage, up to the top of the desk. */
+  const [out, setOut] = useState(0);
   useLayoutEffect(() => {
     const [w, h] = [el.current!.offsetWidth, el.current!.offsetHeight];
     if (w !== box.w || h !== box.h) setBox({ w, h });
   });
+  useLayoutEffect(() => {
+    const desk = stage?.closest(".fp-desk");
+    setOut(stage && desk ? Math.max(0, stage.getBoundingClientRect().top - desk.getBoundingClientRect().top) : 0);
+  }, [stage, size.w, size.h]);
   const [xs, ys] = [over.map((p) => p.x), over.map((p) => p.y)];
-  const keep = (v: number, most: number) => Math.min(Math.max(v, GAP), Math.max(GAP, most - GAP));
+  const keep = (v: number, most: number, least = GAP) => Math.min(Math.max(v, least), Math.max(least, most - GAP));
+  const top = Math.min(...ys) - box.h - by;
+  const it = (
+    <div ref={el} className={`fp-above${stage ? " bar" : ""}`} style={{ left: keep((Math.min(...xs) + Math.max(...xs) - box.w) / 2, size.w - box.w), top: keep(top, size.h - box.h, top >= GAP - out ? GAP - out : GAP) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {children}
+    </div>
+  );
+  return stage?.parentElement ? createPortal(it, stage.parentElement) : it;
+}
+
+/** How thick a wall is, in a small pill beyond its back (Aditya, 2026-12-25). Pressed, it opens into the box to type it in (`children`). */
+function WallPill({ still: idle, room, wall, thick, size, S, k, deg, text, editing, onEdit, children }: { /** Not to be pressed: the outline is being drawn. */ still?: boolean; room: Point[]; wall: number; thick: number; size: { w: number; h: number }; S: (p: Point) => Point; k: number; deg: number; text: (units: number) => string; editing: boolean; onEdit: (on: boolean) => void; children: ReactNode }) {
+  const line = wallLine(room, wall);
+  if (!line || line.long * k < PILL_WALL_PX) return null;
+  const label = text(thick);
+  const out = swing(line.out, deg);
+  // Clear of the wall whichever way it runs, and of its length, which is written along it.
+  const off = Math.max(thick * k, 2 * GAP + 4) + GAP / 2 + (Math.abs(out.x) * (label.length * 7 + 2 * GAP) + Math.abs(out.y) * 18) / 2;
+  const at = S(onWall(line, line.long / 2, off / k));
+  // Whole in view: a box that reached past the edge would scroll the drawing when it is typed in.
+  const [w, h] = editing ? [PILL_BOX.w, PILL_BOX.h] : [label.length * 7 + 2 * GAP, 18];
+  const within = (v: number, long: number, room: number) => Math.min(room - long / 2 - 2, Math.max(long / 2 + 2, v));
+  const style = { left: within(at.x, w, size.w), top: within(at.y, h, size.h) };
+  const still = { onPointerDown: (e: ReactPointerEvent) => e.stopPropagation(), onDoubleClick: (e: { stopPropagation: () => void }) => e.stopPropagation() };
+  if (!editing)
+    return (
+      <button type="button" className={`fp-pill${idle ? " idle" : ""}`} style={style} title="How thick this wall is. Click to type it" {...still} onClick={() => onEdit(true)}>
+        {label}
+      </button>
+    );
   return (
-    <div ref={el} className={`fp-above${bar ? " bar" : ""}`} style={{ left: keep((Math.min(...xs) + Math.max(...xs) - box.w) / 2, size.w - box.w), top: keep(Math.min(...ys) - box.h - by, size.h - box.h) }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+    <div className="fp-pill-box" style={style} {...still} onBlur={() => onEdit(false)} onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && onEdit(false)}>
       {children}
     </div>
   );

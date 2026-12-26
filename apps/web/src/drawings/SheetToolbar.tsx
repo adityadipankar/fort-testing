@@ -1,8 +1,9 @@
 import { useSketchView } from "../survey/viewPrefs";
 import { Icon } from "../ui/Icon";
 import { ToolButton, Toolbar, ToolSep } from "../ui/Toolbar";
-import type { SheetTool, useSheetTools } from "./useSheetTools";
+import { type SheetTool, type useSheetTools } from "./useSheetTools";
 
+// The tools that trace a picture are in the toolbar above it, once Trace is pressed (Aditya, 2026-12-25).
 const TOOLS: { id: SheetTool; icon: "select" | "ruler" | "text"; label: string; title: string }[] = [
   { id: "select", icon: "select", label: "Select", title: "Select (V)" },
   { id: "dim", icon: "ruler", label: "Dimension", title: "Dimension (D): click two points, then where the line goes" },
@@ -20,12 +21,12 @@ export function DotGridSwitch() {
 }
 
 /** The tools for the sheets, at the bottom of them. */
-export function SheetToolbar({ tools, measurable, notable, undo, redo }: { tools: ReturnType<typeof useSheetTools>; /** Whether any sheet can take a dimension. */ measurable: boolean; /** Whether the server keeps notes. */ notable: boolean; undo?: () => void; redo?: () => void }) {
+export function SheetToolbar({ tools, measurable, notable, hint = tools.hint, undo, redo }: { tools: ReturnType<typeof useSheetTools>; /** Whether any sheet can take a dimension. */ measurable: boolean; /** Whether the server keeps notes. */ notable: boolean; /** What to do next with the tool in hand. */ hint?: string; undo?: () => void; redo?: () => void }) {
   return (
     <>
-      {tools.hint && (
+      {hint && (
         <div className="chip floating sketch-hint dp-tool-hint" role="status">
-          {tools.hint}
+          {hint}
         </div>
       )}
       <Toolbar label="Sheet tools">

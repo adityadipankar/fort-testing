@@ -11,6 +11,7 @@ import {
   packagePart,
   partLabel,
   planOfPart,
+  planWallOpenings,
   SHEET_SIZES,
   sheetNumber,
   SIGNAL_SYSTEMS,
@@ -30,7 +31,7 @@ import {
   type SheetNote,
   type SignalSystem,
 } from "@signal/core";
-import { fontWeight, palette, print } from "@signal/tokens";
+import { fontFamily, fontWeight, letterSpacing, palette, print, textStyle } from "@signal/tokens";
 import { elevationSheets } from "./elevation";
 import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument, sheetsHead, type DrawingSheetInput, type SheetLegend } from "./export";
 import { floorPlanSvg, isClean, planSheet } from "./floorPlan";
@@ -111,8 +112,16 @@ type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend
 const FLOW_MIN_MM = 0.17;
 
 /** The walls a package draws for one of its flowmaps, a sheet each, and the wall devices nobody has put on one. */
-export const packageElevations = (design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes">) => wallElevations(design, content.sizes ? designLookup(design) : none, content.deviceTypes, { sizes: !!content.sizes });
-export const packageWalls = (design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes">) => packageElevations(design, content).walls;
+export function packageElevations(design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes"> & Partial<Pick<PackageContent, "doc">>, optionId?: string) {
+  const all = wallElevations(design, content.sizes ? designLookup(design) : none, content.deviceTypes, { sizes: !!content.sizes });
+  // The doors and windows of the room's floor plan, on its walls (Aditya, 2026-12-25).
+  const floor = optionId && content.doc ? content.doc.parts.find((p) => p.kind === "floor" && p.optionId === optionId) : undefined;
+  const plan = floor && content.doc ? planOfPart(content.doc, floor) : undefined;
+  if (!plan) return all;
+  const openings = planWallOpenings(plan, design);
+  return { ...all, walls: all.walls.map((w) => (openings[w.side]?.length ? { ...w, openings: openings[w.side] } : w)) };
+}
+export const packageWalls = (design: RoomDesign, content: Parameters<typeof packageElevations>[1], optionId?: string) => packageElevations(design, content, optionId).walls;
 
 /** The sheets of one part, without their numbers. `ctx` is what takes space on every sheet. */
 function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent, ctx: Pick<DrawingSheetInput, "paper" | "revisions">): Drawn[] {
@@ -130,7 +139,7 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
       return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind === "ceiling" ? "ceiling" : "floor"), kind: partLabel(part), name: "", scale: frame.scaleLabel, legend, full: content.fills, file: isClean(plan) ? undefined : plan.key }];
     }
     case "elevations":
-      return elevationSheets({ ...ctx, walls: packageWalls(design, content), unit, name: f.name, dims: part.dims });
+      return elevationSheets({ ...ctx, walls: packageWalls(design, content, part.optionId), unit, name: f.name, dims: part.dims });
     case "flowmap": {
       if (!design.objects.length) return [];
       // Installers pull from this sheet, so no cable hides in a bundle: each has its own line and number.
@@ -390,9 +399,16 @@ const issuesTable = (issues: PackageIssueRow[], locale: string) =>
 /** The newest issues the cover has room for. */
 const COVER_ISSUES = 8;
 
-/** An empty floor plan sheet stays an empty sheet, with one quiet line on it (Aditya, 2026-12-24): the whole of it takes the file. Only ever on screen, so on any paper the line is as big as it is on A3. */
-const planDrop = (what: string, widthMm: number) =>
-  `<div class="plan-drop"><p style="zoom:${+(widthMm / SHEET_SIZES.A3.widthMm).toFixed(3)}">Drag and drop ${esc(what)} here, or <button type="button" title="A PDF, a DWG or DXF drawing, or a picture" aria-label="Upload ${esc(what)}">upload it</button></p></div>`;
+/**
+ * An empty floor plan sheet stays an empty sheet, with one quiet line on it
+ * (Aditya, 2026-12-24): the whole of it takes the file. Only ever on screen. It
+ * is the app speaking, not the document, so it is set like the rest of the
+ * app, over a faint neutral fill (Aditya, 2026-12-25): the app brings the
+ * typeface along, and `--ui-zoom` keeps the line at its size on the screen
+ * however small the page is shown.
+ */
+const planDrop = (what: string) =>
+  `<div class="plan-drop"><p>Drag and drop ${esc(what)} here, or <button type="button" title="A PDF, a DWG or DXF drawing, or a picture" aria-label="Upload ${esc(what)}">upload it</button></p></div>`;
 
 /** The notes on one of a part's `sheets`. One from a sheet that is no longer there is on the last. */
 const notesOn = (notes: readonly SheetNote[] | undefined, page: number, sheets: number) => (notes ?? []).filter((n) => Math.min(n.page, sheets - 1) === page);
@@ -404,9 +420,19 @@ const noteSize = (widthMm: number) => `.note { font-size: ${+((print.type.subtit
 
 const css = `
 .note { position: absolute; z-index: 2; padding: ${print.space[3]}mm ${print.space[5]}mm; background: ${P.white}; border: ${print.rule}pt solid ${P.ink}; color: ${P.ink}; line-height: ${print.line.normal}; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
-.plan-drop { height: 100%; display: flex; align-items: center; justify-content: center; padding: ${print.space[13]}mm; text-align: center; }
-.plan-drop p { margin: 0; color: ${P.grey}; font-size: ${print.type.subtitle}pt; line-height: ${print.line.normal}; overflow-wrap: anywhere; }
+.plan-drop { height: 100%; display: flex; align-items: center; justify-content: center; padding: ${print.space[13]}mm; text-align: center; background: ${palette.neutral[75]}; }
+.plan-drop p { margin: 0; color: ${palette.neutral[500]}; font-family: ${fontFamily.sans}; font-size: ${textStyle["body-sm"].size}px; line-height: ${textStyle["body-sm"].lineHeight}px; font-weight: ${fontWeight.regular}; letter-spacing: ${letterSpacing.ui}; zoom: var(--ui-zoom, 1); overflow-wrap: anywhere; }
 @media print { .plan-drop { visibility: hidden; } }
+/* Doors and windows draw in the plan's own ink; one being edited (.on, or .ghost while it moves or is added) is amber, violet, or blue for a gap (Aditya, 2026-12-25). */
+.fp-found { color: ${P.ink}; }
+.fp-found path { stroke: currentColor; fill: none; }
+.fp-found .fp-found-band { fill: currentColor; fill-opacity: 0; stroke: none; }
+.fp-found .fp-found-in { fill: currentColor; fill-opacity: 0; }
+.fp-found .fp-found-one.on, .fp-found .fp-found-one.ghost { color: ${palette.azure[600]}; }
+.fp-found .fp-found-one.on[data-kind=door], .fp-found .fp-found-one.ghost[data-kind=door] { color: ${palette.warning[600]}; }
+.fp-found .fp-found-one.on[data-kind=window], .fp-found .fp-found-one.ghost[data-kind=window] { color: ${palette.violet[700]}; }
+.fp-found .fp-found-one.on .fp-found-band, .fp-found .fp-found-one.ghost .fp-found-band { fill-opacity: 0.3; }
+.fp-found .fp-found-one.on .fp-found-in, .fp-found .fp-found-one.ghost .fp-found-in { fill-opacity: 0.18; }
 .plan-drop button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
 .sched { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${print.type.body}pt; line-height: ${print.line.normal}; }
 .sched th, .sched td { padding: ${PAD_MM}mm; border-bottom: ${print.rule}pt solid ${P.line}; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
@@ -460,11 +486,11 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     if (part.kind === "floor" && !part.plan) {
       if (!input.waiting) continue;
       const room = f.roomCode ? `${f.roomName} (${f.roomCode})` : f.roomName;
-      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(`the ${f.roomName} floor plan`, size.widthMm), text: true, kind: "Floor plan", name: "", room, over: notesHtml(notesOn(part.notes, 0, 1)) }, part.id), drawing: "", waiting: true });
+      sheets.push({ blockId: part.id, kind: "floor", number: "", title: "Floor plan", room, label: `Floor plan · ${f.roomName}`, html: sheetPage({ ...base, svg: planDrop(`the ${f.roomName} floor plan`), text: true, full: true, kind: "Floor plan", name: "", room, over: notesHtml(notesOn(part.notes, 0, 1)) }, part.id), drawing: "", waiting: true });
       continue;
     }
     // An added page is a sheet of its own from the start, with room to draw on when it is printed.
-    const drawn = part.kind === "page" && !part.plan ? [{ svg: input.waiting ? planDrop("a drawing", size.widthMm) : "", text: true, kind: partLabel(part), name: "" }] : drawPart(part, f, content, { paper: doc.paper });
+    const drawn = part.kind === "page" && !part.plan ? [{ svg: input.waiting ? planDrop("a drawing") : "", text: true, full: true, kind: partLabel(part), name: "" }] : drawPart(part, f, content, { paper: doc.paper });
     if (!drawn.length) empty.push(part);
     drawn.forEach((d, i) => {
       const { hundred } = packagePart(part.kind);

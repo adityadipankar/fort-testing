@@ -1,9 +1,10 @@
-import { roomsAmong, wallThickness, type FloorPlan, type PlanPicture, type Point } from "@signal/core";
+import { areaOf, doorsAmong, isJagged, linesBehindWalls, roomClutter, roomsAmong, wallThickness, windowsInWalls, type FloorPlan, type PlanOpening, type PlanPicture, type Point } from "@signal/core";
 import { api } from "../api";
 import type { CadAnswer } from "./cad.worker";
 import { cropAround } from "./crop";
 import { pageSvg } from "./planSvg";
 import { turnedSize } from "./planTurn";
+import { outerCorners } from "@signal/report";
 
 /*
  * A floor plan file (Aditya, 2026-12-24): a PDF, whose pages keep their own
@@ -64,6 +65,7 @@ const SCAN_SHAPES = 150;
 export const MAX_SVG_BYTES = 12 * 1024 * 1024;
 
 export const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+export const isPicture = (file: File) => PICTURES.includes(file.type);
 export async function openPlanFile(file: File): Promise<PlanFile> {
   if (isPdf(file)) return openPdf(file);
   if (/\.(dwg|dxf)$/i.test(file.name)) return openCad(file);
@@ -351,24 +353,97 @@ export async function wallsPicture(page: PlanPage, crop: Crop, mmPerUnit: number
   return picture && { picture, k };
 }
 
-/** The room around a point, as corners in the page's units. Null when no walls close around it. */
-export async function findRoom(page: PlanPage, crop: Crop, mmPerUnit: number, at: Point): Promise<Point[] | null> {
+/** How long what was kept of a page without a scale may be, in millimeters. A page is cropped to its room, so a room's size is tried first. */
+const LIKELY_MM = [5000, 8000, 12000];
+/** An outline with more corners than this follows something other than walls. */
+const MOST_CORNERS = 16;
+
+/**
+ * The room around a point, as corners in the page's units. Null when no walls
+ * close around it. Walls are told by their thickness and length, so a page
+ * without a scale (`mmPerUnit` null) is looked through at a few likely sizes.
+ */
+export async function findRoom(page: PlanPage, crop: Crop, mmPerUnit: number | null, at: Point): Promise<Point[] | null> {
+  if (mmPerUnit) return roomAt(page, crop, mmPerUnit, at);
+  let best: Point[] | null = null;
+  for (const long of LIKELY_MM) {
+    const found = await roomAt(page, crop, long / Math.max(crop.width, crop.height), at);
+    if (found && found.length <= MOST_CORNERS) return found;
+    if (found && (!best || found.length < best.length)) best = found;
+  }
+  return best;
+}
+
+async function roomAt(page: PlanPage, crop: Crop, mmPerUnit: number, at: Point): Promise<Point[] | null> {
   const seen = await wallsPicture(page, crop, mmPerUnit);
   if (!seen) return null;
   const { picture, k } = seen;
+  const found = await inWorker<Point[] | null>({ picture, mmPerPx: mmPerUnit / k, at: { x: (at.x - crop.x) * k, y: (at.y - crop.y) * k } }, null);
+  return found && found.map((p) => ({ x: crop.x + p.x / k, y: crop.y + p.y / k }));
+}
+
+/**
+ * Every room Rigg can draw on what was kept of the page, largest first, as
+ * corners in the page's units (Aditya, 2026-12-25: Auto draw shows all the
+ * rooms, to pick from). Without a scale, the size that shows the most rooms.
+ */
+export async function findAllRooms(page: PlanPage, crop: Crop, mmPerUnit: number | null, every = false): Promise<Point[][]> {
+  const tries = mmPerUnit ? [mmPerUnit] : LIKELY_MM.map((long) => long / Math.max(crop.width, crop.height));
+  const found = await Promise.all(
+    tries.map(async (mm) => {
+      const seen = await wallsPicture(page, crop, mm);
+      if (!seen) return [];
+      const { picture, k } = seen;
+      const rooms = await inWorker<Point[][]>({ picture, mmPerPx: mm / k }, []);
+      return rooms.map((room) => room.map((p) => ({ x: crop.x + p.x / k, y: crop.y + p.y / k })));
+    }),
+  );
+  // What every size shows, to catch on; else the size that shows the most rooms, with the plainest outlines when two sizes show as many.
+  if (every) return found.flat();
+  const corners = (rooms: Point[][]) => rooms.reduce((sum, r) => sum + r.length, 0);
+  return found.reduce((best, rooms) => (rooms.length > best.length || (rooms.length === best.length && corners(rooms) < corners(best)) ? rooms : best), []);
+}
+
+/** The walls are found beside the page. `none` when that takes too long or fails. */
+async function inWorker<T>(ask: { picture: PlanPicture; mmPerPx: number; at?: Point }, none: T): Promise<T> {
   const worker = new Worker(new URL("./planOutline.worker.ts", import.meta.url), { type: "module" });
   try {
-    const found = await new Promise<Point[] | null>((resolve) => {
-      const timer = setTimeout(() => resolve(null), WALLS_MS);
-      const done = (room: Point[] | null) => (clearTimeout(timer), resolve(room));
-      worker.onmessage = (e: MessageEvent<Point[] | null>) => done(e.data);
-      worker.onerror = () => done(null);
-      worker.postMessage({ picture, mmPerPx: mmPerUnit / k, at: { x: (at.x - crop.x) * k, y: (at.y - crop.y) * k } }, [picture.light.buffer as ArrayBuffer]);
+    return await new Promise<T>((resolve) => {
+      const timer = setTimeout(() => resolve(none), WALLS_MS);
+      const done = (found: T) => (clearTimeout(timer), resolve(found));
+      worker.onmessage = (e: MessageEvent<T>) => done(e.data);
+      worker.onerror = () => done(none);
+      worker.postMessage(ask, [ask.picture.light.buffer as ArrayBuffer]);
     });
-    return found && found.map((p) => ({ x: crop.x + p.x / k, y: crop.y + p.y / k }));
   } finally {
     worker.terminate();
   }
+}
+
+/** What finding a room's corners by itself is up against: nothing much, a lot drawn on its floor, more rooms than one, or walls it can't make out. An outline that comes out jagged followed something else than walls. */
+export type RoomLook = "clear" | "busy" | "several" | "unclear";
+/** More of the floor than this drawn on, and what stands there gets taken for walls. A meeting table with its chairs, or a room's name with its lights and switches, takes a quarter; a tiled floor all of it. */
+const BUSY = 0.4;
+
+/** A room this small in what was kept of the page has others around it. */
+const ONE_OF_SEVERAL = 0.2;
+
+export interface RoomSeen {
+  look: RoomLook;
+  /** Its corners. Null where they can't be told, or where it takes a click to tell which room. */
+  room: Point[] | null;
+}
+
+/** Tries it, in the middle of what was kept of the page and off to one side in case something stands there, and tells how that went. */
+export async function lookAtRoom(page: PlanPage, crop: Crop, mmPerUnit: number | null): Promise<RoomSeen> {
+  const at = (x: number, y: number) => ({ x: crop.x + crop.width * x, y: crop.y + crop.height * y });
+  const [middle, beside] = await Promise.all([findRoom(page, crop, mmPerUnit, at(0.5, 0.5)), findRoom(page, crop, mmPerUnit, at(0.35, 0.4))]);
+  const room = [middle, beside].find((r) => r && r.length <= MOST_CORNERS && !isJagged(r));
+  if (!room) return { look: "unclear", room: null };
+  if (areaOf(room) < ONE_OF_SEVERAL * crop.width * crop.height) return { look: "several", room: null };
+  const seen = await wallsPicture(page, crop, mmPerUnit ?? LIKELY_MM[0]! / Math.max(crop.width, crop.height));
+  if (!seen) return { look: "unclear", room };
+  return { look: roomClutter(seen.picture, room.map((p) => ({ x: (p.x - crop.x) * seen.k, y: (p.y - crop.y) * seen.k }))) > BUSY ? "busy" : "clear", room };
 }
 
 /** The longest side of the picture a whole page is looked through in. */
@@ -383,14 +458,127 @@ export async function findRooms(page: PlanPage, mmPerUnit: number, shapes: Point
   return picture ? roomsAmong(picture, mmPerUnit / k, shapes.map(to(k))).map(to(1 / k)) : [];
 }
 
-/** How thick the drawing shows each of the room's walls, in the page's units. Null for one it doesn't tell. */
-export async function measureWalls(page: PlanPage, mmPerUnit: number, room: Point[]): Promise<(number | null)[]> {
+/** Of a room's longest side, how thick its walls are taken for where a picture without a scale doesn't tell: 150 mm for a room of 6 m. */
+const USUAL_WALL = 0.025;
+
+/**
+ * How thick the drawing shows each of the room's walls, in the page's units.
+ * Null for one it doesn't tell. A picture without a scale (`mmPerUnit` null)
+ * has them measured for a room of a few likely sizes, the one that tells most
+ * walls counting, and the rest are taken to be like those.
+ */
+export async function measureWalls(page: PlanPage, mmPerUnit: number | null, room: Point[]): Promise<(number | null)[]> {
+  if (mmPerUnit) return wallsAt(page, mmPerUnit, room);
+  const across = (of: "x" | "y") => Math.max(...room.map((p) => p[of])) - Math.min(...room.map((p) => p[of]));
+  const long = Math.max(across("x"), across("y"));
+  let best: (number | null)[] = [];
+  const told = (all: (number | null)[]) => all.filter((t): t is number => t !== null).sort((x, y) => x - y);
+  for (const size of LIKELY_MM) {
+    const found = await wallsAt(page, size / long, room);
+    if (told(found).length > told(best).length) best = found;
+    if (told(best).length === room.length) return best;
+  }
+  const some = told(best);
+  const usual = some[Math.floor(some.length / 2)] ?? long * USUAL_WALL;
+  return room.map((_, i) => best[i] ?? usual);
+}
+
+/** The same for a single wall, which has no room to be on the outside of: it is on the side where the drawing shows it, `across` when that is the other one. */
+export async function measureLone(page: PlanPage, mmPerUnit: number | null, wall: Point[]): Promise<{ thick: number | null; across: boolean }> {
+  const long = Math.hypot(wall[1]!.x - wall[0]!.x, wall[1]!.y - wall[0]!.y);
+  for (const mm of mmPerUnit ? [mmPerUnit] : LIKELY_MM.map((size) => size / long)) {
+    // There and back, each with its own side.
+    const [here, there] = await wallsAt(page, mm, wall);
+    if (here || there) return { thick: here ?? there!, across: !here };
+  }
+  return { thick: mmPerUnit ? null : long * USUAL_WALL, across: false };
+}
+
+/** A straight line the picture has: a wall's face, from one corner to the next. */
+export interface PictureLine {
+  a: Point;
+  b: Point;
+}
+/** What a corner placed on the sheet catches on (Aditya, 2026-12-25): the corners and faces of the walls the picture shows, in the page's units. */
+export interface PictureLines {
+  corners: Point[];
+  lines: PictureLine[];
+}
+
+/** The walls of every room Rigg can make out in what was kept of the page, both faces, as corners and lines to catch on. Empty when it can't make out any. */
+export async function pictureLines(page: PlanPage, crop: Crop, mmPerUnit: number | null): Promise<PictureLines> {
+  const rooms = await findAllRooms(page, crop, mmPerUnit, true);
+  const faces = await Promise.all(
+    rooms.map(async (room) => {
+      const walls = await measureWalls(page, mmPerUnit, room).catch(() => room.map(() => null));
+      return [room, outerCorners({ room, walls, mmPerUnit: mmPerUnit ?? LIKELY_MM[1]! / Math.max(crop.width, crop.height) })];
+    }),
+  );
+  const corners: Point[] = [];
+  const lines: PictureLine[] = [];
+  for (const shape of faces.flat()) {
+    shape.forEach((p, i) => {
+      corners.push({ x: p.x, y: p.y });
+      const q = shape[(i + 1) % shape.length]!;
+      if (Math.hypot(q.x - p.x, q.y - p.y) > 1e-6) lines.push({ a: { x: p.x, y: p.y }, b: { x: q.x, y: q.y } });
+    });
+  }
+  return { corners, lines };
+}
+
+/** How far behind a wall's face its back may be, and how near each other two lines are one, of the room's longest side. */
+const [BEHIND, ONE_LINE] = [0.15, 0.003];
+
+/** Where the drawing has a line or an end behind each of the room's walls, in the page's units from its face: what the back of a wall catches on when it is pulled. */
+export async function linesBehind(page: PlanPage, room: Point[]): Promise<number[][]> {
+  const [xs, ys] = [room.map((p) => p.x), room.map((p) => p.y)];
+  const long = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  // Only so fine as a room of this size needs: its scale may not be known.
+  const mm = LIKELY_MM[1]! / long;
+  const part = cropAround(room, mm, page);
+  const seen = await wallsPicture(page, part, mm, 2);
+  if (!seen) return room.map(() => []);
+  const { picture, k } = seen;
+  return linesBehindWalls(picture, room.map((p) => ({ x: (p.x - part.x) * k, y: (p.y - part.y) * k })), long * BEHIND * k, Math.max(1.5, long * ONE_LINE * k)).map((all) => all.map((t) => t / k));
+}
+
+async function wallsAt(page: PlanPage, mmPerUnit: number, room: Point[]): Promise<(number | null)[]> {
   // The walls are outside the outline, and a crop can run right along it.
   const part = cropAround(room, mmPerUnit, page);
   const seen = await wallsPicture(page, part, mmPerUnit, 2);
   if (!seen) return room.map(() => null);
   const { picture, k } = seen;
   return wallThickness(picture, mmPerUnit / k, room.map((p) => ({ x: (p.x - part.x) * k, y: (p.y - part.y) * k }))).map((t) => t && t / k);
+}
+
+/** The windows and gaps the drawing shows in the room's walls, in the page's units, after the doors found from their swings. */
+export async function findOpenings(page: PlanPage, mmPerUnit: number, room: Point[], walls: readonly (number | null | undefined)[], doors: readonly PlanOpening[], only?: readonly number[]): Promise<PlanOpening[]> {
+  const part = cropAround(room, mmPerUnit, page);
+  const seen = await wallsPicture(page, part, mmPerUnit, 2);
+  if (!seen) return [...doors];
+  const { picture, k } = seen;
+  const to = (p: Point): Point => ({ x: (p.x - part.x) * k, y: (p.y - part.y) * k });
+  const from = (p: Point): Point => ({ x: part.x + p.x / k, y: part.y + p.y / k });
+  const found = windowsInWalls(picture, mmPerUnit / k, room.map(to), walls.map((w) => (w == null ? w : w * k)), doors.map((d) => ({ ...d, a: to(d.a), b: to(d.b) })), only);
+  return [...doors, ...doorsAmong(picture, mmPerUnit / k, room.map(to), found).map((o) => ({ ...o, a: from(o.a), b: from(o.b) }))];
+}
+
+/** Without a scale, a room's walls are taken to be this thick, and the room to be no smaller or larger than this, to know how wide a door is. */
+const [WALL_MM, ROOM_MM] = [150, [3000, 15_000]] as const;
+
+/**
+ * Everything the drawing shows of a room that was found (Aditya, 2026-12-25):
+ * how thick its walls are, and the doors, windows and gaps in them. `doorsAt`
+ * has the ones told by their lines, for a scale.
+ */
+export async function readRoom(page: PlanPage, mmPerUnit: number | null, room: Point[], doorsAt: (mmPerUnit: number) => PlanOpening[]): Promise<{ walls: (number | null)[]; openings: PlanOpening[] }> {
+  const walls = await measureWalls(page, mmPerUnit, room);
+  const across = (of: "x" | "y") => Math.max(...room.map((p) => p[of])) - Math.min(...room.map((p) => p[of]));
+  const long = Math.max(across("x"), across("y"));
+  const told = walls.filter((t): t is number => t !== null).sort((a, b) => a - b);
+  const usual = told[Math.floor(told.length / 2)] ?? long * USUAL_WALL;
+  const mm = mmPerUnit ?? Math.min(ROOM_MM[1] / long, Math.max(ROOM_MM[0] / long, WALL_MM / usual));
+  return { walls, openings: await findOpenings(page, mm, room, walls, doorsAt(mm)).catch(() => []) };
 }
 
 /** Store a floor plan for a package; its key goes in the package's document. */

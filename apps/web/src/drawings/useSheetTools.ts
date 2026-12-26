@@ -16,7 +16,9 @@ import type { useWallPlacing } from "./useWallPlacing";
  * them and pressing Delete, so there is no eraser.
  */
 
-export type SheetTool = "select" | "dim" | "note";
+export type SheetTool = "select" | "dim" | "note" | "room" | "door" | "window" | "gap" | "auto";
+/** The tools that draw a room on a sheet, or on its walls: their presses are theirs (useSheetRooms, useSheetOpenings). */
+export const DRAW_TOOLS: ReadonlySet<SheetTool> = new Set<SheetTool>(["room", "door", "window", "gap", "auto"]);
 /** A press that moves less than this is a click. */
 const HOLD_PX = 4;
 const AZURE = palette.azure[600];
@@ -29,8 +31,10 @@ export const TOOLS_CSS =
   `.dots .fig:not(.text)::after{inset:0;}.dots .frame:has(>.fig.full):not(:has(>.legend))::before{inset:0 0 19mm;}.dots .frame:has(>.fig.full):not(:has(>.legend))>.fig::after{display:none;}` +
   `.dots .fig:not(.text)::after,.dots .frame:has(>.fig.full):not(:has(>.legend))::before{content:"";position:absolute;z-index:1;pointer-events:none;mix-blend-mode:multiply;background:radial-gradient(${colors("light")["site-dot"]} 0.6mm,transparent 0.7mm) 0 0/${DOTS_MM}mm ${DOTS_MM}mm;}` +
   `.selecting .sh-dim{cursor:move;}.selecting .sh-dim:hover :is(.sh-line),.sh-dim.on .sh-line,.sh-ghost .sh-line{stroke:${AZURE};}.sh-dim.on text,.sh-ghost text{fill:${AZURE};}` +
+  // Every dimension has a box: hovering anywhere inside it shows the box, and a click inside picks it, as in Figma (Aditya, 2026-12-25).
+  `.sh-hit{stroke-width:12px;vector-effect:non-scaling-stroke;}.sh-box{fill:transparent;stroke:none;}.selecting .sh-dim:hover .sh-box{stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}` +
   `.sh-dim.lifted{visibility:hidden;}.sh-ghost{pointer-events:none;}.sh-ghost :is(.sh-spot,.sh-along){fill:none;stroke:${AZURE};}.sh-ghost .sh-spot.exact{fill:${AZURE};}` +
-  `.dimming .fig>svg,.dimming .fig>svg *{cursor:crosshair !important;}`;
+  `.dimming .fig>svg,.dimming .fig>svg *,.drawing .fig>svg,.drawing .fig>svg *{cursor:crosshair !important;}`;
 
 /** A sheet dimensions can be put on. */
 interface Sheet {
@@ -68,8 +72,11 @@ export function useSheetTools({
   hanging,
   onDims,
   onPickSheet,
+  drawing = false,
 }: {
   content: PackageContent | null;
+  /** Whether a picture is being traced (Aditya, 2026-12-25): then its drawing tools, Wall first, can be taken up. */
+  drawing?: boolean;
   /** Off while something else has the sheets: a crop, a floor plan being added, an issue. */
   on: boolean;
   placing: ReturnType<typeof usePlanPlacing>;
@@ -81,6 +88,9 @@ export function useSheetTools({
   const tool = on ? picked : "select";
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dim, setDim] = useState<PickedDim | null>(null);
+  /** Where a dimension's point is about to land on a plan, for the zoomed-in view (Aditya, 2026-12-25). */
+  const [peek, setPeekState] = useState<{ part: string; at: Pt; lines: Pt[][] } | null>(null);
+  const setPeek = (next: typeof peek) => setPeekState((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
   const drag = useRef<Drag | null>(null);
   const press = useRef<{ x: number; y: number; first: boolean } | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
@@ -99,7 +109,7 @@ export function useSheetTools({
     if (part.kind === "floor" || part.kind === "page" || part.kind === "ceiling") {
       const s = placing.sheetOf(id);
       if (!s) return null;
-      [dims, wide] = [planDims(s.plan, s.frame, s.devices?.placed ?? [], s.layer), s.space.width];
+      [dims, wide] = [planDims(s.plan, s.frame, s.devices?.placed ?? [], s.layer, s.space.width), s.space.width];
     } else if (part.kind === "elevations") {
       const wall = hanging.partOf(id)?.walls[page];
       if (!wall) return null;
@@ -120,7 +130,10 @@ export function useSheetTools({
     return sheetAt(id, [...el.ownerDocument.querySelectorAll<HTMLElement>(".page")].filter((p) => p.dataset.block === id).indexOf(el));
   };
 
-  const clearGhost = () => frame.current?.contentDocument?.querySelectorAll(".sh-ghost").forEach((g) => g.remove());
+  const clearGhost = () => {
+    frame.current?.contentDocument?.querySelectorAll(".sh-ghost").forEach((g) => g.remove());
+    setPeek(null);
+  };
   const ghost = (s: Sheet, inner: string) => {
     clearGhost();
     const g = s.svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -178,8 +191,8 @@ export function useSheetTools({
     restore: (part, d) => onDims(part, (dims) => [...dims, d]),
     /** Whether the press was for a tool, and not for what is under it. */
     down: (e) => {
-      // Notes have presses of their own (useSheetNotes).
-      if (!on || e.button !== 0 || tool === "note") return false;
+      // Notes, rooms and openings have presses of their own (useSheetNotes, useSheetRooms, useSheetOpenings).
+      if (!on || e.button !== 0 || tool === "note" || DRAW_TOOLS.has(tool)) return false;
       const t = e.target as Element;
       const g = t.closest?.<SVGGElement>(".sh-dim");
       const i = Number(g?.dataset.dim);
@@ -236,6 +249,11 @@ export function useSheetTools({
       const from = draft && s.dims.spot(draft.a);
       const wall = s.dims.wall ? { wall: s.dims.wall } : {};
       ghost(s, (from ? spot(s, from, true) + dimsSvg([{ a: draft!.a, b: to.end, off: 0, ...wall }], s.dims, unit) : "") + spot(s, to.at, to.exact));
+      // On a plan, `free` gives the place in the plan's own units, which the zoomed-in view works in.
+      if (s.part.kind !== "elevations") {
+        const at = s.dims.free(to.at);
+        setPeek({ part: s.part.id, at: { x: at.x, y: at.y }, lines: from ? [[{ x: s.dims.free(from).x, y: s.dims.free(from).y }, { x: at.x, y: at.y }]] : [] });
+      }
     },
     up: (e) => {
       if (drag.current) return endDrag(!!e);
@@ -264,6 +282,7 @@ export function useSheetTools({
       else if (dim && (key === "delete" || key === "backspace")) remove(dim.part, dim.i);
       else if (key === "v") choose("select");
       else if (key === "d") choose("dim");
+      else if (key === "w" && drawing) choose("room");
       else if (key === "t" && content?.notes) choose("note");
       else return false;
       e.preventDefault();
@@ -277,8 +296,17 @@ export function useSheetTools({
     const d = frame.current?.contentDocument;
     if (!d) return;
     const { dim, tool, on } = now.current;
-    for (const [name, is] of [["selecting", on && tool === "select"], ["dimming", tool === "dim"]] as const) d.body.classList.toggle(name, is);
-    for (const g of d.querySelectorAll<SVGGElement>(".sh-dim")) g.classList.toggle("on", !!dim && g.dataset.dim === String(dim.i) && g.closest<HTMLElement>(".page")?.dataset.block === dim.part);
+    for (const [name, is] of [["selecting", on && tool === "select"], ["dimming", tool === "dim"], ["drawing", DRAW_TOOLS.has(tool)]] as const) d.body.classList.toggle(name, is);
+    for (const g of d.querySelectorAll<SVGGElement>(".sh-dim")) {
+      g.classList.toggle("on", !!dim && g.dataset.dim === String(dim.i) && g.closest<HTMLElement>(".page")?.dataset.block === dim.part);
+      if (!g.querySelector(".sh-box") && !g.closest(".sh-ghost")) {
+        const r = g.getBBox();
+        const box = d.createElementNS("http://www.w3.org/2000/svg", "rect");
+        box.setAttribute("class", "sh-box");
+        for (const [k, v] of Object.entries({ x: r.x - 0.5, y: r.y - 0.5, width: r.width + 1, height: r.height + 1 })) box.setAttribute(k, String(v));
+        g.prepend(box);
+      }
+    }
   }, []);
   useEffect(mark, [mark, dim, tool, on]);
   // What was begun ends with its tool.
@@ -322,5 +350,8 @@ export function useSheetTools({
   );
 
   const hint = tool === "note" ? "Click where the note goes" : tool !== "dim" ? "" : !draft ? "Click the first point" : !draft.b ? "Click the second point" : "Click where the line goes";
-  return { tool, choose, unpick: () => setDim(null), hint, onKey: (e: KeyboardEvent) => act.current.onKey(e), onDraw };
+  useEffect(() => {
+    if (tool !== "dim") setPeek(null);
+  }, [tool]);
+  return { tool, choose, unpick: () => setDim(null), hint, peek, onKey: (e: KeyboardEvent) => act.current.onKey(e), onDraw };
 }

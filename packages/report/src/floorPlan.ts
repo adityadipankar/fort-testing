@@ -1,6 +1,6 @@
-import { DEFAULT_AROUND_FADE, DEFAULT_FADE, designLookup, formatLength, formatSize, isImperial, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot } from "@signal/core";
+import { DEFAULT_AROUND_FADE, DEFAULT_FADE, designLookup, formatLength, formatSize, hasWalls, isImperial, noWallSpans, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type OpeningOnWall, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot, windingOf } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
-import { dimsSvg, planDims } from "./dims";
+import { dimsSvg, lengthSize, planDims } from "./dims";
 import { sheetDrawingArea, type SheetLegend } from "./export";
 import { esc } from "./svg";
 
@@ -87,7 +87,7 @@ const NO_SCALE = "Not to scale";
 const DIMS = 9;
 
 /** Whether a plan is drawn from the room's corners. Without an outline there is nothing to draw it from. */
-export const isClean = (plan: Pick<FloorPlan, "room" | "clean"> & Partial<Pick<FloorPlan, "moreRooms">>) => !!plan.clean && plan.room.length >= 3 && !plan.moreRooms?.length;
+export const isClean = (plan: Pick<FloorPlan, "room" | "clean"> & Partial<Pick<FloorPlan, "moreRooms" | "walls">>) => !!plan.clean && hasWalls(plan) && !plan.moreRooms?.length;
 
 /** What the sheet shows of a plan: the crop, or the traced room with its walls. */
 export function planPart(plan: Shown): FloorPlan["crop"] {
@@ -95,7 +95,7 @@ export function planPart(plan: Shown): FloorPlan["crop"] {
   const wall = Math.max(...plan.room.map((_, i) => wallThick(plan, i)));
   const [xs, ys] = [plan.room.map((p) => p.x), plan.room.map((p) => p.y)];
   // A door that opens out swings past the walls.
-  const turn = plan.room.reduce((sum, a, i) => sum + a.x * plan.room[(i + 1) % plan.room.length]!.y - plan.room[(i + 1) % plan.room.length]!.x * a.y, 0) > 0 ? 1 : -1;
+  const turn = windingOf(plan.room);
   const doors = openingsOnWalls(plan)
     .filter((o) => o.opening.kind === "door" && o.opening.flipY)
     .flatMap(({ from, to }) => [from, to].map((p) => ({ x: p.x + (to.y - from.y) * turn, y: p.y - (to.x - from.x) * turn })));
@@ -108,6 +108,8 @@ export function planPart(plan: Shown): FloorPlan["crop"] {
 export const planScales = (unit: LengthUnit): readonly { n: number; label: string }[] => (isImperial(unit) ? IMPERIAL : METRIC);
 /** However far a plan is moved, this much of it stays on the sheet to take hold of. */
 const KEEP = 20;
+/** Of one that is less deep than that, such as a single wall, this part does, so that a trace near the sheet's edge stays where it is. */
+const KEEP_OF = 1 / 4;
 
 /** The scale a plan prints at in a space, and where it lands. */
 export function planFrame(plan: Shown, space: { width: number; height: number }, unit: LengthUnit, fills = false): PlanFrame {
@@ -119,7 +121,10 @@ export function planFrame(plan: Shown, space: { width: number; height: number },
     const { scale } = plan.sheet;
     const perUnit = plan.mmPerUnit / scale;
     const [width, height] = [w / scale, h / scale];
-    const kept = (at: number, long: number, room: number) => Math.min(Math.max(at, Math.min(KEEP, long) - long), room - Math.min(KEEP, long));
+    const kept = (at: number, long: number, room: number) => {
+      const keep = Math.min(KEEP, long * KEEP_OF);
+      return Math.min(Math.max(at, keep - long), room - keep);
+    };
     // It is the page that turns, around its own middle, so that a new crop leaves a turned plan where it is too.
     const c = swing({ x: part.x + (part.width - plan.width) / 2, y: part.y + (part.height - plan.height) / 2 }, plan.angle);
     const r = reachOf(width, height, plan.angle);
@@ -145,8 +150,6 @@ export function planFrame(plan: Shown, space: { width: number; height: number },
 
 const TAG = 2.4;
 const LETTER = TAG * 0.62;
-/** The least a wall's length is written, the usual height for one on a drawing, and how much of the sheet's width it is, so it can be read on screen too. */
-const LENGTHS = { least: 3.5, of: 1 / 100 };
 /** The smallest anything is drawn, so a wall plate can still be seen, and taken hold of. */
 const LEAST = 0.6;
 const HOLD = 4;
@@ -294,7 +297,7 @@ const LANDS_AT = 0.6;
  */
 export function middleOff(plan: Shown, f: PlanFrame): Pt {
   const all = [plan.room, ...(plan.moreRooms ?? []).map((r) => r.room)].flat();
-  if (plan.room.length < 3) return { x: 0, y: 0 };
+  if (!hasWalls(plan)) return { x: 0, y: 0 };
   const on = all.map((p) => planToPaper(plan, f, p));
   const [xs, ys] = [on.map((p) => p.x), on.map((p) => p.y)];
   const c = middleOf(f);
@@ -337,7 +340,38 @@ export function roomSize(plan: Pick<FloorPlan, "room" | "moreRooms" | "unscaled"
 
 /** The room's walls as they were outlined, drawn firmly over the architect's lines. */
 export const planRoom = (plan: Shown, f: PlanFrame) =>
-  plan.room.length < 3 ? "" : `<path class="fp-walls" d="${[plan, ...(plan.moreRooms ?? [])].map(({ room: r }) => ring(r.map((p) => planToPaper(plan, f, p)))).join("")}" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
+  !hasWalls(plan)
+    ? ""
+    : `<path class="fp-walls" d="${[plan, ...(plan.moreRooms ?? [])]
+        .map((r) => {
+          const at = (p: Pt) => planToPaper(plan, f, p);
+          // It stops at each door, window and gap (Aditya, 2026-12-25).
+          const gaps = openingsOnWalls({ room: r.room, walls: r.walls, openings: r.openings, mmPerUnit: plan.mmPerUnit }).map((o) => [at(o.from), at(o.to)] as [Pt, Pt]);
+          const inside = r.room.map(at);
+          return outlined(inside, [...gaps, ...noWallSpans(inside, r)]);
+        })
+        .join("")}" fill="none" stroke="${P.ink}" stroke-width="0.5" stroke-linejoin="miter" pointer-events="none"/>`;
+
+/**
+ * The doors, windows and gaps found in a picked room's walls, marked over the
+ * architect's lines on the screen for checking (Aditya, 2026-12-25): a tinted
+ * band across the wall, with a door's leaf and swing or a window's panes. Each
+ * knows its room and its place, for the sheet to pick it. Never printed: the
+ * drawing shows them already.
+ */
+export function foundOpenings(plan: Shown, f: PlanFrame): string {
+  const rooms = [plan, ...(plan.moreRooms ?? [])];
+  const marks = rooms.flatMap((r, i) => {
+    const of = { room: r.room, walls: r.walls, openings: r.openings, mmPerUnit: plan.mmPerUnit };
+    return openingsOnWalls(of).map((o) => {
+      const thick = wallThick(of, o.wall) * f.perUnit;
+      const { kind, wide, spot, jambs, thin } = openingShape(o, r.room, (p) => planToPaper(plan, f, p), thick);
+      const band = [spot(0, 0), spot(wide, 0), spot(wide, thick), spot(0, thick)];
+      return `<g class="fp-found-one" data-room="${i}" data-opening="${r.openings!.indexOf(o.opening)}" data-kind="${kind}"><path class="fp-found-band" d="${ring(band)}"/><path d="${jambs}" fill="none" stroke-width="0.5" stroke-linecap="square"/>${thin && `<path class="fp-found-in" d="${thin}" stroke-width="0.35"/>`}</g>`;
+    });
+  });
+  return marks.length ? `<g class="fp-found">${marks.join("")}</g>` : "";
+}
 
 /** What of an odd-shaped crop's frame isn't in it, as blank paper. */
 export function planCut(plan: Shown, f: PlanFrame): string {
@@ -410,16 +444,18 @@ function fadeAround(rooms: Pt[][], f: PlanFrame, fade: number, by = 0): string {
 /** The room's corners moved out by the thickness of the walls that meet there, in the plan's units. Sharp corners are cut short so none runs off. */
 export function outerCorners(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">): Pt[] {
   const { room } = plan;
-  const area = room.reduce((sum, a, i) => sum + a.x * room[(i + 1) % room.length]!.y - room[(i + 1) % room.length]!.x * a.y, 0);
+  const turn = windingOf(room);
   const pts = room.map((p, i) => ({ ...p, by: wallThick(plan, i) })).filter((p, i) => Math.hypot(p.x - room[(i + 1) % room.length]!.x, p.y - room[(i + 1) % room.length]!.y) > 1e-6);
   const out = (a: Pt, b: Pt) => {
-    const l = Math.hypot(b.x - a.x, b.y - a.y) * (area > 0 ? 1 : -1);
+    const l = Math.hypot(b.x - a.x, b.y - a.y) * turn;
     return { x: (b.y - a.y) / l, y: -(b.x - a.x) / l };
   };
   return pts.flatMap((p, i) => {
     const before = pts[(i + pts.length - 1) % pts.length]!;
     const [m, n] = [out(before, p), out(p, pts[(i + 1) % pts.length]!)];
     const [dm, dn] = [before.by, p.by];
+    // An end of an open outline: the wall is cut square there.
+    if (!dm || !dn) return dn ? [{ x: p.x, y: p.y }, { x: p.x + n.x * dn, y: p.y + n.y * dn }] : [{ x: p.x + m.x * dm, y: p.y + m.y * dm }, { x: p.x, y: p.y }];
     const k = 1 + m.x * n.x + m.y * n.y;
     const across = m.x * n.y - m.y * n.x;
     // Too sharp to meet, or one wall going on as a thicker one: a step.
@@ -430,8 +466,8 @@ export function outerCorners(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit
 }
 const ring = (pts: Pt[]) => `M${pts.map((p) => `${n2(p.x)} ${n2(p.y)}`).join("L")}Z`;
 
-/** A wall's outline with the openings left out of it. */
-function walls(pts: Pt[], gaps: [Pt, Pt][]): string {
+/** A wall's outline with the `gaps` left out of it: its openings, and the sides that have no wall (the way back of an open outline, a gap cut out of a wall), given whole. */
+function outlined(pts: Pt[], gaps: [Pt, Pt][]): string {
   const cuts = pts.map((p, i) => {
     const q = pts[(i + 1) % pts.length]!;
     const long = Math.hypot(q.x - p.x, q.y - p.y);
@@ -465,7 +501,7 @@ function walls(pts: Pt[], gaps: [Pt, Pt][]): string {
 /** An opening as it is drawn, with `at` from the plan to the drawing and walls `thick` in the drawing's units: its cut edges, and its panes or leaf. */
 export function openingShape({ opening, from, to, turned }: OpeningOnWall, room: readonly Pt[], at: (p: Pt) => Pt, thick: number) {
   const { kind, flipX, flipY } = opening;
-  const turn = room.reduce((sum, a, i) => sum + a.x * room[(i + 1) % room.length]!.y - room[(i + 1) % room.length]!.x * a.y, 0) > 0 ? 1 : -1;
+  const turn = windingOf(room);
   const [p, q] = [at(from), at(to)];
   const wide = Math.hypot(q.x - p.x, q.y - p.y);
   const u = { x: (q.x - p.x) / wide, y: (q.y - p.y) / wide };
@@ -488,25 +524,49 @@ export function openingShape({ opening, from, to, turned }: OpeningOnWall, room:
   return { kind, wide, spot, jambs, thin };
 }
 
-/** The room drawn afresh from its corners: walls in one even hatch, as areas have on the flowmap, around a white floor, with its doors and windows. */
-export function cleanRoom(plan: Shown, f: PlanFrame): string {
-  const at = (p: Pt) => planToPaper(plan, f, p);
+/**
+ * An outline's walls as they are drawn, with `at` from the plan to the drawing
+ * at `perUnit`: their `face` and `back` with the openings cut out, and what is
+ * left between the two, as rings to fill by the even-odd rule.
+ */
+export function wallShapes(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">, on: readonly OpeningOnWall[], at: (p: Pt) => Pt, perUnit: number) {
   const inside = plan.room.map(at);
   const outside = outerCorners(plan).map(at);
-  const openings = openingsOnWalls(plan).map((o) => {
-    const thick = wallThick(plan, o.wall) * f.perUnit;
+  // Where there is no wall, neither face is drawn (Aditya, 2026-12-25: a gap splits the wall in two, each cut square at the gap).
+  const none = noWallSpans(inside, plan);
+  const openings = on.map((o) => {
+    const thick = wallThick(plan, o.wall) * perUnit;
     return { ...openingShape(o, plan.room, at, thick), thick };
   });
-  const drawn = openings
-    .map(({ kind, jambs, thin }) => `<g class="fp-opening" data-kind="${kind}"><path d="${jambs}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linecap="square"/>${thin && `<path d="${thin}" fill="none" stroke="${P.ink}" stroke-width="0.2"/>`}</g>`)
-    .join("");
-  const outline = walls(outside, openings.map((o) => [o.spot(0, o.thick), o.spot(o.wide, o.thick)])) + walls(inside, openings.map((o) => [o.spot(0, 0), o.spot(o.wide, 0)]));
-  // An opening is one more outline to the hatch, so its lines stop at it.
+  // An opening is one more outline to what fills the walls, so that stops at it.
   const holes = openings.map((o) => [o.spot(0, 0), o.spot(o.wide, 0), o.spot(o.wide, o.thick), o.spot(0, o.thick)]);
+  return {
+    inside,
+    outside,
+    openings,
+    holes,
+    face: outlined(inside, [...openings.map((o) => [o.spot(0, 0), o.spot(o.wide, 0)] as [Pt, Pt]), ...none]),
+    back: outlined(outside, [...openings.map((o) => [o.spot(0, o.thick), o.spot(o.wide, o.thick)] as [Pt, Pt]), ...none]),
+    fill: [outside, inside, ...holes].map(ring).join(""),
+  };
+}
+
+/** The room drawn afresh from its corners: walls in one even hatch, as areas have on the flowmap, around a white floor, with its doors and windows. */
+export function cleanRoom(plan: Shown, f: PlanFrame, over = false): string {
+  const { inside, outside, openings, holes, face, back } = wallShapes(plan, openingsOnWalls(plan), (p) => planToPaper(plan, f, p), f.perUnit);
+  // Laid over the picture, the openings are the marks that can be picked on the sheet, and the floor shows the picture.
+  const drawn = over
+    ? foundOpenings(plan, f)
+    : openings
+        .map(({ kind, jambs, thin }) => `<g class="fp-opening" data-kind="${kind}"><path d="${jambs}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linecap="square"/>${thin && `<path d="${thin}" fill="none" stroke="${P.ink}" stroke-width="0.2"/>`}</g>`)
+        .join("");
   // Each hatch line is drawn, not a pattern: the same sheet is on the page more than once, and ids would meet.
   const [l, t, r, b] = [Math.min(...outside.map((p) => p.x)), Math.min(...outside.map((p) => p.y)), Math.max(...outside.map((p) => p.x)), Math.max(...outside.map((p) => p.y))];
-  return `<g class="fp-clean" pointer-events="none"><path d="${ring(inside)}" fill="${P.white}"/>${hatched([outside, inside], holes, { l, t, r, b })}<path d="${outline}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linejoin="miter" stroke-linecap="square"/>${drawn}</g>`;
+  return `<g class="fp-clean"${over ? "" : ' pointer-events="none"'}>${over ? `<g pointer-events="none">${hatched([outside, inside], holes, { l, t, r, b })}</g>` : `<path d="${ring(inside)}" fill="${P.white}"/>${hatched([outside, inside], holes, { l, t, r, b })}`}<path d="${back + face}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linejoin="miter" stroke-linecap="square" pointer-events="none"/>${drawn}</g>`;
 }
+
+/** The room drawn from its corners lies over the picture as a layer of its own (Aditya, 2026-12-25), unless it is hidden. */
+export const isDrawnOver = (plan: Pick<FloorPlan, "room" | "clean"> & Partial<Pick<FloorPlan, "moreRooms" | "walls">>) => !plan.clean && hasWalls(plan) && !plan.moreRooms?.length;
 
 const HATCH = 1.4;
 /** 45 degree lines, kept to between the outlines by counting crossings, and out of the holes. */
@@ -541,15 +601,16 @@ const isIn = (p: Pt, pts: Pt[]) => pts.reduce((inside, a, i) => {
 /** Each wall's length, outside it, or inside where the next wall is in the way, or the edge of the sheet's `space`. A wall too short for its length goes without. */
 function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { width: number; height: number }): string {
   // An issued package keeps the small ones it had.
-  const size = space ? +Math.max(LENGTHS.least, space.width * LENGTHS.of).toFixed(1) : TAG;
+  const size = space ? lengthSize(space.width) : TAG;
   const letter = size * 0.62;
   const pts = plan.room.map((p) => planToPaper(plan, f, p));
   const walls = outerCorners(plan).map((p) => planToPaper(plan, f, p));
-  const turn = pts.reduce((sum, a, i) => sum + a.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * a.y, 0) > 0 ? 1 : -1;
+  const turn = windingOf(pts);
   // A door that opens out has its swing where the length would be.
   const swings = new Set(openingsOnWalls(plan).flatMap((o) => (o.opening.kind === "door" && o.opening.flipY ? [o.wall] : [])));
   return pts
     .map((a, i) => {
+      if (plan.walls?.[i] === 0) return "";
       const outer = (space ? size * 1.2 : 4) + wallThick(plan, i) * f.perUnit;
       const b = pts[(i + 1) % pts.length]!;
       const long = Math.hypot(b.x - a.x, b.y - a.y);
@@ -577,7 +638,7 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { widt
 export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades, softens, fills, lengths }: Pick<PackageContent, "outlines" | "fades" | "softens" | "fills" | "lengths"> = {}, below = 0, layer: PlanLayer = "floor"): string {
   const f = planFrame(plan, space, unit, fills);
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
-  const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer), unit) : "";
+  const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer, space.width), unit) : "";
   const told = !plan.unscaled && plan.lengths !== false;
   if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${told ? wallLengths(plan, f, unit, lengths ? space : undefined) : ""}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
   const rooms = lengths && told && plan.room.length >= 3 ? [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...plan, ...r, walls: r.walls, openings: undefined }))] : [];
@@ -590,7 +651,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   const kept = `x="${n(f.x - 1)}" y="${n(f.y - 1)}" width="${n(f.width + 2)}" height="${n(f.height + 2)}"`;
   const drawing =
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
-    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}`;
+    `<image href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none" opacity="${PLAN_OPACITY}"/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}${plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden">${isDrawnOver(plan) ? cleanRoom(plan, flat, true) : foundOpenings(plan, flat)}</svg>` : ""}`;
   return `${open}<g class="fp-drawing"${f.angle ? ` transform="${turnOf(f)}"` : ""}>${drawing}</g>${walls}${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
 }
 

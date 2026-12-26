@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPlaces, carryPlan, FloorPlan, landing, mergePlaces, moveOnWall, placeOnPlan, placesPatch, planDevices, planRoom, RoomDesign, setPlanFront, takeCeiling, takeOffPlan, takePlanLengths, turnOnPlan, wallClashes, wallElevations, type Placing } from "../src";
+import { applyPlaces, carryPlan, FloorPlan, landing, mergePlaces, moveOnWall, placeOnPlan, placesPatch, planDevices, planRoom, planWallOpenings, RoomDesign, setPlanFront, takeCeiling, takeOffPlan, takePlanLengths, turnOnPlan, wallClashes, wallElevations, type Placing } from "../src";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: id, objectType, placement: { kind: "room" as const }, ...x });
@@ -222,5 +222,23 @@ describe("a plan with more than one room, or without a scale", () => {
     const scaled = carryPlan(now.plan, { ...now.plan, mmPerUnit: 5, unscaled: undefined }, now.design, none);
     expect(scaled.design.sketch.wallLengthsMm).toMatchObject({ front: 3000, left: 2000 });
     expect(at(scaled, "tv")).toMatchObject({ x: 420, alongMm: 1600 });
+  });
+
+  it("puts the plan's doors and windows on the elevation of their wall, from its left corner as you face it", () => {
+    const openings = [
+      { kind: "door" as const, a: { x: 200, y: 100 }, b: { x: 290, y: 100 } }, // top wall, the front
+      { kind: "window" as const, a: { x: 700, y: 400 }, b: { x: 700, y: 250 } }, // right wall
+      { kind: "gap" as const, a: { x: 150, y: 500 }, b: { x: 250, y: 500 } }, // bottom wall, the back: left is east
+    ];
+    expect(planWallOpenings(plan({ front: 0, openings }), design)).toEqual({
+      front: [{ kind: "door", fromMm: 1000, toMm: 1900 }],
+      right: [{ kind: "window", fromMm: 1500, toMm: 3000 }],
+      back: [{ kind: "gap", fromMm: 4500, toMm: 5500 }],
+    });
+    // A wall the flowmap measured longer stretches them with it; no front or no scale, and there are none.
+    const longer = { ...design, sketch: { ...design.sketch, wallLengthsMm: { front: 12000 } } };
+    expect(planWallOpenings(plan({ front: 0, openings }), longer).front).toEqual([{ kind: "door", fromMm: 2000, toMm: 3800 }]);
+    expect(planWallOpenings(plan({ openings }), design)).toEqual({});
+    expect(planWallOpenings(plan({ front: 0, openings, unscaled: true }), design)).toEqual({});
   });
 });

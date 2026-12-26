@@ -402,7 +402,7 @@ export interface Session {
     /** False until they answer (or skip) the questions shown after sign-up. Older servers leave it out. */
     onboarded?: boolean;
     /** Guided tours already shown to them. Older servers leave it out (then no tour opens by itself). */
-    toursSeen?: import("@signal/core").TourId[];
+    toursSeen?: import("@signal/core").SeenId[];
     /** Changes with the profile picture; null or absent = initials. A built-in one is `preset:<id>` (core defaultAvatarOf); others are shown from /users/:id/avatar. */
     avatar?: string | null;
     /** False for accounts that sign in with Google or Apple only. */

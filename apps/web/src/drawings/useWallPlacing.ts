@@ -83,7 +83,7 @@ export function useWallPlacing({
     (id: string) => {
       const part = content?.doc.parts.find((p) => p.id === id && p.kind === "elevations");
       const design = part && content?.flowmaps[part.optionId]?.design;
-      return content && part && design ? { part, design, ...packageElevations(design, content) } : null;
+      return content && part && design ? { part, design, ...packageElevations(design, content, part.optionId) } : null;
     },
     [content],
   );
@@ -107,7 +107,7 @@ export function useWallPlacing({
     const svg = svgOf(d);
     if (!now || !wall || !svg || !content) return;
     const { opts } = elevationLayout(wall, content.doc.unit, { paper: content.doc.paper });
-    const shown = design ? packageWalls(design, content).find((w) => w.side === wall.side) : wall;
+    const shown = design ? packageWalls(design, content, now.part.optionId).find((w) => w.side === wall.side) : wall;
     if (!shown) return;
     const next = new DOMParser().parseFromString(elevationSvg(shown, { ...opts, frame: elevationFrame(wall, opts), dims: now.part.dims }), "image/svg+xml").documentElement;
     // Only what is inside is replaced: the drawing itself holds the pointer.
@@ -158,10 +158,10 @@ export function useWallPlacing({
       const frame = elevationFrame(wall, elevationLayout(wall, unit, { paper }).opts);
       const px = PX_PER_MM * zoom;
       const [xMm, heightMm] = [((x - left) / px - frame.x) / frame.scale, (frame.floor - (y - top) / px) / frame.scale];
-      const usual = packageWalls(hung(now.design, h.id, wall.side), content).find((w) => w.side === wall.side)?.devices.find((d) => d.id === h.id);
+      const usual = packageWalls(hung(now.design, h.id, wall.side), content, now.part.optionId).find((w) => w.side === wall.side)?.devices.find((d) => d.id === h.id);
       const keep = usual && usual.height !== "none" && Math.abs(usual.heightMm - heightMm) * frame.scale * px <= USUAL_PX;
       const near = free ? -1 : SNAP_PX / (frame.scale * px);
-      const { guides, ...to } = alignedOnWall(wall, unitKey(h.id, 1), usual?.size, xMm, keep ? usual.heightMm : heightMm, unit, near, { x: true, y: !keep }, (at) => packageWalls(hung(now.design, h.id, wall.side, at), content).find((w) => w.side === wall.side));
+      const { guides, ...to } = alignedOnWall(wall, unitKey(h.id, 1), usual?.size, xMm, keep ? usual.heightMm : heightMm, unit, near, { x: true, y: !keep }, (at) => packageWalls(hung(now.design, h.id, wall.side, at), content, now.part.optionId).find((w) => w.side === wall.side));
       return { page, design: hung(now.design, h.id, wall.side, keep ? { alongWallMm: to.alongWallMm } : to), guides };
     }
     return undefined;
@@ -267,7 +267,7 @@ export function useWallPlacing({
       const zoom = Number(frame.current?.contentDocument?.documentElement.style.zoom) || 1;
       const mmPerPx = 1 / (PX_PER_MM * zoom * elevationFrame(wall, opts).scale);
       const near = e.metaKey || e.ctrlKey ? -1 : SNAP_PX * mmPerPx;
-      const at = alignedOnWall(wall, d.key, device.size, device.xMm + dx * mmPerPx, device.heightMm - dy * mmPerPx, unit, near, { x: Math.abs(dx) >= (device.xSet ? NUDGE_PX : HOLD_PX), y: Math.abs(dy) >= (device.height === "set" ? NUDGE_PX : HOLD_PX) }, (to) => (!device.xSet && Math.abs(dx) < HOLD_PX ? wall : packageWalls(moveOnWall(now.design, d.key, to), content).find((w) => w.side === wall.side)));
+      const at = alignedOnWall(wall, d.key, device.size, device.xMm + dx * mmPerPx, device.heightMm - dy * mmPerPx, unit, near, { x: Math.abs(dx) >= (device.xSet ? NUDGE_PX : HOLD_PX), y: Math.abs(dy) >= (device.height === "set" ? NUDGE_PX : HOLD_PX) }, (to) => (!device.xSet && Math.abs(dx) < HOLD_PX ? wall : packageWalls(moveOnWall(now.design, d.key, to), content, now.part.optionId).find((w) => w.side === wall.side)));
       // What it wasn't moved in stays as it was, so a usual height isn't written down as a chosen one.
       const kept = (axis: "x" | "y", px: number) => Math.abs(px) < HOLD_PX && !at.guides.some((g) => g.axis === axis);
       d.to = { ...(kept("x", dx) ? {} : { alongWallMm: at.alongWallMm }), ...(kept("y", dy) ? {} : { heightAffMm: at.heightAffMm }) };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doorSwing, nearestWall, wallEdges, type PlanPicture, type Point } from "../src";
+import { doorSwing, nearestWall, withinWall, wallEdges, type PlanPicture, type Point } from "../src";
 
 /** A room 300 by 200 px at 10 mm to a pixel, its walls 14 px thick, with something drawn in the top one. */
 function drawing(draw: (dot: (x: number, y: number) => void) => void): PlanPicture {
@@ -52,6 +52,18 @@ describe("what a drawing shows along a room's walls", () => {
   });
 
   it("knows the nearest wall", () => {
-    expect(nearestWall(room, { x: 340, y: 150 })).toEqual({ wall: 1, along: 50, far: 10 });
+    expect(nearestWall(room, { x: 340, y: 150 })).toEqual({ wall: 1, along: 50, far: 10, outward: -10 });
+  });
+
+  it("takes a press anywhere across a wall's thickness, and a little beyond", () => {
+    // Inside the room: only within the slack.
+    expect(withinWall(nearestWall(room, { x: 340, y: 150 })!, 30, 12)).toBe(true);
+    expect(withinWall(nearestWall(room, { x: 330, y: 150 })!, 30, 12)).toBe(false);
+    // Out through the wall: its thickness, then the slack.
+    expect(withinWall(nearestWall(room, { x: 375, y: 150 })!, 30, 12)).toBe(true);
+    expect(withinWall(nearestWall(room, { x: 390, y: 150 })!, 30, 12)).toBe(true);
+    expect(withinWall(nearestWall(room, { x: 395, y: 150 })!, 30, 12)).toBe(false);
+    // A wall of no known thickness: the slack alone.
+    expect(withinWall(nearestWall(room, { x: 375, y: 150 })!, null, 12)).toBe(false);
   });
 });

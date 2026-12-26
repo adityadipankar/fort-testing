@@ -1,4 +1,4 @@
-import { FIRST_DESIGN_ROOMS, type ExploreFirst, type FirstDesignRoom, type OnboardingAnswers, type TourId } from "@signal/core";
+import { FIRST_DESIGN_ROOMS, type ExploreFirst, type FirstDesignRoom, type OnboardingAnswers, type SeenId } from "@signal/core";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "./client";
@@ -16,8 +16,8 @@ export async function getOnboarding(db: Db, userId: string): Promise<{ answers: 
   return { answers: row?.answers ?? null, onboardedAt: row?.onboardedAt ?? null };
 }
 
-/** Remember that a guided tour was shown to someone. Added in one statement, so two tabs can't undo each other. */
-export async function markTourSeen(db: Db, userId: string, tour: TourId): Promise<void> {
+/** Remember that a guided tour or a tip was shown to someone. Added in one statement, so two tabs can't undo each other. */
+export async function markTourSeen(db: Db, userId: string, tour: SeenId): Promise<void> {
   const one = sql`${JSON.stringify([tour])}::jsonb`;
   await db
     .update(users)

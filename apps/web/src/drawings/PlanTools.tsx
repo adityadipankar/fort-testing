@@ -1,4 +1,4 @@
-import { DEFAULT_AROUND_FADE, DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
+import { DEFAULT_AROUND_FADE, DEFAULT_FADE, formatLength, hasWalls, type FloorPlan, type LengthUnit } from "@signal/core";
 import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
 import { isClean, planScales, roomSize } from "@signal/report";
@@ -8,9 +8,68 @@ import { AngleField } from "./AngleField";
 import { RoomSpace } from "./RoomSpace";
 import type { usePlanCrop } from "./usePlanCrop";
 import type { usePlanMove } from "./usePlanMove";
+import type { useSheetOpenings } from "./useSheetOpenings";
+import type { useSheetRooms } from "./useSheetRooms";
+import { LengthField } from "./OpeningTools";
+import { OPENING_KINDS, type OpeningKind } from "./useOpenings";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, onLock, onEdit, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
+export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, openings, rooms, tracing, onLock, onEdit, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; openings: ReturnType<typeof useSheetOpenings>; rooms: ReturnType<typeof useSheetRooms>; /** Whether this picture is being traced on its sheet. */ tracing: boolean; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
+  // A door or window picked on the sheet (Aditya, 2026-12-25).
+  const picked = openings.picked?.part === part ? openings.picked : null;
+  if (picked) {
+    const { opening } = picked;
+    return (
+      <>
+        <Field label="Opening">
+          <Select value={opening.kind} aria-label="What this opening is" onChange={(e) => openings.become(e.target.value as OpeningKind)}>
+            {OPENING_KINDS.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {!plan.unscaled && (
+          <Field label="Width">
+            <LengthField mm={openings.widthMm} unit={unit} label="Width of this opening" title="Its width. You can type the unit too: 900 mm, 3 ft" onSet={openings.setWidth} />
+          </Field>
+        )}
+        {opening.kind === "door" && (
+          <div className="btn-row">
+            <button type="button" className="btn" title="Put the hinge at the other edge" onClick={() => openings.flip("flipX")}>
+              <Icon name="flipH" size="sm" /> Swap hinge
+            </button>
+            <button type="button" className="btn" title="Open to the other side of the wall" onClick={() => openings.flip("flipY")}>
+              <Icon name="flipV" size="sm" /> {opening.flipY ? "Open in" : "Open out"}
+            </button>
+          </div>
+        )}
+        <button type="button" className="btn" title="Delete (⌫)" onClick={openings.remove}>
+          <Icon name="trash" size="sm" /> Delete
+        </button>
+        <p className="faint">Drag either end along the wall to resize it, or drag it from its middle to move it. Esc leaves it.</p>
+      </>
+    );
+  }
+  // A wall picked on the sheet, to set its width (Aditya, 2026-12-25).
+  const wall = rooms.wall?.part === part ? rooms.wall : null;
+  if (wall)
+    return (
+      <>
+        <Field label="Wall width">
+          {plan.unscaled ? <p className="faint">Set the scale to type it. Drag its outer edge meanwhile.</p> : <LengthField mm={wall.thick * plan.mmPerUnit} unit={unit} label="Width of this wall" title="How thick the wall is. You can type the unit too: 230 mm, 9 in" onSet={(mm) => rooms.setWall(mm / plan.mmPerUnit)} />}
+        </Field>
+        <p className="faint">Drag its outer edge to set it by eye. Esc leaves it.</p>
+      </>
+    );
+  if (openings.adding?.part === part)
+    return (
+      <>
+        <p>{openings.hint}</p>
+        <p className="faint">Press Esc to put the tool down.</p>
+      </>
+    );
   const now = cropper.cropping?.part === part ? cropper.cropping.crop : null;
   if (now)
     return (
@@ -33,16 +92,12 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       </>
     );
   const clean = isClean(plan);
-  // An architect's own lines have nothing to trace.
-  const drawnAs = plan.room.length >= 3 && !plan.moreRooms?.length && (clean || !isCad(plan.name)) && (
-    <div className="seg fp-look" role="group" aria-label={`Draw the ${noun} as`}>
-      <button type="button" className={clean ? "" : "on"} aria-pressed={!clean} title="The architect's drawing, in light gray" onClick={() => clean && onClean(false)}>
-        Original
-      </button>
-      <button type="button" className={clean ? "on" : ""} aria-pressed={clean} title="A close copy of the walls, windows and doors, drawn afresh" onClick={() => !clean && onClean(true)}>
-        Trace
-      </button>
-    </div>
+  // The room traced from a picture hides it; the picture can be shown again under the room, on the sheet and in the PDF alike (Aditya, 2026-12-25).
+  const traced = hasWalls(plan) && !plan.moreRooms?.length && !!plan.page && (clean || !isCad(plan.name));
+  const source = traced && (
+    <label className="check-label">
+      <input type="checkbox" role="switch" checked={!clean} title="The picture the room was traced from, under it. It shows in the PDF too" onChange={(e) => onClean(!e.target.checked)} /> Show source image
+    </label>
   );
   const size = roomSize(plan);
   const sizes = size ? (
@@ -79,24 +134,32 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
       </Field>
     </>
   );
+  // Being traced, the pane is about the room; the picture's place, scale and file wait until Done.
+  if (tracing)
+    return (
+      <>
+        {sizes}
+        <p className="faint">Draw walls, doors and windows in any order. Drag a corner, or click a wall, a door or a window to change it. Press Done when you're finished.</p>
+      </>
+    );
   if (!plan.unlocked)
     return (
       <>
-        {drawnAs}
         {sizes}
+        {source}
         {around}
+        <p className="faint">{noun === "drawing" ? "Locked." : "Locked, so only devices move."} Unlock it to move or resize it, or to change {clean ? "its outline, doors and windows" : "its crop or its length"}.</p>
         <button className="btn" onClick={() => onLock(false)}>
           <Icon name="unlock" size="sm" /> Unlock {noun}
         </button>
-        <p className="faint">{noun === "drawing" ? "Locked." : "Locked, so only devices move."} Unlock it to move or resize it, or to change {clean ? "its outline, doors and windows" : "its crop or its length"}.</p>
       </>
     );
   const scales = planScales(unit);
   const fits = mover.fitLabel(part);
   return (
     <>
-      {drawnAs}
       {sizes}
+      {source}
       {around}
       {!around && <p className="faint">{help}</p>}
       {plan.unscaled && <p className="faint">Not to scale yet: click the drawing, then Set scale, to say how long something on it is.</p>}
@@ -127,8 +190,8 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
         <button className="btn" onClick={onReplace}>
           <Icon name="upload" size="sm" /> Replace file
         </button>
-        <button className="btn" onClick={() => onLock(true)}>
-          <Icon name="lock" size="sm" /> Lock
+        <button className="btn" title={`Lock the ${noun}, so only devices move`} onClick={() => onLock(true)}>
+          <Icon name="lock" size="sm" /> Lock {noun}
         </button>
       </div>
     </>

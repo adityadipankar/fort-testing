@@ -128,9 +128,9 @@ export const FloorPlan = z.object({
   /** The room's corners, in order. Empty when nobody has outlined it. */
   room: z.array(z.object({ x: at, y: at })).max(500).default([]),
   /** The other rooms on it, when the sheet shows several as one drawing, each like `room` and `walls`. Those are the one the elevations go by. */
-  moreRooms: z.array(z.object({ room: z.array(z.object({ x: at, y: at })).min(3).max(500), walls: z.array(z.number().positive().max(1_000_000).nullable()).max(500).optional() })).max(100).optional(),
-  /** How thick each wall is, from its corner to the next, in the file's units like the corners. Null where the drawing doesn't tell. */
-  walls: z.array(z.number().positive().max(1_000_000).nullable()).max(500).optional(),
+  moreRooms: z.array(z.object({ room: z.array(z.object({ x: at, y: at })).min(3).max(500), walls: z.array(z.number().min(0).max(1_000_000).nullable()).max(500).optional(), openings: z.array(PlanOpening).max(200).optional() })).max(100).optional(),
+  /** How thick each wall is, from its corner to the next, in the file's units like the corners. Null where the drawing doesn't tell. 0 for the last one when the outline is open: there is no wall there. */
+  walls: z.array(z.number().min(0).max(1_000_000).nullable()).max(500).optional(),
   /** Doors, windows and gaps in the room's walls. */
   openings: z.array(PlanOpening).max(200).optional(),
   /** How much of the drawing shows around the room, from its outline out, in the file's units. Absent, that is its walls. */
@@ -139,7 +139,7 @@ export const FloorPlan = z.object({
   fade: z.number().min(0).max(100).optional(),
   /** The same for the space shown around the room (`around`), right beside its walls: from there it goes to nothing at the edge of that space. */
   aroundFade: z.number().min(0).max(100).optional(),
-  /** Draw the room afresh from its corners, in place of the architect's drawing, which is kept. */
+  /** The source picture is hidden under the room traced from it: the room alone shows, the picture is kept and can be shown again (Aditya, 2026-12-25). */
   clean: z.boolean().optional(),
   /** Each wall's length is beside it, once there is a scale. False hides them. */
   lengths: z.boolean().optional(),

@@ -86,6 +86,7 @@ import {
   Cursor,
   DownloadSimple,
   Eye,
+  EyeSlash,
   FlowArrow,
   Folder,
   Hand,
@@ -108,6 +109,7 @@ import {
   WarningCircle,
   X,
   PenNib,
+  Wall,
   FlipHorizontal,
   FlipVertical,
   type Icon as PhosphorIcon,
@@ -165,6 +167,8 @@ function drawn(name: string, d: ReactElement): PhosphorIcon {
 }
 /** A framed four-pane casement on the same sill line as Phosphor's Door. */
 const WindowGlyph = drawn("Window", <><rect x={56} y={32} width={144} height={176} rx={8} /><path d="M128 32v176M56 120h144M24 224h208" /></>);
+/** A wall that stops and goes on. */
+const WallGapGlyph = drawn("WallGap", <path d="M24 96h56v64H24M232 96h-56v64h56M112 128h32" />);
 const ProjectorGlyph = drawn("Projector", <><rect x={24} y={72} width={208} height={104} rx={8} /><circle cx={168} cy={124} r={28} /><path d="M56 104h48M56 144h32M64 176v24M192 176v24" /></>);
 const OutletBoxGlyph = drawn("OutletBox", <><rect x={40} y={40} width={176} height={176} rx={8} /><rect x={80} y={80} width={96} height={96} rx={8} /><path d="M112 112v32M144 112v32" /></>);
 
@@ -205,6 +209,8 @@ const ICONS = {
   alert: Warning,
   error: WarningCircle,
   eye: Eye,
+  /** Hidden. */
+  eyeOff: EyeSlash,
   list: ListBullets,
   areaPlus: SelectionPlus,
   flowArrow: FlowArrow,
@@ -222,12 +228,15 @@ const ICONS = {
   rooms: SquaresFour,
   /** The pen (polygon) drawing tool, like its cursor. */
   pen: PenNib,
+  /** The wall drawing tool. */
+  wall: Wall,
   flipH: FlipHorizontal,
   flipV: FlipVertical,
   line: LineSegment,
   circle: Circle,
   door: Door,
   window: WindowGlyph,
+  wallGap: WallGapGlyph,
   text: TextT,
   info: Info,
   broom: Broom,

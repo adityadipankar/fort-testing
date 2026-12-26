@@ -87,7 +87,7 @@ export function OnSheet({
     const onWheel = (e: WheelEvent) => {
       const at = e.target as Element;
       // The drawing pans by itself when zoomed in, and lists on the sheet scroll by themselves.
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || (at.closest(".fp-paper") && !at.closest(".fp-stage"))) return;
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || (at.closest(".fp-paper") && !at.closest(".fp-stage, .fp-above.bar"))) return;
       win?.scrollBy({ top: e.deltaMode ? e.deltaY * LINE_PX : e.deltaY, behavior: "instant" });
       measure();
     };
@@ -102,7 +102,8 @@ export function OnSheet({
     <div ref={ref} className={`fp-desk${place && !place.alone ? " over" : ""}`}>
       {place && (
         <div className={`fp-sheet${html ? "" : " bare"}`} style={{ left: place.x, top: place.y, width: widthMm * place.px, height: heightMm * place.px }}>
-          <Thumb head={head} html={html} pxW={widthMm * PX_PER_MM} pxH={heightMm * PX_PER_MM} width={widthMm * place.px} />
+          {/* Over its page, the preview shows the frame and title block; a copy would hide the drawing until its pictures load. */}
+          {place.alone && <Thumb head={head} html={html} pxW={widthMm * PX_PER_MM} pxH={heightMm * PX_PER_MM} width={widthMm * place.px} />}
           <div className="fp-paper" style={{ inset: `${INSET_MM * place.px}px ${INSET_MM * place.px}px ${TITLE_MM * place.px}px` }}>
             {children}
           </div>

@@ -622,6 +622,10 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 .toolbar.hinted { flex-direction: column; align-items: stretch; gap: 0; }
 .toolbar-row { display: flex; align-items: center; gap: 2px; }
 .toolbar-row > .dock-cta { margin-left: auto; }
+/* What helps with the next step, over the toolbar. */
+.trace-tip { position: fixed; z-index: var(--layer-float); display: grid; gap: var(--gap-sm); justify-items: end; width: var(--size-popover-w); max-width: calc(100vw - 2 * var(--gap-sm)); padding: var(--inset-md); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); animation: rise-in var(--motion-slow) var(--ease-out); }
+.trace-tip p { margin: 0; justify-self: start; }
+.trace-tip.exit-ghost { animation: fade-out var(--motion-normal) var(--ease-standard) forwards; }
 .toolbar-hint { margin: 0; padding: var(--inset-xs) var(--inset-sm) var(--inset-sm); color: var(--text-secondary); font-size: var(--text-caption-size); line-height: var(--text-caption-line); text-align: center; white-space: nowrap; }
 .zoom { font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); color: var(--text-secondary); width: var(--size-control-lg); text-align: center; }
 .tool-caret { display: inline-flex; align-items: center; }
@@ -1273,7 +1277,7 @@ button.auth-google { cursor: pointer; }
 .tip.above { transform: translate(-50%, -100%); }
 .tip-key { color: color-mix(in srgb, var(--text-tertiary) 60%, transparent); font-weight: var(--weight-regular); }
 @media (prefers-reduced-motion: reduce) {
-  .popover, .account-menu, .tip, .modal, .modal-scrim, .tour-pop, .tour-ring { animation: none; }
+  .popover, .account-menu, .tip, .modal, .modal-scrim, .tour-pop, .tour-ring, .trace-tip { animation: none; }
   *, *::before, *::after { transition-duration: 0s !important; }
 }
 
@@ -2646,6 +2650,9 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-desk.over > .fp-sheet { box-shadow: none; }
 .fp-sheet > .pp-thumb { border-radius: 0; background: var(--bg-page); }
 .fp-paper { position: absolute; display: flex; flex-direction: column; background: var(--bg-page); }
+/* Until the drawing on it is read, the sheet beneath shows through, so opening a tool over it changes nothing on the screen. The spinner comes only when the wait is long. An empty sheet's own words are covered: a new file says there how far it is. */
+.fp-paper:has(> .fp-wait.over) { background: none; }
+.fp-wait.over > .fp-waiting { animation: fade-in var(--motion-normal) var(--motion-spin) both; }
 .fp-sheet.bare > .fp-paper { box-shadow: 0 0 0 1px var(--border-default); }
 .fp-settings .btn-row { flex-wrap: wrap; }
 .fp-now { display: flex; flex-direction: column; gap: var(--gap-lg); }
@@ -2702,6 +2709,10 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 /* Over the sheets, for the toolbar above a plan that is picked. */
 .fp-bar-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .fp-bar-layer > .toolbar { pointer-events: auto; }
+/* The grip the toolbar over an object is dragged by (Aditya, 2026-12-25). */
+.toolbar.over .bar-grip { display: inline-flex; align-items: center; align-self: stretch; padding: 0 var(--inset-xs); margin-right: var(--gap-xs); color: var(--text-tertiary); cursor: grab; touch-action: none; }
+.toolbar.over .bar-grip:hover { color: var(--text-secondary); }
+.toolbar.over .bar-grip:active { cursor: grabbing; }
 .fp-frame { fill: none; stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
 .fp-hit { fill: transparent; }
 .fp-knob { fill: var(--bg-page); stroke: var(--border-canvas); stroke-width: 2; }
@@ -2717,6 +2728,24 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-handle.e, .fp-handle.w { cursor: ew-resize; }
 .fp-handle.nw, .fp-handle.se { cursor: nwse-resize; }
 .fp-handle.ne, .fp-handle.sw { cursor: nesw-resize; }
+/* The walls round the outline, as thick as the drawing shows them. */
+.fp-shell { fill: var(--border-canvas); fill-opacity: 0.3; pointer-events: none; }
+.fp-shell-back, .fp-shell-face { fill: none; stroke: var(--border-canvas); pointer-events: none; }
+.fp-shell-face { stroke-width: 2; }
+/* The back of a wall, to be pulled. */
+.fp-back-line { stroke: var(--border-canvas); stroke-width: 3; opacity: 0; pointer-events: none; }
+.fp-back:hover .fp-back-line { opacity: 1; }
+.fp-pill, .fp-pill-box { position: absolute; transform: translate(-50%, -50%); }
+.fp-pill { padding: 0 var(--inset-xs); border: 1px solid var(--border-canvas); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--text-canvas); font-family: var(--font-mono); font-size: var(--text-mono-caption-size); line-height: var(--text-mono-caption-line); white-space: nowrap; cursor: var(--cursor-arrow); }
+.fp-pill.idle { pointer-events: none; }
+.fp-pill:hover { background: var(--bg-canvas); }
+.fp-pill-box { z-index: var(--layer-raised); border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--elevation-1); }
+/* The drawing seen closer, beside the pointer. */
+.fp-lens { position: absolute; z-index: var(--layer-raised); overflow: hidden; border: 1px solid var(--border-canvas); border-radius: var(--radius-lg); background: var(--bg-page); box-shadow: var(--elevation-2); pointer-events: none; }
+.fp-lens img { position: absolute; max-width: none; }
+.fp-lens svg { position: absolute; inset: 0; }
+.fp-lens .fp-shell-back, .fp-lens .fp-shell-face, .fp-lens-line { vector-effect: non-scaling-stroke; }
+.fp-lens-line { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; }
 .fp-walls { fill: none; stroke: var(--border-canvas); pointer-events: none; }
 .fp-wall-gone { stroke: var(--icon-warning); stroke-width: 5; }
 .fp-band { fill: var(--border-canvas); fill-opacity: 0.12; stroke: transparent; stroke-width: 10; cursor: var(--cursor-arrow); }
@@ -2729,6 +2758,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-mark path { fill: none; stroke: currentColor; stroke-width: 2; pointer-events: none; }
 .fp-mark .fp-mark-in { fill: color-mix(in srgb, currentColor 32%, transparent); }
 .fp-mark-hit { fill: color-mix(in srgb, currentColor 32%, var(--bg-page)); stroke: transparent; stroke-width: 12; }
+/* The wall is cut there already: a gap is just that. */
+.fp-mark.gap .fp-mark-hit { fill: transparent; }
 .fp-mark.on path { stroke-width: 3; }
 .fp-mark .fp-len { fill: currentColor; }
 .fp-mark-tag { fill: currentColor; }
@@ -2737,7 +2768,11 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-edge.set { fill: var(--border-canvas); }
 .input.fp-width { width: var(--size-num-field-w); min-width: calc(var(--size-control-lg) * 3); }
 .fp-line { fill: none; stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
+/* Where the next corner is held: level or plumb with the last one, or in line with an earlier one. Dashed, so it tells apart from the wall it may lie along. */
+.fp-guide { stroke-dasharray: var(--space-2) var(--space-2); }
 .fp-room { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); stroke: var(--border-canvas); stroke-width: 2; pointer-events: none; }
+/* Its walls draw their own lines, with the doors and windows cut out. */
+.fp-room.floor { stroke: none; }
 .fp-len { fill: var(--border-canvas); stroke: var(--bg-page); stroke-width: 3; paint-order: stroke; font-family: var(--font-mono); font-size: var(--text-caption-size); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .fp-looking { position: absolute; top: var(--gap-md); left: 50%; transform: translateX(-50%); padding: var(--inset-sm) var(--inset-md); border-radius: var(--radius-md); background: var(--bg-surface-raised); box-shadow: var(--elevation-1); }
 .fp-looks { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-lg); padding: var(--inset-md); }
@@ -2756,3 +2791,4 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-ask p { flex-basis: 100%; margin: 0; }
 .fp-measure { position: absolute; display: flex; align-items: center; gap: var(--gap-sm); padding: var(--inset-sm); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); cursor: var(--cursor-arrow); }
 .fp-length { width: var(--size-num-field-w); min-width: calc(var(--size-control-lg) * 3); }
+/* The layers of a floor plan on its sheet: the picture, and the room drawn over it (Aditya, 2026-12-25). */

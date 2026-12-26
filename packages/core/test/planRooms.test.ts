@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insideOf, inOutline, roomsAmong, sameOutline, type PlanPicture, type Point } from "../src";
+import { insideOf, inOutline, roomClutter, roomsAmong, sameOutline, type PlanPicture, type Point } from "../src";
 
 const W = 1200;
 const H = 900;
@@ -45,5 +45,21 @@ describe("the same outline, found again", () => {
     expect(sameOutline(a, box(100, 100, 400, 310))).toBe(false);
     expect(sameOutline(a, [...a, { x: 300, y: 400 }])).toBe(false);
     expect(sameOutline(a, box(102, 100, 400, 300), 0.5)).toBe(false);
+  });
+});
+
+describe("how much of a room has something drawn on it", () => {
+  const room = box(100, 100, 800, 600);
+  const shell = walls(100, 100, 800, 600);
+  /** Only the edges of a box, as furniture is drawn. */
+  const drawn = (x: number, y: number, w: number, h: number): [number, number, number, number][] => [[x, y, w, 2], [x, y + h, w, 2], [x, y, 2, h], [x + w, y, 2, h]];
+
+  it("is nothing in an empty one, and next to nothing with its name in it", () => {
+    expect(roomClutter(paper(...shell), room)).toBe(0);
+    expect(roomClutter(paper(...shell, [450, 390, 100, 12]), room)).toBeLessThan(0.05);
+  });
+  it("is a lot with desks all over it, however thin their lines", () => {
+    const desks = [0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3, 4].flatMap((c) => drawn(170 + c * 145, 170 + r * 130, 90, 60)));
+    expect(roomClutter(paper(...shell, ...desks), room)).toBeGreaterThan(0.3);
   });
 });

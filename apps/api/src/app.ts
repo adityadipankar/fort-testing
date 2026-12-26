@@ -59,7 +59,6 @@ import {
   checkPassword,
   PASSWORD_MAX,
   OnboardingAnswers,
-  TourId,
   isCableIdPattern,
   capRight,
   formatMoney,
@@ -133,6 +132,7 @@ import {
   linkedBoms,
   putBomView,
   teamTiers,
+  SeenId,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
 import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
@@ -1696,9 +1696,9 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await sendWelcome(c, user.id);
     return c.json({ session: await getSession(db, c.var.token), next });
   });
-  // A guided tour was shown to them, so it doesn't open by itself again.
+  // A guided tour or a tip was shown to them, so it doesn't open by itself again.
   app.post("/me/tours", async (c) => {
-    const { tour } = await body(c, z.object({ tour: TourId }));
+    const { tour } = await body(c, z.object({ tour: SeenId }));
     await markTourSeen(db, c.var.session.user.id, tour);
     return c.json({ ok: true });
   });

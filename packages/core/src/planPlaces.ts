@@ -7,6 +7,8 @@ import type { ProductLookup } from "./ops";
 import { areaWalls, isDisplay, objectSurface, setObjectSurface, usualHeight } from "./roomPlaces";
 import { deviceSize, rackSize, type DeviceSize } from "./sizes";
 import type { FloorPlan } from "./drawingPackage";
+import type { ElevationOpening } from "./elevations";
+import { hasWalls, isGap, noWall, openingsOnWalls, windingOf } from "./planOpenings";
 
 /**
  * Devices on a room's floor plan (Aditya, 2026-12-24): dragged onto it, drawn
@@ -66,12 +68,12 @@ const deg = (rad: number) => (rad * 180) / Math.PI;
 const turnOf = (out: Point) => (deg(Math.atan2(out.y, out.x)) + 90 + 360) % 360;
 
 /** The room's walls. Undefined until it is outlined. */
-export function planRoom(plan: Pick<FloorPlan, "room">): PlanRoom | undefined {
+export function planRoom(plan: Pick<FloorPlan, "room"> & Partial<Pick<FloorPlan, "walls">>): PlanRoom | undefined {
   const { room } = plan;
-  if (room.length < 3) return undefined;
-  const pairs = room.map((a, i) => ({ a, b: room[(i + 1) % room.length]! })).filter(({ a, b }) => Math.hypot(b.x - a.x, b.y - a.y) > 1e-6);
+  if (!hasWalls(plan)) return undefined;
+  const pairs = room.map((a, i) => ({ a, b: room[(i + 1) % room.length]! })).filter(({ a, b }, i) => plan.walls?.[i] !== 0 && Math.hypot(b.x - a.x, b.y - a.y) > 1e-6);
   // Which way round it was drawn.
-  const clockwise = pairs.reduce((sum, { a, b }) => sum + (a.x * b.y - b.x * a.y), 0) > 0;
+  const clockwise = windingOf(room) > 0;
   const unit = ({ a, b }: { a: Point; b: Point }) => {
     const l = Math.hypot(b.x - a.x, b.y - a.y);
     return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
@@ -149,7 +151,7 @@ export function unitOf(key: string): { id: string; unit: number } {
 }
 const UNITS_MOST = 200;
 
-type Drawn = Pick<FloorPlan, "room" | "mmPerUnit" | "front" | "placed"> & Partial<Pick<FloorPlan, "unscaled">>;
+type Drawn = Pick<FloorPlan, "room" | "mmPerUnit" | "front" | "placed"> & Partial<Pick<FloorPlan, "unscaled" | "walls">>;
 type Place = { wall?: WallSide; alongWallMm?: number };
 
 const placeOf = (o: DeviceObject, unit: number): Place => (unit === 1 ? { wall: o.wall, alongWallMm: o.alongWallMm } : (o.moreUnits?.[unit - 2] ?? {}));
@@ -282,7 +284,7 @@ const withSpot = (plan: FloorPlan, key: string, spot: PlanSpot | undefined): Flo
 const setUnit = (design: RoomDesign, id: string, unit: number, place: Place): RoomDesign => ({ ...design, objects: design.objects.map((o) => (o.id === id ? withUnitPlace(o, unit, place) : o)) });
 
 /** Where a device dragged to a spot lands: against the wall it is near, else right there. `reach` is how near, in the plan's units. */
-export function landing(plan: Pick<FloorPlan, "room" | "mmPerUnit"> & Partial<Pick<FloorPlan, "moreRooms">>, size: DeviceSize, to: PlanSpot, reach: number): PlanSpot & { edge?: Edge } {
+export function landing(plan: Pick<FloorPlan, "room" | "mmPerUnit"> & Partial<Pick<FloorPlan, "moreRooms" | "walls">>, size: DeviceSize, to: PlanSpot, reach: number): PlanSpot & { edge?: Edge } {
   const room = planRoom(plan);
   // Another room on the same drawing holds a device too, but its walls aren't ones that have an elevation.
   const others = (plan.moreRooms ?? []).flatMap((r) => planRoom(r)?.edges ?? []);
@@ -314,7 +316,10 @@ function hangs(design: RoomDesign, o: DeviceObject, product: Product | undefined
 function planLengths(plan: Drawn): Partial<Record<WallSide, number>> {
   const room = planRoom(plan);
   if (!room || plan.front === undefined || plan.unscaled) return {};
-  return Object.fromEntries(PLAN_WAYS.map(({ id }) => [sideAt(id, plan.front!), Math.round((room.ways[id].to - room.ways[id].from) * plan.mmPerUnit)]));
+  // An outline with a side missing (open, or with a gap) tells only of the sides it has walls on.
+  const cut = plan.room.some((_, i) => noWall(plan, i));
+  const told = PLAN_WAYS.filter(({ id }) => !cut || room.edges.some((e) => e.way === id));
+  return Object.fromEntries(told.map(({ id }) => [sideAt(id, plan.front!), Math.round((room.ways[id].to - room.ways[id].from) * plan.mmPerUnit)]));
 }
 
 /** The flowmap with the plan's wall lengths, where nobody has given another: not set, or as an earlier plan had them. */
@@ -323,6 +328,43 @@ function takeLengths(design: RoomDesign, plan: Drawn, before?: Drawn): RoomDesig
   const lengths = { ...design.sketch.wallLengthsMm };
   for (const [side, mm] of Object.entries(now) as [WallSide, number][]) if (lengths[side] === undefined || lengths[side] === was[side]) lengths[side] = mm;
   return Object.keys(lengths).length ? { ...design, sketch: { ...design.sketch, wallLengthsMm: lengths } } : design;
+}
+
+/**
+ * The doors and windows in the plan's walls, by the side of the room each is
+ * in and where it is along that wall as you face it, as the elevations draw
+ * them (Aditya, 2026-12-25). Nothing until the plan has a scale and a front.
+ */
+export function planWallOpenings(plan: Drawn, design: RoomDesign): Partial<Record<WallSide, ElevationOpening[]>> {
+  const room = planRoom(plan);
+  if (!room || plan.front === undefined || plan.unscaled) return {};
+  const out: Partial<Record<WallSide, ElevationOpening[]>> = {};
+  for (const o of openingsOnWalls(plan)) {
+    const [a, b] = [plan.room[o.wall]!, plan.room[(o.wall + 1) % plan.room.length]!];
+    const edge = room.edges.find((e) => e.a === a && e.b === b);
+    if (!edge) continue;
+    const side = sideAt(edge.way, plan.front);
+    const w = room.ways[edge.way];
+    const by = wallLength(design, side, w, plan.mmPerUnit) / (w.to - w.from || 1);
+    const at = (p: Point) => Math.round((dot(p, w.along) - w.from) * by);
+    const [from, to] = [at(o.from), at(o.to)];
+    (out[side] ??= []).push({ kind: o.opening.kind, fromMm: Math.min(from, to), toMm: Math.max(from, to) });
+  }
+  // A gap cut out of a wall is a stretch with no wall between two corners (Aditya, 2026-12-25): on the elevation of the wall it is cut from.
+  plan.room.forEach((a, i) => {
+    if (!isGap(plan, i)) return;
+    const n = plan.room.length;
+    const b = plan.room[(i + 1) % n]!;
+    const beside = room.edges.find((e) => e.b === a) ?? room.edges.find((e) => e.a === b);
+    if (!beside) return;
+    const side = sideAt(beside.way, plan.front!);
+    const w = room.ways[beside.way];
+    const by = wallLength(design, side, w, plan.mmPerUnit) / (w.to - w.from || 1);
+    const [from, to] = [a, b].map((p) => Math.round((dot(p, w.along) - w.from) * by));
+    (out[side] ??= []).push({ kind: "gap", fromMm: Math.min(from!, to!), toMm: Math.max(from!, to!) });
+  });
+  for (const list of Object.values(out)) list.sort((p, q) => p.fromMm - q.fromMm);
+  return out;
 }
 
 /** Walls the flowmap has another length for than the plan does, by more than a tape measure would. */

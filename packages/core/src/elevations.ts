@@ -50,6 +50,14 @@ export interface ElevationDevice {
   typicalSize?: boolean;
 }
 
+/** A door, window or gap in the wall, as the floor plan has it. Its height is nobody's measurement: it is drawn as a likely one, dashed. */
+export interface ElevationOpening {
+  kind: "door" | "window" | "gap";
+  /** From the wall's left corner, as you face the wall. */
+  fromMm: number;
+  toMm: number;
+}
+
 export interface WallElevation {
   side: WallSide;
   /** "Front wall". */
@@ -64,6 +72,8 @@ export interface WallElevation {
   heightKnown: boolean;
   /** From left to right. */
   devices: ElevationDevice[];
+  /** Its doors and windows, from the room's floor plan (Aditya, 2026-12-25). Absent without one. */
+  openings?: ElevationOpening[];
 }
 
 export interface Elevations {

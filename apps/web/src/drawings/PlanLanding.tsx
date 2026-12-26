@@ -8,9 +8,10 @@ import { Pages, Waiting } from "./PlanStage";
 /**
  * A PDF dropped on a room's sheet (Aditya, 2026-12-24): pick its page, and that
  * page is on the sheet as it is. Nothing is asked: what to keep of it, its
- * scale and its room are tools for afterwards (PlanEditor.tsx).
+ * scale and its room are tools for afterwards (PlanEditor.tsx). A picture
+ * (Aditya, 2026-12-25) lands whole the same way, and is cropped right there.
  */
-export function PlanLanding({ packageId, roomName, file: source, panel, onClose, onLanded }: { packageId: string; roomName: string; file: File; /** Where its settings go. */ panel: HTMLElement | null; onClose: () => void; onLanded: (plan: FloorPlan, blob: Blob) => void }) {
+export function PlanLanding({ packageId, roomName, file: source, panel, onClose, onLanded }: { packageId: string; roomName: string; file: File; /** Where its settings go. */ panel: HTMLElement | null; onClose: () => void; onLanded: (plan: FloorPlan, blob: Blob, picture: boolean) => void }) {
   const [file, setFile] = useState<PlanFile | null>(null);
   const [landing, setLanding] = useState(false);
   const [error, setError] = useState("");
@@ -28,7 +29,7 @@ export function PlanLanding({ packageId, roomName, file: source, panel, onClose,
       const key = await uploadPackagePlan(packageId, blob);
       if (!live.current) return;
       const { width, height } = page;
-      done.current({ key, name: f.name.slice(0, 300), page: no, ...(picture ? { picture } : {}), width, height, crop: { x: 0, y: 0, width, height }, mmPerUnit: page.printedMm ?? GUESSED_MM_PER_UNIT, unscaled: true, unlocked: true, room: [] }, blob);
+      done.current({ key, name: f.name.slice(0, 300), page: no, ...(picture ? { picture } : {}), width, height, crop: { x: 0, y: 0, width, height }, mmPerUnit: page.printedMm ?? GUESSED_MM_PER_UNIT, unscaled: true, unlocked: true, room: [] }, blob, !f.isPdf);
     } catch (e) {
       if (!live.current) return;
       setLanding(false);
@@ -68,7 +69,7 @@ export function PlanLanding({ packageId, roomName, file: source, panel, onClose,
   const pages = file && !landing && file.pages.length > 1;
   return (
     <>
-      {pages ? <Pages file={file} picked={null} onPick={(no) => void land(file, no)} /> : <div className="fp-wait">{!error && <Waiting>{landing ? "Putting the page on the sheet" : "Opening the file"}</Waiting>}</div>}
+      {pages ? <Pages file={file} picked={null} onPick={(no) => void land(file, no)} /> : <div className="fp-wait">{!error && <Waiting>{landing ? (file && !file.isPdf ? "Putting the picture on the sheet" : "Putting the page on the sheet") : "Opening the file"}</Waiting>}</div>}
       {panel &&
         createPortal(
           <div className="fp-settings">

@@ -1,7 +1,7 @@
-import { formatLength, ON_WALL, openingsOnWalls, unitKey, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
+import { formatLength, hasWalls, noWallSpans, ON_WALL, onWall, openingsOnWalls, unitKey, wallLine, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import type { ElevationFrame } from "./elevation";
-import { outerCorners, paperToPlan, planToPaper, swing, type PlanFrame } from "./floorPlan";
+import { outerCorners, paperToPlan, planToPaper, swing, wallThick, type PlanFrame } from "./floorPlan";
 import { esc } from "./svg";
 
 /*
@@ -14,7 +14,10 @@ import { esc } from "./svg";
 const P = palette.print;
 const MONO = fontFamily.mono.replace(/"/g, "'");
 const TEXT = 2.4;
-const LETTER = TEXT * 0.62;
+/** The least a length is written, and how much of the sheet's width it is, so it can be read on screen too. Wall lengths and dimensions share it (Aditya, 2026-12-25). */
+export const LENGTHS = { least: 3.5, of: 1 / 100 };
+/** How large a length is written on a sheet `width` mm wide. */
+export const lengthSize = (width: number) => +Math.max(LENGTHS.least, width * LENGTHS.of).toFixed(1);
 /** From a point to where its thin line starts, and how far that runs past the dimension's own. */
 const [GAP, PAST] = [0.8, 0.9];
 /** Around the line, to point at it. */
@@ -42,6 +45,8 @@ export interface DimSheet {
   /** A plan that is turned: how far. Its dimensions turn with it. */
   angle?: number;
   wall?: SheetDim["wall"];
+  /** How large the numbers are written; as large as the walls' lengths on a sheet. */
+  size?: number;
   points: { at: Pt; end: SheetDimEnd }[];
   /** `end` for a place on the line, given on the paper. */
   lines: { a: Pt; b: Pt; end: (p: Pt) => SheetDimEnd }[];
@@ -69,7 +74,7 @@ const handles = (on: string, spot: DimSheet["spot"], round = false) =>
   });
 
 /** A floor plan as dimensions see it: the room's corners and walls, its openings and its devices. */
-export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDevice[], layer: PlanLayer = "floor"): DimSheet {
+export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDevice[], layer: PlanLayer = "floor", width?: number): DimSheet {
   const free = (p: Pt) => paperToPlan(plan, f, p);
   const devices = new Map(placed.map((d) => [d.key, d]));
   const guess = plan.unscaled ? { guess: { x: true, y: true } } : {};
@@ -81,17 +86,45 @@ export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDev
     const [cos, sin] = [Math.cos((d.angle * Math.PI) / 180), Math.sin((d.angle * Math.PI) / 180)];
     return { ...planToPaper(plan, f, { x: d.x + w * cos - h * sin, y: d.y + w * sin + h * cos }), ...guess, ...(d.size.typical && (e.x || e.y) ? { typical: true } : {}) };
   };
-  const inside = plan.room.length >= 3 ? plan.room : [];
-  const outside = inside.length ? outerCorners(plan) : [];
-  const edges = inside.length ? openingsOnWalls(plan).flatMap((o) => [o.from, o.to]) : [];
+  // Every room drawn on the plan (Aditya, 2026-12-25: the tool takes hold of all corners, ends and edges): the corners of both faces of its walls, the middle of each face, the ends of its openings on both faces; its faces and the jambs as lines.
+  const rooms = [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...r, mmPerUnit: plan.mmPerUnit }))].filter((r) => hasWalls(r));
+  const points: Pt[] = [];
+  const edges: { a: Pt; b: Pt }[] = [];
+  for (const r of rooms) {
+    const inside = r.room;
+    const outside = outerCorners(r);
+    points.push(...inside, ...outside);
+    // The sides with no wall (an open outline's way back, a gap) are no edges, on either face.
+    const none = noWallSpans(inside, r);
+    const same = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
+    for (const ring of [inside, outside]) {
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length]!;
+        if (same(a, b) || none.some(([p, q]) => same(p, a) && same(q, b))) return;
+        edges.push({ a, b });
+        points.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      });
+    }
+    for (const o of openingsOnWalls(r)) {
+      const l = wallLine(r.room, o.wall);
+      if (!l) continue;
+      const thick = wallThick(r, o.wall);
+      for (const e of [o.from, o.to]) {
+        const back = onWall({ ...l, p: e }, 0, thick);
+        points.push(e, back);
+        edges.push({ a: e, b: back });
+      }
+    }
+  }
   return {
     spot,
     free,
     perMm: f.perUnit / plan.mmPerUnit,
     ...(f.angle ? { angle: f.angle } : {}),
     ...(layer === "ceiling" ? { wall: layer } : {}),
-    points: [...[...inside, ...edges, ...outside].map((p) => ({ at: planToPaper(plan, f, p), end: { x: p.x, y: p.y } })), ...placed.flatMap((d) => handles(d.key, spot, d.size.round))],
-    lines: [inside, outside].flatMap((ring) => ring.map((p, i) => ({ a: planToPaper(plan, f, p), b: planToPaper(plan, f, ring[(i + 1) % ring.length]!), end: free }))),
+    ...(width ? { size: lengthSize(width) } : {}),
+    points: [...points.map((p) => ({ at: planToPaper(plan, f, p), end: { x: p.x, y: p.y } })), ...placed.flatMap((d) => handles(d.key, spot, d.size.round))],
+    lines: edges.map((e) => ({ a: planToPaper(plan, f, e.a), b: planToPaper(plan, f, e.b), end: free })),
   };
 }
 
@@ -177,13 +210,14 @@ function dimSvg(d: SheetDim, i: number, sheet: DimSheet, unit: LengthUnit): stri
   if (turned >= 89.9) turned -= 180;
   if (turned < -90.1) turned += 180;
   // Too short to hold its number, it has it past its end.
-  const wide = text.length * LETTER;
+  const size = sheet.size ?? TEXT;
+  const wide = text.length * size * 0.62;
   const out = long < wide + 2.5 ? long / 2 + wide / 2 + 1.5 : 0;
   const mid = { x: (p.x + q.x) / 2 + u.x * out, y: (p.y + q.y) / 2 + u.y * out };
   return (
     `<g class="sh-dim" data-dim="${i}"><path class="sh-hit" d="${line(p, q)}" fill="none" stroke="none" stroke-width="${HIT}" pointer-events="stroke"/>` +
     `<path class="sh-line" d="${reach(a, p)}${reach(b, q)}${line(p, q)}" fill="none" stroke="${P.ink}" stroke-width="0.18"/><path class="sh-line" d="${tick(p)}${tick(q)}" fill="none" stroke="${P.ink}" stroke-width="0.35"/>` +
-    `<text transform="translate(${n2(mid.x)} ${n2(mid.y)}) rotate(${n2(turned)})" y="${n2(TEXT * 0.35)}" font-size="${TEXT}" font-family="${MONO}" text-anchor="middle" fill="${P.ink}" stroke="${P.white}" stroke-width="1.2" paint-order="stroke">${esc(text)}</text></g>`
+    `<text transform="translate(${n2(mid.x)} ${n2(mid.y)}) rotate(${n2(turned)})" y="${n2(size * 0.35)}" font-size="${size}" font-family="${MONO}" text-anchor="middle" fill="${P.ink}" stroke="${P.white}" stroke-width="${n2(size / 2)}" paint-order="stroke">${esc(text)}</text></g>`
   );
 }
 

@@ -123,3 +123,56 @@ export function insideOf(pts: readonly Point[]): Point {
   for (let i = 0; i + 1 < hits.length; i += 2) if (hits[i + 1]! - hits[i]! > best[1] - best[0]) best = [hits[i]!, hits[i + 1]!];
   return { x: (best[0] + best[1]) / 2, y };
 }
+
+/** Darker than this, something is drawn there. */
+const DRAWN = 170;
+/** A room is looked over in about this many squares, whatever its size and however thin its lines. */
+const SQUARES = 400;
+
+/**
+ * How much of a room's floor has something drawn on it, 0 to 1. `room` is in
+ * pixels of the picture. The squares beside its walls don't count: the walls'
+ * own lines reach into them.
+ */
+export function roomClutter({ width, height, light }: PlanPicture, room: readonly Point[]): number {
+  const size = Math.max(2, Math.sqrt(areaOf(room) / SQUARES));
+  const [xs, ys] = [room.map((p) => p.x), room.map((p) => p.y)];
+  const [x0, y0, x1, y1] = [Math.max(0, Math.min(...xs)), Math.max(0, Math.min(...ys)), Math.min(width, Math.max(...xs)), Math.min(height, Math.max(...ys))];
+  let [seen, drawn] = [0, 0];
+  for (let y = y0; y + size <= y1; y += size)
+    for (let x = x0; x + size <= x1; x += size) {
+      const around = [-1, 0.5, 2].flatMap((i) => [-1, 0.5, 2].map((j) => ({ x: x + i * size, y: y + j * size })));
+      if (!around.every((p) => inOutline(room, p))) continue;
+      seen++;
+      let dark = false;
+      for (let v = Math.floor(y); v < y + size && !dark; v++) for (let u = Math.floor(x); u < x + size && !dark; u++) dark = light[v * width + u]! < DRAWN;
+      if (dark) drawn++;
+    }
+  return seen ? drawn / seen : 1;
+}
+
+/** Of a room's longest side: a side shorter than the first is a step, and one shorter than the second that runs askew is a tooth. */
+const [STEP, TOOTH] = [0.08, 0.15];
+/** Off the way its longest wall runs, or square to that, by more than this, a side is askew. */
+const ASKEW_DEG = 5;
+
+/**
+ * Whether an outline that was found follows something other than walls, such as
+ * zigzag tiles (Aditya, 2026-12-25): mostly steps, or teeth. A few of either are
+ * a pillar or a bay.
+ */
+export function isJagged(room: readonly Point[]): boolean {
+  const sides = room.map((p, i) => {
+    const q = room[(i + 1) % room.length]!;
+    return { long: Math.hypot(q.x - p.x, q.y - p.y), deg: (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI };
+  });
+  const [xs, ys] = [room.map((p) => p.x), room.map((p) => p.y)];
+  const long = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const main = sides.reduce((a, b) => (b.long > a.long ? b : a), { long: 0, deg: 0 });
+  const steps = sides.filter((s) => s.long < STEP * long).length;
+  const teeth = sides.filter((s) => {
+    const off = (((s.deg - main.deg) % 90) + 90) % 90;
+    return s.long < TOOTH * long && Math.min(off, 90 - off) > ASKEW_DEG;
+  }).length;
+  return (steps > 4 && steps > room.length / 2) || teeth > 2;
+}
