@@ -205,8 +205,8 @@ interface Box {
 }
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
-/** The devices with their tags. A tag goes inside an outline that has room for it, else beside it where nothing else is: into the room first. */
-function devicesSvg(plan: FloorPlan, f: PlanFrame, space: { width: number; height: number }, placed: PlanDevice[], tag: number): string {
+/** The devices with their tags. A tag goes inside an outline that has room for it, else beside it where nothing else is: into the room first. What they cover is added to `taken`. */
+function devicesSvg(plan: FloorPlan, f: PlanFrame, space: { width: number; height: number }, placed: PlanDevice[], tag: number, taken: Box[]): string {
   const perMm = f.perUnit / plan.mmPerUnit;
   const marks = placed.map((d) => {
     const c = planToPaper(plan, f, d);
@@ -217,7 +217,7 @@ function devicesSvg(plan: FloorPlan, f: PlanFrame, space: { width: number; heigh
     const [w, h] = [Math.abs(o.w * cos) + Math.abs(o.d * sin), Math.abs(o.w * sin) + Math.abs(o.d * cos)];
     return { d, c, w, h, box: { x: c.x - w / 2, y: c.y - h / 2, w, h }, wide: d.ref.length * tag * 0.62, front: { x: -sin, y: cos } };
   });
-  const taken: Box[] = marks.map((m) => m.box);
+  taken.push(...marks.map((m) => m.box));
   const page: Box = { x: 0, y: 0, w: space.width, h: space.height };
   const tags = marks.map((m) => {
     if (m.w > m.wide + 1 && m.h > tag + 0.8) return { x: m.c.x, y: m.c.y };
@@ -251,18 +251,25 @@ function devicesSvg(plan: FloorPlan, f: PlanFrame, space: { width: number; heigh
     .join("");
 }
 
-/** The elevations' marks, clear of the devices and their tags. */
-function planMarks(plan: FloorPlan, f: PlanFrame, space: { width: number }, placed: PlanDevice[], marks: readonly ElevationMark[], tag: number): string {
-  const perMm = f.perUnit / plan.mmPerUnit;
-  const rooms = [plan.room, ...(plan.moreRooms ?? []).map((r) => r.room)].map((r) => r.map((p) => planToPaper(plan, f, p)));
-  const taken = placed.map((d): Box => {
-    const c = planToPaper(plan, f, d);
-    const o = outline(d.size, perMm);
-    const [w, h] = [Math.max(o.w, o.d, d.ref.length * tag * 0.62), Math.max(o.w, o.d) + 2 * tag];
-    return { x: c.x - w / 2, y: c.y - h / 2, w, h };
-  });
-  return `<g class="fp-marks" pointer-events="none">${marksSvg(marks, plan, (p) => planToPaper(plan, f, p), (p) => rooms.some((r) => isIn(p, r)), taken, lengthSize(space.width))}</g>`;
+/** The elevations' marks, clear of what is `taken` and of where the doors swing. */
+function planMarks(plan: FloorPlan, f: PlanFrame, space: { width: number }, marks: readonly ElevationMark[], taken: readonly Box[]): string {
+  const rooms = eachRoom(plan).map((r) => ({ r, pts: r.room.map((p) => planToPaper(plan, f, p)) }));
+  const inside = (p: Pt) => rooms.some(({ pts }) => isIn(p, pts));
+  const doors = rooms.flatMap(({ r }) =>
+    openingsOnWalls(r).flatMap(({ opening, from, to }) => {
+      if (opening.kind !== "door" || opening.flipY) return [];
+      const [a, b] = [from, to].map((p) => planToPaper(plan, f, p)) as [Pt, Pt];
+      const into = { x: a.y - b.y, y: b.x - a.x };
+      const way = inside({ x: (a.x + b.x) / 2 + into.x * 0.05, y: (a.y + b.y) / 2 + into.y * 0.05 }) ? 1 : -1;
+      return [boxOf([a, b, ...[a, b].map((p) => ({ x: p.x + into.x * way, y: p.y + into.y * way }))])];
+    }),
+  );
+  return `<g class="fp-marks" pointer-events="none">${marksSvg(marks, plan, (p) => planToPaper(plan, f, p), inside, [...taken, ...doors], lengthSize(space.width))}</g>`;
 }
+const boxOf = (pts: readonly Pt[], by = 0): Box => {
+  const [x, y] = [Math.min(...pts.map((p) => p.x)) - by, Math.min(...pts.map((p) => p.y)) - by];
+  return { x, y, w: Math.max(...pts.map((p) => p.x)) + by - x, h: Math.max(...pts.map((p) => p.y)) + by - y };
+};
 
 const sizeText = (s: DeviceSize, unit: LengthUnit) => `${s.round ? `${formatSize(s.widthMm, unit)} round` : `${formatSize(s.widthMm, unit)} × ${formatSize(s.depthMm, unit)}`}${s.typical ? " (typical)" : ""}`;
 
@@ -783,8 +790,8 @@ export const isIn = (p: Pt, pts: Pt[]) => pts.reduce((inside, a, i) => {
   return a.y > p.y !== b.y > p.y && p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) ? !inside : inside;
 }, false);
 
-/** Each wall's length, outside it, or inside where the next wall is in the way, or the edge of the sheet's `space`. A wall too short for its length goes without. */
-function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { width: number; height: number }): string {
+/** Each wall's length, outside it, or inside where the next wall is in the way, or the edge of the sheet's `space`. A wall too short for its length goes without. Those inside are added to `taken`. */
+function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { width: number; height: number }, taken?: Box[]): string {
   // An issued package keeps the small ones it had.
   const size = space ? lengthSize(space.width) : TAG;
   const letter = size * 0.62;
@@ -808,6 +815,7 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { widt
       const blocked = swings.has(i) || [-half, 0, half].some((k) => isIn({ x: (a.x + b.x) / 2 + o.x * outer + u.x * k, y: (a.y + b.y) / 2 + o.y * outer + u.y * k }, walls));
       const past = space && line(outer + size / 2).some((e) => (Math.abs(o.x) > 0.5 && (e.x < 0 || e.x > space.width)) || (Math.abs(o.y) > 0.5 && (e.y < 0 || e.y > space.height)));
       const [p, q] = line(blocked || past ? (space ? -size : -3) : outer);
+      if (blocked || past) taken?.push(boxOf([p, q], size / 2));
       const tick = (e: Pt) => `M${n2(e.x - u.x * 0.6 - o.x * 0.6)} ${n2(e.y - u.y * 0.6 - o.y * 0.6)}L${n2(e.x + u.x * 0.6 + o.x * 0.6)} ${n2(e.y + u.y * 0.6 + o.y * 0.6)}`;
       // Read from the bottom or the right of the sheet.
       let turned = (Math.atan2(u.y, u.x) * 180) / Math.PI;
@@ -823,14 +831,21 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { widt
 export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades, softens, strong, largeTags, fills, lengths }: Pick<PackageContent, "outlines" | "fades" | "softens" | "strong" | "largeTags" | "fills" | "lengths"> = {}, below = 0, layer: PlanLayer = "floor", marks: readonly ElevationMark[] = []): string {
   const f = planFrame(plan, space, unit, fills);
   const tag = largeTags ? lengthSize(space.width) : TAG;
-  const signs = marks.length ? planMarks(plan, f, space, placed, marks, tag) : "";
+  // The marks go where the devices and what is written leave room, and are drawn under them.
+  const inside: Box[] = [];
+  const written = (r: Shown) => wallLengths(r, f, unit, lengths ? space : undefined, inside);
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
   const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer, space.width), unit) : "";
   // Nothing is written on a room that is as the architect drew it.
   const told = lengths !== false && !plan.unscaled && plan.lengths !== false && plan.traced !== false;
-  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${told ? eachRoom(plan).map((r) => wallLengths(r, f, unit, lengths ? space : undefined)).join("") : ""}</g>${signs}${devicesSvg(plan, f, space, placed, tag)}${dims}</svg>`;
+  const finish = () => {
+    const taken: Box[] = [];
+    const devices = devicesSvg(plan, f, space, placed, tag, taken);
+    return `${marks.length ? planMarks(plan, f, space, marks, [...taken, ...inside]) : ""}${devices}${dims}</svg>`;
+  };
+  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${told ? eachRoom(plan).map(written).join("") : ""}</g>${finish()}`;
   const rooms = lengths && told && plan.room.length >= 3 ? [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...plan, ...r, walls: r.walls, openings: undefined }))] : [];
-  const walls = rooms.length ? `<g class="fp-lengths" pointer-events="none">${rooms.map((r) => wallLengths(r, f, unit, space)).join("")}</g>` : "";
+  const walls = rooms.length ? `<g class="fp-lengths" pointer-events="none">${rooms.map(written).join("")}</g>` : "";
   const c = plan.crop;
   const n = (v: number) => +v.toFixed(3);
   // Drawn level, and turned as a whole. Only what is written on it stays level.
@@ -840,7 +855,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   const drawing =
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
     `<image class="fp-source" href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none"${strong && !isDrawnOver(plan) ? "" : ` opacity="${PLAN_OPACITY}"`}/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${plan.fills?.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none" style="mix-blend-mode:multiply">${planFills(plan, flat)}</svg>` : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}${plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden">${isDrawnOver(plan) ? cleanRoom(plan, flat, true) : foundOpenings(plan, flat)}</svg>` : ""}`;
-  return `${open}<g class="fp-drawing"${f.angle ? ` transform="${turnOf(f)}"` : ""}>${drawing}</g>${walls}${signs}${devicesSvg(plan, f, space, placed, tag)}${dims}</svg>`;
+  return `${open}<g class="fp-drawing"${f.angle ? ` transform="${turnOf(f)}"` : ""}>${drawing}</g>${walls}${finish()}`;
 }
 
 /** The original and the trace of a room, both framed on the room at the same size, and the trace laid over the original. */

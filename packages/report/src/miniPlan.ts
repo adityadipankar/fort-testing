@@ -1,7 +1,7 @@
 import { hasWalls, openingsOnWalls, type PlanWall } from "@signal/core";
 import { palette } from "@signal/tokens";
 import type { MiniPlan } from "./elevationMarks";
-import { eachRoom, outerCorners, swing, wallShapes, wallThick } from "./floorPlan";
+import { eachRoom, openingShape, swing, wallShapes } from "./floorPlan";
 
 /*
  * The room's floor plan in small, in the title block of its elevations and
@@ -15,9 +15,11 @@ const SHOWN = palette.primary[700];
 /** The most it takes of the title block, in millimetres of paper. */
 const WIDE = 32;
 const HIGH = 15;
-/** How thick the wall it is about is drawn at least. */
-const THICK = 0.8;
+/** How wide its lines are: the wall it is about, the other walls, and doors and windows. */
+const [THICK, WALL, THIN] = [0.8, 0.25, 0.12];
 const DOT_R = 0.8;
+/** The white line around a dot. */
+const RING = 0.35;
 
 type Pt = { x: number; y: number };
 
@@ -28,11 +30,11 @@ function placed({ plan }: MiniPlan) {
   const turned = (p: Pt) => swing(p, plan.angle);
   // Doors that open out swing past the walls, so they count too.
   const swings = rooms.flatMap((r) => openingsOnWalls(r).flatMap(({ opening, from, to }) => (opening.kind === "door" && opening.flipY ? [from, to].map((p) => ({ p, by: Math.hypot(to.x - from.x, to.y - from.y) })) : [])));
-  const at = [...rooms.flatMap((r) => [...r.room, ...outerCorners(r)].map((p) => ({ p, by: 0 }))), ...swings].map(({ p, by }) => ({ ...turned(p), by }));
+  const at = [...rooms.flatMap((r) => r.room.map((p) => ({ p, by: 0 }))), ...swings].map(({ p, by }) => ({ ...turned(p), by }));
   const [x0, x1] = [Math.min(...at.map((p) => p.x - p.by)), Math.max(...at.map((p) => p.x + p.by))];
   const [y0, y1] = [Math.min(...at.map((p) => p.y - p.by)), Math.max(...at.map((p) => p.y + p.by))];
-  // Half the picked wall's line may stick out past the plan.
-  const edge = THICK / 2;
+  // A dot on a wall sticks out past the plan, and so does half the picked wall's line.
+  const edge = DOT_R + RING / 2;
   const scale = Math.min((WIDE - 2 * edge) / Math.max(x1 - x0, 1e-6), (HIGH - 2 * edge) / Math.max(y1 - y0, 1e-6));
   const on = (p: Pt): Pt => {
     const q = turned(p);
@@ -47,20 +49,18 @@ export function miniPlanSvg(mini: MiniPlan | undefined): string {
   if (!mini || !at) return "";
   const { rooms, scale, on, width, height } = at;
   const n = (v: number) => String(Math.round(v * 100) / 100);
+  // Every wall is one line, along its room.
   const walls = rooms.map((r) => {
-    const { fill, openings, face, back } = wallShapes(r, openingsOnWalls(r), on, scale);
-    return (
-      `<path d="${fill}" fill="${P.line}" fill-rule="evenodd" stroke="none"/><path d="${face}${back}" fill="none" stroke="${P.grey}" stroke-width="0.1"/>` +
-      `<path d="${openings.map((o) => o.jambs + o.thin).join("")}" fill="none" stroke="${P.grey}" stroke-width="0.1"/>`
-    );
+    const cut = openingsOnWalls(r);
+    const { face } = wallShapes(r, cut, on, scale);
+    const openings = cut.map((o) => openingShape(o, r.room, on, 0).thin).join("");
+    return `<path d="${face}" fill="none" stroke="${P.grey}" stroke-width="${WALL}" stroke-linejoin="round"/>${openings ? `<path d="${openings}" fill="none" stroke="${P.grey}" stroke-width="${THIN}"/>` : ""}`;
   });
-  /** Down the middle of the wall, so it covers both its sides. */
   const picked = (wall: PlanWall) =>
-    wall.edges.map(({ a, b, out, index }) => {
-      const half = wallThick(eachRoom(mini.plan)[wall.room]!, index) / 2;
-      const [p, q] = [a, b].map((e) => on({ x: e.x + out.x * half, y: e.y + out.y * half })) as [Pt, Pt];
-      return `<line class="mp-wall" data-wall="${wall.key}" x1="${n(p.x)}" y1="${n(p.y)}" x2="${n(q.x)}" y2="${n(q.y)}" stroke="${SHOWN}" stroke-width="${n(Math.max(THICK, 2 * half * scale))}"/>`;
+    wall.edges.map(({ a, b }) => {
+      const [p, q] = [on(a), on(b)];
+      return `<line class="mp-wall" data-wall="${wall.key}" x1="${n(p.x)}" y1="${n(p.y)}" x2="${n(q.x)}" y2="${n(q.y)}" stroke="${SHOWN}" stroke-width="${THICK}" stroke-linecap="square"/>`;
     });
-  const dots = (mini.dots ?? []).map(on).map((p) => `<circle class="mp-dot" cx="${n(p.x)}" cy="${n(p.y)}" r="${DOT_R}" fill="${SHOWN}" stroke="${P.white}" stroke-width="0.35"/>`);
+  const dots = (mini.dots ?? []).map(on).map((p) => `<circle class="mp-dot" cx="${n(p.x)}" cy="${n(p.y)}" r="${DOT_R}" fill="${SHOWN}" stroke="${P.white}" stroke-width="${RING}"/>`);
   return `<svg xmlns="http://www.w3.org/2000/svg" class="mini-plan" width="${n(width)}mm" height="${n(height)}mm" viewBox="0 0 ${n(width)} ${n(height)}">${walls.join("")}${mini.walls.flatMap(picked).join("")}${dots.join("")}</svg>`;
 }

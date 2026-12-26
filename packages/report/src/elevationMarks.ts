@@ -4,8 +4,8 @@ import { esc } from "./svg";
 
 /*
  * A room's walls as a package draws them, and the marks on its floor plan that
- * say which elevation each wall is on (Aditya, 2026-12-26): a circle with the
- * sheet's number and an arrow to the wall, as on an architect's plan.
+ * say which elevation each wall is on (Aditya, 2026-12-26): a small arrow to the
+ * wall and the sheet's number.
  */
 
 const P = palette.print;
@@ -104,39 +104,45 @@ interface Box extends Pt {
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 const n2 = (v: number) => +v.toFixed(2);
 
-/** The marks as they print: inside the room, near the middle of their wall, clear of what is there. `size` is how large lengths are written on the sheet. */
+/** The marks as they print: inside the room by the middle of their wall, clear of what is there. Smaller and lighter than the devices' tags, so they stay in the background. `size` is how large lengths are written on the sheet. */
 export function marksSvg(marks: readonly ElevationMark[], plan: Pick<FloorPlan, "mmPerUnit">, on: (p: Pt) => Pt, inside: (p: Pt) => boolean, taken: readonly Box[], size: number): string {
   const text = size * 0.72;
+  // The arrow: how far its tip is from its back, and half as wide as it is there.
+  const [long, half] = [text * 0.62, text * 0.4];
+  const gap = text * 0.35;
   const busy = [...taken];
   return marks
     .map(({ number, wall }) => {
-      const r = (number.length * text * 0.62) / 2 + text * 0.45;
-      const tip = r * 1.5;
+      const wide = number.length * text * 0.62;
+      const w = 2 * half + gap + wide;
       const edge = wall.edges.reduce((a, b) => (b.to - b.from > a.to - a.from ? b : a));
       const [a, b] = [on(edge.a), on(edge.b)];
-      const long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      const u = { x: (b.x - a.x) / long, y: (b.y - a.y) / long };
+      const along = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const u = { x: (b.x - a.x) / along, y: (b.y - a.y) / along };
       // Which way out is on the paper, on a plan that may be turned.
       const far = on({ x: edge.a.x + edge.out.x / plan.mmPerUnit, y: edge.a.y + edge.out.y / plan.mmPerUnit });
       const l = Math.hypot(far.x - a.x, far.y - a.y) || 1;
       const out = { x: (far.x - a.x) / l, y: (far.y - a.y) / l };
-      const spots = [size * 1.6, size * 1.6 + r * 2, size * 1.6 + r * 4, 0].flatMap((off, row) =>
+      // How far the mark reaches towards the wall from its middle.
+      const reach = Math.abs(out.x) * (w / 2) + Math.abs(out.y) * (text / 2);
+      const spots = [0.6, 1.6, 2.8, 4].flatMap((off, row) =>
         [0.5, 0.35, 0.65, 0.2, 0.8].map((t, i) => {
-          const c = { x: a.x + u.x * long * t - out.x * (tip + off), y: a.y + u.y * long * t - out.y * (tip + off) };
-          const box = { x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r };
-          const lost = [0, 1, 2, 3].filter((k) => !inside({ x: c.x + r * Math.cos((k * Math.PI) / 2), y: c.y + r * Math.sin((k * Math.PI) / 2) })).length;
+          const c = { x: a.x + u.x * along * t - out.x * (reach + off * size), y: a.y + u.y * along * t - out.y * (reach + off * size) };
+          const box = { x: c.x - w / 2, y: c.y - text / 2, w, h: text };
+          const lost = [0, 1].flatMap((x) => [0, 1].map((y) => ({ x: box.x + x * w, y: box.y + y * text }))).filter((p) => !inside(p)).length;
           return { c, box, cost: busy.reduce((sum, x) => sum + overlap(box, x), 0) * 10 + lost * 50 + row * 4 + i };
         }),
       );
       const { c, box } = spots.reduce((p, q) => (q.cost < p.cost - 1e-6 ? q : p));
       busy.push(box);
+      // The arrow is on the wall's side of the number.
+      const right = out.x > 0.5;
+      const m = { x: right ? box.x + w - half : box.x + half, y: c.y };
       const side = { x: -out.y, y: out.x };
-      const p = (o: number, s: number) => `${n2(c.x + out.x * o + side.x * s)} ${n2(c.y + out.y * o + side.y * s)}`;
-      // The arrow's sides touch the circle.
-      const h = r * Math.SQRT1_2;
+      const p = (o: number, s: number) => `${n2(m.x + out.x * o + side.x * s)} ${n2(m.y + out.y * o + side.y * s)}`;
       return (
-        `<g class="fp-mark" data-wall="${esc(wall.key)}"><title>${esc(`${wall.label}: elevation ${number}`)}</title><path d="M${p(tip, 0)}L${p(h, h)}L${p(h, -h)}z" fill="${P.ink}"/>` +
-        `<circle cx="${n2(c.x)}" cy="${n2(c.y)}" r="${n2(r)}" fill="${P.white}" stroke="${P.ink}" stroke-width="0.25"/><text x="${n2(c.x)}" y="${n2(c.y + text * 0.35)}" font-size="${n2(text)}" font-family="${MONO}" text-anchor="middle" fill="${P.ink}">${esc(number)}</text></g>`
+        `<g class="fp-mark" data-wall="${esc(wall.key)}"><title>${esc(`${wall.label}: elevation ${number}`)}</title><path d="M${p(long / 2, 0)}L${p(-long / 2, half)}L${p(-long / 2, -half)}z" fill="${P.grey}"/>` +
+        `<text x="${n2(right ? box.x : box.x + w)}" y="${n2(c.y + text * 0.35)}" font-size="${n2(text)}" font-family="${MONO}" text-anchor="${right ? "start" : "end"}" fill="${P.grey}" stroke="${P.white}" stroke-width="${n2(text / 4)}" stroke-linejoin="round" paint-order="stroke">${esc(number)}</text></g>`
       );
     })
     .join("");

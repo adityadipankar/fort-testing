@@ -42,6 +42,23 @@ describe("elevation marks", () => {
     expect(marksOf(floors[1]!.html).map((m) => m[1])).toEqual(["Front wall: elevation AV-305", "Right wall 1: elevation AV-306", "Right wall 2: elevation AV-307"]);
   });
 
+  it("keeps each mark by its wall, inside the room and clear of the devices' tags", () => {
+    const { html } = render(content()).pages.find((p) => p.kind === "floor")!;
+    const at = (x: string, y: string, size: string, anchor: string, text: string) => {
+      const w = text.length * +size * 0.62;
+      return { text, x: +x - (anchor === "end" ? w : anchor === "middle" ? w / 2 : 0), y: +y - +size * 0.85, w, h: +size };
+    };
+    const texts = (from: string) => [...from.matchAll(/<text[^>]* x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"[^>]*text-anchor="(\w+)"[^>]*>([^<]+)</g)].map((m) => at(m[1]!, m[2]!, m[3]!, m[4]!, m[5]!));
+    const marks = [...html.matchAll(/<g class="fp-mark".*?<\/g>/g)].flatMap((m) => texts(m[0]));
+    const tags = [...html.matchAll(/<text class="fp-tag".*?<\/text>/g)].flatMap((m) => texts(m[0]));
+    expect([marks.length, tags.length]).toEqual([3, 3]);
+    for (const m of marks)
+      for (const t of tags) {
+        expect(m.h).toBeLessThan(t.h);
+        expect(m.x + m.w <= t.x || t.x + t.w <= m.x || m.y + m.h <= t.y || t.y + t.h <= m.y, `${m.text} on ${t.text}`).toBe(true);
+      }
+  });
+
   it("marks nothing without elevations in the package, or in one issued before", () => {
     const c = content();
     expect(marksOf(render({ ...c, doc: { ...c.doc, parts: c.doc.parts.filter((p) => p.kind === "floor") } }).html)).toEqual([]);
