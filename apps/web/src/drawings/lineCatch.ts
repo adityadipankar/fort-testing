@@ -19,9 +19,6 @@ export interface Wall {
  */
 export type Catch = (at: Point, tol: number, wall?: Wall) => Caught | null;
 
-/** Nearer than this part of the reach, a corner goes before a wall's square end. */
-const RIGHT_ON = 0.5;
-
 /** The cells across the longer side that lines are looked up by. */
 const CELLS = 200;
 /** Of so many lines, the nearest, crossings are looked for. More only meet in a hatch. */
@@ -135,9 +132,10 @@ export function catchAmong(corners: readonly Point[], lines: readonly PictureLin
           if (x && off(x) < least) [corner, least] = [x, off(x)];
         }
     }
-    const square = wall && nearest((l) => wall.from.map((f) => squareOn(l, f)));
-    if (square && (!corner || (least > tol * RIGHT_ON && off(square.point) < least))) return square;
+    // Whatever its angle: beside a slanted corner, a wall's square end is always a little nearer (Aditya, 2026-12-26).
     if (corner) return { point: { x: corner.x, y: corner.y }, caught: null };
+    const square = wall && nearest((l) => wall.from.map((f) => squareOn(l, f)));
+    if (square) return square;
     const level = wall && nearest((l) => wall.from.flatMap((f) => [meets(l, f, { x: f.x + 1, y: f.y }), meets(l, f, { x: f.x, y: f.y + 1 })]));
     if (level) return level;
     return near[0] ? { point: near[0].point, caught: near[0].line } : null;
