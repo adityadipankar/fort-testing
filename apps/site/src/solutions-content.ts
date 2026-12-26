@@ -38,7 +38,7 @@ export const SOLUTIONS: Solution[] = [
     h1: "AV design software, from survey to BOM in one place",
     lede: "Surveyors, engineers, project managers and clients, all on the same project.",
     quick:
-      "RiggStudio is AV design software for audio-visual integrators and consultants. A surveyor sketches the room in the Rigg Survey phone app, an engineer turns it into a signal flowmap with real devices, ports, cables and racks, and the bill of materials, cable schedule and proposal PDF build themselves from that drawing. The whole team edits it together, live, in the browser.",
+      "RiggStudio is AV design software for audio-visual integrators and consultants. A surveyor sketches the room in the Rigg Survey phone app, an engineer turns it into a signal flowmap with real devices, ports, cables and racks, and the bill of materials, cable schedule, proposal and drawing package build themselves from that drawing. The whole team edits it together, live, in the browser.",
     shot: {
       name: "flowmap",
       alt: "The RiggStudio flowmap editor: device cards with ports, cables between them, and a rack, with layers on the left and totals on the right",
@@ -53,7 +53,8 @@ export const SOLUTIONS: Solution[] = [
           "The site survey: rooms, walls, floors and ceilings, and what goes on each",
           "The signal flow: every device, port and cable, back to the equipment rack",
           "The bill of materials: products, cables and rack hardware, counted and priced",
-          "The paperwork: cable schedule, labels, drawings and a proposal the client can approve",
+          "The proposal: drawings and prices the client can approve",
+          "The drawing package: floor plans, elevations, signal flow, racks and cable schedules the installer builds from",
         ],
       },
       {
@@ -79,6 +80,10 @@ export const SOLUTIONS: Solution[] = [
       {
         q: "Do I need a product catalog to start?",
         a: "No. Every object has its own brand, model, ports and price that you can edit, and your team keeps its own private catalog of the products it uses so you only enter each one once.",
+      },
+      {
+        q: "Can I use the architect's floor plan?",
+        a: "Yes. Drop a PDF, DWG, DXF or picture on the room's sheet in a drawing package. On most PDFs exported from CAD you click your room and Rigg crops the sheet to its walls. On scans you crop and trace it yourself.",
       },
       {
         q: "Can the whole team work on one design at once?",
@@ -190,6 +195,7 @@ export const SOLUTIONS: Solution[] = [
           "Printable cable labels for common label sheets",
           "Rack space, power, heat, weight and PoE totals",
           "PNG, SVG or a titled PDF sheet, and DXF for CAD on Pro and Team",
+          "A drawing package for the installer, with floor plans, elevations, racks and schedules",
           "A priced BOM and a proposal PDF",
         ],
       },

@@ -121,6 +121,17 @@ describe("website", () => {
     for (const path of ["/claude", "/help/connect-claude", "/developers"]) expect(html(PAGES.find((p) => p.path === path)!.file), path).toContain(`href="${CLAUDE_LISTING}"`);
   });
 
+  it("ends the planning story with the drawing package (Aditya, 2026-12-25)", () => {
+    for (const f of ["features", "products/rigg-flowmap"].map((path) => PAGES.find((p) => p.path === `/${path}`)!.file)) {
+      const h = html(f);
+      expect(h, f).toContain("Click a room, get its floor plan");
+      expect(h, f).toContain("floor-plan-room.mp4");
+      expect(h, f).toContain("shot-package-light.webp");
+    }
+    expect(html("av-design-software")).toContain("The drawing package:");
+    expect(readFileSync(join(dir, "llms.txt"), "utf8")).toContain("5. Issue the drawing package");
+  });
+
   it("offers the Mac app on the download page", () => {
     expect(html("download")).toContain(`href="https://rigg.design${MAC_DOWNLOAD_PATH}"`);
     expect(html("index")).toContain('href="/download"');
