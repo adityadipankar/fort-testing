@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE_CATALOG, BASE_KEYS, BASE_SPECS, LIBRARY_BRANDS, catalogFacts, productFromCatalog, searchBaseCatalog } from "../src";
+import { BASE_CATALOG, BASE_KEYS, BASE_SPECS, HELD_BRANDS, LIBRARY_BRANDS, catalogFacts, productFromCatalog, searchBaseCatalog } from "../src";
 
 describe("the base catalog", () => {
   it("covers every product of the starter library once", () => {
@@ -7,6 +7,15 @@ describe("the base catalog", () => {
     expect(LIBRARY_BRANDS.flatMap((b) => b.entries.map((e) => `${b.brand} ${e.model}`)).filter((k) => !covered.has(k))).toEqual([]);
     expect(new Set(BASE_CATALOG.map((p) => p.id)).size).toBe(BASE_CATALOG.length);
     expect(new Set(BASE_KEYS).size).toBe(BASE_CATALOG.length);
+  });
+
+  it("leaves out brands whose terms forbid reuse", () => {
+    const brands = new Set(BASE_SPECS.map((s) => s.brand));
+    for (const b of HELD_BRANDS) {
+      expect(brands.has(b), b).toBe(true);
+      expect(BASE_CATALOG.filter((p) => p.facts.brand === b), b).toEqual([]);
+    }
+    expect(BASE_SPECS.length - BASE_CATALOG.length).toBe(41);
   });
 
   it("gives each product its source and the day it was read, and no price", () => {
@@ -30,7 +39,7 @@ describe("the base catalog", () => {
 
   it("finds products by brand, model and what they are", () => {
     expect(searchBaseCatalog(["shure", "mxa920"]).map((p) => p.facts.model)).toEqual(["MXA920-R", "MXA920-S"]);
-    expect(searchBaseCatalog(["projector"], "projector").length).toBeGreaterThan(4);
+    expect(searchBaseCatalog(["projector"], "projector").length).toBeGreaterThan(3);
     expect(searchBaseCatalog(["nothing-like-this"])).toEqual([]);
   });
 

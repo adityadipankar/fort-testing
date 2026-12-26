@@ -200,6 +200,14 @@ export const BASE_SPECS: readonly BaseSpecs[] = [
   ]),
 ];
 
+/**
+ * Brands whose website terms forbid collecting or reusing their product data.
+ * Their products stay out of the Rigg catalog until the maker permits it or a
+ * lawyer clears it (Aditya, 2026-12-26). Take a brand off this list to show
+ * them again. Copies that teams already added are theirs and don't change.
+ */
+export const HELD_BRANDS: ReadonlySet<string> = new Set(["QSC", "Logitech", "Biamp", "Sony", "Neat", "Bose Professional", "Epson"]);
+
 /** A Rigg catalog product that comes with Rigg. */
 export interface BaseProduct extends CatalogProduct {
   base: true;
@@ -242,8 +250,8 @@ function baseProduct(s: BaseSpecs, e: LibraryEntry): BaseProduct {
 
 const byName = (a: BaseProduct, b: BaseProduct) => a.facts.brand.toLowerCase().localeCompare(b.facts.brand.toLowerCase()) || a.facts.model.localeCompare(b.facts.model);
 
-/** Every product that comes with Rigg, by brand and model. */
-export const BASE_CATALOG: readonly BaseProduct[] = BASE_SPECS.map((s) => {
+/** Every product that comes with Rigg, by brand and model, without the held brands. */
+export const BASE_CATALOG: readonly BaseProduct[] = BASE_SPECS.filter((s) => !HELD_BRANDS.has(s.brand)).map((s) => {
   const entry = LIBRARY_BRANDS.find((b) => b.brand === s.brand)?.entries.find((e) => e.model === s.of);
   if (!entry) throw new Error(`No library entry for ${s.brand} ${s.of}`);
   return baseProduct(s, entry);
