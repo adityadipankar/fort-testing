@@ -17,6 +17,7 @@ import { roomsOf } from "./planClean";
 import { butWalls, closedShapes, extrasOf, goneFrom, quarterCircles, readPlanShapes, shapesInside, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
 import { INSIDE_MM } from "./OnSheet";
 import { distance, Stage, Waiting, type StageStep } from "./PlanStage";
+import type { Size } from "./NoRooms";
 import { TraceBar, type Marking } from "./TraceBar";
 import { TraceTip } from "./TraceTip";
 import { useOpenings } from "./useOpenings";
@@ -102,7 +103,7 @@ export function PlanEditor({
   onStraighten: () => void;
   onReplace: () => void;
   /** No rooms were found to pick from. */
-  onNone: () => void;
+  onNone: (bar: Size | null) => void;
   onClose: () => void;
 }) {
   const [plan, setPlan] = useState(source.plan);
@@ -266,16 +267,24 @@ export function PlanEditor({
   const seeking = choosing && offered === null && tool === "select" && (fresh || !!rooms || plan.room.length > 0);
   // With none to pick there is nothing to wait for: a file that just landed stays whole on the sheet, picked (Aditya, 2026-12-26).
   const asked = useRef(false);
+  /** The bar that says so, whose place and size the word that there are none starts from. */
+  const seekingBar = useRef<HTMLDivElement>(null);
+  const barSize = useRef<Size | null>(null);
+  useLayoutEffect(() => {
+    const bar = seekingBar.current;
+    if (seeking && bar) barSize.current = { width: bar.offsetWidth, height: bar.offsetHeight };
+  });
   const noRooms = choosing && offered?.length === 0 && tool === "select" && !busy;
-  useEffect(() => {
+  // Before the next frame, so the bar is never gone in between.
+  useLayoutEffect(() => {
     if (!noRooms) return;
     if (!fresh && !rooms) {
       setChoosing(false);
-      if (asked.current) onNone();
+      if (asked.current) onNone(null);
       asked.current = false;
       return;
     }
-    onNone();
+    onNone(barSize.current);
     void cancelRooms();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noRooms]);
@@ -1070,7 +1079,7 @@ export function PlanEditor({
         (offers || seeking || inRoom) &&
         createPortal(
           seeking ? (
-            <Toolbar label="Looking for rooms" className="fp-editing fp-centered">
+            <Toolbar ref={seekingBar} label="Looking for rooms" className="fp-editing fp-centered">
               <span className="fp-editing-name fp-seeking" role="status">
                 <span className="auth-spinner" aria-hidden="true" /> Looking for rooms…
               </span>

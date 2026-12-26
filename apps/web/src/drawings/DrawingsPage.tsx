@@ -31,6 +31,7 @@ import { DrawingGuide } from "./DrawingGuide";
 import { DRAWING_SHORTCUTS } from "./guide";
 import { cleansUp, PlanBar, TRACE_TOOLS, traceButtons, type BarTool, type TraceTool } from "./PlanBar";
 import { insideOf } from "./planClean";
+import { NoRooms, type Size } from "./NoRooms";
 import { PlanEditor, type PlanTool } from "./PlanEditor";
 import { PlanLanding, type Landed } from "./PlanLanding";
 import { FloorPlanSteps, isCad, type PlanSource, type PlanStep } from "./FloorPlanSteps";
@@ -427,6 +428,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, tracing, hovering: () => toolNow.current === "select" && !tracingNow.current, onPlace: placeCropped, landedFrame: (part, plan) => (content ? planSheet(landed(part, plan), part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor").frame : undefined), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page && !part.plan.picture && !drawsRoom(part.plan) ? (workOn(part), true) : false), messy });
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping && !tracing, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
+  /** Rigg looked for rooms and there are none; `from` is the size of the bar that said it was looking. */
+  const [noRooms, setNoRooms] = useState<{ from: Size | null } | null>(null);
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean; /** It is opened to choose what Clean up takes away. */ cleaning?: boolean; /** Its file was just put on the sheet. */ fresh?: boolean; /** What they were told about it. */ note?: string } | null>(null);
   /** The top of the canvas, for the toolbar that says which room is being edited. */
   const [canvasTop, setCanvasTop] = useState<HTMLElement | null>(null);
@@ -986,7 +989,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         }
       />
 
-      <div className={`workspace pp-workspace${roomPage ? " in-room" : ""}`}>
+      <div className={`workspace pp-workspace${roomPage ? " no-left in-room" : ""}`}>
         <PanelHandle side="pages" width={panelW.width("pages")} other={panelW.width("doc")} onResize={(w) => panelW.set("pages", w)} />
         <PanelHandle side="doc" width={panelW.width("doc")} other={panelW.width("pages")} onResize={(w) => panelW.set("doc", w)} />
         <aside className="panel left pp-pages" aria-label="Sheets" inert={!!planning}>
@@ -1031,7 +1034,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               </button>
             </div>
           )}
-          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} sel={sel} headRoom={!!issue} css={SHEET_CSS} onDraw={onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
+          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} fills whole={planning?.partId ? { partId: planning.partId, pxH } : undefined} sel={sel} headRoom={!!issue} css={SHEET_CSS} onDraw={onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
           {canEdit && !planning && bar && (
             <PlanBar
               at={bar}
@@ -1064,7 +1067,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   sheetOf={(plan) => planSheet(plan, planning.optionId, content, planningPart?.kind === "ceiling" || planningPart?.kind === "page" ? planningPart.kind : "floor")}
                   onSave={(plan, blob) => void putPlan(plan, blob)}
                   onStraighten={() => planningPart && editPlan(planningPart, "crop")}
-                  onNone={() => planning.note || toast(planning.fresh ? "No rooms found. The whole drawing was added." : "No rooms found to pick from.")}
+                  onNone={(from) => setNoRooms({ from })}
                   onReplace={() => void addPlan({ optionId: planning.optionId, name: planning.roomName }, planning.partId)}
                   onClose={() => (setPlanning(null), planning.partId && (setSel({ kind: "block", id: planning.partId }), cropper.hold(planning.partId)))}
                 />
@@ -1076,6 +1079,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
             </OnSheet>
           )}
           <div ref={setCanvasTop} className="contents" />
+          {noRooms && canvasTop?.parentElement && <NoRooms from={noRooms.from} canvas={canvasTop.parentElement} onClose={() => setNoRooms(null)} />}
           <HelpMenu canEdit={canEdit} onGuide={mayEdit ? () => setGuide(true) : undefined} onShortcuts={mayEdit ? () => setKeysShown(true) : undefined} />
         </main>
 

@@ -1,5 +1,5 @@
 import { DESK_CSS } from "@signal/report";
-import { palette, print, size } from "@signal/tokens";
+import { inset, palette, print, size } from "@signal/tokens";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { HEAD_ROOM } from "./EditorHeader";
 import { Icon } from "./Icon";
@@ -191,6 +191,11 @@ function redraw(was: Element, now: Element) {
   for (const o of old.slice(next.length)) o.remove();
 }
 
+/** Clear space around the pages, in screen pixels. */
+const DESK_MARGIN = 32;
+/** Above and below a page that is worked on: a toolbar floats there, as far from the page as from the window. */
+const WHOLE_MARGIN = size["dock-btn"] + 2 * inset.xs + 2 * inset.lg;
+
 /** The pages as they print, on a desk, fitted to the width. Edits redraw in place, keeping the scroll. */
 export const Preview = function Preview({
   ref,
@@ -203,6 +208,8 @@ export const Preview = function Preview({
   headRoom,
   css = "",
   onDraw,
+  fills,
+  whole,
 }: {
   ref: React.Ref<PreviewHandle>;
   head: string;
@@ -218,10 +225,17 @@ export const Preview = function Preview({
   css?: string;
   /** After the pages have been drawn, with their window. Must be stable (useCallback). */
   onDraw?: (frame: HTMLIFrameElement) => void;
+  /** Pages fill the width on a wide screen too, larger than life. */
+  fills?: boolean;
+  /** The part whose page is worked on: all of it stays in view, in the middle, whatever the window's size (Aditya, 2026-12-26). */
+  whole?: { partId: string; pxH: number };
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
-  const [width, setWidth] = useState(0);
+  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
+  /** The window's height the pages were last placed for, and what was kept in its middle: `at` is how far down that page. It counts until they scroll. */
+  const placedFor = useRef(0);
+  const kept = useRef<{ page: string; at: number; scroll: number } | null>(null);
   const picked = useRef(onPick);
   picked.current = onPick;
   const opened = useRef(onOpen);
@@ -231,7 +245,7 @@ export const Preview = function Preview({
   useEffect(() => {
     const el = frame.current?.parentElement;
     if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    const ro = new ResizeObserver(() => setSize({ width: el.clientWidth, height: el.clientHeight }));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -259,13 +273,47 @@ export const Preview = function Preview({
   useEffect(() => {
     const d = frame.current?.contentDocument;
     if (!ready || !d || !width) return;
-    // Fit the page to the width, leaving a margin either side; never bigger than life size.
-    const zoom = Math.min(1, (width - 64) / pxW);
-    d.documentElement.style.zoom = String(zoom);
+    const root = d.documentElement;
+    /** Where a page is on the screen. Browsers differ on whether the zoom is counted in, so go by its width. */
+    const placeOf = (page: Element) => {
+      const r = page.getBoundingClientRect();
+      const k = r.width ? (pxW * (Number(root.style.zoom) || 1)) / r.width : 1;
+      return { top: r.top * k, height: r.height * k };
+    };
+    // What is in the middle stays there when the pages change size.
+    const middle = (placedFor.current || height) / 2;
+    const all = [...d.querySelectorAll<HTMLElement>(".page")];
+    const off = (page: Element) => {
+      const { top, height: h } = placeOf(page);
+      return Math.max(0, top - middle, middle - top - h);
+    };
+    const scrolled = () => d.defaultView?.scrollY ?? 0;
+    const still = kept.current && Math.abs(kept.current.scroll - scrolled()) < 2 ? kept.current : null;
+    const held = (whole && all.find((p) => p.dataset.block === whole.partId)) || (still && all.find((p) => (p.dataset.block ?? "") === still.page)) || (placedFor.current ? [...all].sort((a, b) => off(a) - off(b))[0] : undefined);
+    const was = held && placeOf(held);
+    const at = !was ? 0 : still && (held.dataset.block ?? "") === still.page ? still.at : (middle - was.top) / was.height;
+    // Fit the page to the width, leaving a margin either side.
+    const wide = Math.min(fills ? Infinity : 1, (width - 2 * DESK_MARGIN) / pxW);
+    const zoom = Math.max(0.05, whole ? Math.min(wide, (height - 2 * WHOLE_MARGIN) / whole.pxH) : wide);
+    const same = root.style.zoom === String(zoom);
+    root.style.zoom = String(zoom);
     // What the app says on a page keeps its size on the screen, however small the page is shown.
-    d.documentElement.style.setProperty("--ui-zoom", String(1 / zoom));
+    root.style.setProperty("--ui-zoom", String(1 / zoom));
     d.body.style.paddingTop = headRoom ? `${HEAD_ROOM / zoom}px` : "";
-  }, [width, pxW, ready, headRoom]);
+    // So that the last page can be brought to the middle too.
+    d.body.style.paddingBottom = whole ? `${height / 2 / zoom}px` : "";
+    placedFor.current = height;
+    if (!held || !was || (same && !whole)) return;
+    // Twice, as a scrolled pixel isn't one on the screen in every browser.
+    for (let i = 0; i < 2; i++) {
+      const now = placeOf(held);
+      const top = whole ? (height - now.height) / 2 : height / 2 - at * now.height;
+      if (Math.abs(now.top - top) > 1) d.defaultView?.scrollBy({ top: now.top - top, behavior: "instant" });
+    }
+    kept.current = { page: held.dataset.block ?? "", at: whole ? 0.5 : at, scroll: scrolled() };
+    // What lies over the pages goes along.
+    d.defaultView?.dispatchEvent(new Event("resize"));
+  }, [width, height, pxW, ready, headRoom, fills, whole?.partId, whole?.pxH]);
   useEffect(() => {
     const h: PreviewHandle = {
       scrollTo(page) {

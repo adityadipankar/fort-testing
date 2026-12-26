@@ -84,6 +84,8 @@ export function OnSheet({
     ro.observe(el);
     if (doc) ro.observe(doc.body);
     win?.addEventListener("scroll", measure);
+    // And when the pages have been fitted to another size.
+    win?.addEventListener("resize", measure);
     const onWheel = (e: WheelEvent) => {
       const at = e.target as Element;
       // The drawing pans by itself when zoomed in, and lists on the sheet scroll by themselves.
@@ -95,6 +97,7 @@ export function OnSheet({
     return () => {
       ro.disconnect();
       win?.removeEventListener("scroll", measure);
+      win?.removeEventListener("resize", measure);
       el.removeEventListener("wheel", onWheel);
     };
   }, [partId, drawn, widthMm, heightMm]);

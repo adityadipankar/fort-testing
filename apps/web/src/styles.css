@@ -2721,12 +2721,21 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-stage.faded .fp-image { opacity: var(--opacity-tint); }
 /* Around the room that is being edited. The lines there show through. */
 .fp-behind { position: absolute; inset: 0; mix-blend-mode: multiply; pointer-events: none; }
-/* Editing a room: only its page is left, and the canvas goes on where the sheets were listed, so the page doesn't move. */
+/* Editing a room: only its page is left, in the middle of all there is beside the settings (Aditya, 2026-12-26). */
 .pp-workspace.in-room, .in-room > .pp-stage { background: var(--bg-canvas); }
-.in-room > .panel.left, .in-room > .panel-handle.left { visibility: hidden; }
+.in-room > .panel.left, .in-room > .panel-handle.left { display: none; }
 .toolbar.fp-editing { top: var(--inset-lg); bottom: auto; gap: var(--gap-lg); }
 /* In the middle of the page, over the drawing being read (Aditya, 2026-12-26). */
 .toolbar.fp-centered { top: 50%; translate: 0 -50%; }
+/* What it becomes when there are none: the same surface, grown (see drawings/NoRooms.tsx). */
+.fp-none-around { position: fixed; inset: 0; z-index: var(--layer-modal); }
+.fp-none { position: fixed; z-index: var(--layer-modal); translate: -50% -50%; width: var(--size-popover-md); max-width: calc(100vw - 2 * var(--gap-sm)); overflow: hidden; border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); }
+.fp-none.exit-ghost { translate: none; animation: fade-out var(--motion-normal) var(--ease-standard) forwards; }
+.fp-none-in { display: grid; justify-items: center; gap: var(--gap-xs); padding: var(--inset-xl); text-align: center; }
+.fp-none-in h2, .fp-none-in p { margin: 0; }
+.fp-none-in h2 { font-size: var(--text-body-lg-size); line-height: var(--text-body-lg-line); font-weight: var(--weight-medium); }
+.fp-none-in p { color: var(--text-secondary); }
+.fp-none-in .btn { margin-top: var(--gap-lg); }
 .fp-editing-name { max-width: var(--size-popover-w); padding-left: var(--inset-sm); font-weight: var(--weight-medium); }
 .fp-seeking { display: flex; align-items: center; gap: var(--gap-sm); white-space: nowrap; }
 .fp-over { overflow: visible; position: absolute; inset: 0; }
