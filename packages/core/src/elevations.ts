@@ -42,8 +42,10 @@ export interface ElevationDevice {
   xSet: boolean;
   /** From the finished floor to its center. */
   heightMm: number;
-  /** "set" on the device, the "usual" height of its type, or "none": nothing says how high. */
-  height: "set" | "usual" | "none";
+  /** "set" on the device, the "usual" height of its type, "floor" for one that stands there, or "none": nothing says how high. */
+  height: "set" | "usual" | "floor" | "none";
+  /** For what stands in the room (standing.ts): how far its nearest side is from this wall. 0 is against it. Absent for what is on the wall. */
+  awayMm?: number;
   /** Its real size. Without one it is drawn as a symbol. */
   size?: { w: number; h: number };
   /** Whether that size is the usual one for its type, as the catalog doesn't say. Absent when only screens are sized. */
@@ -59,6 +61,8 @@ export interface ElevationOpening {
 }
 
 export interface WallElevation {
+  /** Its own among the room's elevations: its side, or for another wall on that side "left:2", or "r2:left" for one of another room on the drawing (wallFaces.ts). */
+  key: string;
   side: WallSide;
   /** "Front wall". */
   label: string;
@@ -129,6 +133,27 @@ function sketchedAlong(design: RoomDesign, o: DeviceObject, face: Face, lengthMm
   return Math.round((flipped ? 1 - t : t) * lengthMm);
 }
 
+/** A device as its wall's elevation draws it. */
+export function elevationDevice(design: RoomDesign, o: DeviceObject, at: Pick<ElevationDevice, "unit" | "quantity" | "xMm" | "xSet"> & { side: WallSide }, lookup: ProductLookup, team: TeamDeviceTypes | undefined, sizes: boolean): ElevationDevice {
+  const product = o.productId ? lookup(o.productId) : undefined;
+  const usual = o.heightAffMm === undefined ? usualHeight(design, o, product, { kind: "wall", side: at.side }, team) : undefined;
+  const inches = product && guessScreenInches(product);
+  const real = sizes ? deviceSize(product, o.objectType, team) : undefined;
+  return {
+    id: o.id,
+    unit: at.unit,
+    ref: o.ref,
+    name: o.name,
+    icon: deviceIcon(product, o.objectType),
+    quantity: at.quantity,
+    xMm: at.xMm,
+    xSet: at.xSet,
+    heightMm: o.heightAffMm ?? usual ?? ASSUMED_DEVICE_MM,
+    height: o.heightAffMm !== undefined ? "set" : usual !== undefined ? "usual" : "none",
+    ...(real ? { size: { w: real.widthMm, h: real.heightMm }, typicalSize: !!real.typicalFront } : inches ? { size: { w: Math.round(inches * 25.4 * SCREEN.w), h: Math.round(inches * 25.4 * SCREEN.h) } } : {}),
+  };
+}
+
 /**
  * Every wall with a device on it, front first, and the wall devices nobody has
  * put on one. `sizes`: every device at its real size; without it only screens
@@ -179,28 +204,11 @@ export function wallElevations(design: RoomDesign, lookup: ProductLookup, team?:
     const along = objects.map(({ o }) => o.alongWallMm ?? (face && o.placement.kind === "area" && o.placement.areaId === area?.id ? sketchedAlong(design, o, face, lengthMm) : undefined));
     const nowhere = along.filter((x) => x === undefined).length;
     let n = 0;
-    const devices = objects.map(({ o, unit, quantity }, i): ElevationDevice => {
-      const product = o.productId ? lookup(o.productId) : undefined;
-      const usual = o.heightAffMm === undefined ? usualHeight(design, o, product, { kind: "wall", side }, team) : undefined;
-      const inches = product && guessScreenInches(product);
-      const real = sizes ? deviceSize(product, o.objectType, team) : undefined;
-      return {
-        id: o.id,
-        unit,
-        ref: o.ref,
-        name: o.name,
-        icon: deviceIcon(product, o.objectType),
-        quantity,
-        xMm: along[i] ?? Math.round((lengthMm * ++n) / (nowhere + 1)),
-        xSet: o.alongWallMm !== undefined,
-        heightMm: o.heightAffMm ?? usual ?? ASSUMED_DEVICE_MM,
-        height: o.heightAffMm !== undefined ? "set" : usual !== undefined ? "usual" : "none",
-        ...(real ? { size: { w: real.widthMm, h: real.heightMm }, typicalSize: !!real.typicalFront } : inches ? { size: { w: Math.round(inches * 25.4 * SCREEN.w), h: Math.round(inches * 25.4 * SCREEN.h) } } : {}),
-      };
-    });
+    const devices = objects.map(({ o, unit, quantity }, i) => elevationDevice(design, o, { unit, quantity, side, xMm: along[i] ?? Math.round((lengthMm * ++n) / (nowhere + 1)), xSet: o.alongWallMm !== undefined }, lookup, team, sizes));
     const ceiling = design.sketch.ceilingHeightMm ?? undefined;
     return [
       {
+        key: side,
         side,
         label,
         ...(area && area.name.toLowerCase() !== label.toLowerCase() ? { areaName: area.name } : {}),

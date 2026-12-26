@@ -1,7 +1,8 @@
-import { DEFAULT_AROUND_FADE, DEFAULT_FADE, designLookup, formatLength, areaOf, formatSize, alongWall, hasWalls, isClosedRoom, nearestWall, noWall, onWall, wallLine, isImperial, noWallSpans, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type FillColor, type OpeningOnWall, type PlanFill, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot, windingOf } from "@signal/core";
+import { packagePart, sheetNumber, DEFAULT_AROUND_FADE, DEFAULT_FADE, designLookup, formatLength, areaOf, formatSize, alongWall, hasWalls, isClosedRoom, nearestWall, noWall, onWall, wallLine, isImperial, noWallSpans, openingsOnWalls, planDevices, planOfPart, type DeviceSize, type FloorPlan, type LengthUnit, type FillColor, type OpeningOnWall, type PlanFill, type PackageContent, type PlanDevice, type PlanDevices, type PlanLayer, type PlanSpot, windingOf } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { dimsSvg, lengthSize, planDims } from "./dims";
 import { sheetDrawingArea, type SheetLegend } from "./export";
+import { elevationMarks, marksSvg, type ElevationMark } from "./elevationMarks";
 import { esc } from "./svg";
 
 /*
@@ -251,6 +252,19 @@ function devicesSvg(plan: FloorPlan, f: PlanFrame, space: { width: number; heigh
     .join("");
 }
 
+/** The elevations' marks, clear of the devices and their tags. */
+function planMarks(plan: FloorPlan, f: PlanFrame, space: { width: number }, placed: PlanDevice[], marks: readonly ElevationMark[]): string {
+  const perMm = f.perUnit / plan.mmPerUnit;
+  const rooms = [plan.room, ...(plan.moreRooms ?? []).map((r) => r.room)].map((r) => r.map((p) => planToPaper(plan, f, p)));
+  const taken = placed.map((d): Box => {
+    const c = planToPaper(plan, f, d);
+    const o = outline(d.size, perMm);
+    const [w, h] = [Math.max(o.w, o.d, d.ref.length * LETTER), Math.max(o.w, o.d) + 2 * TAG];
+    return { x: c.x - w / 2, y: c.y - h / 2, w, h };
+  });
+  return `<g class="fp-marks" pointer-events="none">${marksSvg(marks, plan, (p) => planToPaper(plan, f, p), (p) => rooms.some((r) => isIn(p, r)), taken, lengthSize(space.width))}</g>`;
+}
+
 const sizeText = (s: DeviceSize, unit: LengthUnit) => `${s.round ? `${formatSize(s.widthMm, unit)} round` : `${formatSize(s.widthMm, unit)} × ${formatSize(s.depthMm, unit)}`}${s.typical ? " (typical)" : ""}`;
 
 /** What is on the plan, by tag. It leaves space for everything that will be, so the plan stays put while devices are placed. */
@@ -285,6 +299,8 @@ export function planSheet(plan: FloorPlan, optionId: string, content: PackageCon
   const space = plan.sheet ? above : fit;
   return {
     space,
+    /** Which elevation each wall is on. */
+    marks: design && layer === "floor" ? elevationMarks(content, optionId, (n) => sheetNumber(packagePart("elevations").hundred, n)) : [],
     below: whole.height - space.height,
     legend: space === whole ? undefined : legend,
     devices,
@@ -805,13 +821,14 @@ function wallLengths(plan: Shown, f: PlanFrame, unit: LengthUnit, space?: { widt
 }
 
 /** The plan as it prints. `href` is a link to the stored drawing. One that was put somewhere runs on for `below` mm, under the legend, down to the title block. */
-export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades, softens, strong, fills, lengths }: Pick<PackageContent, "outlines" | "fades" | "softens" | "strong" | "fills" | "lengths"> = {}, below = 0, layer: PlanLayer = "floor"): string {
+export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: number }, unit: LengthUnit, href: string, placed: PlanDevice[] = [], { outlines, fades, softens, strong, fills, lengths }: Pick<PackageContent, "outlines" | "fades" | "softens" | "strong" | "fills" | "lengths"> = {}, below = 0, layer: PlanLayer = "floor", marks: readonly ElevationMark[] = []): string {
   const f = planFrame(plan, space, unit, fills);
+  const signs = marks.length ? planMarks(plan, f, space, placed, marks) : "";
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
   const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer, space.width), unit) : "";
   // Nothing is written on a room that is as the architect drew it.
   const told = lengths !== false && !plan.unscaled && plan.lengths !== false && plan.traced !== false;
-  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${told ? eachRoom(plan).map((r) => wallLengths(r, f, unit, lengths ? space : undefined)).join("") : ""}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
+  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${told ? eachRoom(plan).map((r) => wallLengths(r, f, unit, lengths ? space : undefined)).join("") : ""}</g>${signs}${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
   const rooms = lengths && told && plan.room.length >= 3 ? [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...plan, ...r, walls: r.walls, openings: undefined }))] : [];
   const walls = rooms.length ? `<g class="fp-lengths" pointer-events="none">${rooms.map((r) => wallLengths(r, f, unit, space)).join("")}</g>` : "";
   const c = plan.crop;
@@ -823,7 +840,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   const drawing =
     `<svg x="${n(f.x)}" y="${n(f.y)}" width="${n(f.width)}" height="${n(f.height)}" viewBox="${n(c.x)} ${n(c.y)} ${n(c.width)} ${n(c.height)}" preserveAspectRatio="none" overflow="hidden">` +
     `<image class="fp-source" href="${esc(href)}" width="${n(plan.width)}" height="${n(plan.height)}" preserveAspectRatio="none"${strong && !isDrawnOver(plan) ? "" : ` opacity="${PLAN_OPACITY}"`}/></svg>${fades ? planOutside(plan, flat, !!softens) : ""}${plan.fills?.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none" style="mix-blend-mode:multiply">${planFills(plan, flat)}</svg>` : ""}${outlines && plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden" pointer-events="none">${planRoom(plan, flat)}</svg>` : ""}${planCut(plan, flat)}${plan.room.length ? `<svg ${kept} viewBox="${n(f.x - 1)} ${n(f.y - 1)} ${n(f.width + 2)} ${n(f.height + 2)}" overflow="hidden">${isDrawnOver(plan) ? cleanRoom(plan, flat, true) : foundOpenings(plan, flat)}</svg>` : ""}`;
-  return `${open}<g class="fp-drawing"${f.angle ? ` transform="${turnOf(f)}"` : ""}>${drawing}</g>${walls}${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
+  return `${open}<g class="fp-drawing"${f.angle ? ` transform="${turnOf(f)}"` : ""}>${drawing}</g>${walls}${signs}${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
 }
 
 /** The original and the trace of a room, both framed on the room at the same size, and the trace laid over the original. */

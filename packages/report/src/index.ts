@@ -10,6 +10,7 @@ export * from "./labels";
 export * from "./dxf";
 export * from "./export";
 export * from "./elevation";
+export * from "./elevationMarks";
 export * from "./drawingPackage";
 export * from "./floorPlan";
 export * from "./dims";

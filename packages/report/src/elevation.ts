@@ -1,4 +1,4 @@
-import { formatLength, formatSize, fromNearestCorner, isImperial, type ElevationDevice, type ElevationOpening, type LengthUnit, type SheetDim, type WallElevation } from "@signal/core";
+import { formatLength, formatSize, fromNearestCorner, HELD_MM, isImperial, type ElevationDevice, type ElevationOpening, type LengthUnit, type SheetDim, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import { dimsSvg, wallDims } from "./dims";
 import { Dxf, type DrawingPen } from "./dxf";
@@ -136,9 +136,12 @@ function spread(at: number[], gap: number): number[] {
 /** The heights to name, each once, with the way it was set. */
 function levels(wall: WallElevation) {
   const by = new Map<number, number>();
-  for (const d of wall.devices) if (d.height !== "none") by.set(d.heightMm, Math.min(by.get(d.heightMm) ?? Infinity, d.xMm));
+  for (const d of wall.devices) if (d.height !== "none" && d.height !== "floor") by.set(d.heightMm, Math.min(by.get(d.heightMm) ?? Infinity, d.xMm));
   return [...by].map(([mm, xMm]) => ({ mm, xMm }));
 }
+
+/** Standing in the room rather than against the wall it is drawn on. */
+const isOffWall = (d: ElevationDevice) => (d.awayMm ?? 0) > HELD_MM;
 
 const tag = (d: ElevationDevice) => (d.quantity > 1 ? `${d.ref} ×${d.quantity}` : d.ref);
 
@@ -271,18 +274,23 @@ export function elevationSvg(wall: WallElevation, opts: ElevationOptions): strin
   // Devices, the big ones behind.
   const spots = tagSpots(wall, f);
   const area = (d: ElevationDevice) => (d.size ? d.size.w * d.size.h : 0);
-  for (const d of [...wall.devices].sort((a, b) => area(b) - area(a))) {
+  const inFront = wall.devices.filter(isOffWall);
+  // Where to take hold of what stands in front, under the wall's own devices so those stay in reach.
+  for (const d of inFront) out.push(`<g class="el-device" data-id="${esc(d.id)}"${d.unit > 1 ? ` data-unit="${d.unit}"` : ""}><rect class="el-hit" x="${n(X(d.xMm - d.size!.w / 2))}" y="${n(Y(d.heightMm + d.size!.h / 2))}" width="${n(d.size!.w * f.scale)}" height="${n(d.size!.h * f.scale)}" fill="none" pointer-events="all"/></g>`);
+  for (const d of [...wall.devices.filter((d) => !isOffWall(d)).sort((a, b) => area(b) - area(a)), ...inFront.sort((a, b) => (b.awayMm ?? 0) - (a.awayMm ?? 0))]) {
     const [x, y] = [X(d.xMm), Y(d.heightMm)];
+    const off = isOffWall(d);
     // Not decided yet, in either direction.
     const dash = d.xSet && d.height !== "none" ? "" : ` stroke-dasharray="${guess}"`;
-    const look = `fill="${P.white}" stroke="${P.ink}" stroke-width="0.35"${dash}`;
-    out.push(`<g class="el-device" data-id="${esc(d.id)}"${d.unit > 1 ? ` data-unit="${d.unit}"` : ""}><title>${esc(`${d.ref} ${d.name}`)}</title>`);
+    // Off the wall it is lighter, and what is behind it still shows and can be taken hold of.
+    const look = off ? `fill="none" stroke="${P.grey}" stroke-width="0.25"${dash}` : `fill="${P.white}" stroke="${P.ink}" stroke-width="0.35"${dash}`;
+    out.push(`<g class="el-device${off ? " el-off" : ""}" data-id="${esc(d.id)}"${d.unit > 1 ? ` data-unit="${d.unit}"` : ""}><title>${esc(`${d.ref} ${d.name}`)}</title>`);
     if (d.size) {
       const [w, h] = [d.size.w * f.scale, d.size.h * f.scale];
       out.push(`<rect class="el-shape" x="${n(x - w / 2)}" y="${n(y - h / 2)}" width="${n(w)}" height="${n(h)}" ${look}/>`);
       if (holdsTag(d, f.scale)) {
         out.push(line("el-dim", x - 1.2, y, x + 1.2, y, P.grey, 0.15), line("el-dim", x, y - 1.2, x, y + 1.2, P.grey, 0.15));
-        out.push(text("el-tag", x, y + 1.2 + TEXT, tag(d), { size: TEXT }));
+        out.push(text("el-tag", x, y + 1.2 + TEXT, tag(d), { size: TEXT, ...(off ? { fill: P.grey } : {}) }));
       } else {
         const spot = spots.get(keyOf(d))!;
         // Something to take hold of, for a wall plate a millimeter wide.
@@ -308,9 +316,9 @@ export function elevationSvg(wall: WallElevation, opts: ElevationOptions): strin
 const cornerText = (d: ElevationDevice, wall: WallElevation, unit: LengthUnit) => {
   if (!d.xSet) return "Not set";
   const { corner, mm } = fromNearestCorner(d.xMm, wall.lengthMm);
-  return `${formatLength(mm, unit)} from ${corner}`;
+  return `${formatLength(mm, unit)} from ${corner}${isOffWall(d) ? `, ${formatLength(d.awayMm!, unit)} off the wall` : ""}`;
 };
-const heightText = (d: ElevationDevice, unit: LengthUnit) => (d.height === "none" ? "Not set" : formatLength(d.heightMm, unit));
+const heightText = (d: ElevationDevice, unit: LengthUnit) => (d.height === "none" ? "Not set" : d.height === "floor" ? "On the floor" : formatLength(d.heightMm, unit));
 
 function legendOf(wall: WallElevation, unit: LengthUnit): SheetLegend {
   const open = wall.length === "none" || !wall.heightKnown || wall.devices.some((d) => !d.xSet || d.height === "none");
@@ -320,7 +328,7 @@ function legendOf(wall: WallElevation, unit: LengthUnit): SheetLegend {
     head: ["Tag", "Device", ...(sized ? ["Width × height"] : []), "Height AFF", "Position"],
     rows: wall.devices.map((d) => [tag(d), d.name, ...(sized ? [sizeText(d)] : []), heightText(d, unit), cornerText(d, wall, unit)]),
     ...(sized ? { widths: [11, 27, 28, 14, 20] } : {}),
-    note: `Heights are from the finished floor to the center of the device.${open ? " Dashed: not set yet, shown in a likely place." : ""}`,
+    note: `Heights are from the finished floor to the center of the device.${open ? " Dashed: not set yet, shown in a likely place." : ""}${wall.devices.some(isOffWall) ? " Lighter: stands in front of the wall, not against it." : ""}`,
   };
 }
 
@@ -373,6 +381,7 @@ export function elevationsDxf(walls: WallElevation[], unit: LengthUnit): string 
 
 export function drawElevations<Pen extends DrawingPen>(d: Pen, walls: WallElevation[], unit: LengthUnit): Pen {
   d.layer("WALLS", 7).layer("WALL-NAMES", 8).layer("DEVICES", 1).layer("DEVICE-TAGS", 1).layer("DIMENSIONS", 4);
+  if (walls.some((w) => w.devices.some(isOffWall))) d.layer("DEVICES-OFF-WALL", 8);
   let x0 = 0;
   for (const wall of walls) {
     d.rect("WALLS", x0, -wall.heightMm, wall.lengthMm, wall.heightMm, { dashed: wall.length === "none" || !wall.heightKnown });
@@ -384,10 +393,10 @@ export function drawElevations<Pen extends DrawingPen>(d: Pen, walls: WallElevat
     d.text("DIMENSIONS", x0 + wall.lengthMm / 2, 250, wall.length === "none" ? "Length not set" : formatLength(wall.lengthMm, unit), 80, { align: "center" });
     for (const v of wall.devices) {
       const [x, y] = [x0 + v.xMm, -v.heightMm];
-      if (v.size) d.rect("DEVICES", x - v.size.w / 2, y - v.size.h / 2, v.size.w, v.size.h);
+      if (v.size) d.rect(isOffWall(v) ? "DEVICES-OFF-WALL" : "DEVICES", x - v.size.w / 2, y - v.size.h / 2, v.size.w, v.size.h);
       else d.circle("DEVICES", x, y, 60);
       d.text("DEVICE-TAGS", x, y + 180, tag(v), 70, { align: "center" });
-      d.text("DIMENSIONS", x, y + 280, `${heightText(v, unit)} AFF, ${cornerText(v, wall, unit)}`, 50, { align: "center" });
+      d.text("DIMENSIONS", x, y + 280, `${heightText(v, unit)}${v.height === "floor" ? "" : " AFF"}, ${cornerText(v, wall, unit)}`, 50, { align: "center" });
     }
     x0 += wall.lengthMm + APART;
   }

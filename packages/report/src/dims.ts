@@ -1,4 +1,4 @@
-import { formatLength, hasWalls, isGap, noWall, noWallSpans, ON_WALL, onWall, openingsOnWalls, unitKey, wallLine, windingOf, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
+import { dimOn, formatLength, hasWalls, isGap, noWall, noWallSpans, ON_WALL, onWall, openingsOnWalls, unitKey, wallLine, windingOf, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import type { ElevationFrame } from "./elevation";
 import { isIn, outerCorners, paperToPlan, planToPaper, swing, wallThick, type PlanFrame } from "./floorPlan";
@@ -45,6 +45,7 @@ export interface DimSheet {
   /** A plan that is turned: how far. Its dimensions turn with it. */
   angle?: number;
   wall?: SheetDim["wall"];
+  on?: SheetDim["on"];
   /** How large the numbers are written; as large as the walls' lengths on a sheet. */
   size?: number;
   points: { at: Pt; end: SheetDimEnd }[];
@@ -214,6 +215,7 @@ export function wallDims(wall: WallElevation, f: ElevationFrame): DimSheet {
     free,
     perMm: f.scale,
     wall: wall.side,
+    ...(wall.key === wall.side ? {} : { on: wall.key }),
     // A symbol has only a middle: its edges aren't the device's.
     points: [...corners.map((p) => ({ at: p, end: onWall(p) })), ...wall.devices.flatMap((d) => handles(unitKey(d.id, d.unit), spot).slice(0, d.size ? 9 : 1))],
     lines: corners.map((a, i) => ({ a, b: corners[(i + 1) % 4]!, end: onWall })),
@@ -285,4 +287,4 @@ function dimSvg(d: SheetDim, i: number, sheet: DimSheet, unit: LengthUnit): stri
 }
 
 /** A sheet's dimensions, each with its place in the list. Those of other walls, or of the room's other plan, are left out. */
-export const dimsSvg = (dims: readonly SheetDim[], sheet: DimSheet, unit: LengthUnit): string => dims.map((d, i) => (d.wall === sheet.wall ? dimSvg(d, i, sheet, unit) : "")).join("");
+export const dimsSvg = (dims: readonly SheetDim[], sheet: DimSheet, unit: LengthUnit): string => dims.map((d, i) => (dimOn(d, sheet) ? dimSvg(d, i, sheet, unit) : "")).join("");
