@@ -75,7 +75,7 @@ describe("signing in to a shared package", () => {
     expect(await json("GET", s.page)).toEqual({ access: "none" });
     await req("POST", `${s.at}/shares`, s.me, { email: "Dana@Client.test", message: "Have a look" });
     const mail = mailTo("dana@client.test");
-    expect(mail.subject).toBe("share-link shared Drawing package with you");
+    expect(mail.subject).toBe("share-link shared drawings for HQ");
     expect(mail.text).toContain("Have a look");
     const [key, code] = [keyIn(mail), codeIn(mail)];
     // A mail scanner that opens the link doesn't use it up.
@@ -89,7 +89,7 @@ describe("signing in to a shared package", () => {
 
     // Later they ask for a new one themselves, and type the code.
     expect(await json("POST", `${s.page}/link`, {}, { email: "dana@client.test" })).toEqual({ ok: true });
-    await vi.waitFor(() => expect(mailTo("dana@client.test").subject).toBe("Your link to Drawing package"));
+    await vi.waitFor(() => expect(mailTo("dana@client.test").subject).toBe("Your link to the drawings for HQ"));
     expect((await req("POST", `${s.page}/sign-in`, {}, { email: "dana@client.test", code: codeIn(mailTo("dana@client.test")) })).status).toBe(200);
   });
 

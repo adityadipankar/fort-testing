@@ -12,6 +12,7 @@ import {
   getDrawingPackage,
   getGuest,
   getProjectDeletedAt,
+  getProjectRow,
   getSession,
   GUEST_INVITE_DAYS,
   GUEST_LINK_MINUTES,
@@ -107,7 +108,7 @@ export function sharedPackages({ db, body, limiter, clientIp, sessionToken, appU
   /** The email a client signs in from. Someone with a Rigg account logs in to it instead. */
   const sendSignIn = async (c: Context, p: { id: string; name: string; projectId: string }, to: string, invite?: { by: SessionInfo["user"]; message?: string }) => {
     const [account] = await usersByEmail(db, [to]);
-    const company = (await teamBrandOfProject(db, p.projectId)).name;
+    const [{ name: company }, project] = await Promise.all([teamBrandOfProject(db, p.projectId), getProjectRow(db, p.projectId)]);
     const start = account ? null : await startGuestSignIn(db, p.id, to, invite ? "invite" : "request");
     const by = invite && [invite.by.name || invite.by.email, company].filter(Boolean).join(" at ");
     const how = account ? "Log in with your Rigg account to see it." : "You don't need an account or a password.";
@@ -115,10 +116,10 @@ export function sharedPackages({ db, body, limiter, clientIp, sessionToken, appU
       linkEmail({
         to,
         name: account?.name || undefined,
-        subject: invite ? `${invite.by.name || invite.by.email} shared ${p.name} with you` : `Your link to ${p.name}`,
+        subject: invite ? `${invite.by.name || invite.by.email} shared drawings for ${project.name}` : `Your link to the drawings for ${project.name}`,
         intro: invite
-          ? `${by} shared the drawing package ${p.name} with you. You can look through the drawings and comment on them.${invite.message ? `\n\n"${invite.message}"` : ""}\n\n${how}`
-          : `Here is your link to the drawing package ${p.name}${company ? ` from ${company}` : ""}. ${how}`,
+          ? `${by} shared "${p.name}" for ${project.name} with you. You can look through the drawings and comment on them.${invite.message ? `\n\n"${invite.message}"` : ""}\n\n${how}`
+          : `Here is your link to "${p.name}" for ${project.name}${company ? ` from ${company}` : ""}. ${how}`,
         button: "Open the drawings",
         url: `${pageOf(c, p.id)}${start ? `?key=${encodeURIComponent(start.token)}` : "?login=1"}`,
         code: start?.code,
@@ -162,6 +163,7 @@ export function sharedPackages({ db, body, limiter, clientIp, sessionToken, appU
       const { name } = await getDrawingPackage(db, packageId);
       const { emails, added } = await notifyPackageComment(db, { packageId, projectId, packageName: name, comment, all, actor });
       await push(added);
+      const drawings = `the drawings for ${(await getProjectRow(db, projectId)).name}`;
       const why: Record<string, string> = { mention: "mentioned you in", reply: "replied in", comment: "commented on" };
       const at = `?comment=${encodeURIComponent(comment.parentId ?? comment.id)}`;
       for (const e of emails)
@@ -169,8 +171,8 @@ export function sharedPackages({ db, body, limiter, clientIp, sessionToken, appU
           linkEmail({
             to: e.to.email,
             name: e.to.name,
-            subject: `${actor.name} ${why[e.reason]} ${name}`,
-            intro: `${actor.name} ${why[e.reason]} ${name}: "${comment.text.slice(0, 400)}"`,
+            subject: `${actor.name} ${why[e.reason]} ${drawings}`,
+            intro: `${actor.name} ${why[e.reason]} ${drawings}: "${comment.text.slice(0, 400)}"`,
             button: "Open the comment",
             url: e.client ? `${pageOf(c, packageId)}${at}` : `${appUrl(c)}/drawings/${encodeURIComponent(packageId)}${at}`,
             outro: e.client ? "You get this email because this drawing package is shared with you." : "Change which emails you get in Settings > Notifications.",

@@ -2437,7 +2437,10 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 /* ---------------------------------------------------------------- @mentions in comments */
 .comment-composer { position: relative; }
 .mention-list { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--gap-xs)); z-index: var(--layer-popover); background: var(--bg-surface-raised); border-radius: var(--radius-md); box-shadow: var(--elevation-2); padding: var(--inset-xs); display: flex; flex-direction: column; }
+/* In a popover, which cuts off what hangs over its edge, it makes room for itself. */
+.popover .mention-list { position: static; background: none; box-shadow: none; border: 1px solid var(--border-default); }
 .mention-option { display: flex; align-items: center; gap: var(--gap-sm); min-height: var(--size-row-lg); padding: 0 var(--inset-sm); border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-primary); text-align: left; min-width: 0; }
+.mention-option > .faint { flex: 1 1 0; }
 .mention-option.on { background: var(--bg-menu-hover); }
 .mention { color: var(--text-link); font-weight: var(--weight-medium); }
 
