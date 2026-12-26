@@ -224,7 +224,8 @@ export function elevationSvg(wall: WallElevation, opts: ElevationOptions): strin
   const guess = "1.6 1.2";
   out.push(line("el-edge", x0, top, x1, top, P.ink, 0.25, wall.heightKnown ? undefined : guess));
   for (const x of [x0, x1]) out.push(line("el-edge", x, top, x, f.floor, P.ink, 0.25, wall.length === "none" ? guess : undefined));
-  out.push(line("el-edge", x0 - 3, f.floor, x1 + 3, f.floor, P.ink, 0.6));
+  // The floor ends flush with the outside of the wall's edges (Aditya, 2026-12-26).
+  out.push(line("el-edge", x0 - 0.125, f.floor, x1 + 0.125, f.floor, P.ink, 0.6));
 
   // Its doors and windows, where the floor plan has them; how high they are is a guess, so they are dashed.
   for (const o of wall.openings ?? []) {
