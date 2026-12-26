@@ -16,7 +16,7 @@ const SHOWN = palette.primary[700];
 const WIDE = 32;
 const HIGH = 15;
 /** How wide its lines are: the wall it is about, the other walls, and doors and windows. */
-const [THICK, WALL, THIN] = [0.8, 0.25, 0.12];
+const [THICK, WALL, THIN] = [0.8, 0.25, 0.15];
 const DOT_R = 0.8;
 /** The white line around a dot. */
 const RING = 0.35;
@@ -54,13 +54,18 @@ export function miniPlanSvg(mini: MiniPlan | undefined): string {
     const cut = openingsOnWalls(r);
     const { face } = wallShapes(r, cut, on, scale);
     const openings = cut.map((o) => openingShape(o, r.room, on, 0).thin).join("");
-    return `<path d="${face}" fill="none" stroke="${P.grey}" stroke-width="${WALL}" stroke-linejoin="round"/>${openings ? `<path d="${openings}" fill="none" stroke="${P.grey}" stroke-width="${THIN}"/>` : ""}`;
+    return `<path d="${face}" fill="none" stroke="${P.line}" stroke-width="${WALL}" stroke-linejoin="round"/>${openings ? `<path d="${openings}" fill="none" stroke="${P.line}" stroke-width="${THIN}"/>` : ""}`;
   });
-  const picked = (wall: PlanWall) =>
+  // It ends flush with the walls it meets. Where the next one is picked too, the corner between them is filled.
+  const picked = mini.walls.flatMap((wall) =>
     wall.edges.map(({ a, b }) => {
       const [p, q] = [on(a), on(b)];
-      return `<line class="mp-wall" data-wall="${wall.key}" x1="${n(p.x)}" y1="${n(p.y)}" x2="${n(q.x)}" y2="${n(q.y)}" stroke="${SHOWN}" stroke-width="${THICK}" stroke-linecap="square"/>`;
-    });
+      const long = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const u = { x: ((q.x - p.x) / long) * (WALL / 2), y: ((q.y - p.y) / long) * (WALL / 2) };
+      return { p, q, line: `<line class="mp-wall" data-wall="${wall.key}" x1="${n(p.x - u.x)}" y1="${n(p.y - u.y)}" x2="${n(q.x + u.x)}" y2="${n(q.y + u.y)}" stroke="${SHOWN}" stroke-width="${THICK}"/>` };
+    }),
+  );
+  const corners = picked.flatMap(({ q }, i) => picked.filter(({ p }, k) => k !== i && Math.hypot(p.x - q.x, p.y - q.y) < 0.01).map(() => `<rect class="mp-corner" x="${n(q.x - THICK / 2)}" y="${n(q.y - THICK / 2)}" width="${THICK}" height="${THICK}" fill="${SHOWN}"/>`));
   const dots = (mini.dots ?? []).map(on).map((p) => `<circle class="mp-dot" cx="${n(p.x)}" cy="${n(p.y)}" r="${DOT_R}" fill="${SHOWN}" stroke="${P.white}" stroke-width="${RING}"/>`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="mini-plan" width="${n(width)}mm" height="${n(height)}mm" viewBox="0 0 ${n(width)} ${n(height)}">${walls.join("")}${mini.walls.flatMap(picked).join("")}${dots.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="mini-plan" width="${n(width)}mm" height="${n(height)}mm" viewBox="0 0 ${n(width)} ${n(height)}">${walls.join("")}${picked.map((l) => l.line).join("")}${corners.join("")}${dots.join("")}</svg>`;
 }
