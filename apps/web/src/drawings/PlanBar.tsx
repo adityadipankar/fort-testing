@@ -50,7 +50,7 @@ export function barButtons({ open, unscaled, crops, cropped, cleans, messy, room
     ...(open && traces === "trace" ? [{ tool: "trace" as const, label: "Trace" }] : []),
     ...(open && traces === "editTrace" ? [{ tool: "editTrace" as const, label: "Edit trace", title: "Change the room's walls, doors and windows, with the picture shown underneath meanwhile" }] : []),
     ...(unscaled ? [{ tool: "scale" as const, label: "Set scale", title: "Say how long something on it is" }] : open ? [{ tool: "scale" as const, label: "Scale", title: "Check or change the scale" }] : []),
-    ...(open && cleans ? [{ tool: "clean" as const, label: "Clean up", title: messy === false ? "Nothing is drawn inside the room" : "Remove everything drawn inside the room, but its walls, doors and windows", disabled: messy === false }] : []),
+    ...(open && cleans ? [{ tool: "clean" as const, label: "Clean up", title: messy === false ? "Nothing is drawn inside the room" : "Select everything drawn inside the room, but its walls, doors and windows, to delete it", disabled: messy === false }] : []),
     ...(open && rooms ? [{ tool: "rooms" as const, label: "View other rooms", title: "Go back to the whole plan and pick a different room" }] : []),
   ];
 }

@@ -26,7 +26,7 @@ import { toast } from "../ui/Toast";
 import { useDocSave } from "../ui/useDocSave";
 import { deleteDrawings } from "./actions";
 import { cleansUp, PlanBar, TRACE_TOOLS, traceButtons, type BarTool, type TraceTool } from "./PlanBar";
-import { cleanedUp, insideOf } from "./planClean";
+import { insideOf } from "./planClean";
 import { PlanEditor, type PlanTool } from "./PlanEditor";
 import { PlanLanding, type Landed } from "./PlanLanding";
 import { FloorPlanSteps, isCad, type PlanSource, type PlanStep } from "./FloorPlanSteps";
@@ -373,34 +373,18 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     update((d) => ({ ...d, parts: d.parts.map(({ plan, ...p }) => (p.id === part.id || !plan ? p : { ...p, plan })) }));
     setDropped(docNow.current);
   };
-  // ── Clean up: everything drawn inside the room goes, but its walls (Aditya, 2026-12-25) ──
+  // ── Clean up: what is drawn inside the room goes, but its walls (Aditya, 2026-12-25) ──
   /** Whether anything is drawn inside a plan's room, by its key, once looked at. */
   const [messy, setMessy] = useState<Record<string, boolean>>({});
-  const cleaning = useRef(false);
+  /** What would go is shown first, picked, and goes once people say so (Aditya, 2026-12-26). */
   const cleanUp = async (part: PackagePart) => {
     const s = stored(part);
-    if (!s || cleaning.current) return;
-    cleaning.current = true;
-    try {
-      const made = await cleanedUp(packageId, s);
-      if (!made) {
-        setMessy((m) => ({ ...m, [s.plan.key]: false }));
-        toast("Nothing is drawn inside the room.");
-        return;
-      }
-      ownLink(made.key, made.blob);
-      setMessy((m) => ({ ...m, [s.plan.key]: true, [made.key]: false }));
-      update((d) => {
-        const p = d.parts.find((x) => x.id === part.id);
-        const plan = p && planOfPart(d, p);
-        return p && plan && plan.key === s.plan.key ? withPlanOfPart(d, p, { ...plan, key: made.key, full: made.full }) : d;
-      });
-      setDropped(docNow.current);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "The clean-up failed. Try again.");
-    } finally {
-      cleaning.current = false;
-    }
+    if (!s) return;
+    const found = await insideOf(s).catch((e) => (toast(e instanceof Error ? e.message : "The floor plan couldn't be opened. Try again."), null));
+    if (!found) return;
+    if (found.inside.length) return editPlan(part, undefined, "select", { cleaning: true });
+    setMessy((m) => ({ ...m, [s.plan.key]: false }));
+    toast("Nothing is drawn inside the room.");
   };
   /** The kept part of a plan in the middle of its sheet, as big as a room lands (Aditya, 2026-12-25): a picture once it is cropped. */
   const landed = (part: PackagePart, plan: FloorPlan) => (content && doc ? landPlan(plan, planSheet(plan, part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor"), doc.unit) : plan);
@@ -421,7 +405,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, tracing, hovering: () => toolNow.current === "select" && !tracingNow.current, onPlace: (part, next, land) => onPlace(part, { ...next, plan: land ? landed(part, next.plan) : cropped(part, next.plan) }), landedFrame: (part, plan) => (content ? planSheet(landed(part, plan), part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor").frame : undefined), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page && !part.plan.picture && !drawsRoom(part.plan) ? (workOn(part), true) : false), messy });
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping && !tracing, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
-  const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean; /** Its file was just put on the sheet. */ fresh?: boolean } | null>(null);
+  const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean; /** It is opened to choose what Clean up takes away. */ cleaning?: boolean; /** Its file was just put on the sheet. */ fresh?: boolean } | null>(null);
   /** The top of the canvas, for the toolbar that says which room is being edited. */
   const [canvasTop, setCanvasTop] = useState<HTMLElement | null>(null);
   /** What is drawn in a room is being edited (Aditya, 2026-12-26): only its page shows, on a light gray, until Done. */
@@ -527,7 +511,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     }
     if (tool === "cropDone") return cropper.finish(true);
     if (tool === "clean") return void cleanUp(part);
-    if (tool === "rooms") return editPlan(part, undefined, "select", true);
+    if (tool === "rooms") return editPlan(part, undefined, "select", { rooms: true });
     if (tool === "crop" && cropper.start(part.id)) return;
     return part.plan?.page ? workOn(part, tool === "crop" ? "crop" : "scale") : editPlan(part, "scale");
   };
@@ -720,10 +704,10 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const file = await pickFile(PLAN_FILES);
     if (file) planFor(id, file);
   };
-  const editPlan = (part: PackagePart, start?: PlanStep, tool?: PlanTool, rooms?: boolean) => {
+  const editPlan = (part: PackagePart, start?: PlanStep, tool?: PlanTool, how: { rooms?: boolean; cleaning?: boolean } = {}) => {
     const source = stored(part);
     if (!source) return toast("The floor plan is still loading. Try again in a moment.");
-    setPlanning({ optionId: part.optionId, roomName: roomOf(part), source, partId: part.id, start, tool, rooms });
+    setPlanning({ optionId: part.optionId, roomName: roomOf(part), source, partId: part.id, start, tool, ...how });
     // The sheet shows through until the tool has read the page, so the drawing's handles go now rather than a moment later; closing selects it again.
     setSel(null);
   };
@@ -1040,6 +1024,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   start={planning.tool}
                   rooms={planning.rooms}
                   fresh={planning.fresh}
+                  cleaning={planning.cleaning}
                   noun={nounOf(planningPart)}
                   panel={panel}
                   top={canvasTop}

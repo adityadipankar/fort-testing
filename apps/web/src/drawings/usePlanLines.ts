@@ -20,8 +20,8 @@ export function usePlanLines(active: boolean, onChange: (svg: string, gone: Read
   /** What a press would pick. */
   const [aimed, setAimed] = useState(NONE);
   const aimedAlike = useRef(false);
-  /** `without`: what is gone from the start. */
-  const start = useCallback((l: PlanShapes | null, without = NONE) => (setLines(l), setApart(new Set()), setLit(null), setAimed(NONE), setPicked(NONE), setSteps([without]), setAt(0)), []);
+  /** `without`: what is gone from the start; `first`: what is picked from the start. */
+  const start = useCallback((l: PlanShapes | null, without = NONE, first = NONE) => (setLines(l), setApart(new Set()), setLit(null), setAimed(NONE), setPicked(first), setSteps([without]), setAt(0)), []);
 
   const go = (to: number, list = steps) => {
     if (!lines || !list[to]) return;
@@ -101,6 +101,8 @@ export function usePlanLines(active: boolean, onChange: (svg: string, gone: Read
     /** What a box would pick, shown while it is drawn. */
     aimIn: (a: Point, b: Point) => lines && setAimed(new Set(shapesIn(lines, gone, a, b, apart))),
     pickIn: (a: Point, b: Point, more: boolean) => lines && (setAimed(NONE), pick(shapesIn(lines, gone, a, b, apart), more)),
+    /** A box that only adds to what is picked. */
+    addIn: (a: Point, b: Point) => lines && (setAimed(NONE), setPicked((was) => new Set([...was, ...shapesIn(lines, gone, a, b, apart)]))),
     letGo: () => (setPicked(NONE), setAimed(NONE)),
     similar: () => lines && setPicked(shapesLike(lines, gone, picked)),
     ungroup: together.length ? ungroup : undefined,

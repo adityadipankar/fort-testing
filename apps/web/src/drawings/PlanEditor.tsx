@@ -13,7 +13,8 @@ import { findAllRooms, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, 
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
 import { isCad } from "./FloorPlanSteps";
-import { butWalls, closedShapes, extrasOf, goneFrom, quarterCircles, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
+import { roomsOf } from "./planClean";
+import { butWalls, closedShapes, extrasOf, goneFrom, quarterCircles, readPlanShapes, shapesInside, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
 import { INSIDE_MM } from "./OnSheet";
 import { distance, Stage, Waiting, type StageStep } from "./PlanStage";
 import { TraceBar, type Marking } from "./TraceBar";
@@ -64,6 +65,7 @@ export function PlanEditor({
   start = "select",
   rooms = false,
   fresh = false,
+  cleaning = false,
   noun = "floor plan",
   panel,
   top,
@@ -83,6 +85,8 @@ export function PlanEditor({
   rooms?: boolean;
   /** Its file was just put on the sheet. */
   fresh?: boolean;
+  /** Opened by Clean up (Aditya, 2026-12-26): what it would take away is picked, to change by hand, and goes with Proceed. */
+  cleaning?: boolean;
   noun?: "floor plan" | "ceiling plan" | "drawing";
   /** Where what can be done goes: the settings beside the sheet. */
   panel: HTMLElement | null;
@@ -155,7 +159,7 @@ export function PlanEditor({
   const storeNow = useRef(store);
   storeNow.current = store;
   const cad = isCad(plan.name) && !plan.picture;
-  const lines = usePlanLines(tool === "select", (all, gone) => {
+  const lines = usePlanLines(tool === "select" && !cleaning, (all, gone) => {
     const l = lines.lines;
     if (!l || !page) return;
     const svg = cad ? thinFor(all, now.current.crop, l) : all;
@@ -191,8 +195,9 @@ export function PlanEditor({
         const all = source.full ? await fetch(source.full).then(async (r) => (r.ok ? readPlanShapes(await r.text()) : null)).catch(() => null) : null;
         const gone = all && goneFrom(all, kept);
         if (!live.current) return;
-        if (all && gone) startLines(all, gone);
-        else startLines(kept), (whole.current = source.plan.key);
+        const first = (l: PlanShapes, without: ReadonlySet<number>) => (cleaning ? new Set(shapesInside(l, without, roomsOf(source.plan))) : undefined);
+        if (all && gone) startLines(all, gone, first(all, gone));
+        else startLines(kept, undefined, first(kept, new Set())), (whole.current = source.plan.key);
         setRead(true);
       },
       (e) => live.current && setError(e instanceof Error ? e.message : `The ${noun} couldn't be opened.`),
@@ -647,6 +652,26 @@ export function PlanEditor({
       if (live.current) setBusy(false);
     }
   };
+  /** The objects a press picks or lets go of, one after the other, while cleaning up. */
+  const toPick: typeof lines = cleaning ? { ...lines, pickAt: (p, near, { alike, piece }) => !piece && lines.pickAt(p, near, { more: true, alike }), pickIn: lines.addIn, letGo: () => undefined } : lines;
+  /** An empty page is no floor plan. */
+  const canClean = !!lines.lines && lines.picked.size > 0 && lines.gone.size + lines.picked.size < lines.lines.shapes.length;
+  /** What is picked goes, in one step of the package's own undo. */
+  const cleanUp = async () => {
+    const l = lines.lines;
+    if (!l || !canClean || busy) return;
+    setBusy(true);
+    try {
+      const svg = writePlanShapes(l, new Set([...lines.gone, ...lines.picked]));
+      const blob = new Blob([cad ? thinFor(svg, plan.crop, l) : svg], { type: "image/svg+xml" });
+      const key = await uploadPackagePlan(packageId, blob);
+      if (!live.current) return;
+      save({ key, full: whole.current }, blob);
+      onClose();
+    } catch (e) {
+      if (live.current) (setBusy(false), setError(e instanceof Error ? e.message : "The clean-up failed. Try again."));
+    }
+  };
   const letGo = (): boolean => {
     if (tool === "crop") return false;
     if (tool === "scale") {
@@ -671,6 +696,12 @@ export function PlanEditor({
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as Element).closest?.("input, select, [role='dialog']")) return;
       const key = e.key.toLowerCase();
+      if (cleaning) {
+        if (key === "escape") onClose();
+        else if (key === "enter" && !(e.target as Element).closest?.("button")) void cleanUp();
+        else return;
+        return e.preventDefault();
+      }
       // The lines on the page have an undo of their own, with its keys (usePlanLines.ts).
       if ((e.metaKey || e.ctrlKey) && !e.altKey && (key === "z" || (key === "y" && !e.shiftKey))) {
         e.preventDefault();
@@ -724,10 +755,11 @@ export function PlanEditor({
   const opened = !!page;
   useEffect(() => {
     const desk = opened ? document.querySelector(".fp-desk") : null;
-    const onDown = (e: Event) => e.target === desk && void away.current();
+    // Clean up waits for its answer.
+    const onDown = (e: Event) => e.target === desk && !cleaning && void away.current();
     desk?.addEventListener("pointerdown", onDown);
     return () => desk?.removeEventListener("pointerdown", onDown);
-  }, [opened]);
+  }, [opened, cleaning]);
 
   // ── On the sheet ────────────────────────────────────────────────────────
   const all = page && { x: 0, y: 0, width: page.width, height: page.height };
@@ -802,40 +834,42 @@ export function PlanEditor({
 
   // ── Beside the sheet ────────────────────────────────────────────────────
   const hint =
-    tool === "crop"
-      ? "Drag the frame's sides to what the sheet should show."
-      : tool === "scale"
-        ? ends.length === 1
-          ? "Now click its other end."
-          : ends.length === 2
-            ? told || !known
-              ? "Type how long it is, then press Enter. Everything on the plan follows."
-              : "That's how long it is at this scale. If it's wrong, type the right length."
-            : `${known ? "To check the scale, click" : "Click"} both ends of something whose length you know, such as a wall or a door.`
-        : tool === "trace"
-          ? null
-          : !lines.lines && !choosing
-            ? plan.picture
-              ? "This page is a scan. Crop it to the room, then use Trace to draw the room afresh."
-              : null
-            : lines.picked.size
-              ? `${lines.picked.size.toLocaleString()} picked.`
-              : choosing && offered === null
-                ? "Looking for rooms on this page…"
-                : offers
-                  ? picked.length
-                    ? `${picked.length === 1 ? "1 room" : `${picked.length} rooms`} added. Click the plus in another to add it too, or Done.`
-                    : "Click the plus in the room this sheet is for, or in several to show them together."
-                  : choosing
-                    ? `Rigg found no rooms by itself on this ${plan.picture ? "picture" : "page"}. Crop it to the room, then use Trace.`
-                    : `Click a line or drag a box over some, then press Delete. ${ALT}-click picks everything drawn the same way.`;
+    cleaning
+      ? lines.lines && "Click an object to select or deselect it, or drag a box over several."
+      : tool === "crop"
+        ? "Drag the frame's sides to what the sheet should show."
+        : tool === "scale"
+          ? ends.length === 1
+            ? "Now click its other end."
+            : ends.length === 2
+              ? told || !known
+                ? "Type how long it is, then press Enter. Everything on the plan follows."
+                : "That's how long it is at this scale. If it's wrong, type the right length."
+              : `${known ? "To check the scale, click" : "Click"} both ends of something whose length you know, such as a wall or a door.`
+          : tool === "trace"
+            ? null
+            : !lines.lines && !choosing
+              ? plan.picture
+                ? "This page is a scan. Crop it to the room, then use Trace to draw the room afresh."
+                : null
+              : lines.picked.size
+                ? `${lines.picked.size.toLocaleString()} picked.`
+                : choosing && offered === null
+                  ? "Looking for rooms on this page…"
+                  : offers
+                    ? picked.length
+                      ? `${picked.length === 1 ? "1 room" : `${picked.length} rooms`} added. Click the plus in another to add it too, or Done.`
+                      : "Click the plus in the room this sheet is for, or in several to show them together."
+                    : choosing
+                      ? `Rigg found no rooms by itself on this ${plan.picture ? "picture" : "page"}. Crop it to the room, then use Trace.`
+                      : `Click a line or drag a box over some, then press Delete. ${ALT}-click picks everything drawn the same way.`;
   const settings = (
     <div className="fp-settings" role="group" aria-labelledby="fp-title">
       <div className="panel-head">
         <span id="fp-title" className="grow ellipsis">
           {noun[0]!.toUpperCase() + noun.slice(1)}
         </span>
-        <button type="button" className="icon-btn" onClick={() => void leave()} disabled={busy} title="Close (Esc)" aria-label="Close">
+        <button type="button" className="icon-btn" onClick={() => (cleaning ? onClose() : void leave())} disabled={busy} title="Close (Esc)" aria-label="Close">
           <Icon name="close" size="sm" />
         </button>
       </div>
@@ -844,7 +878,7 @@ export function PlanEditor({
         {tool !== "trace" && (
           <div className="fp-ask" aria-live="polite">
             {hint && <p>{hint}</p>}
-            {tool === "select" && lines.picked.size > 0 && (
+            {tool === "select" && !cleaning && lines.picked.size > 0 && (
               <>
                 <button type="button" className="btn" title="Delete (⌫)" onClick={lines.removePicked}>
                   <Icon name="trash" size="sm" /> Delete
@@ -854,12 +888,12 @@ export function PlanEditor({
                 </button>
               </>
             )}
-            {tool === "select" && !lines.picked.size && lines.gone.size > 0 && (
+            {tool === "select" && !cleaning && !lines.picked.size && lines.gone.size > 0 && (
               <button type="button" className="btn" title="Bring back everything that was deleted" onClick={lines.showAll}>
                 Show everything
               </button>
             )}
-            {tool === "select" && !choosing && lines.lines && (
+            {tool === "select" && !cleaning && !choosing && lines.lines && (
               <button type="button" className="btn" title="Show the rooms on this page to pick from" onClick={() => setChoosing(true)}>
                 Pick another room
               </button>
@@ -871,8 +905,8 @@ export function PlanEditor({
             )}
           </div>
         )}
-        {tool === "select" && !choosing && plan.room.length >= 3 && <RoomSpace plan={plan} unit={unit} onChange={save} />}
-        {plan.unscaled ? (
+        {tool === "select" && !cleaning && !choosing && plan.room.length >= 3 && <RoomSpace plan={plan} unit={unit} onChange={save} />}
+        {cleaning ? null : plan.unscaled ? (
           tool !== "scale" && (
             <div className="fp-tilt">
               <p className="faint">Not to scale yet. Lengths show once you've set it.</p>
@@ -900,21 +934,23 @@ export function PlanEditor({
             <span>{error}</span>
           </div>
         )}
-        <div className="btn-row">
-          {tool === "select" && !offers && !inRoom && (
-            <button type="button" className="btn primary" disabled={busy} title="Back to the sheets, where the plan can be moved and resized (Esc)" onClick={() => void leave()}>
-              Done
+        {!cleaning && (
+          <div className="btn-row">
+            {tool === "select" && !offers && !inRoom && (
+              <button type="button" className="btn primary" disabled={busy} title="Back to the sheets, where the plan can be moved and resized (Esc)" onClick={() => void leave()}>
+                Done
+              </button>
+            )}
+            <button type="button" className="btn" disabled={busy} title="Turn the drawing until its walls are straight" onClick={() => void store().then(onStraighten, () => undefined)}>
+              Straighten
             </button>
-          )}
-          <button type="button" className="btn" disabled={busy} title="Turn the drawing until its walls are straight" onClick={() => void store().then(onStraighten, () => undefined)}>
-            Straighten
-          </button>
-          <button type="button" className="btn" disabled={busy} onClick={onReplace}>
-            <Icon name="upload" size="sm" /> Replace file
-          </button>
-        </div>
+            <button type="button" className="btn" disabled={busy} onClick={onReplace}>
+              <Icon name="upload" size="sm" /> Replace file
+            </button>
+          </div>
+        )}
       </div>
-      {tool === "select" && <PlanLayers lines={lines} />}
+      {tool === "select" && !cleaning && <PlanLayers lines={lines} />}
     </div>
   );
 
@@ -924,7 +960,7 @@ export function PlanEditor({
         <div className="fp-work">
           <Stage
             gone={[]}
-            lines={lines}
+            lines={toPick}
             openings={openings}
             walls={planWalls}
             page={page}
@@ -958,7 +994,7 @@ export function PlanEditor({
             placed={placed}
             offers={offers}
             above={above}
-            toolbar={toolbar}
+            toolbar={cleaning ? null : toolbar}
           >
             {planWalls.picked !== null ? (
               <LengthField key={planWalls.picked} focus mm={wallThick({ walls: planWalls.all, mmPerUnit: mm }, planWalls.picked) * mm} unit={unit} label="How thick this wall is" title="You can type the unit too: 150 mm, 6 in" onSet={(t) => setThick(planWalls.picked!, t / mm)} />
@@ -1001,12 +1037,26 @@ export function PlanEditor({
         tool === "select" &&
         !offers &&
         createPortal(
-          <Toolbar label="Editing room" className="fp-editing">
-            <span className="fp-editing-name ellipsis">{`Editing ${roomName.trim() || "room"}`}</span>
-            <button type="button" className="btn primary dock-cta" disabled={busy} title="Back to the sheets, where the plan can be moved and resized (Esc)" onClick={() => void leave()}>
-              Done
-            </button>
-          </Toolbar>,
+          cleaning ? (
+            <Toolbar label="Clean up" className="fp-editing">
+              <span className="fp-editing-name ellipsis">Clean up selected objects?</span>
+              <div className="btn-row">
+                <button type="button" className="btn dock-cta" disabled={busy} title="Leave the drawing as it was (Esc)" onClick={onClose}>
+                  Cancel
+                </button>
+                <button type="button" className="btn primary dock-cta" disabled={busy || !canClean} title="Delete what is selected (Enter)" onClick={() => void cleanUp()}>
+                  Proceed
+                </button>
+              </div>
+            </Toolbar>
+          ) : (
+            <Toolbar label="Editing room" className="fp-editing">
+              <span className="fp-editing-name ellipsis">{`Editing ${roomName.trim() || "room"}`}</span>
+              <button type="button" className="btn primary dock-cta" disabled={busy} title="Back to the sheets, where the plan can be moved and resized (Esc)" onClick={() => void leave()}>
+                Done
+              </button>
+            </Toolbar>
+          ),
           top,
         )}
     </>

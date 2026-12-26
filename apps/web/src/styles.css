@@ -2682,8 +2682,10 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--bg-page); touch-action: none; user-select: none; cursor: grab; }
 .fp-stage.aim { cursor: crosshair; }
 .fp-stage.pick { cursor: var(--cursor-arrow); }
-.fp-picked { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+/* What is picked is thicker than what the pointer is over, to see it clearly (Aditya, 2026-12-26). */
+.fp-picked { fill: none; stroke: var(--border-canvas); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
 .fp-lit .fp-picked { stroke-width: 2; }
+.fp-aimed { fill: none; stroke: var(--border-canvas); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
 .fp-lit-words { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); pointer-events: none; }
 .fp-box { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); stroke: var(--border-canvas); pointer-events: none; }
 .fp-stage.busy { cursor: progress; }

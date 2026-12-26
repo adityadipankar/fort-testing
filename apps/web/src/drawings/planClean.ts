@@ -1,7 +1,6 @@
 import type { FloorPlan, Point } from "@signal/core";
 import type { StoredPlan } from "./PlanEditor";
-import { uploadPackagePlan } from "./planFile";
-import { goneFrom, readPlanShapes, shapesInside, writePlanShapes, type PlanShapes } from "./planShapes";
+import { goneFrom, readPlanShapes, shapesInside, type PlanShapes } from "./planShapes";
 
 /** The rooms a plan shows, each by its outline. */
 export const roomsOf = (plan: Pick<FloorPlan, "room" | "moreRooms">): Point[][] => [plan.room, ...(plan.moreRooms ?? []).map((r) => r.room)].filter((r) => r.length >= 3);
@@ -25,16 +24,4 @@ async function linesOf(s: StoredPlan): Promise<{ lines: PlanShapes; gone: Set<nu
 export async function insideOf(s: StoredPlan): Promise<{ lines: PlanShapes; gone: Set<number>; whole: string; inside: number[] } | null> {
   const found = await linesOf(s);
   return found && { ...found, inside: shapesInside(found.lines, found.gone, roomsOf(s.plan)) };
-}
-
-/**
- * The plan without what was drawn inside its rooms (Aditya, 2026-12-25),
- * stored: its new key, the whole page it is a part of, and the file, to show
- * before there is a link to it. Null when there was nothing inside.
- */
-export async function cleanedUp(packageId: string, s: StoredPlan): Promise<{ key: string; full: string; blob: Blob } | null> {
-  const found = await insideOf(s);
-  if (!found?.inside.length) return null;
-  const blob = new Blob([writePlanShapes(found.lines, new Set([...found.gone, ...found.inside]))], { type: "image/svg+xml" });
-  return { key: await uploadPackagePlan(packageId, blob), full: found.whole, blob };
 }

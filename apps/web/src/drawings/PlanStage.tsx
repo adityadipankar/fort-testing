@@ -200,7 +200,7 @@ export function Stage({
   offers?: { rooms: Point[][]; picked: readonly number[]; /** Adds a room, or takes it out again. */ pick: (i: number) => void };
   /** Something to press right above a part of the drawing. */
   above?: { over: Point[]; children: ReactNode; /** A toolbar, which has a look of its own. */ bar?: boolean };
-  /** Tools of its own, ahead of the ones to look around with. */
+  /** Tools of its own, ahead of the ones to look around with. Null for no toolbar at all. */
   toolbar?: ReactNode;
 }) {
   const outlining = step === "room" || shaping;
@@ -748,7 +748,7 @@ export function Stage({
                     </g>
                   </>
                 )}
-                {aimedPath && <path className="fp-picked" transform={onScreen(lines.lines.steps)} d={aimedPath} />}
+                {aimedPath && <path className="fp-aimed" transform={onScreen(lines.lines.steps)} d={aimedPath} />}
                 {pickedPath && <path className="fp-picked" transform={onScreen(lines.lines.steps)} d={pickedPath} />}
                 {boxed && <polygon className="fp-box" points={path([boxed[0], { x: boxed[1].x, y: boxed[0].y }, boxed[1], { x: boxed[0].x, y: boxed[1].y }])} />}
               </>
@@ -876,7 +876,7 @@ export function Stage({
       )}
       {view && (step === "lines" || step === "room") && offers?.rooms.map((r, i) => <RoomButton key={i} wide={sideways(r, middles[i]!) * view.k > ROOM_BTN_PX} at={S(middles[i]!)} on={offers.picked.includes(i)} onHover={(on) => setHoverRoom(on ? i : null)} onClick={() => (lines.letGo(), offers.pick(i))} />)}
       {view && above && above.over.length > 0 && <Above over={above.over.map(S)} by={above.bar ? 6 * GAP : 2 * GAP} size={size} stage={above.bar ? box.current : null}>{above.children}</Above>}
-      {desk && createPortal(tools, desk)}
+      {desk && toolbar !== null && createPortal(tools, desk)}
       {looking && (
         <div className="fp-looking">
           <Waiting>Finding the walls</Waiting>
