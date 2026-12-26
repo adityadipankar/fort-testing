@@ -35,6 +35,17 @@ describe("the small floor plan on elevations", () => {
     ]);
   });
 
+  it("leads to the room's floor plan page, wherever that is in the package", () => {
+    const c = content();
+    for (const parts of [c.doc.parts, [...c.doc.parts].reverse()]) {
+      const { pages } = renderPackage({ content: { ...c, doc: { ...c.doc, parts } }, name: "Drawings", issues: [], draft: true, plans: { k: "x" } });
+      const floor = pages.find((p) => p.kind === "floor")!;
+      expect(floor.html).toContain(`id="sheet-${floor.number}"`);
+      const to = pages.filter((p) => p.kind === "elevations").map((p) => /<a class="plan" href="#([^"]+)" data-to="([^"]+)"/.exec(p.html)?.slice(1));
+      expect(to).toEqual([1, 2, 3].map(() => [`sheet-${floor.number}`, `sheet-${floor.number}`]));
+    }
+  });
+
   it("isn't on packages issued before, or without a floor plan", () => {
     const c = content();
     const { miniPlans: _m, ...before } = c;
@@ -61,7 +72,7 @@ describe("the small floor plan on elevations", () => {
 
   it("is the first thing in the title block, and small enough for it", () => {
     for (const { html } of sheets(content())) {
-      const [, width, height] = html.match(/<div class="tb [^"]*planned"><div class="plan"><svg [^>]*width="([\d.]+)mm" height="([\d.]+)mm"/)!;
+      const [, width, height] = html.match(/<div class="tb [^"]*planned"><a class="plan" [^>]*><svg [^>]*width="([\d.]+)mm" height="([\d.]+)mm"/)!;
       expect(Number(width)).toBeLessThanOrEqual(35);
       expect(Number(height)).toBeLessThanOrEqual(17);
     }

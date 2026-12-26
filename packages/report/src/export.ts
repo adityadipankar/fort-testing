@@ -109,6 +109,8 @@ export interface DrawingSheetInput {
   scale?: string;
   /** A small floor plan (an svg), first in the title block: where in the room the drawing is. */
   plan?: string;
+  /** What a click on that small plan leads to: the id of the floor plan's own sheet. */
+  planTo?: string;
   /** What the drawing shows, listed above the title block. */
   legend?: SheetLegend;
   /** The drawing goes right up to the frame and what stands above the title block. */
@@ -185,7 +187,7 @@ export function sheetPage(input: DrawingSheetInput, part?: string, id?: string):
   // The drawing gives up the height of what stands above the title block.
   return `<div class="page"${id ? ` id="${esc(id)}"` : ""}${part ? ` data-block="${esc(part)}"` : ""}><div class="frame"><div class="fig${input.text ? " text" : ""}${input.full ? " full" : ""}" style="bottom:${19 + (input.full ? 0 : FIG_GAP_MM) + stripHeight(input)}mm">${input.svg}</div>${input.legend ? legendHtml(input.legend, revs.length > 0) : ""}${
     revs.length ? revisionTableHtml(revs, input.locale ?? "en-US") : ""
-  }<div class="tb${input.scale ? " scaled" : ""}${input.status ? " issued" : ""}${input.plan ? " planned" : ""}">${input.plan ? `<div class="plan">${input.plan}</div>` : ""}${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div>${input.over ?? ""}</div>`;
+  }<div class="tb${input.scale ? " scaled" : ""}${input.status ? " issued" : ""}${input.plan ? " planned" : ""}">${input.plan ? (input.planTo ? `<a class="plan" href="#${esc(input.planTo)}" data-to="${esc(input.planTo)}" aria-label="Floor plan">${input.plan}</a>` : `<div class="plan">${input.plan}</div>`) : ""}${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div>${input.over ?? ""}</div>`;
 }
 
 function legendHtml(l: SheetLegend, narrow: boolean): string {
@@ -249,6 +251,7 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
 .tb div { padding: ${print.space[4]}mm ${print.space[5]}mm; border-left: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; overflow: hidden; }
 .tb div:first-child { border-left: none; }
 .tb .plan { display: flex; align-items: center; padding: 0 ${print.space[1]}mm; }
+@media screen { .tb a.plan { cursor: pointer; } .tb a.plan:hover, .tb a.plan:focus-visible { background: ${palette.neutral[100]}; } }
 .tb span { display: block; margin-top: ${print.space[3]}mm; font-size: ${print.type.emphasis}pt; text-transform: none; letter-spacing: 0; color: ${P.ink}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb div { color: ${P.grey}; }
 `;

@@ -500,6 +500,9 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   const count = new Map<number, number>();
   const sheets: PackageSheet[] = [];
   const empty: PackagePart[] = [];
+  // A small plan leads to its room's floor plan (Aditya, 2026-12-26), which can come later in the package, so pages are made once all have a number.
+  const planOf = new Map<string, string>();
+  const make: (() => void)[] = [];
   for (const part of doc.parts) {
     const f = content.flowmaps[part.optionId];
     if (!f) continue;
@@ -522,18 +525,24 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
       const name = d.text && drawn.length > 1 ? `${d.name} (${i + 1} of ${drawn.length})` : d.name;
       const title = [d.kind, name].filter(Boolean).join(" · ");
       const over = notesHtml(notesOn(part.notes, i, drawn.length));
-      sheets.push({
+      if (part.kind === "floor" && !planOf.has(part.optionId)) planOf.set(part.optionId, sheetId(number));
+      const sheet: PackageSheet = {
         blockId: part.id,
         kind: part.kind,
         number,
         title,
         room,
         label: `${d.kind === "Close-up" ? `${d.kind} ${d.name}` : part.kind === "elevations" ? d.name.replace(/ \(.*\)$/, "") : [partLabel(part), d.part?.toLowerCase()].filter(Boolean).join(", ")} · ${f.roomName}`,
-        html: sheetPage({ ...base, ...d, svg: d.file ? d.svg.replace(`href="${esc(d.file)}"`, () => `href="${esc(input.plans?.[d.file!] ?? "")}"`) : d.svg, name, room, sheet: number, over }, part.id, sheetId(number)),
+        html: "",
         drawing: [f.roomName, d.kind, d.name, d.scale ?? "", d.legend ? JSON.stringify(d.legend) : "", part.kind === "page" && !part.plan ? "" : d.svg, ...(over ? [over] : [])].join("\n"),
+      };
+      sheets.push(sheet);
+      make.push(() => {
+        sheet.html = sheetPage({ ...base, ...d, svg: d.file ? d.svg.replace(`href="${esc(d.file)}"`, () => `href="${esc(input.plans?.[d.file!] ?? "")}"`) : d.svg, name, room, sheet: number, over, planTo: planOf.get(part.optionId) }, part.id, sheetId(number));
       });
     });
   }
+  for (const run of make) run();
 
   // The cover keeps room for the versions; an index that doesn't fit runs on to sheets of its own.
   const area = sheetDrawingArea({ paper: doc.paper });
