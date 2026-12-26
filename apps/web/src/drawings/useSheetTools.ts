@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { planOfPart, SHEET_SIZES, type PackageContent, type PackagePart, type SheetDim, type SheetDimEnd } from "@signal/core";
+import { dimOn, planOfPart, SHEET_SIZES, type PackageContent, type PackagePart, type SheetDim, type SheetDimEnd } from "@signal/core";
 import { dimsSvg, elevationFrame, elevationLayout, planDims, wallDims, type DimSheet, type Pt } from "@signal/report";
 import { colors, palette } from "@signal/tokens";
 import { PX_PER_MM } from "../ui/PageView";
@@ -47,6 +47,8 @@ interface Sheet {
   at: (e: { clientX: number; clientY: number }) => Pt;
   px: number;
 }
+/** Which wall a dimension put on a sheet is of, or which of a room's plans. */
+const placeOf = ({ wall, on }: DimSheet): Pick<SheetDim, "wall" | "on"> => ({ ...(wall ? { wall } : {}), ...(on ? { on } : {}) });
 interface Draft {
   part: string;
   page: number;
@@ -183,8 +185,8 @@ export function useSheetTools({
   /** The dimension its two points have so far, with its line where the pointer is. */
   const drafted = (s: Sheet, d: Draft, p: Pt, free: boolean): SheetDim | null => {
     if (!d.b) return null;
-    const placed = placeDim(s.dims, d.a, d.b, p, free ? [] : dimsOf(s.part).filter((x) => x.wall === s.dims.wall));
-    return placed && { a: d.a, b: d.b, ...placed, ...(s.dims.wall ? { wall: s.dims.wall } : {}) };
+    const placed = placeDim(s.dims, d.a, d.b, p, free ? [] : dimsOf(s.part).filter((x) => dimOn(x, s.dims)));
+    return placed && { a: d.a, b: d.b, ...placed, ...placeOf(s.dims) };
   };
   const snapped = (s: Sheet, e: PointerEvent, from?: SheetDimEnd): Snapped => dimEnd(s.dims, s.at(e), s.px, { from, free: e.metaKey || e.ctrlKey, straight: e.shiftKey });
 
@@ -235,7 +237,7 @@ export function useSheetTools({
         if (!s || !was) return;
         const p = s.at(e);
         if (d.off === undefined && Math.hypot(p.x - d.from.x, p.y - d.from.y) * s.px < HOLD_PX) return;
-        const to = placeDim(s.dims, was.a, was.b, p, e.metaKey || e.ctrlKey ? [] : dimsOf(s.part).filter((x, i) => i !== d.i && x.wall === s.dims.wall), was);
+        const to = placeDim(s.dims, was.a, was.b, p, e.metaKey || e.ctrlKey ? [] : dimsOf(s.part).filter((x, i) => i !== d.i && dimOn(x, s.dims)), was);
         if (!to) return;
         d.off = to.off;
         lifted(d, true);
@@ -250,7 +252,7 @@ export function useSheetTools({
       }
       const to = snapped(s, e, draft?.a);
       const from = draft && s.dims.spot(draft.a);
-      const wall = s.dims.wall ? { wall: s.dims.wall } : {};
+      const wall = placeOf(s.dims);
       ghost(s, (from ? spot(s, from, true) + dimsSvg([{ a: draft!.a, b: to.end, off: 0, ...wall }], s.dims, unit) : "") + spot(s, to.at, to.exact));
       // On a plan, `free` gives the place in the plan's own units, which the zoomed-in view works in.
       if (s.part.kind !== "elevations") {

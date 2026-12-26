@@ -44,7 +44,7 @@ const wayOf = (side: WallSide, front: PlanWay) => ((CLOCKWISE.indexOf(side) + fr
 const frontFrom = (way: PlanWay, side: WallSide) => ((way - CLOCKWISE.indexOf(side) + 4) % 4) as PlanWay;
 
 /** One edge of the room's outline. */
-interface Edge {
+export interface PlanEdge {
   a: Point;
   b: Point;
   /** Out of the room, one unit long. */
@@ -60,7 +60,7 @@ interface Way {
   to: number;
 }
 export interface PlanRoom {
-  edges: Edge[];
+  edges: PlanEdge[];
   ways: Record<PlanWay, Way>;
 }
 
@@ -86,7 +86,7 @@ export function planRoom(plan: Pick<FloorPlan, "room"> & Partial<Pick<FloorPlan,
   const angle = Math.atan2(u.y, u.x);
   const tilt = angle - Math.round(angle / quarter) * quarter;
   const outs = [0, 1, 2, 3].map((k) => ({ x: Math.cos(tilt + (k - 1) * quarter), y: Math.sin(tilt + (k - 1) * quarter) }));
-  const edges = pairs.map((p): Edge => {
+  const edges = pairs.map((p): PlanEdge => {
     const d = unit(p);
     const out = clockwise ? { x: d.y, y: -d.x } : { x: -d.y, y: d.x };
     const way = outs.reduce<number>((best, o, k) => (dot(o, out) > dot(outs[best]!, out) + 1e-9 ? k : best), 0) as PlanWay;
@@ -203,10 +203,10 @@ function onPlan(design: RoomDesign, lookup: ProductLookup, team?: TeamDeviceType
 }
 
 /** The room's extent along a wall, and what the flowmap says its length is. */
-const wallLength = (design: RoomDesign, side: WallSide, way: Way, mmPerUnit: number) => design.sketch.wallLengthsMm?.[side] ?? (way.to - way.from) * mmPerUnit;
+export const wallLength = (design: RoomDesign, side: WallSide, way: Way, mmPerUnit: number) => design.sketch.wallLengthsMm?.[side] ?? (way.to - way.from) * mmPerUnit;
 
 /** Where a place on a wall is on the drawing: the middle of the device's back. In a room with corners, the piece of wall nearest `hint`. */
-function wallSpot(room: PlanRoom, way: PlanWay, share: number, hint?: Point): { at: Point; edge: Edge } | undefined {
+function wallSpot(room: PlanRoom, way: PlanWay, share: number, hint?: Point): { at: Point; edge: PlanEdge } | undefined {
   const w = room.ways[way];
   const u = w.from + Math.min(1, Math.max(0, share)) * (w.to - w.from);
   const found = room.edges
@@ -225,7 +225,7 @@ function wallSpot(room: PlanRoom, way: PlanWay, share: number, hint?: Point): { 
 }
 
 /** Flush against an edge, given the middle of its back. */
-const against = (at: Point, edge: Edge, depthMm: number, mmPerUnit: number): PlanSpot => {
+export const against = (at: Point, edge: PlanEdge, depthMm: number, mmPerUnit: number): PlanSpot => {
   const d = depthMm / 2 / mmPerUnit;
   return { x: at.x - edge.out.x * d, y: at.y - edge.out.y * d, angle: Math.round(turnOf(edge.out) * 100) / 100 };
 };
@@ -275,7 +275,7 @@ export interface Placing {
   design: RoomDesign;
 }
 
-const withSpot = (plan: FloorPlan, key: string, spot: PlanSpot | undefined): FloorPlan => {
+export const withSpot = (plan: FloorPlan, key: string, spot: PlanSpot | undefined): FloorPlan => {
   const placed = (plan.placed ?? []).filter((p) => p.key !== key);
   const round = (v: number) => Math.round(v * 1000) / 1000;
   if (spot) placed.push({ key, x: round(spot.x), y: round(spot.y), angle: round(spot.angle) });
@@ -285,9 +285,9 @@ const withSpot = (plan: FloorPlan, key: string, spot: PlanSpot | undefined): Flo
 const setUnit = (design: RoomDesign, id: string, unit: number, place: Place): RoomDesign => ({ ...design, objects: design.objects.map((o) => (o.id === id ? withUnitPlace(o, unit, place) : o)) });
 
 /** Where a device dragged to a spot lands: against the wall it is near, else right there. `reach` is how near, in the plan's units. */
-export function landing(plan: Pick<FloorPlan, "room" | "mmPerUnit"> & Partial<Pick<FloorPlan, "moreRooms" | "walls">>, size: DeviceSize, to: PlanSpot, reach: number): PlanSpot & { edge?: Edge } {
+export function landing(plan: Pick<FloorPlan, "room" | "mmPerUnit"> & Partial<Pick<FloorPlan, "moreRooms" | "walls">>, size: DeviceSize, to: PlanSpot, reach: number): PlanSpot & { edge?: PlanEdge; beside?: boolean } {
   const room = planRoom(plan);
-  // Another room on the same drawing holds a device too, but its walls aren't ones that have an elevation.
+  // Another room on the same drawing holds a device too, but the flowmap has no side for its walls: `beside` says it is on one.
   const others = (plan.moreRooms ?? []).flatMap((r) => planRoom(r)?.edges ?? []);
   const near = [...(room?.edges ?? []), ...others]
     .map((edge) => {
@@ -296,14 +296,14 @@ export function landing(plan: Pick<FloorPlan, "room" | "mmPerUnit"> & Partial<Pi
       const at = { x: edge.a.x + t * l.x, y: edge.a.y + t * l.y };
       return { edge, at, off: Math.hypot(to.x - at.x, to.y - at.y) };
     })
-    .reduce<{ edge: Edge; at: Point; off: number } | null>((a, b) => (a && a.off <= b.off ? a : b), null);
+    .reduce<{ edge: PlanEdge; at: Point; off: number } | null>((a, b) => (a && a.off <= b.off ? a : b), null);
   if (!near || near.off > size.depthMm / 2 / plan.mmPerUnit + reach) return to;
   // Kept clear of the corners, so its outline stays in the room.
   const long = Math.hypot(near.edge.b.x - near.edge.a.x, near.edge.b.y - near.edge.a.y);
   const half = Math.min(size.widthMm / 2 / plan.mmPerUnit, long / 2);
   const d = { x: (near.edge.b.x - near.edge.a.x) / long, y: (near.edge.b.y - near.edge.a.y) / long };
   const s = Math.min(long - half, Math.max(half, dot({ x: near.at.x - near.edge.a.x, y: near.at.y - near.edge.a.y }, d)));
-  return { ...against({ x: near.edge.a.x + s * d.x, y: near.edge.a.y + s * d.y }, near.edge, size.depthMm, plan.mmPerUnit), ...(others.includes(near.edge) ? {} : { edge: near.edge }) };
+  return { ...against({ x: near.edge.a.x + s * d.x, y: near.edge.a.y + s * d.y }, near.edge, size.depthMm, plan.mmPerUnit), ...(others.includes(near.edge) ? { beside: true } : { edge: near.edge }) };
 }
 
 /** Whether a device belongs on a wall when it is put against one, rather than on the floor next to it. */
@@ -407,9 +407,9 @@ function hangAll({ plan, design }: Placing, lookup: ProductLookup, spots: readon
   return next;
 }
 /** Nearer to a wall than this, a device counts as standing against it. */
-const HELD_MM = 60;
+export const HELD_MM = 60;
 
-function hang({ plan, design }: Placing, o: DeviceObject, unit: number, spot: PlanSpot, edge: Edge, lookup: ProductLookup): RoomDesign {
+function hang({ plan, design }: Placing, o: DeviceObject, unit: number, spot: PlanSpot, edge: PlanEdge, lookup: ProductLookup): RoomDesign {
   const w = planRoom(plan)!.ways[edge.way];
   const side = sideAt(edge.way, plan.front!);
   const share = (dot(spot, w.along) - w.from) / (w.to - w.from);
@@ -436,15 +436,19 @@ export function placeOnPlan(now: Placing, key: string, to: PlanSpot, reach: numb
   if (above.some((x) => x.o.id === id)) return { ...now, plan: withSpot(now.plan, key, to) };
   const rack = racks.find((x) => x.r.id === id);
   if (rack) {
-    const { edge: _edge, ...spot } = landing(now.plan, rack.size, to, reach);
+    const { edge: _edge, beside: _beside, ...spot } = landing(now.plan, rack.size, to, reach);
     return { ...now, plan: withSpot(now.plan, key, spot) };
   }
   const it = devices.find((x) => x.o.id === id);
   if (!it) return now;
-  const { edge, ...spot } = landing(now.plan, it.size, to, reach);
+  const { edge, beside, ...spot } = landing(now.plan, it.size, to, reach);
   const plan = withSpot(now.plan, key, spot);
+  const on = hangs(now.design, it.o, it.product, it.surface?.kind);
   // Off the wall: how far along it was no longer holds.
-  if (!edge || !hangs(now.design, it.o, it.product, it.surface?.kind)) return { plan, design: placeOf(it.o, unit).alongWallMm === undefined ? now.design : setUnit(now.design, id, unit, { ...(unit === 1 && it.o.wall ? { wall: it.o.wall } : {}) }) };
+  if (!edge || !on) {
+    const off = placeOf(it.o, unit).alongWallMm === undefined ? now.design : setUnit(now.design, id, unit, { ...(unit === 1 && it.o.wall ? { wall: it.o.wall } : {}) });
+    return { plan, design: beside && on && it.surface?.kind !== "wall" ? setObjectSurface(off, id, "wall", lookup) : off };
+  }
   if (plan.front !== undefined) return { plan, design: hang({ plan, design: now.design }, it.o, unit, spot, edge, lookup) };
   const side = it.surface?.side ?? (isDisplay(it.o, lookup) ? "front" : undefined);
   if (!side) return { plan, design: now.design };

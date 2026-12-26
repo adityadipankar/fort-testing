@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts, type Replaced } from "@signal/core";
+import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryReplaced, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageParts, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts, type Replaced } from "@signal/core";
 import { changedSheets, drawsRoom, isClean, planInPlace, planLanded as landPlan, planSheet, renderPackage, roomDims, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { palette, cursor } from "@signal/tokens";
 import { api, newId } from "../api";
@@ -354,7 +354,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   );
   const pickSheet = useCallback((id: string) => setSel({ kind: "block", id }), []);
   const placing = usePlanPlacing({ content: drawnContent, canEdit, onPlace, onPickSheet: pickSheet });
-  const hanging = useWallPlacing({ content: drawnContent, canEdit, onMove, onPickSheet: pickSheet });
+  const hanging = useWallPlacing({ content: drawnContent, canEdit, onMove, onPlace, onPickSheet: pickSheet });
   const carried = placing.carried ?? hanging.carried;
   const lockPlan = (id: string, locked: boolean) => {
     if (!locked) cropper.hold(id);
@@ -757,15 +757,17 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     const plan = at === made.sheet ? made : { ...made, sheet: at };
     const f = content?.flowmaps[planning.optionId];
     const part: PackagePart = { id, kind: "floor", optionId: planning.optionId, plan };
+    // Its first plan brings its elevations along (Aditya, 2026-12-26), unless they are there already.
+    const faces = !was?.plan && !has("elevations", part.optionId) ? packageParts([part.optionId], partId, ["elevations"]) : [];
     // A room added now has its ceiling plan from here on too.
-    const added = [part, ...(content?.ceilings && !has("ceiling", part.optionId) ? [{ id: partId(), kind: "ceiling" as const, optionId: part.optionId }] : [])];
+    const added = [part, ...faces, ...(content?.ceilings && !has("ceiling", part.optionId) ? [{ id: partId(), kind: "ceiling" as const, optionId: part.optionId }] : [])];
     // Always with the other floor plans, ahead of the elevations, whatever is selected.
     if (was?.kind === "ceiling" || was?.kind === "page") {
       // It is a page of its own. The flowmap's walls stay with the floor plan.
       const own = old && f ? carry(was, old, plan, f, another).plan : plan;
       update((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id ? { ...p, plan: own } : p)) }));
     } else if (was?.plan && f) onPlace(was, carry(was, was.plan, plan, f, another));
-    else update((d) => ({ ...d, parts: was ? d.parts.map((p) => (p.id === id ? { ...p, plan } : p)) : insertParts(d.parts, added) }));
+    else update((d) => ({ ...d, parts: was ? insertParts(d.parts.map((p) => (p.id === id ? { ...p, plan } : p)), faces) : insertParts(d.parts, added) }));
     return id;
   };
   /** Select a plan's sheet. A new one is brought into view; one worked on in place stays where it is. */

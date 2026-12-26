@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { designLookup, deviceIcon, formatLength, setCeilingHeight, setWallLength, WALL_SIDES, type LengthUnit, type RoomDesign, type WallSide } from "@signal/core";
+import { designLookup, deviceIcon, formatLength, setCeilingHeight, setWallLength, type LengthUnit, type RoomDesign } from "@signal/core";
 import { Field } from "../editor/PropertiesPanel";
 import { UnitProvider } from "../survey/unit";
 import { ContextMenu } from "../ui/ContextMenu";
@@ -16,7 +16,7 @@ type Hanging = ReturnType<typeof useWallPlacing>;
 export function WallSheets({ part, unit, hanging, onChange }: { part: string; unit: LengthUnit; hanging: Hanging; onChange: (optionId: string, next: RoomDesign) => void }) {
   const now = hanging.partOf(part);
   if (!now) return null;
-  const { design, walls, unplaced } = now;
+  const { design, walls, unplaced, choices } = now;
   const lookup = designLookup(design);
   const change = (next: RoomDesign) => onChange(now.part.optionId, next);
   return (
@@ -37,10 +37,10 @@ export function WallSheets({ part, unit, hanging, onChange }: { part: string; un
                     <span className="grow ellipsis">{o.name}</span>
                     {o.bomQuantity > 1 && <span className="faint">×{o.bomQuantity}</span>}
                   </button>
-                  <Select value="" aria-label={`Wall for ${o.ref}`} onChange={(e) => e.target.value && hanging.putOn(part, o.id, e.target.value as WallSide)}>
+                  <Select value="" aria-label={`Wall for ${o.ref}`} onChange={(e) => e.target.value && hanging.putOn(part, o.id, e.target.value)}>
                     <option value="">Wall</option>
-                    {WALL_SIDES.map((w) => (
-                      <option key={w.id} value={w.id}>
+                    {choices.map((w) => (
+                      <option key={w.key} value={w.key}>
                         {w.label}
                       </option>
                     ))}
@@ -53,16 +53,22 @@ export function WallSheets({ part, unit, hanging, onChange }: { part: string; un
       )}
       <div className="section">
         <h3>Wall sizes</h3>
-        {walls.map((w) => (
-          <Field key={w.side} label={w.label}>
-            <LengthField
-              value={design.sketch.wallLengthsMm?.[w.side]}
-              placeholder={w.length === "none" ? "Not set" : formatLength(w.lengthMm, unit)}
-              title={w.length === "opposite" ? "Taken from the wall across. Type this wall's own length to change it." : "How long the wall is. Left empty, it is measured from the sketch."}
-              onCommit={(mm) => change(setWallLength(design, w.side, mm))}
-            />
-          </Field>
-        ))}
+        {walls.map((w) =>
+          w.on && !w.on.whole ? (
+            <Field key={w.key} label={w.label}>
+              <output title="Measured on the floor plan. Change the room there to change it.">{formatLength(w.lengthMm, unit)}</output>
+            </Field>
+          ) : (
+            <Field key={w.key} label={w.label}>
+              <LengthField
+                value={design.sketch.wallLengthsMm?.[w.side] && w.lengthMm}
+                placeholder={w.length === "none" ? "Not set" : formatLength(w.lengthMm, unit)}
+                title={w.length === "opposite" ? "Taken from the wall across. Type this wall's own length to change it." : `How long the wall is. Left empty, it is measured from the ${w.on ? "floor plan" : "sketch"}.`}
+                onCommit={(mm) => change(setWallLength(design, w.side, mm && mm / (w.on?.per ?? 1)))}
+              />
+            </Field>
+          ),
+        )}
         <Field label="Ceiling">
           <LengthField value={design.sketch.ceilingHeightMm} placeholder="Not set" title="Finished floor to ceiling, for the whole room" onCommit={(mm) => change(setCeilingHeight(design, mm))} />
         </Field>

@@ -32,6 +32,8 @@ export const SheetDim = z.object({
   off: z.number().finite().min(-2000).max(2000),
   /** On an elevation: which wall's sheet it is on. On a plan, that it is on the ceiling plan and not on the floor plan. */
   wall: z.union([WallSide, z.literal("ceiling")]).optional(),
+  /** On an elevation of one of several walls on that side: the wall's own key (wallFaces.ts). */
+  on: z.string().min(1).max(40).optional(),
 });
 export type SheetDim = z.infer<typeof SheetDim>;
 
@@ -42,3 +44,6 @@ export function carryDims(dims: readonly SheetDim[] | undefined, to: (p: { x: nu
   const side = Math.abs(Math.sin((deg * Math.PI) / 180)) > Math.SQRT1_2;
   return dims?.map((d) => ({ ...d, a: end(d.a), b: end(d.b), ...(d.way && side ? { way: d.way === "x" ? ("y" as const) : ("x" as const) } : {}) }));
 }
+
+/** Whether a dimension belongs on a sheet. */
+export const dimOn = (d: Pick<SheetDim, "wall" | "on">, sheet: Pick<SheetDim, "wall" | "on">): boolean => d.wall === sheet.wall && d.on === sheet.on;

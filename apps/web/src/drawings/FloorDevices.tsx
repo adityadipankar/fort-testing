@@ -1,4 +1,4 @@
-import { designLookup, formatLength, formatSize, PLAN_WAYS, setPlanFront, takePlanLengths, unitOf, WALL_SIDES, wallClashes, withUnitPlace, type DeviceSize, type LengthUnit, type PlanWay, type WallSide } from "@signal/core";
+import { designLookup, formatLength, formatSize, PLAN_WAYS, setPlanFront, takePlanLengths, placeOnWall, planElevations, unitKey, WALL_SIDES, wallClashes, type DeviceSize, type LengthUnit, type PlanWay, type WallSide } from "@signal/core";
 import { Field } from "../editor/PropertiesPanel";
 import { UnitProvider } from "../survey/unit";
 import { DeviceIcon } from "../ui/DeviceIcon";
@@ -8,6 +8,7 @@ import { Select } from "../ui/Select";
 import { AngleField, deviceAngleId } from "./AngleField";
 import type { usePlanPlacing } from "./usePlanPlacing";
 
+const lower = (label: string) => label[0]!.toLowerCase() + label.slice(1);
 const wallLabel = (side: WallSide) => WALL_SIDES.find((w) => w.id === side)!.label;
 const sizeText = (s: DeviceSize, unit: LengthUnit) => (s.round ? `${formatSize(s.widthMm, unit)} round` : `${formatSize(s.widthMm, unit)} wide, ${formatSize(s.depthMm, unit)} deep`);
 
@@ -22,10 +23,10 @@ export function FloorDevices({ part, unit, placing }: { part: string; unit: Leng
   const clashes = ceiling ? [] : wallClashes(plan, design);
   const left = devices.items.filter((i) => i.left.length);
   const now = placing.picked?.sheet.part.id === part ? placing.picked.device : null;
-  const place = now && unitOf(now.key);
+  const wall = now && planElevations(plan, design, lookup, team).walls.find((w) => w.on && w.devices.some((d) => d.xSet && unitKey(d.id, d.unit) === now.key));
   return (
     <UnitProvider value={unit}>
-      {now && place && (
+      {now && (
         <div className="section">
           <h3>
             <DeviceIcon kind={now.icon} size="md" />
@@ -39,20 +40,17 @@ export function FloorDevices({ part, unit, placing }: { part: string; unit: Leng
           <p className="faint">
             {sizeText(now.size, unit)}.{now.size.typical ? " That's the typical size for its type. Fill in the product's own in the catalog and every drawing follows." : ""}
           </p>
-          {now.side && (
+          {wall?.on && (
             <Field label="From left">
               <LengthField
-                value={now.alongMm}
+                value={wall.devices.find((d) => unitKey(d.id, d.unit) === now.key)!.xMm}
                 zero
-                title={`From the left corner of the ${wallLabel(now.side).toLowerCase()} to the device's center, as you face the wall`}
-                onCommit={(alongWallMm) => {
-                  if (alongWallMm === undefined) return;
-                  placing.commit(sheet, { plan, design: { ...design, objects: design.objects.map((o) => (o.id === place.id ? withUnitPlace(o, place.unit, { wall: now.side, alongWallMm }) : o)) } });
-                }}
+                title={`From the left corner of the ${lower(wall.label)} to the device's center, as you face the wall`}
+                onCommit={(alongWallMm) => alongWallMm !== undefined && placing.commit(sheet, placeOnWall({ plan, design }, wall.on!, now.key, { alongWallMm }, lookup, team))}
               />
             </Field>
           )}
-          {now.side && <p className="faint">On the {wallLabel(now.side).toLowerCase()}. Its elevation moves with it.</p>}
+          {wall && <p className="faint">On the {lower(wall.label)}. Its elevation moves with it.</p>}
           {!now.side && <AngleField id={deviceAngleId({ part, key: now.key })} value={now.angle} title="How far it is turned in the room, clockwise" back="Back to how it was placed" onTurn={(deg) => placing.turn({ part, key: now.key }, deg)} />}
           <div className="btn-row">
             {!now.side && (

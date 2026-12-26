@@ -33,6 +33,7 @@ import {
 } from "@signal/core";
 import { fontFamily, fontWeight, letterSpacing, palette, print, textStyle } from "@signal/tokens";
 import { elevationSheets } from "./elevation";
+import { packageWalls } from "./elevationMarks";
 import { flowSheetSvg, LEGEND_ROWS, sheetDrawingArea, sheetPage, sheetsDocument, sheetsHead, type DrawingSheetInput, type SheetLegend } from "./export";
 import { floorPlanSvg, isClean, planSheet } from "./floorPlan";
 import { flowSize, type FlowBundling } from "./flow";
@@ -111,18 +112,6 @@ type Drawn = Pick<DrawingSheetInput, "svg" | "kind" | "name" | "scale" | "legend
 /** The smallest a flow drawing prints, in mm per drawing unit, before it is split: product names (7 units) at about 3.5 pt. */
 const FLOW_MIN_MM = 0.17;
 
-/** The walls a package draws for one of its flowmaps, a sheet each, and the wall devices nobody has put on one. */
-export function packageElevations(design: RoomDesign, content: Pick<PackageContent, "sizes" | "deviceTypes"> & Partial<Pick<PackageContent, "doc">>, optionId?: string) {
-  const all = wallElevations(design, content.sizes ? designLookup(design) : none, content.deviceTypes, { sizes: !!content.sizes });
-  // The doors and windows of the room's floor plan, on its walls (Aditya, 2026-12-25).
-  const floor = optionId && content.doc ? content.doc.parts.find((p) => p.kind === "floor" && p.optionId === optionId) : undefined;
-  const plan = floor && content.doc ? planOfPart(content.doc, floor) : undefined;
-  if (!plan) return all;
-  const openings = planWallOpenings(plan, design);
-  return { ...all, walls: all.walls.map((w) => (openings[w.side]?.length ? { ...w, openings: openings[w.side] } : w)) };
-}
-export const packageWalls = (design: RoomDesign, content: Parameters<typeof packageElevations>[1], optionId?: string) => packageElevations(design, content, optionId).walls;
-
 /** The sheets of one part, without their numbers. `ctx` is what takes space on every sheet. */
 function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent, ctx: Pick<DrawingSheetInput, "paper" | "revisions">): Drawn[] {
   const { design } = f;
@@ -133,10 +122,10 @@ function drawPart(part: PackagePart, f: PackageFlowmap, content: PackageContent,
     case "ceiling": {
       const plan = planOfPart(content.doc, part);
       if (!plan) return [];
-      const { space, below, legend, devices, frame } = planSheet(plan, part.optionId, content, part.kind);
+      const { space, below, legend, devices, frame, marks } = planSheet(plan, part.optionId, content, part.kind);
       // Without anything on its ceiling, a room has no use for a drawing of it.
       if (part.kind === "ceiling" && !devices?.items.length) return [];
-      return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind === "ceiling" ? "ceiling" : "floor"), kind: partLabel(part), name: "", scale: frame.scaleLabel, legend, full: content.fills, file: isClean(plan) ? undefined : plan.key }];
+      return [{ svg: floorPlanSvg(plan, space, unit, plan.key, devices?.placed, content, below, part.kind === "ceiling" ? "ceiling" : "floor", marks), kind: partLabel(part), name: "", scale: frame.scaleLabel, legend, full: content.fills, file: isClean(plan) ? undefined : plan.key }];
     }
     case "elevations":
       return elevationSheets({ ...ctx, walls: packageWalls(design, content, part.optionId), unit, name: f.name, dims: part.dims });

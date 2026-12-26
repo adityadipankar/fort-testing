@@ -105,7 +105,7 @@ export function usePlanPlacing({
       const layer: PlanLayer = part.kind === "ceiling" ? "ceiling" : "floor";
       const sheet = planSheet(plan, part.optionId, content, part.kind === "page" ? "page" : layer);
       /** The sheet's drawing with the plan changed to this. */
-      const draw = (to: FloorPlan) => floorPlanSvg(to, sheet.space, content.doc.unit, to.key, sheet.devices?.placed, content, sheet.below, layer);
+      const draw = (to: FloorPlan) => floorPlanSvg(to, sheet.space, content.doc.unit, to.key, sheet.devices?.placed, content, sheet.below, layer, sheet.marks);
       return { part, plan, layer, design: f.design, team: content.deviceTypes, unit: content.doc.unit, ...sheet, draw };
     },
     [content],

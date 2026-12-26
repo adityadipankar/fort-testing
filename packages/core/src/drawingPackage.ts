@@ -284,6 +284,8 @@ export interface PackageContent {
   ceilings?: boolean;
   /** Drawing pages can be added. The same goes for an earlier server. */
   pages?: boolean;
+  /** Every wall of the floor plan has its own elevation, and the plan is marked with their numbers (Aditya, 2026-12-26). Packages issued before stay as they were sent out. */
+  walls?: boolean;
   /** Notes can be put on the sheets. The same goes for an earlier server, which would drop them. */
   notes?: boolean;
 }
@@ -345,6 +347,7 @@ export function packageContent(src: PackageSource): PackageContent {
     lengths: false,
     ceilings: true,
     pages: true,
+    walls: true,
     notes: true,
     ...(src.pricing?.deviceTypes ? { deviceTypes: src.pricing.deviceTypes } : {}),
     ...(src.cableIdPattern ? { cableIdPattern: src.cableIdPattern } : {}),

@@ -1,4 +1,4 @@
-import { formatLength, WALL_SIDES, type LengthUnit, type WallSide } from "@signal/core";
+import { formatLength, type LengthUnit } from "@signal/core";
 import { Field } from "../editor/PropertiesPanel";
 import { UnitProvider } from "../survey/unit";
 import { DeviceIcon } from "../ui/DeviceIcon";
@@ -30,9 +30,9 @@ export function WallDevice({ part, unit, hanging }: { part: string; unit: Length
           </button>
         </h3>
         <Field label="Wall">
-          <Select value={wall.side} aria-label={`Wall for ${d.ref}`} onChange={(e) => hanging.toWall(e.target.value as WallSide)}>
-            {WALL_SIDES.map((w) => (
-              <option key={w.id} value={w.id}>
+          <Select value={wall.key} aria-label={`Wall for ${d.ref}`} onChange={(e) => hanging.toWall(e.target.value)}>
+            {now.choices.map((w) => (
+              <option key={w.key} value={w.key}>
                 {w.label}
               </option>
             ))}
