@@ -79,6 +79,8 @@ const NEAR_PX = 12;
 const SNAP_PX = 6;
 /** A corner this close to a wall corner or wall line in the picture lands on it (Aditya, 2026-12-25). */
 const CATCH_PX = 10;
+/** A press this far off the picture, in pixels, still belongs to its trace. */
+const EDGE_PX = 12;
 /** A wall is never pulled thinner than this. */
 const LEAST_WALL_PX = 2;
 /** The zoomed-in view: how wide, how much closer, and how far from the pointer, in pixels. */
@@ -100,9 +102,12 @@ export const ROOMS_CSS =
   `.fp-lens{position:fixed;overflow:hidden;border:1px solid ${AZURE};border-radius:${radius.lg}px;background:${palette.print.paper};pointer-events:none;}` +
   `.fp-lens img{position:absolute;max-width:none;}.fp-lens svg{position:absolute;inset:0;}.fp-lens-line{fill:none;stroke:${AZURE};stroke-width:1.5;vector-effect:non-scaling-stroke;}`;
 
+/** The tools of a trace. With another in hand, such as Dimension, a press off the picture is that tool's. */
+const TRACE_TOOLS = new Set<string>(["select", "room", "door", "window", "gap", "auto"]);
+
 const ARROWS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 
-export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, onChange, onPickSheet, onDone, peek, cut }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose room the tools draw and change. */ tracing: string | null; canEdit: boolean; /** The sheet tool in hand. */ tool: SheetTool; /** Where a stored drawing can be read from, by its key. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Auto draw is done: back to Select. */ onDone: () => void; /** Where a door, window or gap is being put, for the zoomed-in view (Aditya, 2026-12-25). */ peek?: { part: string; at: Point; lines: Point[][] } | null; /** Where a wall is being cut for an opening not saved yet (Aditya, 2026-12-25). */ cut?: { part: string; room: number; wall: number; from: Point; to: Point } | null }) {
+export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, onChange, onPickSheet, onDone, onLeave, peek, cut }: { placing: ReturnType<typeof usePlanPlacing>; /** The part whose picture is being traced (Aditya, 2026-12-25): the one whose room the tools draw and change. */ tracing: string | null; canEdit: boolean; /** The sheet tool in hand. */ tool: SheetTool; /** Where a stored drawing can be read from, by its key. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (id: string) => void; /** Auto draw is done: back to Select. */ onDone: () => void; /** A press outside the picture being traced, and what is drawn over it (Aditya, 2026-12-26): the trace is done. */ onLeave: () => void; /** Where a door, window or gap is being put, for the zoomed-in view (Aditya, 2026-12-25). */ peek?: { part: string; at: Point; lines: Point[][] } | null; /** Where a wall is being cut for an opening not saved yet (Aditya, 2026-12-25). */ cut?: { part: string; room: number; wall: number; from: Point; to: Point } | null }) {
   const { sheetOf, svgOf, drawingBox } = placing;
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -147,6 +152,19 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     const s = part ? sheetOf(part) : null;
     const svg = s && svgOf(s.part.id);
     return s && svg && svg.contains(e.target as Element) ? s : null;
+  };
+  /** Whether a press is off the picture being traced and the room drawn over it, with a little to spare for a corner at its very edge. A press on something that can be picked is that thing's. */
+  const outside = (e: PointerEvent): boolean => {
+    if ((e.target as Element).closest("[data-corner], [data-wall], [data-draft-edge], .fp-found-one, .fp-op-tools, .fp-device, .fp-bar-layer, .sh-dim, .note")) return false;
+    const s = held ? sheetOf(held) : null;
+    if (!s) return false;
+    if (partOf(e) !== held) return true;
+    const p = spotAt(s, e);
+    if (!p) return true;
+    const { crop, room } = s.plan;
+    const [xs, ys] = [[crop.x, crop.x + crop.width, ...room.map((c) => c.x)], [crop.y, crop.y + crop.height, ...room.map((c) => c.y)]];
+    const spare = EDGE_PX / pxOf(s);
+    return p.x < Math.min(...xs) - spare || p.x > Math.max(...xs) + spare || p.y < Math.min(...ys) - spare || p.y > Math.max(...ys) + spare;
   };
   /** Shift keeps the wall level, upright or at 45°. */
   const straight = (p: Point, from: Point | undefined, on: boolean): Point => {
@@ -640,6 +658,11 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     down: (e) => {
       if (e.button !== 0 || !canEdit) return;
       const t = e.target as Element;
+      if (held && !busy && TRACE_TOOLS.has(tool) && outside(e)) {
+        // On its own sheet the press does nothing more. Anywhere else it goes on to pick what is there.
+        if (partOf(e) === held) (e.preventDefault(), e.stopImmediatePropagation());
+        return onLeave();
+      }
       if (tool === "room" || tool === "auto") {
         const s = sheetUnder(e);
         // The tools draw on the picture being traced; a press elsewhere picks that sheet as usual.
@@ -848,6 +871,8 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     wall: wallOn && sheetOf(wallOn.part) ? { part: wallOn.part, wall: wallOn.wall, thick: wallThick(sheetOf(wallOn.part)!.plan, wallOn.wall) } : null,
     setWall,
     removePicked,
+    /** Keeps the walls drawn so far, as an open outline, when the trace is done with one still in hand. */
+    keep: () => finish(false),
     onKey,
     onDraw,
   };

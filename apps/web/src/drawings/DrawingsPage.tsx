@@ -439,7 +439,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const changePlanOf = (id: string, plan: FloorPlan) => (update((d) => (d.parts.some((p) => p.id === id) ? withPlanOfPart(d, d.parts.find((p) => p.id === id)!, plan) : d)), setDropped(docNow.current));
   const openings = useSheetOpenings({ placing, tracing, canEdit: canEdit && !cropper.cropping, tool: tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" ? tools.tool : null, onPickSheet: pickSheet, onChange: changePlanOf, onEditTrace: (id) => { const part = doc?.parts.find((p) => p.id === id); if (part) startTrace(part); } });
   const onOpeningsDrawn = openings.onDraw;
-  const rooms = useSheetRooms({ placing, tracing, canEdit: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onPickSheet: pickSheet, onChange: changePlanOf, onDone: () => tools.choose("select"), peek: openings.peek ?? tools.peek, cut: openings.cut });
+  const rooms = useSheetRooms({ placing, tracing, canEdit: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onPickSheet: pickSheet, onChange: changePlanOf, onDone: () => tools.choose("select"), onLeave: () => endTrace(true), peek: openings.peek ?? tools.peek, cut: openings.cut });
   const onRoomsDrawn = rooms.onDraw;
   /** Into trace mode on a picture: the picture shows under whatever room it has, held still, and the toolbar above it has the trace tools. */
   const startTrace = (part: PackagePart) => {
@@ -455,16 +455,18 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   /** Out of it: Done hides the picture under the room; Esc leaves things as they were. */
   const endTrace = (done: boolean) => {
     const id = tracing;
+    if (id && done) rooms.keep();
     setTracing(null);
     setTip(null);
     tools.choose("select");
     if (!id) return;
-    const plan = doc?.parts.find((p) => p.id === id)?.plan;
+    const plan = docNow.current?.parts.find((p) => p.id === id)?.plan;
     if (!plan) return;
     if (done ? hasWalls(plan) && !plan.moreRooms?.length : wasClean.current) changePlan(id, { clean: true });
   };
   useEffect(() => {
-    if (tracing && (!canEdit || planning || sel?.kind !== "block" || sel.id !== tracing)) endTrace(false);
+    // Going to another sheet is done with this one, as a click beside the picture is (Aditya, 2026-12-26).
+    if (tracing && (!canEdit || planning || sel?.kind !== "block" || sel.id !== tracing)) endTrace(canEdit && !planning);
   });
   const traceToolOn: TraceTool | null = tools.tool === "room" ? "wall" : tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" || tools.tool === "auto" ? tools.tool : null;
   // No count of what was marked under the buttons (Aditya, 2026-12-25): only what the tool in hand asks for next.
