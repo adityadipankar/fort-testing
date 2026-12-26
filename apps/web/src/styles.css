@@ -603,7 +603,7 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 .add-cta:hover { border-color: var(--border-selected); color: var(--text-link); }
 
 /* -------------------------------------------------------------- Toolbar */
-.toolbar { position: absolute; left: 50%; bottom: var(--inset-lg); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: var(--inset-xs) var(--inset-sm); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-1); }
+.toolbar { position: absolute; left: 50%; bottom: var(--inset-lg); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: var(--inset-xs); background: var(--bg-surface-raised); border-radius: var(--radius-lg); box-shadow: var(--elevation-1); }
 .toolbar .sep { flex: none; width: 1px; height: var(--size-icon-lg); background: var(--border-strong); opacity: var(--opacity-muted); margin: 0 var(--gap-md); }
 /* Two rows (sketch and flowmap editors): each group fills top then bottom, column by column, and its divider spans both rows. */
 .toolbar .tool-grid { display: grid; grid-auto-flow: column; gap: 2px; }
@@ -618,7 +618,7 @@ span.bay-empty { cursor: var(--cursor-arrow); }
 .toolbar .icon-btn.main { background: var(--bg-action-primary); color: var(--text-on-primary); }
 .toolbar .icon-btn.main:hover:not(:disabled):not(.on) { background: var(--bg-action-primary-hover); }
 /* Above what is selected, where its own style puts it. */
-.toolbar.over { bottom: auto; left: auto; transform: none; padding: var(--inset-xs); cursor: var(--cursor-arrow); transition: opacity var(--motion-fast); }
+.toolbar.over { bottom: auto; left: auto; transform: none; cursor: var(--cursor-arrow); transition: opacity var(--motion-fast); }
 .toolbar.hinted { flex-direction: column; align-items: stretch; gap: 0; }
 .toolbar-row { display: flex; align-items: center; gap: 2px; }
 .toolbar-row > .dock-cta { margin-left: auto; }
