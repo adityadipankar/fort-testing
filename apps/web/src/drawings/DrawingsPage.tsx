@@ -447,7 +447,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     });
     setDropped(docNow.current);
   };
-  const fills = useSheetFills({ placing, on: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onChange: changePlanOf, onPickSheet: pickSheet });
+  const fills = useSheetFills({ placing, on: toolsOn, tool: tools.tool, linkOf: (key) => links[key], onChange: changePlanOf, onPickSheet: pickSheet, onAway: () => tools.choose("select") });
   const onFillsDrawn = fills.onDraw;
   const openings = useSheetOpenings({ placing, tracing, canEdit: canEdit && !cropper.cropping, tool: tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" ? tools.tool : null, onPickSheet: pickSheet, onChange: changePlanOf, onEditTrace: (id) => { const part = doc?.parts.find((p) => p.id === id); if (part) startTrace(part); } });
   const onOpeningsDrawn = openings.onDraw;

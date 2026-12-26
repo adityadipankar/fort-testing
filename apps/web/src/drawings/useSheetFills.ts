@@ -12,7 +12,8 @@ import type { SheetTool } from "./useSheetTools";
  * The sheet's Fill tool (Aditya, 2026-12-26): any closed area on a floor plan
  * takes a solid color with a click, be it a room, a wall drawn as a thin
  * rectangle or a table, traced or not. The area under the pointer shows before
- * it is clicked. The tool stays in hand for the next one.
+ * it is clicked. The tool stays in hand for the next one, until a click that
+ * fills nothing.
  */
 
 /** What a click would fill. */
@@ -92,7 +93,7 @@ export function withFill(plan: FloorPlan, target: Target | null, p: Point, color
   return keep([...fills.filter((_, i) => !same[i]), fill]);
 }
 
-export function useSheetFills({ placing, on, tool, linkOf, onChange, onPickSheet }: { placing: ReturnType<typeof usePlanPlacing>; on: boolean; tool: SheetTool; /** A link to a stored drawing. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (part: string) => void }) {
+export function useSheetFills({ placing, on, tool, linkOf, onChange, onPickSheet, onAway }: { placing: ReturnType<typeof usePlanPlacing>; on: boolean; tool: SheetTool; /** A link to a stored drawing. */ linkOf: (key: string) => string | undefined; onChange: (part: string, plan: FloorPlan) => void; onPickSheet: (part: string) => void; /** A click that fills nothing puts the tool away (Aditya, 2026-12-26). */ onAway: () => void }) {
   const { sheetOf, svgOf, drawingBox } = placing;
   type Sheet = NonNullable<ReturnType<typeof sheetOf>>;
   const [color, setColor] = useState<FillColor | null>("green");
@@ -155,7 +156,8 @@ export function useSheetFills({ placing, on, tool, linkOf, onChange, onPickSheet
     const areas = color ? areasOf(s) : [];
     if (!areas) return void (early.current = { part, at });
     const target = color ? fillTarget(s.plan, areas, at) : null;
-    if (color && !target) return void toast("This area isn't closed, so it can't be filled.");
+    if (color && !target) toast("This area isn't closed, so it can't be filled.");
+    if (color ? !target : fillAt(s.plan, at) < 0) return onAway();
     const next = withFill(s.plan, target, at, color);
     if (next !== s.plan) flushSync(() => onChange(part, next));
   };
@@ -170,13 +172,17 @@ export function useSheetFills({ placing, on, tool, linkOf, onChange, onPickSheet
     const { crop } = s.plan;
     return !isClean(s.plan) && (at.x < crop.x || at.y < crop.y || at.x > crop.x + crop.width || at.y > crop.y + crop.height) ? null : { part: part!, at };
   };
-  const act = useRef({ filling, fill, paint, under, onPickSheet });
-  act.current = { filling, fill, paint, under, onPickSheet };
+  const act = useRef({ filling, fill, paint, under, onPickSheet, onAway });
+  act.current = { filling, fill, paint, under, onPickSheet, onAway };
 
   // Again after each change: the sheet was drawn anew, or another color was picked.
   useEffect(() => act.current.paint());
   useEffect(() => {
-    if (!filling) (pointer.current = null), (early.current = null);
+    if (!filling) return void ((pointer.current = null), (early.current = null));
+    // Beside the sheets too, but for the toolbars, where the colors are.
+    const away = (e: PointerEvent) => e.button === 0 && !(e.target as Element).closest?.('[role="toolbar"]') && act.current.onAway();
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
   }, [filling]);
 
   const onDraw = useCallback((el: HTMLIFrameElement) => {
@@ -193,7 +199,7 @@ export function useSheetFills({ placing, on, tool, linkOf, onChange, onPickSheet
           el.contentWindow?.focus();
           e.stopImmediatePropagation();
           const p = act.current.under(e);
-          if (!p) return;
+          if (!p) return act.current.onAway();
           pointer.current = p;
           act.current.onPickSheet(p.part);
           act.current.fill(p.part, p.at);
