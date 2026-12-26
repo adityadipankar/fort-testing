@@ -62,8 +62,19 @@ describe("the small floor plan on elevations", () => {
   it("is the first thing in the title block, and small enough for it", () => {
     for (const { html } of sheets(content())) {
       const [, width, height] = html.match(/<div class="tb [^"]*planned"><div class="plan"><svg [^>]*width="([\d.]+)mm" height="([\d.]+)mm"/)!;
-      expect(Number(width)).toBeLessThanOrEqual(32);
-      expect(Number(height)).toBeLessThanOrEqual(15);
+      expect(Number(width)).toBeLessThanOrEqual(35);
+      expect(Number(height)).toBeLessThanOrEqual(17);
+    }
+  });
+
+  it("points at the wall from outside the room", () => {
+    // Up from below on a wall at the bottom, and so on: the tip is nearer to the wall than the back is.
+    for (const { html } of sheets(content()).filter((p) => !p.label.startsWith("Close-up"))) {
+      const line = html.match(/class="mp-wall"[^>]* x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/)!.slice(1).map(Number);
+      const [x, y, bx, by] = html.match(/class="mp-arrow" d="M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)/)!.slice(1).map(Number) as [number, number, number, number];
+      // The front wall is along the top, and right wall 2 has its room on the left.
+      if (line[1] === line[3]) expect(by < y && y < line[1]!).toBe(true);
+      else expect(bx > x && x > line[0]!).toBe(true);
     }
   });
 

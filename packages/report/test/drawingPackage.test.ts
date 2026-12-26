@@ -30,7 +30,7 @@ describe("drawing package", () => {
     expect(new Set(numbers).size).toBe(numbers.length);
     expect(numbers.filter((x) => x.startsWith("AV-4"))).toEqual(["AV-401", "AV-402"]);
     const covers = r.pages.filter((p) => p.kind === "cover").map((p) => p.html).join("");
-    for (const x of numbers) expect(covers).toContain(`<td>${x}</td>`);
+    for (const x of numbers) expect(covers).toContain(`<a href="#sheet-${x}">${x}</a>`);
     expect(r.html).toContain("HQ &lt;fit-out&gt;");
     expect(r.html).not.toContain("HQ <fit-out>");
   });
@@ -80,7 +80,11 @@ describe("drawing package", () => {
     for (let i = 0; i < 90; i++) expect(all.split(`<td>ZZ-${String(i).padStart(3, "0")}</td>`)).toHaveLength(2);
     expect(one[0]!.title).toContain(`(1 of ${one.length})`);
     const covers = r.pages.filter((p) => p.kind === "cover").map((p) => p.html).join("");
-    for (const p of r.pages) expect(covers).toContain(`<td>${p.number}</td>`);
+    // Each row leads to its sheet, from the second index sheet too.
+    for (const p of r.pages) {
+      expect(covers).toContain(`<a href="#sheet-${p.number}">${p.number}</a>`);
+      expect(r.html.split(`id="sheet-${p.number}"`)).toHaveLength(2);
+    }
   });
 
   it("says which parts have nothing to draw instead of printing empty sheets", () => {
