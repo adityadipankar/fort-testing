@@ -172,6 +172,8 @@ const WindowGlyph = drawn("Window", <><rect x={56} y={32} width={144} height={17
 const WallGapGlyph = drawn("WallGap", <path d="M24 96h56v64H24M232 96h-56v64h56M112 128h32" />);
 const ProjectorGlyph = drawn("Projector", <><rect x={24} y={72} width={208} height={104} rx={8} /><circle cx={168} cy={124} r={28} /><path d="M56 104h48M56 144h32M64 176v24M192 176v24" /></>);
 const OutletBoxGlyph = drawn("OutletBox", <><rect x={40} y={40} width={176} height={176} rx={8} /><rect x={80} y={80} width={96} height={96} rx={8} /><path d="M112 112v32M144 112v32" /></>);
+/** Phosphor's filled warning circle with the exclamation mark of its bold weight, which it has no icon for (Aditya, 2026-12-26). */
+const AlertMarkGlyph = drawn("AlertMark", <path fill="currentColor" stroke="none" fillRule="evenodd" d="M128,20A108,108,0,1,0,236,128,108.12,108.12,0,0,0,128,20ZM116,132V80a12,12,0,0,1,24,0v52a12,12,0,0,1-24,0Zm28,40a16,16,0,1,1-16-16A16,16,0,0,1,144,172Z" />);
 
 const ICONS = {
   /** A flowmap: a source branching out to devices. */
@@ -209,6 +211,8 @@ const ICONS = {
   link: LinkSimple,
   alert: Warning,
   error: WarningCircle,
+  /** A small mark on a tool that still needs something. */
+  alertMark: AlertMarkGlyph,
   eye: Eye,
   /** Hidden. */
   eyeOff: EyeSlash,

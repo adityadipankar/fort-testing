@@ -136,7 +136,7 @@ export function PlanBar({ at, tip, onTool, onScroll, onTipClose }: { at: PlanBar
               </button>
             ) : (
               <ToolButton data-tool={b.tool} icon={ICONS[b.tool]} text={cropping ? b.label : undefined} aria-label={b.missing ? `${b.label}, ${b.missing}` : b.label} title={b.title ?? b.label} className={b.main ? "main" : b.missing ? "missing" : undefined} disabled={b.disabled} on={b.on} onClick={() => onTool(b.tool)}>
-                {b.missing && <Icon name="error" size="sm" weight="bold" />}
+                {b.missing && <Icon name="alertMark" size="sm" />}
               </ToolButton>
             )}
           </span>
