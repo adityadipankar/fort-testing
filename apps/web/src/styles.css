@@ -2725,6 +2725,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .in-room > .panel.left, .in-room > .panel-handle.left { visibility: hidden; }
 .toolbar.fp-editing { top: var(--inset-lg); bottom: auto; gap: var(--gap-lg); }
 .fp-editing-name { max-width: var(--size-popover-w); padding-left: var(--inset-sm); font-weight: var(--weight-medium); }
+.fp-seeking { display: flex; align-items: center; gap: var(--gap-sm); white-space: nowrap; }
 .fp-over { overflow: visible; position: absolute; inset: 0; }
 .fp-grid { position: absolute; inset: 0; background-image: radial-gradient(var(--site-dot) 1px, transparent 1px); pointer-events: none; }
 /* As the sheets have it (TOOLS_CSS). */
@@ -2828,6 +2829,7 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-tilt .btn { margin-top: var(--gap-sm); }
 .fp-ask { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap-md); }
 .fp-ask p { flex-basis: 100%; margin: 0; }
+.fp-ask:empty { display: none; }
 .fp-measure { position: absolute; display: flex; align-items: center; gap: var(--gap-sm); padding: var(--inset-sm); border-radius: var(--radius-lg); background: var(--bg-surface-raised); box-shadow: var(--elevation-2); cursor: var(--cursor-arrow); }
 .fp-length { width: var(--size-num-field-w); min-width: calc(var(--size-control-lg) * 3); }
 /* The layers of a floor plan on its sheet: the picture, and the room drawn over it (Aditya, 2026-12-25). */

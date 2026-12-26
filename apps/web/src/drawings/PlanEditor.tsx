@@ -74,6 +74,7 @@ export function PlanEditor({
   onSave,
   onStraighten,
   onReplace,
+  onNone,
   onClose,
 }: {
   packageId: string;
@@ -100,6 +101,8 @@ export function PlanEditor({
   onSave: (plan: FloorPlan, blob?: Blob) => void;
   onStraighten: () => void;
   onReplace: () => void;
+  /** No rooms were found to pick from. */
+  onNone: () => void;
   onClose: () => void;
 }) {
   const [plan, setPlan] = useState(source.plan);
@@ -255,6 +258,27 @@ export function PlanEditor({
     );
     return () => ((on = false), clearTimeout(timer));
   }, [choosing, offered, page, shapes]);
+  // A scan has no lines to look among.
+  useEffect(() => {
+    if (choosing && offered === null && read && page && !shapes) setOffered([]);
+  }, [choosing, offered, read, page, shapes]);
+  /** Rigg is looking for rooms to offer, which can take a few seconds. */
+  const seeking = choosing && offered === null && tool === "select" && (fresh || !!rooms || plan.room.length > 0);
+  // With none to pick there is nothing to wait for: a file that just landed stays whole on the sheet, picked (Aditya, 2026-12-26).
+  const asked = useRef(false);
+  const noRooms = choosing && offered?.length === 0 && tool === "select" && !busy;
+  useEffect(() => {
+    if (!noRooms) return;
+    if (!fresh && !rooms) {
+      setChoosing(false);
+      if (asked.current) onNone();
+      asked.current = false;
+      return;
+    }
+    onNone();
+    void cancelRooms();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noRooms]);
   /** The rooms Rigg drew on a picture with Auto draw, to pick from (Aditya, 2026-12-25). */
   const [drawn, setDrawn] = useState<Point[][] | null>(null);
   const offering = tool === "select" ? (choosing && offered?.length ? offered : null) : tool === "trace" ? drawn : null;
@@ -864,15 +888,13 @@ export function PlanEditor({
                 : null
               : lines.picked.size
                 ? `${lines.picked.size.toLocaleString()} picked.`
-                : choosing && offered === null
-                  ? "Looking for rooms on this page…"
+                : seeking
+                  ? null
                   : offers
                     ? picked.length
                       ? `${picked.length === 1 ? "1 room" : `${picked.length} rooms`} added. Click the plus in another to add it too, or Done.`
                       : "Click the plus in the room this sheet is for, or in several to show them together."
-                    : choosing
-                      ? `Rigg found no rooms by itself on this ${plan.picture ? "picture" : "page"}. Crop it to the room, then use Trace.`
-                      : `Click a line or drag a box over some, then press Delete. ${ALT}-click picks everything drawn the same way.`;
+                    : `Click a line or drag a box over some, then press Delete. ${ALT}-click picks everything drawn the same way.`;
   const settings = (
     <div className="fp-settings" role="group" aria-labelledby="fp-title">
       <div className="panel-head">
@@ -904,7 +926,7 @@ export function PlanEditor({
               </button>
             )}
             {tool === "select" && !cleaning && !choosing && lines.lines && (
-              <button type="button" className="btn" title="Show the rooms on this page to pick from" onClick={() => setChoosing(true)}>
+              <button type="button" className="btn" title="Show the rooms on this page to pick from" onClick={() => ((asked.current = true), setChoosing(true))}>
                 Pick another room
               </button>
             )}
@@ -946,7 +968,7 @@ export function PlanEditor({
         )}
         {!cleaning && (
           <div className="btn-row">
-            {tool === "select" && !offers && !inRoom && (
+            {tool === "select" && !offers && !seeking && !inRoom && (
               <button type="button" className="btn primary" disabled={busy} title="Back to the sheets, where the plan can be moved and resized (Esc)" onClick={() => void leave()}>
                 Done
               </button>
@@ -1044,9 +1066,18 @@ export function PlanEditor({
       {panel && createPortal(settings, panel)}
       {top &&
         tool === "select" &&
-        (offers || inRoom) &&
+        (offers || seeking || inRoom) &&
         createPortal(
-          offers ? (
+          seeking ? (
+            <Toolbar label="Looking for rooms" className="fp-editing">
+              <span className="fp-editing-name fp-seeking" role="status">
+                <span className="auth-spinner" aria-hidden="true" /> Looking for rooms…
+              </span>
+              <button type="button" className="btn dock-cta" disabled={busy} title="Cancel" onClick={() => void cancelRooms()}>
+                Cancel
+              </button>
+            </Toolbar>
+          ) : offers ? (
             <Toolbar label="Add rooms" className="fp-editing">
               <span className="fp-editing-name ellipsis">Select rooms to add</span>
               <div className="btn-row">
