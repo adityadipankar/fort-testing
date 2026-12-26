@@ -26,8 +26,8 @@ export const COVER_VIEW_NOTE = "Illustrative. Devices are not shown as the exact
 const BOARD = { wide: 190, long: 1900, most: 46 };
 const TABLE = { margins: [420, 300, 180, 60], top: 40, leg: 60, inset: 90 };
 const FLUSH = 25;
-/** What the case stands on: how far past the glass, and how thick. */
-const PLINTH = { past: 130, thick: 150, shadow: 380 };
+/** How far the shadow under the case reaches. It has no base (Aditya, 2026-12-26). */
+const SHADOW = 380;
 
 interface Face {
   /** A place on it, from its top left as someone in front of it sees it, in shares of its width and height. */
@@ -50,22 +50,6 @@ const scatter = (i: number) => {
   const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
-
-/** An outline with every side moved out by so much. */
-function grown(pts: readonly Pt[], by: number): Pt[] {
-  const turns = pts.reduce((s, p, i) => s + p.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * p.y, 0);
-  const outOf = (a: Pt, b: Pt): Pt => {
-    const e = minus(b, a);
-    const long = (Math.hypot(e.x, e.y) || 1) * Math.sign(turns);
-    return { x: e.y / long, y: -e.x / long };
-  };
-  return pts.map((p, i) => {
-    const [u, v] = [outOf(pts[(i + pts.length - 1) % pts.length]!, p), outOf(p, pts[(i + 1) % pts.length]!)];
-    // A sharp corner doesn't run off to a point.
-    const k = by / Math.max(0.4, 1 + dot(u, v));
-    return { x: p.x + (u.x + v.x) * k, y: p.y + (u.y + v.y) * k };
-  });
-}
 
 /** The room as a picture as wide as `space`, and as high as it needs to be up to that. */
 export function realRoomSvg(input: RoomViewInput, space: { width: number; height: number }, corner?: number): string {
@@ -90,10 +74,9 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
   const isNear = (w: RoomWall) => faces(inward(w)) < 0;
 
   // ── On paper ────────────────────────────────────────────────────────────
-  const plinth = floors.map((f) => grown(f, PLINTH.past));
-  const all = boxOf([...scene.walls, ...things].flatMap(outlineOf).concat(plinth.flat().flatMap((p) => {
-    const c = seen(p, -PLINTH.thick);
-    return [{ x: c.x - PLINTH.shadow, y: c.y }, { x: c.x + PLINTH.shadow, y: c.y + PLINTH.shadow }];
+  const all = boxOf([...scene.walls, ...things].flatMap(outlineOf).concat(floors.flat().flatMap((p) => {
+    const c = seen(p, 0);
+    return [{ x: c.x - SHADOW, y: c.y }, { x: c.x + SHADOW, y: c.y + SHADOW }];
   })));
   const edge = 0.5;
   const height = Math.min(space.height, ((space.width - 2 * edge) * all.h) / Math.max(1, all.w) + 2 * edge);
@@ -153,21 +136,8 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
     .filter((t) => t.to > 1 && !("d" in t && t.height.on === "table"))
     .flatMap(shadow)
     .join("")}</g>`;
-  // ── What the case stands on ─────────────────────────────────────────────
-  const foot = plinth.map((f) => flat(f, -PLINTH.thick)).join("");
-  // Round at its corners, and fading out in many small steps.
-  const under = Array.from({ length: 12 }, (_, i) => `<path d="${foot}" fill="${N[900]}" stroke="${N[900]}" stroke-width="${n(2 * PLINTH.shadow * scale * (1 - i / 12) ** 1.4)}" stroke-linejoin="round" opacity="0.016"/>`);
-  const rim = plinth.map((f) => {
-    const turns = Math.sign(f.reduce((s, p, i) => s + p.x * f[(i + 1) % f.length]!.y - f[(i + 1) % f.length]!.x * p.y, 0));
-    return f
-      .map((p, i) => {
-        const q = f[(i + 1) % f.length]!;
-        const out = { x: (q.y - p.y) * turns, y: (p.x - q.x) * turns };
-        return faces(out) > 0 ? edged(upright(p, q, -PLINTH.thick, 0), out.y > out.x ? N[200] : N[300], N[350]) : "";
-      })
-      .join("");
-  });
-  const base = under.join("") + rim.join("") + plinth.map((f) => edged(flat(f), N[75], N[250])).join("");
+  // The case stands on the page itself: a soft shadow under it, round at its corners and fading out in many small steps.
+  const under = Array.from({ length: 12 }, (_, i) => `<path d="${outline}" fill="${N[900]}" stroke="${N[900]}" stroke-width="${n(2 * SHADOW * scale * (1 - i / 12) ** 1.4)}" stroke-linejoin="round" opacity="0.016"/>`).join("");
 
   // ── The glass ───────────────────────────────────────────────────────────
   const drawWall = (w: RoomWall): string => {
@@ -208,7 +178,7 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
     const step = 3600 / f.w;
     const shine = Array.from({ length: Math.min(4, Math.ceil(1 / step)) }, (_, i) => streak(start + i * step, 520) + streak(start + i * step + 680 / f.w, 130)).join("");
     // Where a sheet of glass ends is one fine line: there to see, but no frame (Aditya, 2026-12-26).
-    const edges = `M${[on(w.a), on(w.a, w.to), on(w.b, w.to), on(w.b)].join("L")}`;
+    const edges = upright(w.a, w.b, 0, w.to);
     return `<g class="cv-wall${near ? " near" : ""}"><path d="${sheet}" fill="${lit ? I[100] : I[200]}" fill-opacity="${near ? 0.12 : 0.5}" fill-rule="evenodd"/>${shine}${openings.join("")}${stroke(edges, near ? I[350] : I[300], 0.25)}</g>`;
   };
 
@@ -312,7 +282,7 @@ export function realRoomSvg(input: RoomViewInput, space: { width: number; height
   };
 
   const drawn = standing.map((t) => ("holes" in t ? drawWall(t) : "table" in t ? drawTable(t) : `<g class="cv-device" data-key="${esc(t.d.key)}">${draw(t)}</g>`));
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="cover-room" viewBox="0 0 ${n(space.width)} ${n(height)}">${base}${floor}${drawn.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="cover-room" viewBox="0 0 ${n(space.width)} ${n(height)}">${under}${floor}${drawn.join("")}</svg>`;
 }
 
 /** The outline around these places. */
