@@ -1078,7 +1078,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               )}
             </OnSheet>
           )}
-          <div ref={setCanvasTop} className="contents" />
+          <div ref={setCanvasTop} className="fp-top" />
           {noRooms && canvasTop?.parentElement && <NoRooms from={noRooms.from} canvas={canvasTop.parentElement} onClose={() => setNoRooms(null)} />}
           <HelpMenu canEdit={canEdit} onGuide={mayEdit ? () => setGuide(true) : undefined} onShortcuts={mayEdit ? () => setKeysShown(true) : undefined} />
         </main>

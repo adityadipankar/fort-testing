@@ -2725,6 +2725,13 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .pp-workspace.in-room, .in-room > .pp-stage { background: var(--bg-canvas); }
 .in-room > .panel.left, .in-room > .panel-handle.left { display: none; }
 .toolbar.fp-editing { top: var(--inset-lg); bottom: auto; gap: var(--gap-lg); }
+/* What floats at the top and in the middle of the canvas. */
+.fp-top { position: absolute; inset: 0; pointer-events: none; container-type: inline-size; }
+.fp-top > * { pointer-events: auto; }
+/* On a narrow canvas it goes under the file's name, which is there while a room is edited. */
+@container (max-width: 960px) {
+  .in-room .toolbar.fp-editing:not(.fp-centered) { top: calc(var(--inset-md) + var(--size-editor-head-float) + var(--gap-sm)); }
+}
 /* In the middle of the page, over the drawing being read (Aditya, 2026-12-26). */
 .toolbar.fp-centered { top: 50%; translate: 0 -50%; }
 /* What it becomes when there are none: the same surface, grown (see drawings/NoRooms.tsx). */
