@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { FloorPlan, packageContent, PackageDoc, packageParts, placeOnPlan, productLookup, RoomDesign, SAMPLE_PRODUCTS, setCeilingHeight } from "@signal/core";
-import { elevationFrame, elevationLayout, elevationsDxf, packageCloseUps, packageWalls, renderPackage } from "../src/index";
+import { FloorPlan, packageContent, PackageDoc, packageParts, placeOnPlan, productLookup, RoomDesign, SAMPLE_PRODUCTS } from "@signal/core";
+import { elevationsDxf, packageCloseUps, packageWalls, renderPackage } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 const obj = (id: string, objectType: string) => ({ id, ref: id.toUpperCase(), name: id, objectType, placement: { kind: "room" as const } });
 const corners = [[100, 100], [700, 100], [700, 300], [500, 300], [500, 500], [100, 500]].map(([x, y]) => ({ x: x!, y: y! }));
 
 /** An L-shaped room with a display on its front wall and a camera on the second of its right ones. */
-function content({ mm = 10, ceiling, plan: more = {} }: { mm?: number; ceiling?: number; plan?: object } = {}) {
+function content({ mm = 10, plan: more = {} }: { mm?: number; plan?: object } = {}) {
   const plan = FloorPlan.parse({ key: "k", width: 1000, height: 800, crop: { x: 0, y: 0, width: 1000, height: 800 }, mmPerUnit: mm, clean: true, traced: true, room: corners, ...more });
   let now = { plan, design: RoomDesign.parse({ objects: [obj("tv", "flat_panel_display"), obj("cam", "ptz_camera")] }) };
-  if (ceiling) now.design = setCeilingHeight(now.design, ceiling);
   for (const [key, x, y] of [["tv", 400, 105], ["cam", 495, 400]] as const) now = placeOnPlan(now, key, { x, y, angle: 0 }, 30, lookup);
   let n = 0;
   return packageContent({
@@ -60,20 +59,19 @@ describe("the small floor plan on elevations", () => {
     expect(sheets(content({ plan: { unscaled: true } })).map((p) => picked(p.html))).toContainEqual(["front"]);
   });
 
-  it("never lies under the elevation, whatever the wall's shape", () => {
-    for (const mm of [2, 5, 10, 20, 40])
-      for (const ceiling of [2400, 3000, 6000, 12000]) {
-        const c = content({ mm, ceiling });
-        for (const w of packageWalls(c.flowmaps.o!.design, c, "o")) {
-          const { opts } = elevationLayout(w, "mm", { paper: "A3" });
-          const f = elevationFrame(w, opts);
-          // The small plan of this room is 45 wide and about 31 high.
-          const top = f.floor - Math.max(w.heightMm, ...w.devices.map((d) => d.heightMm + (d.size?.h ?? 0) / 2)) * f.scale;
-          expect(f.x - 21 >= 45 || top - 6 >= 30, `${mm} ${ceiling} ${w.label}`).toBe(true);
-          expect(f.x + w.lengthMm * f.scale).toBeLessThanOrEqual(opts.width);
-          expect(f.floor).toBeLessThanOrEqual(opts.height);
-        }
-      }
+  it("is the first thing in the title block, and small enough for it", () => {
+    for (const { html } of sheets(content())) {
+      const [, width, height] = html.match(/<div class="tb [^"]*planned"><div class="plan"><svg [^>]*width="([\d.]+)mm" height="([\d.]+)mm"/)!;
+      expect(Number(width)).toBeLessThanOrEqual(32);
+      expect(Number(height)).toBeLessThanOrEqual(15);
+    }
+  });
+
+  it("takes nothing from the drawing", () => {
+    const c = content();
+    const { miniPlans: _m, ...before } = c;
+    const figures = (x: Content | typeof before) => sheets(x as Content).map((p) => p.html.slice(0, p.html.indexOf('<div class="tb')));
+    expect(figures(c)).toEqual(figures(before));
   });
 
   it("stays out of the DXF", () => {

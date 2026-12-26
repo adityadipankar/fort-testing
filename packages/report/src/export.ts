@@ -107,6 +107,8 @@ export interface DrawingSheetInput {
   revisions?: Revision[];
   /** The scale it is drawn to, for a drawing that has one: "1:25". */
   scale?: string;
+  /** A small floor plan (an svg), first in the title block: where in the room the drawing is. */
+  plan?: string;
   /** What the drawing shows, listed above the title block. */
   legend?: SheetLegend;
   /** The drawing goes right up to the frame and what stands above the title block. */
@@ -183,7 +185,7 @@ export function sheetPage(input: DrawingSheetInput, part?: string): string {
   // The drawing gives up the height of what stands above the title block.
   return `<div class="page"${part ? ` data-block="${esc(part)}"` : ""}><div class="frame"><div class="fig${input.text ? " text" : ""}${input.full ? " full" : ""}" style="bottom:${19 + (input.full ? 0 : FIG_GAP_MM) + stripHeight(input)}mm">${input.svg}</div>${input.legend ? legendHtml(input.legend, revs.length > 0) : ""}${
     revs.length ? revisionTableHtml(revs, input.locale ?? "en-US") : ""
-  }<div class="tb${input.scale ? " scaled" : ""}${input.status ? " issued" : ""}">${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div>${input.over ?? ""}</div>`;
+  }<div class="tb${input.scale ? " scaled" : ""}${input.status ? " issued" : ""}${input.plan ? " planned" : ""}">${input.plan ? `<div class="plan">${input.plan}</div>` : ""}${cells.map(([k, v]) => `<div>${esc(k)}<span>${esc(v)}</span></div>`).join("")}</div></div>${input.over ?? ""}</div>`;
 }
 
 function legendHtml(l: SheetLegend, narrow: boolean): string {
@@ -238,12 +240,15 @@ body { font-family: "Report Sans", "Merriweather Sans", -apple-system, "Helvetic
 .fig svg { width: 100%; height: 100%; }
 .fig.full { left: 0; right: 0; top: 0; }
 .fig.text { display: block; overflow: hidden; }
-.tb { position: absolute; left: 0; right: 0; bottom: 0; height: 19mm; border-top: ${print.rule}pt solid ${P.ink}; display: grid; grid-template-columns: 1.3fr 1fr 1.6fr .8fr .8fr .6fr; }
-.tb.scaled { grid-template-columns: 1.3fr 1fr 1.6fr .7fr .8fr .9fr .5fr; }
-.tb.issued { grid-template-columns: 1.3fr 1fr 1.6fr .9fr .7fr .8fr .5fr; }
-.tb.scaled.issued { grid-template-columns: 1.3fr 1fr 1.6fr .9fr .7fr .8fr .9fr .5fr; }
+.tb { position: absolute; left: 0; right: 0; bottom: 0; height: 19mm; border-top: ${print.rule}pt solid ${P.ink}; display: grid; grid-template-columns: var(--plan,) 1.3fr 1fr 1.6fr .8fr .8fr .6fr; }
+/* The small floor plan's cell is as wide as the plan. */
+.tb.planned { --plan: max-content; }
+.tb.scaled { grid-template-columns: var(--plan,) 1.3fr 1fr 1.6fr .7fr .8fr .9fr .5fr; }
+.tb.issued { grid-template-columns: var(--plan,) 1.3fr 1fr 1.6fr .9fr .7fr .8fr .5fr; }
+.tb.scaled.issued { grid-template-columns: var(--plan,) 1.3fr 1fr 1.6fr .9fr .7fr .8fr .9fr .5fr; }
 .tb div { padding: ${print.space[4]}mm ${print.space[5]}mm; border-left: ${print.rule}pt solid ${P.ink}; font-size: ${print.type.caption}pt; text-transform: uppercase; letter-spacing: ${print.tracking.caps}; overflow: hidden; }
 .tb div:first-child { border-left: none; }
+.tb .plan { display: flex; align-items: center; padding-block: 0; }
 .tb span { display: block; margin-top: ${print.space[3]}mm; font-size: ${print.type.emphasis}pt; text-transform: none; letter-spacing: 0; color: ${P.ink}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb div { color: ${P.grey}; }
 `;
