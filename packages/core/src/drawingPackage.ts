@@ -278,6 +278,8 @@ export interface PackageContent {
   softens?: boolean;
   /** The architect's drawing is as strong as in its file, and pale only under a room drawn over it (Aditya, 2026-12-26). It is always pale in packages issued before. */
   strong?: boolean;
+  /** Device tags on a floor plan are as large as its lengths (Aditya, 2026-12-26). Smaller in packages issued before. */
+  largeTags?: boolean;
   /** Floor plans fill their sheet, up to its frame and the title block. The same goes for packages issued before. */
   fills?: boolean;
   /** Whether Rigg writes each wall's length by itself: it no longer does (Aditya, 2026-12-26). True and absent are packages issued before, with them on the architect's drawing too, or on a clean room only. */
@@ -349,6 +351,7 @@ export function packageContent(src: PackageSource): PackageContent {
     fades: true,
     softens: true,
     strong: true,
+    largeTags: true,
     fills: true,
     lengths: false,
     ceilings: true,

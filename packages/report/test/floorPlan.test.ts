@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FloorPlan, PackageDoc, packageContent, placeOnPlan, Product, RoomDesign, SHEET_SIZES, type PackageContent } from "@signal/core";
-import { floorPlanSvg, frameBox, middleOff, planInPlace, planLanded, planScales, planTurned, roomSize, outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
+import { floorPlanSvg, frameBox, lengthSize, middleOff, planInPlace, planLanded, planScales, planTurned, roomSize, outerCorners, paperToPlan, planOnSheet, planPart, planFrame, planSheet, planToPaper, renderPackage, sheetDrawingArea } from "../src/index";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: `Name ${id}`, objectType, placement: { kind: "room" as const }, ...x });
@@ -188,6 +188,14 @@ describe("devices on a floor plan sheet", () => {
     const html = renderPackage({ content: c, name: "D", issues: [], draft: true }).pages.map((p) => p.html).join("");
     expect(html).toContain("1234 mm × 777 mm");
     expect(html).not.toContain("(typical)");
+  });
+
+  it("writes a device's name as large as a measurement, and as it was in packages issued before", () => {
+    const now = content([["tv", 420, 105]]);
+    const size = (html: string) => Number(/class="fp-tag"[^>]* font-size="([\d.]+)"/.exec(html)?.[1]);
+    const width = planSheet(now.doc.parts[0]!.plan!, "o", now).space.width;
+    expect(size(sheet(now))).toBe(lengthSize(width));
+    expect(size(sheet({ ...now, largeTags: undefined }))).toBe(2.4);
   });
 
   it("lists what is on it, and how many of several", () => {
