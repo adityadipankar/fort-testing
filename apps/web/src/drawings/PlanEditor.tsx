@@ -13,7 +13,7 @@ import { findAllRooms, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, 
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
 import { isCad } from "./FloorPlanSteps";
-import { butWalls, closedShapes, extrasOf, goneFrom, layersOf, quarterCircles, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
+import { butWalls, closedShapes, extrasOf, goneFrom, quarterCircles, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
 import { INSIDE_MM } from "./OnSheet";
 import { distance, Stage, Waiting, type StageStep } from "./PlanStage";
 import { TraceBar, type Marking } from "./TraceBar";
@@ -747,7 +747,6 @@ export function PlanEditor({
   const outer = useMemo(() => [{ room: plan.room, walls: plan.walls }, ...(plan.moreRooms ?? [])].filter((r) => r.room.length >= 3).map((r) => outerCorners({ room: r.room, walls: r.walls, mmPerUnit: mm })), [plan, mm]);
   /** The rooms, with their walls, or what the sheet shows when none is outlined. */
   const lifted = !inRoom || again ? undefined : outer.length ? outer : [cornersOf(tool === "crop" && crop ? crop : plan.crop)];
-  const layered = useMemo(() => !!lines.lines && layersOf(lines.lines, lines.gone).length > 1, [lines.lines, lines.gone]);
   const step: StageStep = tool === "select" ? "lines" : tool === "trace" ? (marking === "room" ? "room" : "openings") : tool;
   const above =
     picked.length && offers && tool !== "trace"
@@ -1002,8 +1001,8 @@ export function PlanEditor({
         tool === "select" &&
         !offers &&
         createPortal(
-          <Toolbar label="Editing room" className="fp-editing" hint={layered ? "You can manage layers in the properties pane." : undefined}>
-            <span className="fp-editing-name ellipsis">{["Editing room", roomName.trim()].filter(Boolean).join(" ")}</span>
+          <Toolbar label="Editing room" className="fp-editing">
+            <span className="fp-editing-name ellipsis">{`Editing ${roomName.trim() || "room"}`}</span>
             <button type="button" className="btn primary dock-cta" disabled={busy} title="Back to the sheets, where the plan can be moved and resized (Esc)" onClick={() => void leave()}>
               Done
             </button>
