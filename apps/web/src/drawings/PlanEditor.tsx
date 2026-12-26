@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { areaOf, doorsInWalls, formatLength, inOutline, isOpen, isJagged, keepWalls, LENGTH_UNITS, lengthFieldValue, openingsOnWalls, parseLength, roomsTogether, sameOutline, typedUnit, windingOf, type FloorPlan, type LengthUnit, type TipId, type PlanOpening, type Point } from "@signal/core";
 import { isClean, outerCorners, planInPlace, planLanded, planToPaper, wallThick, type planSheet } from "@signal/report";
 import { IS_MAC } from "../editor/shortcuts";
 import { Icon } from "../ui/Icon";
 import { Select } from "../ui/Select";
-import { ToolButton, ToolGroup, ToolSep } from "../ui/Toolbar";
+import { ToolButton, Toolbar, ToolGroup, ToolSep } from "../ui/Toolbar";
 import { cropToRooms, type Crop } from "./crop";
 import { inUnit, lastLengthUnit, rememberLengthUnit } from "./lengthUnit";
 import { LengthField, type PlanWalls } from "./OpeningTools";
@@ -13,7 +13,7 @@ import { findAllRooms, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, 
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
 import { isCad } from "./FloorPlanSteps";
-import { butWalls, closedShapes, extrasOf, goneFrom, quarterCircles, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
+import { butWalls, closedShapes, extrasOf, goneFrom, layersOf, quarterCircles, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
 import { INSIDE_MM } from "./OnSheet";
 import { distance, Stage, Waiting, type StageStep } from "./PlanStage";
 import { TraceBar, type Marking } from "./TraceBar";
@@ -66,6 +66,8 @@ export function PlanEditor({
   fresh = false,
   noun = "floor plan",
   panel,
+  top,
+  onRoom,
   sheetOf,
   onSave,
   onStraighten,
@@ -84,6 +86,10 @@ export function PlanEditor({
   noun?: "floor plan" | "ceiling plan" | "drawing";
   /** Where what can be done goes: the settings beside the sheet. */
   panel: HTMLElement | null;
+  /** Where the toolbar that says what is being edited goes: at the top of the canvas. */
+  top: HTMLElement | null;
+  /** What is drawn in the room is worked on from here on: everything else can go (Aditya, 2026-12-26). */
+  onRoom: () => void;
   /** How a plan is laid out on its sheet. */
   sheetOf: (plan: FloorPlan) => ReturnType<typeof planSheet>;
   /** `blob`: what was stored under a new key, to show before there is a link to it. */
@@ -107,6 +113,14 @@ export function PlanEditor({
     saved.current(now.current, blob);
   }, []);
   const mm = plan.mmPerUnit;
+  /** Editing what is drawn in the room, rather than picking one from the file or only setting its scale. It stays so with the other tools. */
+  const [inRoom, setInRoom] = useState(false);
+  if (!inRoom && tool === "select" && !fresh && !rooms) setInRoom(true);
+  const entered = useRef(onRoom);
+  entered.current = onRoom;
+  useLayoutEffect(() => {
+    if (inRoom) entered.current();
+  }, [inRoom]);
 
   // ── The page and its lines ──────────────────────────────────────────────
   const latest = useRef("");
@@ -730,6 +744,10 @@ export function PlanEditor({
   }, [again, plan, sheetOf]);
   /** Once there is a trace, that is what is measured, not the page it was made from (Aditya, 2026-12-25). */
   const traced = useMemo(() => (tool === "scale" && isClean(plan) ? { plan, spots: openingsOnWalls(plan).flatMap((o) => [o.from, o.to]) } : undefined), [tool, plan]);
+  const outer = useMemo(() => [{ room: plan.room, walls: plan.walls }, ...(plan.moreRooms ?? [])].filter((r) => r.room.length >= 3).map((r) => outerCorners({ room: r.room, walls: r.walls, mmPerUnit: mm })), [plan, mm]);
+  /** The rooms, with their walls, or what the sheet shows when none is outlined. */
+  const lifted = !inRoom || again ? undefined : outer.length ? outer : [cornersOf(tool === "crop" && crop ? crop : plan.crop)];
+  const layered = useMemo(() => !!lines.lines && layersOf(lines.lines, lines.gone).length > 1, [lines.lines, lines.gone]);
   const step: StageStep = tool === "select" ? "lines" : tool === "trace" ? (marking === "room" ? "room" : "openings") : tool;
   const above =
     picked.length && offers && tool !== "trace"
@@ -760,8 +778,8 @@ export function PlanEditor({
               </>
             ),
           }
-        : tool === "crop" && crop
-          ? { over: cornersOf(crop), children: <Go onClick={() => choose("select")}>Done</Go> }
+        : tool === "crop" && page
+          ? { over: cornersOf(crop ?? plan.crop), children: <Go onClick={() => choose("select")}>Done</Go> }
           : undefined;
   const toolbar = (
     <>
@@ -884,7 +902,7 @@ export function PlanEditor({
           </div>
         )}
         <div className="btn-row">
-          {tool === "select" && !offers && (
+          {tool === "select" && !offers && !inRoom && (
             <button type="button" className="btn primary" disabled={busy} title="Back to the sheets, where the plan can be moved and resized (Esc)" onClick={() => void leave()}>
               Done
             </button>
@@ -937,6 +955,7 @@ export function PlanEditor({
             marks={tool === "trace" && walled ? { mmPerUnit: mm, pick: (o) => (mark(o.kind), openings.pick(o)), behind, onThick: (i, to, across) => (setThick(i, to), setTurned(turned !== across)), told: !plan.unscaled } : undefined}
             traced={traced}
             kept={shown}
+            lifted={lifted}
             placed={placed}
             offers={offers}
             above={above}
@@ -978,6 +997,19 @@ export function PlanEditor({
         <div className="fp-wait over">{!error && <Waiting>Reading the page</Waiting>}</div>
       )}
       {panel && createPortal(settings, panel)}
+      {top &&
+        inRoom &&
+        tool === "select" &&
+        !offers &&
+        createPortal(
+          <Toolbar label="Editing room" className="fp-editing" hint={layered ? "You can manage layers in the properties pane." : undefined}>
+            <span className="fp-editing-name ellipsis">{["Editing room", roomName.trim()].filter(Boolean).join(" ")}</span>
+            <button type="button" className="btn primary dock-cta" disabled={busy} title="Back to the sheets, where the plan can be moved and resized (Esc)" onClick={() => void leave()}>
+              Done
+            </button>
+          </Toolbar>,
+          top,
+        )}
     </>
   );
 }

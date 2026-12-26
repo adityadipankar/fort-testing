@@ -2688,6 +2688,16 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-box { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); stroke: var(--border-canvas); pointer-events: none; }
 .fp-stage.busy { cursor: progress; }
 .fp-image { position: absolute; max-width: none; background: var(--bg-page); pointer-events: none; }
+/* Around the room that is being edited. The lines there show through. */
+.fp-behind { position: absolute; inset: 0; mix-blend-mode: multiply; pointer-events: none; }
+/* Editing a room: only its page is left, and the canvas goes on where the sheets were listed, so the page doesn't move. */
+.pp-workspace.in-room, .in-room > .pp-stage { background: var(--bg-canvas); }
+.in-room > .panel.left, .in-room > .panel-handle.left { visibility: hidden; }
+.toolbar.fp-editing { top: var(--inset-lg); bottom: auto; }
+.toolbar.fp-editing.hinted { gap: var(--gap-xs); }
+.fp-editing .toolbar-row { gap: var(--gap-lg); }
+.fp-editing:not(.hinted) { gap: var(--gap-lg); }
+.fp-editing-name { max-width: var(--size-popover-w); padding-left: var(--inset-sm); font-weight: var(--weight-medium); }
 .fp-over { overflow: visible; position: absolute; inset: 0; }
 .fp-grid { position: absolute; inset: 0; background-image: radial-gradient(var(--site-dot) 1px, transparent 1px); pointer-events: none; }
 /* As the sheets have it (TOOLS_CSS). */

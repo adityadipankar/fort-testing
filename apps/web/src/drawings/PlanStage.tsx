@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { alongWall, areaOf, formatLength, gridStepMm, inOutline, onWall, roomMiddle, wallLine, type FloorPlan, type LengthUnit, type PlanOpening, type Point, type SnapGuide } from "@signal/core";
+import { palette } from "@signal/tokens";
 import { cleanRoom, planOutside, planPart, swing, wallShapes, wallThick, type PlanFrame } from "@signal/report";
 import { resizeCursor } from "../ui/resizeCursor";
 import { Lens } from "./Lens";
@@ -138,6 +139,7 @@ export function Stage({
   marks,
   traced,
   kept,
+  lifted,
   placed,
   offers,
   above,
@@ -191,6 +193,8 @@ export function Stage({
   /** Show only what the sheet will: nothing outside the crop, and what is around the rooms as faded as it is there. */
   kept?: FloorPlan;
   /** Where the page is on the sheet, in millimeters of paper from the sheet's frame, and how many a page unit takes. It is worked on right there. */
+  /** What is worked on, as outlines on the page: all else steps back behind a light gray (Aditya, 2026-12-26). */
+  lifted?: Point[][];
   placed?: { x: number; y: number; perUnit: number; /** How wide the space in the frame is. */ width: number; /** How far the page is turned around its corner, in degrees clockwise. */ angle?: number };
   /** Rooms to pick from, on the "lines" step. */
   offers?: { rooms: Point[][]; picked: readonly number[]; /** Adds a room, or takes it out again. */ pick: (i: number) => void };
@@ -832,6 +836,17 @@ export function Stage({
               </>
             )}
           </svg>
+          {lifted && (
+            <svg className="fp-behind" width={size.w} height={size.h} aria-hidden="true">
+              <mask id="fp-lifted">
+                <rect width={size.w} height={size.h} fill="white" />
+                {lifted.map((ring, i) => (
+                  <polygon key={i} points={path(ring)} fill="black" />
+                ))}
+              </mask>
+              <rect width={size.w} height={size.h} fill={palette.neutral[100]} mask="url(#fp-lifted)" />
+            </svg>
+          )}
           {!grid && placed && prefs.showGrid && <div className="fp-grid paper" style={{ backgroundSize: `${DOTS_MM * paperPx}px ${DOTS_MM * paperPx}px`, backgroundPosition: `${-INSIDE_MM * paperPx}px ${-INSIDE_MM * paperPx}px` }} />}
           {step === "openings" && !marks && walls.picked !== null && mmPerUnit && back && (
             <LengthBox key={walls.picked} a={S(back[3])} b={S(back[2])} size={size}>

@@ -422,6 +422,26 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping && !tracing, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean; /** Its file was just put on the sheet. */ fresh?: boolean } | null>(null);
+  /** The top of the canvas, for the toolbar that says which room is being edited. */
+  const [canvasTop, setCanvasTop] = useState<HTMLElement | null>(null);
+  /** What is drawn in a room is being edited (Aditya, 2026-12-26): only its page shows, on a light gray, until Done. */
+  const [inRoom, setInRoom] = useState<string | null>(null);
+  const roomPage = planning && planning.partId === inRoom ? inRoom : null;
+  useEffect(() => {
+    if (!planning) setInRoom(null);
+  }, [planning]);
+  // After the preview has drawn its pages again, which takes this off them.
+  useEffect(() => {
+    const pages = [...(preview.current?.frame()?.contentDocument?.querySelectorAll<HTMLElement>(".page") ?? [])];
+    if (!roomPage || !pages.length) return;
+    for (const p of pages) {
+      const its = p.dataset.block === roomPage;
+      // Hidden, they keep their space, so nothing scrolls.
+      p.style.visibility = its ? "" : "hidden";
+      p.style.background = its ? palette.neutral[100] : "";
+    }
+    return () => pages.forEach((p) => ((p.style.visibility = ""), (p.style.background = "")));
+  }, [roomPage, render]);
   const onDims = (id: string, change: (dims: SheetDim[]) => SheetDim[]) => {
     update((d) => {
       const part = d.parts.find((p) => p.id === id);
@@ -926,7 +946,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   return (
     <div className="shell folded" style={{ "--left-w": `${panelW.width("pages")}px`, "--right-w": `${panelW.width("doc")}px` } as CSSProperties}>
       <EditorHeader
-        panes={{ left: true, right: panelW.width("doc") }}
+        panes={{ left: !roomPage, right: panelW.width("doc") }}
         left={<FileName name={name} project={tree.name} readOnly={!mayEdit} onRename={rename} menu={fileMenu} label="Drawing package" kind="drawings" />}
         right={
           <>
@@ -950,7 +970,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
         }
       />
 
-      <div className="workspace pp-workspace">
+      <div className={`workspace pp-workspace${roomPage ? " in-room" : ""}`}>
         <PanelHandle side="pages" width={panelW.width("pages")} other={panelW.width("doc")} onResize={(w) => panelW.set("pages", w)} />
         <PanelHandle side="doc" width={panelW.width("doc")} other={panelW.width("pages")} onResize={(w) => panelW.set("doc", w)} />
         <aside className="panel left pp-pages" aria-label="Sheets" inert={!!planning}>
@@ -1022,6 +1042,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                   fresh={planning.fresh}
                   noun={nounOf(planningPart)}
                   panel={panel}
+                  top={canvasTop}
+                  onRoom={() => setInRoom(planning.partId ?? null)}
                   sheetOf={(plan) => planSheet(plan, planning.optionId, content, planningPart?.kind === "ceiling" || planningPart?.kind === "page" ? planningPart.kind : "floor")}
                   onSave={putPlan}
                   onStraighten={() => planningPart && editPlan(planningPart, "crop")}
@@ -1035,6 +1057,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               )}
             </OnSheet>
           )}
+          <div ref={setCanvasTop} className="contents" />
         </main>
 
         <aside className="panel right pp-inspector" aria-label="Settings">
