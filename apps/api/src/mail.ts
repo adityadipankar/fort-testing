@@ -86,17 +86,22 @@ export function feedbackEmail(p: { kind: FeedbackKind; message: string; replyTo?
   };
 }
 
-/** A short branded email with one button, and optionally a few plain links under it. */
-export function linkEmail(p: { to: string; name?: string; subject: string; intro: string; button: string; url: string; links?: { label: string; url: string; note: string }[]; outro: string }): Mail {
+/** A short branded email with one button, and optionally a code to type instead and a few plain links under it. */
+export function linkEmail(p: { to: string; name?: string; subject: string; intro: string; button: string; url: string; code?: string; links?: { label: string; url: string; note: string }[]; outro: string }): Mail {
   const links = p.links ?? [];
   const hi = p.name ? `Hi ${p.name},` : "Hi,";
-  const text = `${hi}\n\n${p.intro}\n\n${p.url}\n\n${links.map((l) => `${l.label}: ${l.note}\n${l.url}\n\n`).join("")}${p.outro}\n\nRiggStudio`;
+  const text = `${hi}\n\n${p.intro}\n\n${p.url}\n\n${p.code ? `Or enter this code on the page: ${p.code}\n\n` : ""}${links.map((l) => `${l.label}: ${l.note}\n${l.url}\n\n`).join("")}${p.outro}\n\nRiggStudio`;
   const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f6f5f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1a1a1a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;padding:32px">
 <tr><td style="font-size:15px;font-weight:600;padding-bottom:24px">RiggStudio</td></tr>
-<tr><td style="font-size:14px;line-height:22px">${escapeHtml(hi)}<br><br>${escapeHtml(p.intro)}</td></tr>
-<tr><td style="padding:24px 0"><a href="${escapeHtml(p.url)}" style="display:inline-block;background:#111111;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 20px;border-radius:10px">${escapeHtml(p.button)}</a></td></tr>${links
+<tr><td style="font-size:14px;line-height:22px">${escapeHtml(hi)}<br><br>${escapeHtml(p.intro).replace(/\n/g, "<br>")}</td></tr>
+<tr><td style="padding:24px 0"><a href="${escapeHtml(p.url)}" style="display:inline-block;background:#111111;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 20px;border-radius:10px">${escapeHtml(p.button)}</a></td></tr>${
+    p.code
+      ? `
+<tr><td style="font-size:14px;line-height:22px;padding-bottom:24px">Or enter this code on the page:<br><span style="font-size:24px;line-height:36px;font-weight:600;letter-spacing:4px">${escapeHtml(p.code)}</span></td></tr>`
+      : ""
+  }${links
     .map((l) => `
 <tr><td style="font-size:14px;line-height:22px;padding-bottom:16px"><a href="${escapeHtml(l.url)}" style="color:#1a1a1a;font-weight:600">${escapeHtml(l.label)}</a><br>${escapeHtml(l.note)}</td></tr>`)
     .join("")}

@@ -23,6 +23,7 @@ export * from "./templates";
 export * from "./insights";
 export * from "./proposals";
 export * from "./drawingPackages";
+export * from "./packageSharing";
 export * from "./bomSheets";
 export * from "./demo";
 export * from "./demoLogo";

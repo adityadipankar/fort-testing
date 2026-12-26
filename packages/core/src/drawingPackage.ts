@@ -227,26 +227,36 @@ export function withNotes(doc: PackageDoc, part: string | null, change: (notes: 
   return part === null ? put(doc) : { ...doc, parts: doc.parts.map((p) => (p.id === part ? put(p) : p)) };
 }
 
-/** What an issue is for. */
+/** What issued packages were for, before versions had names (Aditya, 2026-12-26). Theirs are named after it. */
 export const ISSUE_PURPOSES = [
-  { id: "review", label: "For review", hint: "To check and comment on. Not to build from." },
-  { id: "construction", label: "For construction", hint: "To build from." },
-  { id: "as_built", label: "As built", hint: "How the rooms were left." },
+  { id: "review", label: "For review" },
+  { id: "construction", label: "For construction" },
+  { id: "as_built", label: "As built" },
 ] as const;
 export type IssuePurpose = (typeof ISSUE_PURPOSES)[number]["id"];
-export const ISSUE_PURPOSE_IDS = ISSUE_PURPOSES.map((p) => p.id) as [IssuePurpose, ...IssuePurpose[]];
 export const issuePurposeLabel = (p: IssuePurpose): string => ISSUE_PURPOSES.find((x) => x.id === p)?.label ?? p;
 
-/** What someone fills in to issue a package. */
-export const IssueInput = z.object({
-  rev: z.string().trim().min(1).max(12),
-  /** YYYY-MM-DD. */
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  purpose: z.enum(ISSUE_PURPOSE_IDS),
+/** What someone fills in to save a version of a package. */
+export const VersionInput = z.object({
+  name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(300).default(""),
-  by: z.string().trim().max(120).default(""),
+  /** YYYY-MM-DD, where they are. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
-export type IssueInput = z.infer<typeof IssueInput>;
+export type VersionInput = z.infer<typeof VersionInput>;
+
+/** A version of a package someone named, without its drawings. */
+export interface PackageVersionInfo {
+  /** "A", then "B": given in order. */
+  rev: string;
+  date: string;
+  name: string;
+  /** Issued before versions had names. */
+  purpose: IssuePurpose | null;
+  description: string;
+  by: string;
+}
+export const versionName = (v: Pick<PackageVersionInfo, "name" | "purpose" | "rev">): string => v.name || (v.purpose ? issuePurposeLabel(v.purpose) : `Revision ${v.rev}`);
 
 /** A flowmap as the sheets show it. */
 export interface PackageFlowmap {
@@ -257,7 +267,7 @@ export interface PackageFlowmap {
   design: RoomDesign;
 }
 
-/** Everything a package's sheets are drawn from. An issue keeps one of these. */
+/** Everything a package's sheets are drawn from. A version keeps one of these. */
 export interface PackageContent {
   doc: PackageDoc;
   project: { name: string; client: string; site: string };

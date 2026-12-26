@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fillRack, packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, withFloorParts, withNotes, type PackageContent } from "@signal/core";
-import { changedSheets, planSheet, rackSvg, renderPackage, type PackageIssueRow } from "../src/index";
+import { fillRack, packageCables, PackageDoc, SAMPLE_PRODUCTS, packageContent, packageParts, productLookup, sampleDesign, siteSchedule, withFloorParts, withNotes, type PackageContent, type PackageVersionInfo } from "@signal/core";
+import { changedSheets, planSheet, rackSvg, renderPackage } from "../src/index";
 
 const lookup = productLookup(SAMPLE_PRODUCTS);
 let n = 0;
@@ -20,7 +20,7 @@ function content(change: (d: ReturnType<typeof sampleDesign>) => void = () => {}
     lookup,
   });
 }
-const issue = (rev: string, purpose: PackageIssueRow["purpose"]): PackageIssueRow => ({ id: rev, rev, date: "2026-12-24", description: `Issue ${rev}`, by: "AD", purpose });
+const issue = (rev: string, purpose: PackageVersionInfo["purpose"], name = ""): PackageVersionInfo => ({ name, rev, date: "2026-12-24", description: `Issue ${rev}`, by: "AD", purpose });
 
 describe("drawing package", () => {
   it("numbers sheets by kind, across rooms, and lists them all on the cover", () => {
@@ -51,13 +51,15 @@ describe("drawing package", () => {
     expect(asking.empty).toEqual(before.empty);
   });
 
-  it("is a draft until it is issued, then carries the revision and what it is for", () => {
+  it("carries a version's name and letter, and no status while it is live", () => {
     const draft = renderPackage({ content: content(), name: "Drawings", issues: [], draft: true });
-    expect(draft.pages[1]!.html).toContain("Draft");
-    const issues = [issue("A", "review"), issue("B", "construction")];
+    expect(draft.html).not.toMatch(/Draft|Status/);
+    const issues = [issue("A", "review"), issue("B", null, "Sent for <construction>")];
     const sent = renderPackage({ content: content(), name: "Drawings", issues, draft: false });
-    expect(sent.pages[1]!.html).toContain("For construction");
+    expect(sent.pages[1]!.html).toContain("Sent for &lt;construction&gt;");
     expect(sent.pages[0]!.html).toContain("Issue A");
+    // Issued before versions had names.
+    expect(sent.pages[0]!.html).toContain("For review");
     expect(renderPackage({ content: content(), name: "Drawings", issues, draft: true }).pages[1]!.html).toContain("After B");
   });
 

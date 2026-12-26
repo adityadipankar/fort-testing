@@ -163,6 +163,12 @@ export async function accessibleProjects(db: Db, viewer: Viewer): Promise<Map<st
   return accessFor(db, viewer, rows as ProjectRow[], new Set(visitedIds));
 }
 
+/** When the project was moved to the Trash; null while it isn't there. */
+export async function getProjectDeletedAt(db: Db, projectId: string): Promise<Date | null> {
+  const [p] = await db.select({ at: projects.deletedAt }).from(projects).where(eq(projects.id, projectId));
+  return p?.at ?? null;
+}
+
 export async function projectOfRoom(db: Db, roomId: string): Promise<string | null> {
   const [r] = await db.select({ p: rooms.projectId }).from(rooms).where(eq(rooms.id, roomId));
   return r?.p ?? null;

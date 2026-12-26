@@ -65,6 +65,7 @@ export * from "./connectors";
 export * from "./rackArrange";
 export * from "./elevations";
 export * from "./drawingPackage";
+export * from "./packageComments";
 export * from "./sheetDims";
 export * from "./planOutline";
 export * from "./planRooms";

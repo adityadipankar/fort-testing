@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "./client";
 import { defaultHeir, handOverProjects } from "./audit";
 import { withdrawTeam } from "./sharedCatalog";
-import { auditEvents, invites, notifications, projectMembers, projects, teamMembers, teams, users } from "./schema";
+import { auditEvents, invites, notifications, packageComments, packageGuests, packageShares, projectMembers, projects, teamMembers, teams, users } from "./schema";
 
 /**
  * Deleting an account (App Store guideline 5.1.1(v): an app that lets people
@@ -83,6 +83,10 @@ export async function deleteAccount(db: Db, userId: string, plan: DeletionPlan):
     });
   await anonymiseUser(db, userId, user.email);
   await db.delete(projectMembers).where(eq(projectMembers.email, user.email));
+  // The drawing packages shared with them, and the guest they were before they had an account.
+  await db.delete(packageShares).where(eq(packageShares.email, user.email));
+  const guests = await db.delete(packageGuests).where(eq(packageGuests.email, user.email)).returning({ id: packageGuests.id });
+  for (const g of guests) await db.update(packageComments).set({ authorName: DELETED_USER }).where(eq(packageComments.authorId, g.id));
   await db.delete(invites).where(and(eq(invites.email, user.email), isNull(invites.acceptedAt)));
   // Sessions, sign-in links, memberships and recent items cascade; what they created elsewhere keeps no link to them.
   await db.delete(users).where(eq(users.id, userId));
@@ -106,4 +110,5 @@ export async function anonymiseUser(db: Db, userId: string, email: string): Prom
     await db.update(auditEvents).set({ actorEmail: "" }).where(eq(auditEvents.actorEmail, email));
   }
   await db.update(notifications).set({ actorName: DELETED_USER }).where(eq(notifications.actorId, userId));
+  await db.update(packageComments).set({ authorName: DELETED_USER }).where(eq(packageComments.authorId, userId));
 }

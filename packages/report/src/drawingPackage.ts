@@ -6,7 +6,6 @@ import {
   partySchedule,
   siteSchedule,
   formatLength,
-  issuePurposeLabel,
   packageCables,
   packagePart,
   partLabel,
@@ -17,16 +16,16 @@ import {
   SIGNAL_SYSTEMS,
   signalName,
   signalSystem,
+  versionName,
   wallElevations,
   type CableRow,
   type DeviceObject,
-  type IssuePurpose,
   type PackageContent,
   type PackageFlowmap,
   type PackagePart,
   type PackagePartKind,
+  type PackageVersionInfo,
   type ProductLookup,
-  type Revision,
   type RoomDesign,
   type SheetNote,
   type SignalSystem,
@@ -44,27 +43,22 @@ import { esc } from "./svg";
 
 /*
  * A drawing package as printable sheets: a cover with the sheet index and the
- * issues, then each part's sheets in order, all in the frame and title block
+ * named versions, then each part's sheets in order, all in the frame and title block
  * of the single drawing sheets (export.ts).
  */
 
 const P = palette.print;
 
-/** One time the package was sent out. */
-export interface PackageIssueRow extends Revision {
-  purpose: IssuePurpose;
-}
-
 export interface PackageRenderInput {
   content: PackageContent;
   name: string;
-  /** Every issue up to this one, oldest first. The last names the revision. */
-  issues: PackageIssueRow[];
-  /** Drawn from the flowmaps as they are now, which nobody has issued. */
+  /** Every named version up to this one, oldest first. The last names the revision. */
+  issues: PackageVersionInfo[];
+  /** Drawn from the flowmaps as they are now, which have changed since the last version (Aditya, 2026-12-26: there are no drafts, the package is always the current one). */
   draft: boolean;
   logoUrl?: string | null;
   locale?: string;
-  /** For a draft: its date in the title block. */
+  /** While it is live: when it last changed, for the title block. */
   date?: string;
   /** Show the floor plan sheets that still wait for a plan, for someone who can add it. They never print. An added page always does, empty or not. */
   waiting?: boolean;
@@ -380,14 +374,14 @@ type IndexRow = Pick<PackageSheet, "number" | "title" | "room">;
 const indexTable = (rows: IndexRow[]) =>
   `<table class="index"><tr><th>Sheet</th><th>Drawing</th><th>Room</th></tr>${rows.map((r) => `<tr><td>${esc(r.number)}</td><td>${esc(r.title)}</td><td>${esc(r.room)}</td></tr>`).join("")}</table>`;
 
-const issuesTable = (issues: PackageIssueRow[], locale: string) =>
-  `<table class="issues"><tr><th>Rev</th><th>Date</th><th>Issued</th><th>Description</th><th>By</th></tr>${[...issues]
+const versionsTable = (versions: PackageVersionInfo[], locale: string) =>
+  `<table class="issues"><tr><th>Rev</th><th>Date</th><th>Version</th><th>Description</th><th>By</th></tr>${[...versions]
     .reverse()
-    .slice(0, COVER_ISSUES)
-    .map((r) => `<tr><td>${esc(r.rev)}</td><td>${esc(formatDate(`${r.date}T12:00:00Z`, locale).date)}</td><td>${esc(issuePurposeLabel(r.purpose))}</td><td>${esc(r.description)}</td><td>${esc(r.by)}</td></tr>`)
+    .slice(0, COVER_VERSIONS)
+    .map((r) => `<tr><td>${esc(r.rev)}</td><td>${esc(formatDate(`${r.date}T12:00:00Z`, locale).date)}</td><td>${esc(versionName(r))}</td><td>${esc(r.description)}</td><td>${esc(r.by)}</td></tr>`)
     .join("")}</table>`;
-/** The newest issues the cover has room for. */
-const COVER_ISSUES = 8;
+/** The newest versions the cover has room for. */
+const COVER_VERSIONS = 8;
 
 /**
  * An empty floor plan sheet stays an empty sheet, with one quiet line on it
@@ -453,17 +447,17 @@ const css = `
 // ---------------------------------------------------------------------------
 
 export function renderPackage(input: PackageRenderInput): PackageRender {
-  const { content, issues, draft, locale = "en-US" } = input;
+  const { content, issues: versions, draft: live, locale = "en-US" } = input;
   const { doc, project } = content;
-  const last = issues[issues.length - 1];
+  const last = versions[versions.length - 1];
   const size = SHEET_SIZES[doc.paper];
-  const revision = !last ? "—" : draft ? `After ${last.rev}` : last.rev;
+  const revision = !last ? "—" : live ? `After ${last.rev}` : last.rev;
   const base = {
     paper: doc.paper,
     project: project.name,
-    status: draft || !last ? "Draft" : issuePurposeLabel(last.purpose),
+    status: live || !last ? undefined : versionName(last),
     revision,
-    date: draft || !last ? input.date : `${last.date}T12:00:00Z`,
+    date: live || !last ? input.date : `${last.date}T12:00:00Z`,
     locale,
   };
 
@@ -505,11 +499,11 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
     });
   }
 
-  // The cover keeps room for the issues; an index that doesn't fit runs on to sheets of its own.
+  // The cover keeps room for the versions; an index that doesn't fit runs on to sheets of its own.
   const area = sheetDrawingArea({ paper: doc.paper });
-  const issueRows = Math.min(issues.length, COVER_ISSUES);
-  const issuesMm = issueRows ? (issueRows + 1) * INDEX_ROW_MM + print.space[10] : 0;
-  const first = Math.max(1, Math.floor((area.height - issuesMm) / INDEX_ROW_MM) - 1);
+  const versionRows = Math.min(versions.length, COVER_VERSIONS);
+  const versionsMm = versionRows ? (versionRows + 1) * INDEX_ROW_MM + print.space[10] : 0;
+  const first = Math.max(1, Math.floor((area.height - versionsMm) / INDEX_ROW_MM) - 1);
   const rest = Math.max(1, Math.floor(area.height / INDEX_ROW_MM) - 1);
   // The cover sheets are in the index too, and how many there are depends on its length.
   let covers = 1;
@@ -526,8 +520,8 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
   ].filter(([, v]) => v);
   const cover = `<div class="cover-sheet"><div class="about"><div class="logo">${
     input.logoUrl ? `<img src="${esc(input.logoUrl)}" alt="">` : `<span>${esc(content.companyName)}</span>`
-  }</div><h1>${esc(doc.title || project.name)}</h1><p class="what">Drawing package · ${esc(base.status)}</p><dl>${about.map(([k, v]) => `<dt>${esc(k!)}</dt><dd>${esc(v!)}</dd>`).join("")}</dl></div><div class="lists">${indexTable(all.slice(0, first))}${
-    issueRows ? issuesTable(issues, locale) : ""
+  }</div><h1>${esc(doc.title || project.name)}</h1><p class="what">${esc(["Drawing package", base.status].filter(Boolean).join(" · "))}</p><dl>${about.map(([k, v]) => `<dt>${esc(k!)}</dt><dd>${esc(v!)}</dd>`).join("")}</dl></div><div class="lists">${indexTable(all.slice(0, first))}${
+    versionRows ? versionsTable(versions, locale) : ""
   }</div></div>`;
   const coverSheets = Array.from({ length: covers }, (_, i): PackageSheet => {
     const { number, title } = all[i]!;
@@ -538,7 +532,7 @@ export function renderPackage(input: PackageRenderInput): PackageRender {
 
   const pages = [...coverSheets, ...sheets];
   const head = `${sheetsHead(doc.paper)}<style>${css}${noteSize(size.widthMm)}</style>`;
-  const title = [project.name, input.name, last && !draft ? `Rev ${last.rev}` : ""].filter(Boolean).join(" ");
+  const title = [project.name, input.name, last && !live ? `Rev ${last.rev}` : ""].filter(Boolean).join(" ");
   return { html: sheetsDocument(head, [...coverSheets, ...drawn].map((p) => p.html), title), head, pages, empty, widthMm: size.widthMm, heightMm: size.heightMm };
 }
 

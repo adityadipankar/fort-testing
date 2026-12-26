@@ -302,6 +302,13 @@
       "when": 1798105471310,
       "tag": "0044_drawing_packages",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798295961640,
+      "tag": "0045_package_sharing",
+      "breakpoints": true
     }
   ]
 }

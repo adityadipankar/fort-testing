@@ -41,6 +41,7 @@ export function pushMessage(n: NotificationRow, sound = true): PushMessage {
   const data: Record<string, string> = { notificationId: n.id, reason: n.reason };
   if (n.projectId) data.projectId = n.projectId;
   if (n.optionId) data.optionId = n.optionId;
+  if (n.packageId) data.packageId = n.packageId;
   if (n.commentId) data.commentId = n.commentId;
   return { title: text.title.slice(0, 180), body: text.body.slice(0, 400), data, sound: sound ? soundFor(n.reason) : null };
 }

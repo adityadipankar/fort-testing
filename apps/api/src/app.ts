@@ -7,11 +7,12 @@ import { cors } from "hono/cors";
 import { flowmapBom, mcpApp } from "./mcp";
 import { oauthRoutes } from "./oauth";
 import { reportError } from "./sentry";
+import { sharedPackages } from "./sharedPackages";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import {
   LIBRARY_ATTRIBUTES,
-  IssueInput,
+  VersionInput,
   PackageDoc,
   SHEET_SIZE_IDS,
   defaultPackageFlowmaps,
@@ -283,12 +284,14 @@ import {
   setTeamLogo,
   createDrawingPackage,
   deleteDrawingPackage,
+  deletePackageVersion,
   getDrawingPackage,
-  getPackageIssue,
-  issueDrawingPackage,
+  getPackageVersion,
+  labelPackageVersion,
+  packageChanged,
+  savePackageVersion,
   listDrawingPackages,
   projectOfDrawingPackage,
-  removeLatestIssue,
   updateDrawingPackage,
   getProjectTree,
   projectStamp,
@@ -1386,6 +1389,26 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     return c.json(await getApprovalReview(db, c.req.param("token")));
   });
 
+  // ------------------------------------------------- shared drawing packages
+  // A client opens /d/<package id>, signed in by an emailed link or code, reads
+  // the drawings as they are now and comments on them (sharedPackages.ts).
+  const shared = sharedPackages({
+    db,
+    body,
+    limiter,
+    clientIp,
+    sessionToken: (c) => tokenOf(c),
+    appUrl: (c) => appUrl(c),
+    canEmail: !!mailer,
+    send: (m) => send(m),
+    push: (rows) => pusher.notify(rows),
+    contentOf: (projectId, doc) => packageContentOf(projectId, doc),
+    planLinks: (doc) => planLinks(doc),
+    readLogo: (key) => readLogo(key),
+    audit: (user, projectId, action, details) => audit.item(user, "project", projectId, action, details),
+  });
+  shared.publicRoutes(app);
+
   // ------------------------------------------------- client proposal links
   // A client opens /p/<token> without an account, reads the proposal as it
   // is now (proposals are never locked) and can accept it. Who accepted, from
@@ -1573,8 +1596,8 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   // person can't open look the same as missing ones. Viewers may read, mark
   // things opened or starred, and join live presence; changing anything needs edit.
   const viewer = (c: Context<Env>): Viewer => c.var.session.user;
-  // A flowmap's design is let through for viewers too: they may comment (checked in its route).
-  const VIEWER_WRITES = /\/(opened|star|live|exported)$|\/options\/[^/]+\/design$/;
+  // A flowmap's design is let through for viewers too: they may comment (checked in its route). So are the comments on a drawing package.
+  const VIEWER_WRITES = /\/(opened|star|live|exported)$|\/options\/[^/]+\/design$|\/drawing-packages\/[^/]+\/comments(\/[^/]+)?$/;
   const guard = (what: string, projectOf: (id: string) => Promise<string | null>) => async (c: Context<Env>, next: () => Promise<void>) => {
     const projectId = await projectOf(c.req.param("id")!);
     // Having the address is what "anyone with the link" means, so any visit counts as opening the link.
@@ -1634,6 +1657,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
 
   billing.routes((c) => c.var.session.role !== "member");
   invoicing.routes();
+  shared.routes(app);
   books.routes(app);
   agentSignIn.routes(app);
 
@@ -3347,7 +3371,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   };
 
   // Drawing packages (core drawingPackage.ts). What the sheets show is worked out here for the
-  // page and for an issue alike, so what was on screen is what gets kept.
+  // page, for a saved version and for a client's page alike, so they always agree.
   const packageContentOf = async (projectId: string, doc: PackageDoc) => {
     const products = productLookup(await listProducts(db));
     const [tree, team, brand] = await Promise.all([getProjectTree(db, projectId, products), teamOfProject(db, projectId), teamBrandOfProject(db, projectId)]);
@@ -3367,6 +3391,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     content: await packageContentOf(p.projectId, p.doc),
     plans: await planLinks(p.doc),
     logoUrl: await readLogo((await teamBrandOfProject(db, p.projectId)).logoKey),
+    changedAt: (await packageChanged(db, p.id)).changedAt,
     access: accessOf(c),
   });
   const DrawingsInput = z.object({ name: z.string().trim().min(1).max(200).optional(), doc: PackageDoc.optional() });
@@ -3429,25 +3454,28 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     await deleteDrawingPackage(db, c.var.access.projectId, c.req.param("id"));
     return c.json({ ok: true });
   });
-  app.post("/drawing-packages/:id/issues", async (c) => {
-    const input = await body(c, IssueInput);
+  // Named versions, as a flowmap has them. The package itself is always the current one.
+  app.post("/drawing-packages/:id/versions", async (c) => {
+    const input = await body(c, VersionInput);
     const p = await getDrawingPackage(db, c.req.param("id"));
-    if (!p.doc.parts.length) throw new HTTPException(422, { message: "Add drawings to the package before you issue it." });
+    if (!p.doc.parts.length) throw new HTTPException(422, { message: "Add drawings to the package before you save a version of it." });
     const { user } = c.var.session;
-    const kept = await issueDrawingPackage(db, p.id, { ...input, id: newId("di"), content: await packageContentOf(p.projectId, p.doc), userId: user.id });
-    if (!kept) throw new HTTPException(409, { message: `Revision ${input.rev} has already been issued. Give this one another revision.` });
-    await audit.item(user, "project", p.projectId, "project.drawings_issued", { packageId: p.id, package: p.name, rev: input.rev, purpose: input.purpose });
+    const kept = await savePackageVersion(db, p.id, { ...input, id: newId("di"), by: user.name || user.email, content: await packageContentOf(p.projectId, p.doc), userId: user.id });
+    await audit.item(user, "project", p.projectId, "project.drawings_version_saved", { packageId: p.id, package: p.name, rev: kept.rev, name: kept.name });
     return c.json(await drawingsOut(c, await getDrawingPackage(db, p.id)), 201);
   });
-  app.get("/drawing-packages/:id/issues/:issue", async (c) => {
-    const issue = await getPackageIssue(db, c.req.param("id"), c.req.param("issue"));
-    return c.json({ ...issue, plans: await planLinks(issue.content.doc) });
+  app.get("/drawing-packages/:id/versions/:version", async (c) => {
+    const version = await getPackageVersion(db, c.req.param("id"), c.req.param("version"));
+    return c.json({ ...version, plans: await planLinks(version.content.doc) });
   });
-  app.delete("/drawing-packages/:id/issues/:issue", async (c) => {
+  app.patch("/drawing-packages/:id/versions/:version", async (c) => {
+    await labelPackageVersion(db, c.req.param("id"), c.req.param("version"), await body(c, VersionInput.pick({ name: true, description: true })));
+    return c.json(await drawingsOut(c, await getDrawingPackage(db, c.req.param("id"))));
+  });
+  app.delete("/drawing-packages/:id/versions/:version", async (c) => {
     const p = await getDrawingPackage(db, c.req.param("id"));
-    const gone = await removeLatestIssue(db, p.id, c.req.param("issue"));
-    if (!gone) throw new HTTPException(409, { message: "Only the latest issue can be removed." });
-    await audit.item(c.var.session.user, "project", p.projectId, "project.drawings_issue_removed", { packageId: p.id, package: p.name, rev: gone.rev });
+    const gone = await deletePackageVersion(db, p.id, c.req.param("version"));
+    await audit.item(c.var.session.user, "project", p.projectId, "project.drawings_version_removed", { packageId: p.id, package: p.name, rev: gone.rev, name: gone.name });
     return c.json(await drawingsOut(c, await getDrawingPackage(db, p.id)));
   });
 

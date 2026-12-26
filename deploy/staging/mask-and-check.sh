@@ -48,6 +48,7 @@ q -c "
     union all select client from projects
     union all select actor_email from audit_events
     union all select ip from sessions
+    union all select email from package_shares union all select email from package_guests union all select name from package_guests
   ) s where length(trim(coalesce(v, ''))) >= 8" > "$work/originals"
 echo "   $(wc -l < "$work/originals") values"
 

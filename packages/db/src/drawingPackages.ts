@@ -1,11 +1,11 @@
-import { and, asc, desc, eq } from "drizzle-orm";
-import { PackageDoc, type IssueInput, type PackageContent } from "@signal/core";
+import { and, asc, eq } from "drizzle-orm";
+import { nextRevision, PackageDoc, versionName, type PackageContent, type PackageVersionInfo, type VersionInput } from "@signal/core";
 import type { Db } from "./client";
 import { NotFoundError } from "./repo";
 import { drawingPackageIssues, drawingPackages, users } from "./schema";
 
-/** One time a package was sent out, without the drawings it kept. */
-export interface PackageIssueSummary extends IssueInput {
+/** A version of a package someone named, without the drawings it kept. */
+export interface PackageVersionSummary extends PackageVersionInfo {
   id: string;
   createdAt: Date;
 }
@@ -16,8 +16,8 @@ export interface DrawingPackageSummary {
   projectId: string;
   name: string;
   paper: string;
-  /** The newest issue; null while nothing has been sent out. */
-  latestIssue: PackageIssueSummary | null;
+  /** The newest version; null while none has been named. */
+  latestVersion: PackageVersionSummary | null;
   createdByName: string;
   createdAt: Date;
   updatedAt: Date;
@@ -26,24 +26,25 @@ export interface DrawingPackageSummary {
 export interface DrawingPackageRow extends DrawingPackageSummary {
   doc: PackageDoc;
   /** Oldest first. */
-  issues: PackageIssueSummary[];
+  versions: PackageVersionSummary[];
 }
 
-const issueColumns = {
+const versionColumns = {
   id: drawingPackageIssues.id,
   packageId: drawingPackageIssues.packageId,
   rev: drawingPackageIssues.rev,
   date: drawingPackageIssues.date,
+  name: drawingPackageIssues.name,
   purpose: drawingPackageIssues.purpose,
   description: drawingPackageIssues.description,
   by: drawingPackageIssues.by,
   createdAt: drawingPackageIssues.createdAt,
 };
-type IssueRow = PackageIssueSummary & { packageId: string };
-const summary = ({ packageId: _p, ...i }: IssueRow): PackageIssueSummary => i;
+type VersionRow = PackageVersionSummary & { packageId: string };
+const summary = ({ packageId: _p, ...v }: VersionRow): PackageVersionSummary => ({ ...v, name: versionName(v) });
 
-const row = (r: typeof drawingPackages.$inferSelect, by: string | null, issues: IssueRow[]): DrawingPackageRow => {
-  const mine = issues.filter((i) => i.packageId === r.id).map(summary);
+const row = (r: typeof drawingPackages.$inferSelect, by: string | null, versions: VersionRow[]): DrawingPackageRow => {
+  const mine = versions.filter((i) => i.packageId === r.id).map(summary);
   // Stored docs are parsed again so older ones pick up new defaults.
   const doc = PackageDoc.parse(r.doc);
   return {
@@ -51,12 +52,12 @@ const row = (r: typeof drawingPackages.$inferSelect, by: string | null, issues: 
     projectId: r.projectId,
     name: r.name,
     paper: doc.paper,
-    latestIssue: mine[mine.length - 1] ?? null,
+    latestVersion: mine[mine.length - 1] ?? null,
     createdByName: by ?? "",
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     doc,
-    issues: mine,
+    versions: mine,
   };
 };
 
@@ -69,14 +70,14 @@ export async function listDrawingPackages(db: Db, projectId: string): Promise<Dr
     .where(eq(drawingPackages.projectId, projectId))
     .orderBy(asc(drawingPackages.createdAt));
   if (!rows.length) return [];
-  const issues = await db
-    .select(issueColumns)
+  const versions = await db
+    .select(versionColumns)
     .from(drawingPackageIssues)
     .innerJoin(drawingPackages, eq(drawingPackages.id, drawingPackageIssues.packageId))
     .where(eq(drawingPackages.projectId, projectId))
     .orderBy(asc(drawingPackageIssues.createdAt));
   return rows.map((r) => {
-    const { doc: _doc, issues: _issues, ...s } = row(r.p, r.by, issues);
+    const { doc: _doc, versions: _versions, ...s } = row(r.p, r.by, versions);
     return s;
   });
 }
@@ -84,8 +85,8 @@ export async function listDrawingPackages(db: Db, projectId: string): Promise<Dr
 export async function getDrawingPackage(db: Db, id: string): Promise<DrawingPackageRow> {
   const [r] = await db.select({ p: drawingPackages, by: users.name }).from(drawingPackages).leftJoin(users, eq(users.id, drawingPackages.createdBy)).where(eq(drawingPackages.id, id));
   if (!r) throw new NotFoundError(`Drawing package ${id} not found`);
-  const issues = await db.select(issueColumns).from(drawingPackageIssues).where(eq(drawingPackageIssues.packageId, id)).orderBy(asc(drawingPackageIssues.createdAt));
-  return row(r.p, r.by, issues);
+  const versions = await db.select(versionColumns).from(drawingPackageIssues).where(eq(drawingPackageIssues.packageId, id)).orderBy(asc(drawingPackageIssues.createdAt));
+  return row(r.p, r.by, versions);
 }
 
 /** The project a drawing package belongs to, for access checks; null when there's no such package. */
@@ -112,34 +113,51 @@ export async function deleteDrawingPackage(db: Db, projectId: string, id: string
   await db.delete(drawingPackages).where(and(eq(drawingPackages.id, id), eq(drawingPackages.projectId, projectId)));
 }
 
-/** Keep an issue with what its sheets show. False when the package already has that revision. */
-export async function issueDrawingPackage(db: Db, packageId: string, input: IssueInput & { id: string; content: PackageContent; userId?: string }): Promise<boolean> {
+/** Keep the package as it is now under a name, with what its sheets show. It gets the next free letter. */
+export async function savePackageVersion(db: Db, packageId: string, input: VersionInput & { id: string; by: string; content: PackageContent; userId?: string }): Promise<PackageVersionSummary> {
   const { userId, ...values } = input;
-  const done = await db
-    .insert(drawingPackageIssues)
-    .values({ ...values, packageId, createdBy: userId ?? null })
-    .onConflictDoNothing()
-    .returning({ id: drawingPackageIssues.id });
-  if (done.length) await db.update(drawingPackages).set({ updatedAt: new Date() }).where(eq(drawingPackages.id, packageId));
-  return done.length > 0;
+  for (let tries = 1; ; tries++) {
+    const had = await db.select({ rev: drawingPackageIssues.rev }).from(drawingPackageIssues).where(eq(drawingPackageIssues.packageId, packageId)).orderBy(asc(drawingPackageIssues.createdAt));
+    const taken = new Set(had.map((v) => v.rev));
+    const after = (rev?: string) => nextRevision(rev === undefined ? [] : [{ id: "", rev, date: "", description: "", by: "" }]);
+    let rev = after(had[had.length - 1]?.rev);
+    while (taken.has(rev)) rev = after(rev);
+    const [made] = await db
+      .insert(drawingPackageIssues)
+      .values({ ...values, rev, packageId, createdBy: userId ?? null })
+      .onConflictDoNothing()
+      .returning(versionColumns);
+    if (made) return summary(made);
+    // Someone else saved one in the same moment.
+    if (tries >= 5) throw new Error("Couldn't number the version");
+  }
 }
 
-/** What an issue's sheets were drawn from. */
-export async function getPackageIssue(db: Db, packageId: string, issueId: string): Promise<PackageIssueSummary & { content: PackageContent }> {
+/** What a version's sheets were drawn from. */
+export async function getPackageVersion(db: Db, packageId: string, versionId: string): Promise<PackageVersionSummary & { content: PackageContent }> {
   const [r] = await db
-    .select({ ...issueColumns, content: drawingPackageIssues.content })
+    .select({ ...versionColumns, content: drawingPackageIssues.content })
     .from(drawingPackageIssues)
-    .where(and(eq(drawingPackageIssues.id, issueId), eq(drawingPackageIssues.packageId, packageId)));
-  if (!r) throw new NotFoundError(`Issue ${issueId} not found`);
+    .where(and(eq(drawingPackageIssues.id, versionId), eq(drawingPackageIssues.packageId, packageId)));
+  if (!r) throw new NotFoundError("That version doesn't exist.");
   const { content, ...rest } = r;
   return { ...summary(rest), content };
 }
 
-/** Take back the newest issue, made by mistake. Null when it isn't the newest one: the ones after it count on from it. */
-export async function removeLatestIssue(db: Db, packageId: string, issueId: string): Promise<PackageIssueSummary | null> {
-  const [last] = await db.select(issueColumns).from(drawingPackageIssues).where(eq(drawingPackageIssues.packageId, packageId)).orderBy(desc(drawingPackageIssues.createdAt)).limit(1);
-  if (!last || last.id !== issueId) return null;
-  await db.delete(drawingPackageIssues).where(eq(drawingPackageIssues.id, issueId));
-  await db.update(drawingPackages).set({ updatedAt: new Date() }).where(eq(drawingPackages.id, packageId));
-  return summary(last);
+export async function labelPackageVersion(db: Db, packageId: string, versionId: string, label: { name: string; description: string }): Promise<void> {
+  const done = await db
+    .update(drawingPackageIssues)
+    .set(label)
+    .where(and(eq(drawingPackageIssues.id, versionId), eq(drawingPackageIssues.packageId, packageId)))
+    .returning({ id: drawingPackageIssues.id });
+  if (!done.length) throw new NotFoundError("That version doesn't exist.");
+}
+
+export async function deletePackageVersion(db: Db, packageId: string, versionId: string): Promise<PackageVersionSummary> {
+  const [gone] = await db
+    .delete(drawingPackageIssues)
+    .where(and(eq(drawingPackageIssues.id, versionId), eq(drawingPackageIssues.packageId, packageId)))
+    .returning(versionColumns);
+  if (!gone) throw new NotFoundError("That version doesn't exist.");
+  return summary(gone);
 }

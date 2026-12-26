@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SAMPLE_PRODUCTS, embedProducts, productLookup, sampleDesign } from "@signal/core";
-import { openDb, referencedMediaKeys, seed, type DbHandle } from "@signal/db";
+import { openDb, referencedMediaKeys, schema, seed, type DbHandle } from "@signal/db";
 import { createApp } from "../src/app";
 import { diskMedia } from "../src/media";
 
@@ -40,7 +40,7 @@ async function project(me: string) {
   const saved = await json("PUT", `/options/${o.id}/design`, me, { baseVersion: o.version, design });
   return { p, o: { ...o, version: saved.version }, design };
 }
-const issue = (rev: string, purpose = "review") => ({ rev, purpose, date: "2026-12-24", description: "", by: "" });
+const version = (name: string) => ({ name, date: "2026-12-24", description: "" });
 
 describe("drawing packages", () => {
   it("start with every kind of drawing for the room's flowmap, on the team's sheet size, with no prices", async () => {
@@ -60,30 +60,43 @@ describe("drawing packages", () => {
     expect(await json("GET", `/projects/${p.id}/drawing-packages`, me)).toHaveLength(2);
   });
 
-  it("keep an issue as it was sent out while the flowmap moves on", async () => {
+  it("keep a named version as it was while the flowmap moves on", async () => {
     const me = await signUp("draw-issue@studio.test");
     const { p, o, design } = await project(me);
     const pkg = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
-    const sent = await json("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("A", "construction"));
-    expect(sent.latestIssue).toMatchObject({ rev: "A", purpose: "construction" });
+    const sent = await json("POST", `/drawing-packages/${pkg.id}/versions`, me, version("Sent for construction"));
+    expect(sent.latestVersion).toMatchObject({ rev: "A", name: "Sent for construction", by: "draw-issue" });
 
     const [first, ...rest] = design.objects;
     await req("PUT", `/options/${o.id}/design`, me, { baseVersion: o.version, design: { ...design, objects: [{ ...first!, name: "Moved on" }, ...rest] } });
     const names = (x: { content: { flowmaps: Record<string, { design: { objects: { name: string }[] } }> } }) => x.content.flowmaps[o.id]!.design.objects.map((d) => d.name);
     expect(names(await json("GET", `/drawing-packages/${pkg.id}`, me))).toContain("Moved on");
-    expect(names(await json("GET", `/drawing-packages/${pkg.id}/issues/${sent.latestIssue.id}`, me))).not.toContain("Moved on");
+    expect(names(await json("GET", `/drawing-packages/${pkg.id}/versions/${sent.latestVersion.id}`, me))).not.toContain("Moved on");
   });
 
-  it("don't take the same revision twice, and only take back the newest", async () => {
+  it("letter their versions in order, and take a new name or let one go", async () => {
     const me = await signUp("draw-rev@studio.test");
     const { p } = await project(me);
     const pkg = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
-    const a = await json("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("A"));
-    expect((await req("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("A"))).status).toBe(409);
-    const b = await json("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("B"));
-    expect(b.issues.map((i: { rev: string }) => i.rev)).toEqual(["A", "B"]);
-    expect((await req("DELETE", `/drawing-packages/${pkg.id}/issues/${a.latestIssue.id}`, me)).status).toBe(409);
-    expect((await json("DELETE", `/drawing-packages/${pkg.id}/issues/${b.latestIssue.id}`, me)).latestIssue.rev).toBe("A");
+    const at = `/drawing-packages/${pkg.id}/versions`;
+    const a = await json("POST", at, me, version("First"));
+    const b = await json("POST", at, me, version("Second"));
+    expect(b.versions.map((v: { rev: string }) => v.rev)).toEqual(["A", "B"]);
+    expect(new Date(b.changedAt).getTime()).toBe(new Date(pkg.changedAt).getTime());
+    const renamed = await json("PATCH", `${at}/${a.latestVersion.id}`, me, { name: "For review", description: "To the client" });
+    expect(renamed.versions[0]).toMatchObject({ rev: "A", name: "For review", description: "To the client" });
+    expect((await json("DELETE", `${at}/${a.latestVersion.id}`, me)).versions.map((v: { rev: string }) => v.rev)).toEqual(["B"]);
+    expect((await json("POST", at, me, version("Third"))).latestVersion.rev).toBe("C");
+    expect((await req("POST", at, me, version(" "))).status).toBe(400);
+  });
+
+  it("name a revision issued before versions had names after what it was for", async () => {
+    const me = await signUp("draw-old@studio.test");
+    const { p } = await project(me);
+    const pkg = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
+    await h.db.insert(schema.drawingPackageIssues).values({ id: "di_old", packageId: pkg.id, rev: "P1", date: "2026-12-24", purpose: "construction", content: pkg.content });
+    expect((await json("GET", `/drawing-packages/${pkg.id}`, me)).latestVersion).toMatchObject({ rev: "P1", name: "For construction" });
+    expect((await json("POST", `/drawing-packages/${pkg.id}/versions`, me, version("Next"))).latestVersion.rev).toBe("P2");
   });
 
   it("show nothing of another project's flowmaps, and nothing to other teams", async () => {
@@ -95,17 +108,17 @@ describe("drawing packages", () => {
     const sneaky = await json("PATCH", `/drawing-packages/${pkg.id}`, me, { doc: { ...pkg.doc, parts: [{ id: "x", kind: "flowmap", optionId: theirs.o.id }] } });
     expect(sneaky.content.flowmaps).toEqual({});
     expect((await req("GET", `/drawing-packages/${pkg.id}`, other)).status).toBe(404);
-    expect((await req("POST", `/drawing-packages/${pkg.id}/issues`, other, issue("A"))).status).toBe(404);
+    expect((await req("POST", `/drawing-packages/${pkg.id}/versions`, other, version("A"))).status).toBe(404);
   });
 
   it("come along when the project is duplicated, without what was sent out", async () => {
     const me = await signUp("draw-copy@studio.test");
     const { p, o } = await project(me);
     const pkg = await json("POST", `/projects/${p.id}/drawing-packages`, me, {});
-    await req("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("A"));
+    await req("POST", `/drawing-packages/${pkg.id}/versions`, me, version("A"));
     const copy = await json("POST", `/projects/${p.id}/duplicate`, me);
     const [summary] = await json("GET", `/projects/${copy.id}/drawing-packages`, me);
-    expect(summary.latestIssue).toBeNull();
+    expect(summary.latestVersion).toBeNull();
     const full = await json("GET", `/drawing-packages/${summary.id}`, me);
     expect(full.doc.parts).toHaveLength(9);
     expect(Object.keys(full.content.flowmaps)).toHaveLength(1);
@@ -204,8 +217,8 @@ describe("drawing packages", () => {
       const saved = await json("PATCH", `/drawing-packages/${pkg.id}`, me, { doc: { ...pkg.doc, parts } });
       expect(saved.doc.parts[0].plan).toEqual(plan(form.key));
       expect(Object.keys(saved.plans)).toEqual([form.key]);
-      const sent = await json("POST", `/drawing-packages/${pkg.id}/issues`, me, issue("A"));
-      expect(Object.keys((await json("GET", `/drawing-packages/${pkg.id}/issues/${sent.latestIssue.id}`, me)).plans)).toEqual([form.key]);
+      const sent = await json("POST", `/drawing-packages/${pkg.id}/versions`, me, version("A"));
+      expect(Object.keys((await json("GET", `/drawing-packages/${pkg.id}/versions/${sent.latestVersion.id}`, me)).plans)).toEqual([form.key]);
       // The clean-up of files nothing uses leaves it alone, in the draft and in what was issued.
       expect((await referencedMediaKeys(h.db)).has(form.key)).toBe(true);
     } finally {

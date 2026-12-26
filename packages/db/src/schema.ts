@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type {
   OptionStatus,
@@ -27,6 +28,7 @@ import type {
   PackageDoc,
   ProposalDoc,
   SheetSize,
+  SheetSpot,
   BomSheetDoc,
   SurveyStatus,
   BillingSchedule,
@@ -755,7 +757,11 @@ export const drawingPackages = pgTable(
   (t) => [index("drawing_packages_project_idx").on(t.projectId)],
 );
 
-/** One time a drawing package was sent out, with everything its sheets showed then. */
+/**
+ * A version of a drawing package someone named, with everything its sheets
+ * showed then. Until 2026-12-26 these were made by issuing the package, so
+ * older rows have a purpose instead of a name (core versionName).
+ */
 export const drawingPackageIssues = pgTable(
   "drawing_package_issues",
   {
@@ -766,7 +772,8 @@ export const drawingPackageIssues = pgTable(
     rev: text("rev").notNull(),
     /** YYYY-MM-DD, as typed. */
     date: text("date").notNull(),
-    purpose: text("purpose").$type<IssuePurpose>().notNull(),
+    name: text("name").notNull().default(""),
+    purpose: text("purpose").$type<IssuePurpose>(),
     description: text("description").notNull().default(""),
     by: text("by").notNull().default(""),
     content: jsonb("content").$type<PackageContent>().notNull(),
@@ -774,6 +781,103 @@ export const drawingPackageIssues = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("drawing_package_issues_rev_idx").on(t.packageId, t.rev)],
+);
+
+/**
+ * Who a drawing package is shared with outside the team, by email. They read
+ * its sheets as they are now and comment on them, and nothing else. Deleting a
+ * row takes the access away at once, whoever is signed in.
+ */
+export const packageShares = pgTable(
+  "package_shares",
+  {
+    id: text("id").primaryKey(),
+    packageId: text("package_id")
+      .notNull()
+      .references(() => drawingPackages.id, { onDelete: "cascade" }),
+    /** Lower case. */
+    email: text("email").notNull(),
+    invitedBy: text("invited_by").references(() => users.id, { onDelete: "set null" }),
+    lastOpenedAt: timestamp("last_opened_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("package_shares_email_idx").on(t.packageId, t.email)],
+);
+
+/**
+ * People who only read shared drawing packages: a confirmed email and a name.
+ * They are not users. They have no team, take no seat, and their sessions open
+ * nothing but the packages shared with their email.
+ */
+export const packageGuests = pgTable("package_guests", {
+  id: text("id").primaryKey(), // gst_…
+  email: text("email").notNull().unique(),
+  /** Asked for the first time they sign in. */
+  name: text("name").notNull().default(""),
+  ...timestamps,
+});
+
+export const guestSessions = pgTable(
+  "guest_sessions",
+  {
+    id: text("id").primaryKey(), // sha256(token), hex
+    guestId: text("guest_id")
+      .notNull()
+      .references(() => packageGuests.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [index("guest_sessions_guest_idx").on(t.guestId)],
+);
+
+/**
+ * A sign-in email to a guest: a link and a short code, either of which works
+ * once and uses up the other. Only hashes are stored. Too many wrong codes
+ * turn off the code, never the link.
+ */
+export const guestSignIns = pgTable(
+  "guest_sign_ins",
+  {
+    id: text("id").primaryKey(), // sha256(token), hex
+    packageId: text("package_id")
+      .notNull()
+      .references(() => drawingPackages.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    kind: text("kind").$type<"invite" | "request">().notNull(),
+    codeHash: text("code_hash").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [index("guest_sign_ins_email_idx").on(t.packageId, t.email)],
+);
+
+/**
+ * Comments on a drawing package's sheets, one row each, so that the team and
+ * its clients never overwrite one another. A thread's first comment is pinned
+ * to a spot on a sheet; replies name it as their parent.
+ */
+export const packageComments = pgTable(
+  "package_comments",
+  {
+    id: text("id").primaryKey(),
+    packageId: text("package_id")
+      .notNull()
+      .references(() => drawingPackages.id, { onDelete: "cascade" }),
+    parentId: text("parent_id").references((): AnyPgColumn => packageComments.id, { onDelete: "cascade" }),
+    /** A user, or a guest (gst_…). */
+    authorId: text("author_id").notNull(),
+    authorName: text("author_name").notNull(),
+    text: text("text").notNull(),
+    mentions: jsonb("mentions").$type<string[]>().notNull().default([]),
+    /** On a thread's first comment. */
+    spot: jsonb("spot").$type<SheetSpot>(),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    resolvedBy: text("resolved_by"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index("package_comments_package_idx").on(t.packageId, t.createdAt), index("package_comments_author_idx").on(t.authorId)],
 );
 
 /**
@@ -1101,8 +1205,9 @@ export const notifications = pgTable(
     actorId: text("actor_id"),
     actorName: text("actor_name").notNull().default(""),
     projectId: text("project_id"),
-    /** The flowmap commented on. */
+    /** The flowmap commented on, or the drawing package. */
     optionId: text("option_id"),
+    packageId: text("package_id"),
     commentId: text("comment_id"),
     /** What to show: e.g. "Lobby flowmap", and the comment's first words. */
     title: text("title").notNull().default(""),

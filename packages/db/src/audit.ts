@@ -47,6 +47,10 @@ export type AuditAction =
   | "project.proposal_accepted"
   | "project.drawings_issued"
   | "project.drawings_issue_removed"
+  | "project.drawings_version_saved"
+  | "project.drawings_version_removed"
+  | "project.drawings_shared"
+  | "project.drawings_unshared"
   | "project.choice_link_created"
   | "project.choice_link_updated"
   | "project.choice_link_revoked"
@@ -102,7 +106,7 @@ export type AuditCategory = "created" | "shared" | "approved" | "deleted" | "exp
 export function auditCategory(action: string): AuditCategory {
   if (action.startsWith("team.")) return "team";
   if (action.endsWith(".created")) return "created";
-  if (/\.(shared|unshared|share_role_changed|access_changed|owner_changed|approval_link_created|approval_link_revoked|proposal_link_created|proposal_link_revoked|drawings_issued|drawings_issue_removed|choice_link_created|choice_link_updated|choice_link_revoked)$/.test(action)) return "shared";
+  if (/\.(shared|unshared|share_role_changed|access_changed|owner_changed|approval_link_created|approval_link_revoked|proposal_link_created|proposal_link_revoked|drawings_issued|drawings_issue_removed|drawings_shared|drawings_unshared|choice_link_created|choice_link_updated|choice_link_revoked)$/.test(action)) return "shared";
   if (/\.(approved|unapproved|submitted|reopened|status_changed|client_approved|client_changes_requested|proposal_accepted|choice_received|choice_approved|choice_sent_back)$/.test(action)) return "approved";
   if (/\.(trashed|restored)$/.test(action)) return "deleted";
   if (action.endsWith(".exported")) return "exported";
@@ -118,7 +122,7 @@ const CATEGORY_ACTIONS = (c: AuditCategory) =>
       "flowmap.trashed", "flowmap.restored", "flowmap.status_changed", "flowmap.approved", "flowmap.unapproved", "flowmap.exported", "flowmap.version_named", "flowmap.version_restored",
       "flowmap.approval_link_created", "flowmap.approval_link_revoked", "flowmap.client_approved", "flowmap.client_changes_requested",
       "project.proposal_link_created", "project.proposal_link_revoked", "project.proposal_accepted",
-      "project.drawings_issued", "project.drawings_issue_removed",
+      "project.drawings_issued", "project.drawings_issue_removed", "project.drawings_version_saved", "project.drawings_version_removed", "project.drawings_shared", "project.drawings_unshared",
       "project.choice_link_created", "project.choice_link_updated", "project.choice_link_revoked", "project.choice_received", "project.choice_approved", "project.choice_sent_back",
       "project.invoice_created", "project.invoice_filled", "project.invoice_sent", "project.invoice_voided", "project.invoice_deleted", "project.invoice_payment_recorded", "project.invoice_payment_removed", "project.billing_schedule_changed", "team.invoices_exported", "team.invoicing_changed",
       "team.accounting_connected", "team.accounting_disconnected", "team.accounting_changed", "project.invoice_pushed",

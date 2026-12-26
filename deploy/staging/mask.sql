@@ -133,6 +133,11 @@ create table staging_mask.labels as
 delete from sessions;
 delete from login_codes;
 delete from email_tokens;
+delete from guest_sessions;
+delete from guest_sign_ins;
+delete from package_shares;
+delete from package_comments;
+delete from package_guests;
 delete from api_keys;
 delete from oauth_clients; -- takes their grants and tokens with them (cascade)
 delete from webhook_deliveries;
@@ -196,6 +201,7 @@ update drawing_packages set doc = staging_mask.scrub(doc), name = 'Drawing packa
 update drawing_package_issues set
   content = staging_mask.scrub(content) || jsonb_build_object('companyName', 'Team',
     'project', jsonb_build_object('name', 'Project', 'client', '', 'site', '')),
+  name = case when name = '' then '' else 'Version ' || rev end,
   description = staging_mask.lorem(description),
   "by" = staging_mask.person("by");
 update billing_schedules set schedule = staging_mask.scrub(schedule);
