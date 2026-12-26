@@ -916,6 +916,8 @@ function RoomButton({ wide, at, on, onHover, onClick }: { wide: boolean; at: Poi
       aria-label={wide ? undefined : label}
       title={on ? "Added. Click to take it out again" : "Use this room. Click others to add them"}
       onPointerDown={(e) => e.stopPropagation()}
+      // Clicked, it doesn't keep the keyboard: Enter is Done, not this room once more.
+      onMouseDown={(e) => e.preventDefault()}
       onDoubleClick={(e) => e.stopPropagation()}
       onPointerEnter={() => onHover(true)}
       onPointerLeave={() => onHover(false)}

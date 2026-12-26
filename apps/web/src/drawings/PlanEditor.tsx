@@ -672,6 +672,17 @@ export function PlanEditor({
       if (live.current) (setBusy(false), setError(e instanceof Error ? e.message : "The clean-up failed. Try again."));
     }
   };
+  /** Out of picking rooms with none added: a file that just landed stays whole, and a room that was there is as it was, with its layers. */
+  const cancelRooms = async () => {
+    if (!rooms) return void leave();
+    setBusy(true);
+    clearTimeout(waiting.current?.timer);
+    waiting.current = null;
+    await storing.current;
+    if (!live.current) return;
+    if (now.current !== source.plan) saved.current((now.current = source.plan));
+    onClose();
+  };
   const letGo = (): boolean => {
     if (tool === "crop") return false;
     if (tool === "scale") {
@@ -781,37 +792,35 @@ export function PlanEditor({
   const lifted = !inRoom || again ? undefined : outer.length ? outer : [cornersOf(tool === "crop" && crop ? crop : plan.crop)];
   const step: StageStep = tool === "select" ? "lines" : tool === "trace" ? (marking === "room" ? "room" : "openings") : tool;
   const above =
-    picked.length && offers && tool !== "trace"
-      ? { over: picked.flatMap((i) => offers.rooms[i]!), children: <Go busy={busy} onClick={() => void useRooms()}>Done</Go> }
-      : tool === "trace"
-        ? {
-            // Above what the sheet shows until the room is closed, so it stays put while the outline is drawn.
-            over: closed ? outerCorners({ room, walls: planWalls.all, mmPerUnit: mm }) : cornersOf(plan.crop),
-            bar: true,
-            children: (
-              <>
-                {tip && <TraceTip key={tip} id={tip} onClose={() => setTip(null)} />}
-                <TraceBar
-                  now={{ marking, doors: openings.placed.length ? doors : 0, corner: corners.length > 0, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, looking, picks: auto && !drawn, why, rooms: drawn ? { found: drawn.length, picked: picked.length } : undefined, starting, way }}
-                  openings={openings}
-                  unit={unit}
-                  busy={busy}
-                  ready={drawn ? picked.length > 0 : walled}
-                  onClear={() => startOver("none")}
-                  onHand={() => (auto || !room.length ? startOver("hand") : (setWay("hand"), goOn()))}
-                  onAuto={() => startOver("auto")}
-                  onMark={mark}
-                  onRemoveCorner={removeCorner}
-                  canRemoveCorner={canRemoveCorner}
-                  onBack={letGo}
-                  onDone={() => (drawn ? useDrawn() : void finishTrace())}
-                />
-              </>
-            ),
-          }
-        : tool === "crop" && page
-          ? { over: cornersOf(crop ?? plan.crop), children: <Go onClick={() => choose("select")}>Done</Go> }
-          : undefined;
+    tool === "trace"
+      ? {
+          // Above what the sheet shows until the room is closed, so it stays put while the outline is drawn.
+          over: closed ? outerCorners({ room, walls: planWalls.all, mmPerUnit: mm }) : cornersOf(plan.crop),
+          bar: true,
+          children: (
+            <>
+              {tip && <TraceTip key={tip} id={tip} onClose={() => setTip(null)} />}
+              <TraceBar
+                now={{ marking, doors: openings.placed.length ? doors : 0, corner: corners.length > 0, openings, unscaled: plan.unscaled, open, drawing, corners: room.length, looking, picks: auto && !drawn, why, rooms: drawn ? { found: drawn.length, picked: picked.length } : undefined, starting, way }}
+                openings={openings}
+                unit={unit}
+                busy={busy}
+                ready={drawn ? picked.length > 0 : walled}
+                onClear={() => startOver("none")}
+                onHand={() => (auto || !room.length ? startOver("hand") : (setWay("hand"), goOn()))}
+                onAuto={() => startOver("auto")}
+                onMark={mark}
+                onRemoveCorner={removeCorner}
+                canRemoveCorner={canRemoveCorner}
+                onBack={letGo}
+                onDone={() => (drawn ? useDrawn() : void finishTrace())}
+              />
+            </>
+          ),
+        }
+      : tool === "crop" && page
+        ? { over: cornersOf(crop ?? plan.crop), children: <Go onClick={() => choose("select")}>Done</Go> }
+        : undefined;
   const toolbar = (
     <>
       <ToolGroup>
@@ -1033,11 +1042,22 @@ export function PlanEditor({
       )}
       {panel && createPortal(settings, panel)}
       {top &&
-        inRoom &&
         tool === "select" &&
-        !offers &&
+        (offers || inRoom) &&
         createPortal(
-          cleaning ? (
+          offers ? (
+            <Toolbar label="Add rooms" className="fp-editing">
+              <span className="fp-editing-name ellipsis">Select rooms to add</span>
+              <div className="btn-row">
+                <button type="button" className="btn dock-cta" disabled={busy} title={rooms ? "Go back to the room as it was" : "Keep the whole drawing on the sheet"} onClick={() => void cancelRooms()}>
+                  Cancel
+                </button>
+                <button type="button" className="btn primary dock-cta" disabled={busy || !picked.length} title="Add the rooms you picked (Enter)" onClick={() => void useRooms()}>
+                  Done
+                </button>
+              </div>
+            </Toolbar>
+          ) : cleaning ? (
             <Toolbar label="Clean up" className="fp-editing">
               <span className="fp-editing-name ellipsis">Clean up selected objects?</span>
               <div className="btn-row">
