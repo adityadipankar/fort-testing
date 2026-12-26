@@ -1,5 +1,5 @@
 import { DEFAULT_FADE, inOutline, type FloorPlan, type Point } from "@signal/core";
-import { outerCorners } from "@signal/report";
+import { shownCorners } from "@signal/report";
 
 export type Crop = FloorPlan["crop"];
 export const CROP_SIDES = ["n", "s", "e", "w", "nw", "ne", "sw", "se"] as const;
@@ -49,16 +49,16 @@ export const viewOf = (crop: Crop, space: { width: number; height: number }): Cr
 export const CAD_LINE = 0.0005;
 
 /** A crop right around the rooms on a plan, on the page: to the back of their walls, or as far around them as was set. */
-export function cropToRooms(plan: Pick<FloorPlan, "room" | "walls" | "moreRooms" | "around" | "mmPerUnit" | "width" | "height">): Crop {
+export function cropToRooms(plan: Pick<FloorPlan, "room" | "walls" | "moreRooms" | "around" | "mmPerUnit" | "width" | "height" | "traced">): Crop {
   const by = plan.around ?? 0;
-  const all = [plan, ...(plan.moreRooms ?? [])].flatMap((r) => (plan.around === undefined ? outerCorners({ room: r.room, walls: r.walls, mmPerUnit: plan.mmPerUnit }) : r.room));
+  const all = [plan, ...(plan.moreRooms ?? [])].flatMap((r) => (plan.around === undefined ? shownCorners({ room: r.room, walls: r.walls, mmPerUnit: plan.mmPerUnit, traced: plan.traced }) : r.room));
   const [xs, ys] = [all.map((p) => p.x), all.map((p) => p.y)];
   const [x, y] = [Math.max(0, Math.min(...xs) - by), Math.max(0, Math.min(...ys) - by)];
   return { x, y, width: Math.min(plan.width, Math.max(...xs) + by) - x, height: Math.min(plan.height, Math.max(...ys) + by) - y };
 }
 
 /** Whether a spot on the page can be seen on the sheet: it is in the crop, and not in what is hidden around the rooms. */
-export function isShown(plan: Pick<FloorPlan, "room" | "walls" | "moreRooms" | "around" | "fade" | "mmPerUnit">, crop: Crop, p: Point): boolean {
+export function isShown(plan: Pick<FloorPlan, "room" | "walls" | "moreRooms" | "around" | "fade" | "mmPerUnit" | "traced">, crop: Crop, p: Point): boolean {
   if (p.x < crop.x || p.y < crop.y || p.x > crop.x + crop.width || p.y > crop.y + crop.height) return false;
   if ((plan.around === undefined && (plan.fade ?? DEFAULT_FADE) < 100) || plan.room.length < 3) return true;
   const near = (a: Point, b: Point) => {
@@ -67,7 +67,7 @@ export function isShown(plan: Pick<FloorPlan, "room" | "walls" | "moreRooms" | "
     return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y) <= plan.around!;
   };
   return [plan, ...(plan.moreRooms ?? [])].some((r) =>
-    plan.around === undefined ? inOutline(outerCorners({ room: r.room, walls: r.walls, mmPerUnit: plan.mmPerUnit }), p) : inOutline(r.room, p) || r.room.some((a, i) => near(a, r.room[(i + 1) % r.room.length]!)),
+    plan.around === undefined ? inOutline(shownCorners({ room: r.room, walls: r.walls, mmPerUnit: plan.mmPerUnit, traced: plan.traced }), p) : inOutline(r.room, p) || r.room.some((a, i) => near(a, r.room[(i + 1) % r.room.length]!)),
   );
 }
 

@@ -182,6 +182,8 @@ export function useSheetOpenings({ placing, tracing: held, canEdit, tool, onChan
   /** The nearest wall of any room to a point, within reach. */
   const wallAt = (s: Sheet, p: Point, room?: RoomAt): Spot | null => {
     let best: (Spot & { far: number }) | null = null;
+    // A room that is only outlined shows no walls to put them in.
+    if (s.plan.traced === false) return null;
     roomsOf(s.plan).forEach((r, at) => {
       if (room !== undefined && at !== room) return;
       const near = hasWalls(r) ? nearestWall(r.room, p, r.walls) : null;

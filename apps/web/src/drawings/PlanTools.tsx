@@ -1,7 +1,7 @@
-import { DEFAULT_AROUND_FADE, DEFAULT_FADE, formatLength, hasWalls, type FloorPlan, type LengthUnit } from "@signal/core";
+import { DEFAULT_AROUND_FADE, DEFAULT_FADE, formatLength, type FloorPlan, type LengthUnit } from "@signal/core";
 import { Field } from "../editor/PropertiesPanel";
 import { Icon } from "../ui/Icon";
-import { isClean, planScales, roomSize } from "@signal/report";
+import { drawsRoom, isClean, planScales, roomSize } from "@signal/report";
 import { isCad, type PlanStep } from "./FloorPlanSteps";
 import { Select } from "../ui/Select";
 import { AngleField } from "./AngleField";
@@ -93,7 +93,7 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
     );
   const clean = isClean(plan);
   // The room traced from a picture hides it; the picture can be shown again under the room, on the sheet and in the PDF alike (Aditya, 2026-12-25).
-  const traced = hasWalls(plan) && !plan.moreRooms?.length && !!plan.page;
+  const traced = drawsRoom(plan) && !!plan.page;
   const source = traced && (
     <label className="check-label">
       <input type="checkbox" role="switch" checked={!clean} title="The picture the room was traced from, under it. It shows in the PDF too" onChange={(e) => onClean(!e.target.checked)} /> Show source image
@@ -107,9 +107,11 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
           {formatLength(size.widthMm, unit)} × {formatLength(size.depthMm, unit)}
         </p>
       </Field>
-      <label className="check-label">
-        <input type="checkbox" role="switch" checked={plan.lengths !== false} onChange={(e) => onLengths(e.target.checked)} /> Wall lengths
-      </label>
+      {plan.traced !== false && (
+        <label className="check-label">
+          <input type="checkbox" role="switch" checked={plan.lengths !== false} onChange={(e) => onLengths(e.target.checked)} /> Wall lengths
+        </label>
+      )}
     </>
   ) : (
     !plan.unscaled && <p className="faint">Pick or trace the room to see its size and wall lengths.</p>

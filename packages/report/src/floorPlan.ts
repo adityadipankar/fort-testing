@@ -45,7 +45,7 @@ export interface PlanFrame {
   angle?: number;
 }
 
-type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet" | "unscaled" | "moreRooms" | "around" | "lengths" | "angle" | "fills">>;
+type Shown = Pick<FloorPlan, "crop" | "mmPerUnit" | "room" | "openings" | "clean"> & Partial<Pick<FloorPlan, "cropShape" | "walls" | "width" | "height" | "sheet" | "unscaled" | "moreRooms" | "traced" | "around" | "lengths" | "angle" | "fills">>;
 type Pt = { x: number; y: number };
 
 /** A step across the sheet, turned clockwise. */
@@ -87,11 +87,29 @@ const NO_SCALE = "Not to scale";
 const DIMS = 9;
 
 /** Whether a plan is drawn from the room's corners. Without an outline there is nothing to draw it from. */
-export const isClean = (plan: Pick<FloorPlan, "room" | "clean"> & Partial<Pick<FloorPlan, "moreRooms" | "walls">>) => !!plan.clean && hasWalls(plan) && !plan.moreRooms?.length;
+export const isClean = (plan: Outlined) => !!plan.clean && drawsRoom(plan);
+type Outlined = Pick<FloorPlan, "room"> & Partial<Pick<FloorPlan, "clean" | "moreRooms" | "walls" | "traced">>;
+/** Whether the sheet draws rooms of its own on this plan. One that was picked is only outlined until it is traced (Aditya, 2026-12-26), and so are several from before they could be. */
+export const drawsRoom = (plan: Outlined) => hasWalls(plan) && plan.traced !== false && (!!plan.traced || !plan.moreRooms?.length);
+
+/** Each room of a plan as a plan of its own. */
+const eachRoom = <T extends Shown>(plan: T): T[] => (plan.moreRooms?.length ? [{ ...plan, moreRooms: undefined }, ...plan.moreRooms.map((r) => ({ ...plan, moreRooms: undefined, room: r.room, walls: r.walls, openings: r.openings }))] : [plan]);
+/** The one of a plan's rooms that a place is in, or whose wall is nearest. */
+export function roomUnder<T extends Shown>(plan: T, at: Pt): T {
+  const rooms = eachRoom(plan);
+  if (rooms.length === 1) return plan;
+  const far = (r: T) => nearestWall(r.room, at, r.walls)?.far ?? Infinity;
+  return rooms.find((r) => isIn(at, r.room)) ?? rooms.reduce((best, r) => (far(r) < far(best) ? r : best));
+}
 
 /** What the sheet shows of a plan: the crop, or the traced room with its walls. */
 export function planPart(plan: Shown): FloorPlan["crop"] {
   if (!isClean(plan)) return plan.crop;
+  if (plan.moreRooms?.length) {
+    const parts = eachRoom(plan).map(planPart);
+    const [x, y] = [Math.min(...parts.map((p) => p.x)), Math.min(...parts.map((p) => p.y))];
+    return { x, y, width: Math.max(...parts.map((p) => p.x + p.width)) - x, height: Math.max(...parts.map((p) => p.y + p.height)) - y };
+  }
   const wall = Math.max(...plan.room.map((_, i) => wallThick(plan, i)));
   const [xs, ys] = [plan.room.map((p) => p.x), plan.room.map((p) => p.y)];
   // A door that opens out swings past the walls.
@@ -340,7 +358,7 @@ export function roomSize(plan: Pick<FloorPlan, "room" | "moreRooms" | "unscaled"
 
 /** The room's walls as they were outlined, drawn firmly over the architect's lines. */
 export const planRoom = (plan: Shown, f: PlanFrame) =>
-  !hasWalls(plan)
+  !hasWalls(plan) || plan.traced === false
     ? ""
     : `<path class="fp-walls" d="${[plan, ...(plan.moreRooms ?? [])]
         .map((r) => {
@@ -396,7 +414,7 @@ function planSoft(plan: Shown & Pick<FloorPlan, "fade" | "aroundFade">, f: PlanF
   // Well past the frame: a mask is soft at its own edge when it prints, and the drawing would show there as a line.
   const v = { ...f, x: f.x - 1, y: f.y - 1, width: f.width + 2, height: f.height + 2 };
   const all = [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...r, mmPerUnit: plan.mmPerUnit }))];
-  const d = all.map((r) => ring(outerCorners(r).map((p) => planToPaper(plan, f, p)))).join("");
+  const d = all.map((r) => ring(shownCorners({ ...r, traced: plan.traced }).map((p) => planToPaper(plan, f, p)))).join("");
   // Measured from the room itself, so it is the same on every side, whatever each wall's thickness.
   const inner = all.map((r) => ring(r.room.map((p) => planToPaper(plan, f, p)))).join("");
   const far = (plan.around ?? 0) * f.perUnit;
@@ -425,7 +443,7 @@ function planFade(plan: Shown & Pick<FloorPlan, "fade">, f: PlanFrame): string {
   // Past the frame, or the drawing would show along its edge as a line.
   const v = { ...f, x: f.x - 1, y: f.y - 1, width: f.width + 2, height: f.height + 2 };
   if (plan.around !== undefined) return fadeAround([plan, ...(plan.moreRooms ?? [])].map((r) => r.room.map((p) => planToPaper(plan, f, p))), v, fade, plan.around * f.perUnit);
-  const rooms = [outerCorners(plan), ...(plan.moreRooms ?? []).map((r) => outerCorners({ ...r, mmPerUnit: plan.mmPerUnit }))].map((r) => r.map((p) => planToPaper(plan, f, p)));
+  const rooms = [plan, ...(plan.moreRooms ?? [])].map((r) => shownCorners({ room: r.room, walls: r.walls, mmPerUnit: plan.mmPerUnit, traced: plan.traced })).map((r) => r.map((p) => planToPaper(plan, f, p)));
   if (rooms.length > 1) return fadeAround(rooms, v, fade);
   const kept = ring(rooms[0]!);
   // The room can reach past the crop, where there is nothing to veil: this is cut to the crop.
@@ -444,7 +462,12 @@ function fadeAround(rooms: Pt[][], f: PlanFrame, fade: number, by = 0): string {
 /** The room's corners moved out by the thickness of the walls that meet there, in the plan's units. Sharp corners are cut short so none runs off. */
 export const outerCorners = (plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">): Pt[] => outerCornersOf(plan).flat();
 
-/** The same, corner by corner: one point, two where the walls don't meet, or none for a corner that is on the next one. */
+/** Of a wall's thickness, how much more shows past the back of one that is as the architect drew it, so its outer line isn't half cut away. */
+const PAST_WALL = 0.25;
+/** How far a room's own part of the drawing goes: up to the back of its walls, and just past them until Rigg draws them. */
+export const shownCorners = (plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit" | "traced">): Pt[] => outerCorners(plan.traced === false ? { ...plan, walls: plan.room.map((_, i) => wallThick(plan, i) * (1 + PAST_WALL)) } : plan);
+
+/** A room's outer corners, corner by corner: one point, two where the walls don't meet, or none for a corner that is on the next one. */
 function outerCornersOf(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">): Pt[][] {
   const { room } = plan;
   const turn = windingOf(room);
@@ -546,13 +569,16 @@ export function wallShapes(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">
   });
   // An opening is one more outline to what fills the walls, so that stops at it.
   const holes = openings.map((o) => [o.spot(0, 0), o.spot(o.wide, 0), o.spot(o.wide, o.thick), o.spot(0, o.thick)]);
+  const backs = openings.map((o) => [o.spot(0, o.thick), o.spot(o.wide, o.thick)] as [Pt, Pt]);
   return {
     inside,
     outside,
     openings,
     holes,
+    none,
+    backs,
     face: outlined(inside, [...openings.map((o) => [o.spot(0, 0), o.spot(o.wide, 0)] as [Pt, Pt]), ...none]),
-    back: outlined(outside, [...openings.map((o) => [o.spot(0, o.thick), o.spot(o.wide, o.thick)] as [Pt, Pt]), ...none]),
+    back: outlined(outside, [...backs, ...none]),
     fill: [outside, inside, ...holes].map(ring).join(""),
   };
 }
@@ -562,15 +588,13 @@ export function wallShapes(plan: Pick<FloorPlan, "room" | "walls" | "mmPerUnit">
 /** Soft enough for lines and text to stay easy to read on them. */
 export const FILLS: Record<FillColor, string> = { green: palette.primary[250], blue: palette.info[250], violet: palette.violet[250], red: palette.error[250], amber: palette.warning[250], gray: palette.neutral[300] };
 
-/** Whether the sheet draws a room of its own on this plan, whose floor and walls can be filled. */
-export const drawsRoom = (plan: Shown) => hasWalls(plan) && !plan.moreRooms?.length;
-
 /**
  * The traced wall at a place, as far as it goes on without an opening, around
  * corners too: the closed shape that its lines make on the sheet, in pieces, in
  * the plan's units.
  */
-export function wallRun(plan: Shown, at: Pt): Pt[][] {
+export function wallRun(all: Shown, at: Pt): Pt[][] {
+  const plan = roomUnder(all, at);
   const near = nearestWall(plan.room, at, plan.walls);
   if (!near) return [];
   const n = plan.room.length;
@@ -623,14 +647,15 @@ export function wallRun(plan: Shown, at: Pt): Pt[][] {
 const THE_ROOM = 0.5;
 
 /** What a color covers, as rings to fill in the plan's units, or null when it has nothing to: a room that was opened again waits until it is closed. */
-export function fillRings(plan: Shown, fill: Pick<PlanFill, "at" | "rings" | "traced">): Pt[][] | null {
+export function fillRings(whole: Shown, fill: Pick<PlanFill, "at" | "rings" | "traced">): Pt[][] | null {
+  const plan = roomUnder(whole, fill.at);
   if (!fill.traced) {
-    if (!isClean(plan)) return fill.rings ?? null;
+    if (!isClean(whole)) return fill.rings ?? null;
     // With the picture hidden, what was filled on it has nothing around it, but for the room itself.
     const share = fill.rings && isClosedRoom(plan) && isIn(fill.at, plan.room) ? areaOf(fill.rings[0]!) / areaOf(plan.room) : 0;
     return share > THE_ROOM && share < 1 / THE_ROOM ? [plan.room] : null;
   }
-  if (!drawsRoom(plan)) return null;
+  if (!drawsRoom(whole)) return null;
   if (fill.traced === "room") return isClosedRoom(plan) ? [plan.room] : null;
   const run = wallRun(plan, fill.at);
   return run.length ? run : null;
@@ -653,22 +678,65 @@ export function planFills(plan: Shown, f: PlanFrame): string {
   return paths.length ? `<g class="fp-fills" pointer-events="none">${paths.join("")}</g>` : "";
 }
 
+/** Several rooms drawn afresh beside each other (Aditya, 2026-12-26). They share walls, so each one's walls stop at the others' floors, and at their doors. */
+function cleanRooms(plan: Shown, f: PlanFrame, over: boolean): string {
+  const shapes = eachRoom(plan).map((r) => wallShapes(r, openingsOnWalls(r), (p) => planToPaper(plan, f, p), f.perUnit));
+  const holes = shapes.flatMap((s) => s.holes);
+  const hatch = shapes
+    .map(({ outside, inside }, i) => {
+      const [xs, ys] = [outside.map((p) => p.x), outside.map((p) => p.y)];
+      return hatched([outside, inside], [...holes, ...shapes.flatMap((s, k) => (k === i ? [] : [s.inside]))], { l: Math.min(...xs), t: Math.min(...ys), r: Math.max(...xs), b: Math.max(...ys) });
+    })
+    .join("");
+  const floors = over ? "" : `<path d="${shapes.map((s) => ring(s.inside)).join("")}" fill="${P.white}"/>${planFills(plan, f)}`;
+  // The back of a wall two rooms share is not a line of its own.
+  const lines = shapes
+    .map((s, i) => outlined(s.outside, [...s.none, ...s.backs, ...insideOf(s.outside, shapes.flatMap((o, k) => (k === i ? [] : [o.outside])))]) + s.face)
+    .join("")
+    // A line of no length, where a stretch ends at a corner, would print as a dot.
+    .replace(/M([^LMZ]+)L\1(?=[LM]|$)/g, "M$1");
+  return `<g class="fp-clean"${over ? "" : ' pointer-events="none"'}>${floors}<g pointer-events="none">${hatch}</g><path d="${lines}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linejoin="miter" stroke-linecap="square" pointer-events="none"/>${over ? foundOpenings(plan, f) : shapes.flatMap((s) => s.openings).map(drawnOpening).join("")}</g>`;
+}
+/** The stretches of an outline whose far side is in one of the `others`. */
+function insideOf(pts: Pt[], others: Pt[][]): [Pt, Pt][] {
+  const turn = windingOf(pts);
+  return pts.flatMap((p, i) => {
+    const q = pts[(i + 1) % pts.length]!;
+    const long = Math.hypot(q.x - p.x, q.y - p.y);
+    if (long < 1e-6) return [];
+    const u = { x: (q.x - p.x) / long, y: (q.y - p.y) / long };
+    const on = (t: number, out = 0): Pt => ({ x: p.x + u.x * t + u.y * turn * out, y: p.y + u.y * t - u.x * turn * out });
+    const side = (e: Pt) => (e.x - p.x) * -u.y + (e.y - p.y) * u.x;
+    const along = (e: Pt) => (e.x - p.x) * u.x + (e.y - p.y) * u.y;
+    // Every corner beside it and every side across it may be where that changes.
+    const stops = others.flatMap((o) =>
+      o.flatMap((a, k) => {
+        const b = o[(k + 1) % o.length]!;
+        const [sa, sb] = [side(a), side(b)];
+        return [along(a), ...(sa < 0 !== sb < 0 ? [along(a) + ((along(b) - along(a)) * sa) / (sa - sb)] : [])];
+      }),
+    );
+    const at = [0, ...stops.filter((t) => t > 0 && t < long).sort((x, y) => x - y), long];
+    return at.slice(1).flatMap((t, k) => (t - at[k]! > 1e-3 && others.some((o) => isIn(on((t + at[k]!) / 2, 0.01), o)) ? [[on(at[k]!), on(t)] as [Pt, Pt]] : []));
+  });
+}
+const drawnOpening = ({ kind, jambs, thin }: { kind: string; jambs: string; thin: string }) => `<g class="fp-opening" data-kind="${kind}"><path d="${jambs}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linecap="square"/>${thin && `<path d="${thin}" fill="none" stroke="${P.ink}" stroke-width="0.2"/>`}</g>`;
+
 /** The room drawn afresh from its corners: walls in one even hatch, as areas have on the flowmap, around a white floor, with its doors and windows. */
 export function cleanRoom(plan: Shown, f: PlanFrame, over = false): string {
+  if (plan.moreRooms?.length) return cleanRooms(plan, f, over);
   const { inside, outside, openings, holes, face, back } = wallShapes(plan, openingsOnWalls(plan), (p) => planToPaper(plan, f, p), f.perUnit);
   // Laid over the picture, the openings are the marks that can be picked on the sheet, and the floor shows the picture.
   const drawn = over
     ? foundOpenings(plan, f)
-    : openings
-        .map(({ kind, jambs, thin }) => `<g class="fp-opening" data-kind="${kind}"><path d="${jambs}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linecap="square"/>${thin && `<path d="${thin}" fill="none" stroke="${P.ink}" stroke-width="0.2"/>`}</g>`)
-        .join("");
+    : openings.map(drawnOpening).join("");
   // Each hatch line is drawn, not a pattern: the same sheet is on the page more than once, and ids would meet.
   const [l, t, r, b] = [Math.min(...outside.map((p) => p.x)), Math.min(...outside.map((p) => p.y)), Math.max(...outside.map((p) => p.x)), Math.max(...outside.map((p) => p.y))];
   return `<g class="fp-clean"${over ? "" : ' pointer-events="none"'}>${over ? `<g pointer-events="none">${hatched([outside, inside], holes, { l, t, r, b })}</g>` : `<path d="${ring(inside)}" fill="${P.white}"/>${planFills(plan, f)}${hatched([outside, inside], holes, { l, t, r, b })}`}<path d="${back + face}" fill="none" stroke="${P.ink}" stroke-width="0.35" stroke-linejoin="miter" stroke-linecap="square" pointer-events="none"/>${drawn}</g>`;
 }
 
 /** The room drawn from its corners lies over the picture as a layer of its own (Aditya, 2026-12-25), unless it is hidden. */
-export const isDrawnOver = (plan: Pick<FloorPlan, "room" | "clean"> & Partial<Pick<FloorPlan, "moreRooms" | "walls">>) => !plan.clean && hasWalls(plan) && !plan.moreRooms?.length;
+export const isDrawnOver = (plan: Outlined) => !plan.clean && drawsRoom(plan);
 
 const HATCH = 1.4;
 /** 45 degree lines, kept to between the outlines by counting crossings, and out of the holes. */
@@ -741,8 +809,9 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   const f = planFrame(plan, space, unit, fills);
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
   const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer, space.width), unit) : "";
-  const told = !plan.unscaled && plan.lengths !== false;
-  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${told ? wallLengths(plan, f, unit, lengths ? space : undefined) : ""}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
+  // Nothing is written on a room that is as the architect drew it.
+  const told = !plan.unscaled && plan.lengths !== false && plan.traced !== false;
+  if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${told ? eachRoom(plan).map((r) => wallLengths(r, f, unit, lengths ? space : undefined)).join("") : ""}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
   const rooms = lengths && told && plan.room.length >= 3 ? [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...plan, ...r, walls: r.walls, openings: undefined }))] : [];
   const walls = rooms.length ? `<g class="fp-lengths" pointer-events="none">${rooms.map((r) => wallLengths(r, f, unit, space)).join("")}</g>` : "";
   const c = plan.crop;

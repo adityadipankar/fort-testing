@@ -13,7 +13,7 @@ import { findAllRooms, findRoom, findRooms, linesBehind, linesPage, lookAtRoom, 
 import { PlanLayers } from "./PlanLayers";
 import { RoomSpace } from "./RoomSpace";
 import { isCad } from "./FloorPlanSteps";
-import { butWalls, closedShapes, goneFrom, quarterCircles, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
+import { butWalls, closedShapes, extrasOf, goneFrom, quarterCircles, readPlanShapes, thinFor, writePlanShapes, type PlanShapes } from "./planShapes";
 import { INSIDE_MM } from "./OnSheet";
 import { distance, Stage, Waiting, type StageStep } from "./PlanStage";
 import { TraceBar, type Marking } from "./TraceBar";
@@ -198,14 +198,18 @@ export function PlanEditor({
   const addNow = useRef<(rooms: Point[][]) => Promise<void>>(async () => {});
   /** The rooms among what is closed on the page. A CAD drawing's walls are often loose lines, so there its thick walls are gone by as well (Aditya, 2026-12-26): those on its layers of walls, when it has them. */
   const roomsOn = async (on: PlanPage, all: PlanShapes) => {
-    const found = await findRooms(on, now.current.mmPerUnit, closedShapes(cad ? { ...all, shapes: all.shapes.filter((_, i) => !lines.gone.has(i)) } : all));
+    // Furniture, text and dimensions are no rooms.
+    const gone = cad ? new Set([...lines.gone, ...extrasOf(all)]) : lines.gone;
+    const found = await findRooms(on, now.current.mmPerUnit, closedShapes(cad ? { ...all, shapes: all.shapes.filter((_, i) => !gone.has(i)) } : all));
     if (!cad) return found;
     const whole = { x: 0, y: 0, width: on.width, height: on.height };
-    const wallsOn = async (p: PlanPage) => (await findAllRooms(p, whole, now.current.mmPerUnit)).filter((r) => !isJagged(r));
-    const but = butWalls(all, lines.gone);
-    const walls = but && (await linesPage(writePlanShapes(all, but), on.width, on.height));
-    const walled = walls ? await wallsOn(walls).finally(() => URL.revokeObjectURL(walls.url)) : [];
-    return roomsTogether(found, walled.length || found.length > 1 ? walled : await wallsOn(on));
+    const wallsBut = async (off: ReadonlySet<number>) => {
+      const p = await linesPage(writePlanShapes(all, new Set(off)), on.width, on.height);
+      return (await findAllRooms(p, whole, now.current.mmPerUnit).finally(() => URL.revokeObjectURL(p.url))).filter((r) => !isJagged(r));
+    };
+    const but = butWalls(all, gone);
+    const walled = but ? await wallsBut(but) : [];
+    return roomsTogether(found, walled.length || found.length > 1 ? walled : await wallsBut(gone));
   };
   // A picture is cropped to its room first, then traced: its rooms are not offered on landing (Aditya, 2026-12-25).
   useEffect(() => {
@@ -240,12 +244,11 @@ export function PlanEditor({
   const addRooms = async (chosen: Point[][]) => {
     if (!chosen.length || !page || busy) return;
     setBusy(true);
-    // Its doors from their swings, and its windows and gaps from the breaks in its walls (Aditya, 2026-12-25): marked now, to be checked on the sheet.
-    const arcs = shapes ? quarterCircles(shapes, lines.gone) : [];
-    const read = await Promise.all(chosen.map((r) => readRoom(page, plan.unscaled && plan.picture ? null : mm, r, (at) => doorsInWalls(arcs, r, at)).catch(() => ({ walls: undefined, openings: undefined }))));
+    // It shows as the architect drew it, with nothing over it until Auto trace (Aditya, 2026-12-26). How thick its walls are says only how much of the drawing is the room's.
+    const read = await Promise.all(chosen.map((r) => measureWalls(page, plan.unscaled && plan.picture ? null : mm, r).catch(() => undefined)));
     if (!live.current) return;
-    const [first, ...more] = chosen.map((room, i) => ({ room, walls: read[i]!.walls, openings: read[i]!.openings?.length ? read[i]!.openings : undefined }));
-    const picks = { around: undefined, aroundFade: undefined, room: first!.room, walls: first!.walls, openings: first!.openings, moreRooms: more.length ? more : undefined };
+    const [first, ...more] = chosen.map((room, i) => ({ room, walls: read[i] }));
+    const picks = { around: undefined, aroundFade: undefined, room: first!.room, walls: first!.walls, openings: undefined, moreRooms: more.length ? more : undefined, traced: false };
     // Everything else on the page is hidden, up to the back of the walls. The slider for what is around the room brings it back.
     const next: FloorPlan = { ...now.current, ...picks, crop: cropToRooms({ ...now.current, ...picks }), cropShape: undefined, clean: undefined, fade: 100, sheet: undefined };
     // Its thinner lines come along in the same step, so one undo takes back all of it.

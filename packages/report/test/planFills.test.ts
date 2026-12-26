@@ -42,4 +42,12 @@ describe("colors on a floor plan", () => {
     expect(clean.indexOf("fp-fills")).toBeLessThan(clean.indexOf("stroke-width=\"0.18\""));
     expect(draw(plan())).not.toContain("fp-fills");
   });
+
+  it("fill one of several traced rooms, and none that is only outlined", () => {
+    const next = square.map((p) => ({ ...p, x: p.x + 420 }));
+    const several = plan({ moreRooms: [{ room: next, walls: [20, 20, 20, 20] }], traced: true, clean: true });
+    expect(fillRings(several, { ...floor, at: { x: 800, y: 300 } })).toEqual([next]);
+    expect(fillRings(several, floor)).toEqual([square]);
+    expect(fillRings(plan({ traced: false }), floor)).toBeNull();
+  });
 });

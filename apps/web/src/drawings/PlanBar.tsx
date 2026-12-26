@@ -9,7 +9,7 @@ import { TraceTip } from "./TraceTip";
 export type TraceTool = "wall" | "door" | "window" | "gap" | "auto";
 export const TRACE_TOOLS: readonly TraceTool[] = ["wall", "door", "window", "gap", "auto"];
 /** What a button opens: one of the plan's tools, or the whole plan to pick another room from. */
-export type BarTool = Exclude<PlanTool, "select" | "trace"> | "rooms" | "clean" | "cropDone" | "trace" | "editTrace" | TraceTool | "done";
+export type BarTool = Exclude<PlanTool, "select" | "trace"> | "rooms" | "clean" | "cropDone" | "trace" | "editTrace" | TraceTool | "done" | "autoTrace";
 export interface BarButton {
   tool: BarTool;
   label: string;
@@ -31,7 +31,7 @@ export interface PlanBarAt {
   sheet: { x: number; y: number; width: number; height?: number };
 }
 
-const ICONS = { crop: "crop", scale: "ruler", clean: "broom", rooms: "rooms", cropDone: "check", trace: "pen", editTrace: "pencil", wall: "wall", door: "door", window: "window", gap: "wallGap", auto: "tidy", done: "check" } as const;
+const ICONS = { crop: "crop", scale: "ruler", clean: "broom", rooms: "rooms", cropDone: "check", trace: "pen", editTrace: "pencil", wall: "wall", door: "door", window: "window", gap: "wallGap", auto: "tidy", autoTrace: "tidy", done: "check" } as const;
 /** How far it is from the room, past the length written along its wall. */
 const OFF = 8;
 /** From the room's top edge, where the sheet has no space above it. */
@@ -41,9 +41,10 @@ const INSIDE = 12;
 export const cleansUp = (plan: { key: string; picture?: boolean; room: readonly unknown[] }) => plan.key.endsWith(".svg") && !plan.picture && plan.room.length >= 3;
 
 /** What a room can have done to it from there. A locked one only gets its scale. */
-export function barButtons({ open, unscaled, crops, cropped, cleans, messy, rooms, traces }: { open: boolean; unscaled: boolean; crops: boolean; /** Part of the page is chosen already, as a room or by a crop. */ cropped: boolean; /** It has lines of its own, with a room among them, that can be cleaned up. */ cleans: boolean; /** Whether anything is drawn inside the room, once that is known. */ messy?: boolean; /** It was picked from a drawing with more of them. */ rooms: boolean; /** A picture or a page that can be traced into a room, or whose trace can be changed (Aditya, 2026-12-25). */ traces?: "trace" | "editTrace" }): BarButton[] {
+export function barButtons({ open, unscaled, crops, cropped, cleans, messy, rooms, traces, autoTraces }: { open: boolean; unscaled: boolean; crops: boolean; /** Part of the page is chosen already, as a room or by a crop. */ cropped: boolean; /** It has lines of its own, with a room among them, that can be cleaned up. */ cleans: boolean; /** Whether anything is drawn inside the room, once that is known. */ messy?: boolean; /** It was picked from a drawing with more of them. */ rooms: boolean; /** A picture or a page that can be traced into a room, or whose trace can be changed (Aditya, 2026-12-25). */ traces?: "trace" | "editTrace"; /** It has rooms picked from a PDF or a DWG that Rigg can trace (Aditya, 2026-12-26). */ autoTraces?: boolean }): BarButton[] {
   return [
     ...(open && crops ? [{ tool: "crop" as const, label: cropped ? "Recrop" : "Crop", title: "Choose what the sheet shows" }] : []),
+    ...(open && autoTraces ? [{ tool: "autoTrace" as const, label: "Auto trace", title: "Rigg draws the walls, doors and windows from the drawing, for you to adjust. The drawing is hidden under them" }] : []),
     ...(open && traces === "trace" ? [{ tool: "trace" as const, label: "Trace", title: "Draw the room over the picture: its walls, doors and windows. The picture is hidden once you're done" }] : []),
     ...(open && traces === "editTrace" ? [{ tool: "editTrace" as const, label: "Edit trace", title: "Change the room's walls, doors and windows, with the picture shown underneath meanwhile" }] : []),
     ...(unscaled ? [{ tool: "scale" as const, label: "Set scale", title: "Say how long something on it is" }] : open ? [{ tool: "scale" as const, label: "Scale", title: "Check or change the scale" }] : []),
@@ -52,9 +53,9 @@ export function barButtons({ open, unscaled, crops, cropped, cleans, messy, room
   ];
 }
 
-/** The trace tools, with the one in hand on, and Done (Aditya, 2026-12-25). */
-export function traceButtons(on: TraceTool | null): BarButton[] {
-  return [
+/** The trace tools, with the one in hand on, and Done (Aditya, 2026-12-25). Several rooms traced together keep their corners, so they have no Wall or Auto draw. */
+export function traceButtons(on: TraceTool | null, several = false): BarButton[] {
+  const all: BarButton[] = [
     { tool: "wall", label: "Wall", title: "Wall (W): click the wall's corners on the picture; the first one again closes the room, Esc leaves it open", on: on === "wall" },
     { tool: "door", label: "Door", title: "Door: click where it starts on a wall, then where it ends", on: on === "door" },
     { tool: "window", label: "Window", title: "Window: click where it starts on a wall, then where it ends", on: on === "window" },
@@ -62,6 +63,7 @@ export function traceButtons(on: TraceTool | null): BarButton[] {
     { tool: "auto", label: "Auto draw", title: "Auto draw: click the picture, and Rigg draws the room, its walls, doors and windows for you to adjust", on: on === "auto" },
     { tool: "done", label: "Done", title: "Done (Enter): keeps the room and hides the picture. You can show it again from the right pane" },
   ];
+  return several ? all.filter((b) => b.tool !== "wall" && b.tool !== "auto") : all;
 }
 
 /** Over the middle of the room, else under it when it may go there, or just inside its top edge where the sheet ends. */

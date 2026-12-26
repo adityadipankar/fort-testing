@@ -413,3 +413,33 @@ describe("a floor plan turned on its sheet", () => {
     expect(angles.every((a) => a >= -90.1 && a < 90)).toBe(true);
   });
 });
+
+describe("a room picked from a drawing (Aditya, 2026-12-26)", () => {
+  const all = { outlines: true, fades: true, softens: true, fills: true, lengths: true };
+  const door = [{ kind: "door" as const, a: { x: 200, y: 100 }, b: { x: 290, y: 100 } }];
+  const next = [{ x: 715, y: 100 }, { x: 900, y: 100 }, { x: 900, y: 500 }, { x: 715, y: 500 }];
+  const draw = (more: object) => floorPlanSvg({ ...plan, walls: [15, 15, 15, 15], ...more }, { width: 380, height: 240 }, "mm", "a.svg", [], all);
+  it("shows as the architect drew it until it is traced", () => {
+    const as = draw({ traced: false });
+    expect(as).toContain("<image");
+    for (const mark of ["fp-clean", "fp-walls", "fp-found", "<text"]) expect(as).not.toContain(mark);
+    // One from before keeps what Rigg drew over it.
+    expect(draw({})).toContain("fp-clean");
+  });
+  it("is drawn afresh with every other room once they are traced", () => {
+    const traced = draw({ traced: true, clean: true, openings: door, moreRooms: [{ room: next, walls: [15, 15, 15, 15], openings: [] }] });
+    expect(traced).not.toContain("<image");
+    expect(traced.match(/class="fp-opening"/g)).toHaveLength(1);
+    const part = planPart({ ...plan, walls: [15, 15, 15, 15], traced: true, clean: true, moreRooms: [{ room: next, walls: [15, 15, 15, 15] }] });
+    expect(part).toEqual({ x: 85, y: 85, width: 830, height: 430 });
+    // The wall between them is drawn once: its two faces, and no backs beside them.
+    const upright = [...traced.matchAll(/stroke-linejoin="miter"/g)];
+    expect(upright).toHaveLength(1);
+    const thick = draw({ traced: true, clean: true, walls: [15, 10, 15, 15], moreRooms: [{ room: next, walls: [15, 15, 15, 10] }] });
+    const d = /d="([^"]*)" fill="none" stroke="[^"]*" stroke-width="0.35" stroke-linejoin="miter"/.exec(thick)![1]!;
+    const alone = /d="([^"]*)" fill="none" stroke="[^"]*" stroke-width="0.35" stroke-linejoin="miter"/.exec(draw({ traced: true, clean: true }))![1]!;
+    expect(d.match(/M/g)!.length).toBeGreaterThan(alone.match(/M/g)!.length);
+    // Several from before it could be stay as they were.
+    expect(draw({ clean: true, moreRooms: [{ room: next }] })).toContain("<image");
+  });
+});

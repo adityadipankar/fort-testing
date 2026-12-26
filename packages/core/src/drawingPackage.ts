@@ -130,6 +130,8 @@ export const FloorPlan = z.object({
   room: z.array(z.object({ x: at, y: at })).max(500).default([]),
   /** The other rooms on it, when the sheet shows several as one drawing, each like `room` and `walls`. Those are the one the elevations go by. */
   moreRooms: z.array(z.object({ room: z.array(z.object({ x: at, y: at })).min(3).max(500), walls: z.array(z.number().min(0).max(1_000_000).nullable()).max(500).optional(), openings: z.array(PlanOpening).max(200).optional() })).max(100).optional(),
+  /** Whether Rigg draws the rooms over the drawing (Aditya, 2026-12-26). False: a room that was picked shows as the architect drew it, and its outline is only known. True: each of them is drawn, also when there are several. Absent, as before that: one room is, several aren't. */
+  traced: z.boolean().optional(),
   /** How thick each wall is, from its corner to the next, in the file's units like the corners. Null where the drawing doesn't tell. 0 for the last one when the outline is open: there is no wall there. */
   walls: z.array(z.number().min(0).max(1_000_000).nullable()).max(500).optional(),
   /** Doors, windows and gaps in the room's walls. */

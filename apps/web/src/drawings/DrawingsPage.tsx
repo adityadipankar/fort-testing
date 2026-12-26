@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryFills, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, hasWalls, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
-import { changedSheets, isClean, planInPlace, planLanded as landPlan, planSheet, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
+import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryFills, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
+import { changedSheets, drawsRoom, isClean, planInPlace, planLanded as landPlan, planSheet, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { palette, cursor } from "@signal/tokens";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
@@ -418,7 +418,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const toolNow = useRef<SheetTool>("select");
   const tracingNow = useRef<string | null>(null);
   tracingNow.current = tracing;
-  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, tracing, hovering: () => toolNow.current === "select" && !tracingNow.current, onPlace: (part, next, land) => onPlace(part, { ...next, plan: land ? landed(part, next.plan) : cropped(part, next.plan) }), landedFrame: (part, plan) => (content ? planSheet(landed(part, plan), part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor").frame : undefined), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page && !part.plan.picture && !hasWalls(part.plan) ? (workOn(part), true) : false), messy });
+  const cropper = usePlanCrop({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit, tracing, hovering: () => toolNow.current === "select" && !tracingNow.current, onPlace: (part, next, land) => onPlace(part, { ...next, plan: land ? landed(part, next.plan) : cropped(part, next.plan) }), landedFrame: (part, plan) => (content ? planSheet(landed(part, plan), part.optionId, content, part.kind === "ceiling" || part.kind === "page" ? part.kind : "floor").frame : undefined), onPickSheet: pickSheet, onLock: lockPlan, onRemove: removePlan, onShape: (part) => editPlan(part, "crop"), onOpen: (part) => (part.plan?.page && !part.plan.picture && !drawsRoom(part.plan) ? (workOn(part), true) : false), messy });
   const mover = usePlanMove({ placing, selected: !issue && sel?.kind === "block" ? sel.id : undefined, canEdit: canEdit && !cropper.cropping && !tracing, onPlace });
   // ── The toolbar ─────────────────────────────────────────────────────────
   const [planning, setPlanning] = useState<{ optionId: string; roomName: string; source: PlanSource; partId?: string; start?: PlanStep; /** Worked on with the tools on its sheet, starting with this one, rather than step by step. */ tool?: PlanTool; /** It is opened to pick another room. */ rooms?: boolean; /** Its file was just put on the sheet. */ fresh?: boolean } | null>(null);
@@ -434,7 +434,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   const measurable = !!doc?.parts.some((p) => p.plan || p.kind === "elevations");
   const fillable = !!doc?.parts.some((p) => p.plan);
   const toolsOn = canEdit && !planning && !cropper.cropping;
-  const tools = useSheetTools({ content: drawnContent, on: toolsOn, placing, hanging, onDims, onPickSheet: pickSheet, drawing: !!tracing, fillable });
+  const tools = useSheetTools({ content: drawnContent, on: toolsOn, placing, hanging, onDims, onPickSheet: pickSheet, drawing: !!tracing && !doc?.parts.find((p) => p.id === tracing)?.plan?.moreRooms?.length, fillable });
   toolNow.current = tools.tool;
   const onToolsDrawn = tools.onDraw;
   // Rooms, doors, windows and gaps are drawn right on the sheet with its tools (Aditya, 2026-12-25).
@@ -461,7 +461,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     wasClean.current = isClean(part.plan);
     if (wasClean.current) changePlan(part.id, { clean: undefined });
     setTracing(part.id);
-    tools.choose(hasWalls(part.plan) ? "select" : "room");
+    tools.choose(drawsRoom(part.plan) ? "select" : "room");
     setTip("trace_done");
   };
   /** Out of it: Done hides the picture under the room; Esc leaves things as they were. */
@@ -474,7 +474,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     if (!id) return;
     const plan = docNow.current?.parts.find((p) => p.id === id)?.plan;
     if (!plan) return;
-    if (done ? hasWalls(plan) && !plan.moreRooms?.length : wasClean.current) changePlan(id, { clean: true });
+    if (done ? drawsRoom(plan) : wasClean.current) changePlan(id, { clean: true });
   };
   useEffect(() => {
     // Going to another sheet is done with this one, as a click beside the picture is (Aditya, 2026-12-26).
@@ -482,10 +482,11 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
   });
   const traceToolOn: TraceTool | null = tools.tool === "room" ? "wall" : tools.tool === "door" || tools.tool === "window" || tools.tool === "gap" || tools.tool === "auto" ? tools.tool : null;
   // No count of what was marked under the buttons (Aditya, 2026-12-25): only what the tool in hand asks for next.
-  const bar = cropper.bar && tracing === cropper.bar.part ? { ...cropper.bar, buttons: traceButtons(traceToolOn), hint: openings.hint } : cropper.bar && openings.hint ? { ...cropper.bar, hint: openings.hint } : cropper.bar;
+  const bar = cropper.bar && tracing === cropper.bar.part ? { ...cropper.bar, buttons: traceButtons(traceToolOn, !!doc?.parts.find((p) => p.id === tracing)?.plan?.moreRooms?.length), hint: openings.hint } : cropper.bar && openings.hint ? { ...cropper.bar, hint: openings.hint } : cropper.bar;
   const planTool = (part: PackagePart, tool: BarTool) => {
     if (tool === "trace" || tool === "editTrace") return startTrace(part);
     if (tool === "done") return endTrace(true);
+    if (tool === "autoTrace") return void rooms.autoTrace(part.id);
     if (TRACE_TOOLS.includes(tool as TraceTool)) {
       const t: SheetTool = tool === "wall" ? "room" : (tool as SheetTool);
       return tools.choose(tools.tool === t ? "select" : t);
@@ -729,14 +730,13 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     if (id) showPlan(id);
   };
   /** A page just dropped is on its sheet; the tools for it are at hand. A picture is cropped to the room right away instead (Aditya, 2026-12-25). */
-  const planLanded = (plan: FloorPlan, { blob, whole, picture, note }: Landed) => {
-    if (plan.full && whole) ownLink(plan.full, whole);
+  const planLanded = (plan: FloorPlan, { blob, picture, note }: Landed) => {
     const id = putPlan(plan, blob);
     if (!id || !planning) return;
     showPlan(id);
     // What says it is loading stays until the picture is on the sheet, so the empty page never shows again in between.
     if (picture) setCropNext(id);
-    else setPlanning({ ...planning, partId: id, source: { plan, link: URL.createObjectURL(blob), full: whole && URL.createObjectURL(whole) }, tool: "select", fresh: true });
+    else setPlanning({ ...planning, partId: id, source: { plan, link: URL.createObjectURL(blob) }, tool: "select", fresh: true });
     if (note) toast(note);
   };
   /** A picture that just landed, to open in crop mode once its sheet is drawn. */
@@ -765,7 +765,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
     if (isPlan(part)) {
       if (!canEdit || !part?.plan?.unlocked) return;
       // A traced room opens its trace to change, with the picture back under it (Aditya, 2026-12-25); a picture is cropped on its sheet instead.
-      if (part.plan.page && hasWalls(part.plan) && !part.plan.moreRooms?.length) return startTrace(part);
+      if (part.plan.page && drawsRoom(part.plan)) return startTrace(part);
       if (part.plan.picture) return;
       return workOn(part);
     }

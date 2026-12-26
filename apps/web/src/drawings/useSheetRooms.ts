@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { alongWall, hasWalls, isGap, isOpen, joinWalls, keepWalls, noWall, onWall, openingsOnWalls, wallLine, type FloorPlan, type Point, type SnapGuide } from "@signal/core";
-import { paperToPlan, planInPlace, planToPaper, swing, wallThick } from "@signal/report";
+import { alongWall, doorsInWalls, isGap, isOpen, joinWalls, keepWalls, noWall, onWall, openingsOnWalls, wallLine, type FloorPlan, type Point, type SnapGuide } from "@signal/core";
+import { drawsRoom, paperToPlan, planInPlace, planToPaper, swing, wallThick } from "@signal/report";
 import { palette, radius } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
-import { linesBehind, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PictureLines, type PlanPage } from "./planFile";
+import { linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PictureLines, type PlanPage } from "./planFile";
 import { resizeCursor } from "./planDrag";
+import { extrasOf, quarterCircles, readPlanShapes, writePlanShapes } from "./planShapes";
 import { movedCorner, nextCorner } from "./roomSnap";
 import type { usePlanPlacing } from "./usePlanPlacing";
 import type { SheetTool } from "./useSheetTools";
@@ -130,7 +131,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
   const behind = useRef(new Map<string, number[][] | "loading">());
 
   // A drawing whose corners can be worked on: one room of its own, not several picked from a plan.
-  const ownRoom = (s: Sheet) => hasWalls(s.plan) && !s.plan.moreRooms?.length;
+  const ownRoom = (s: Sheet) => drawsRoom(s.plan) && !s.plan.moreRooms?.length;
   const corners = picked && picked.part === held && canEdit && tool === "select" ? picked : null;
   const wallOn = pickedWall && pickedWall.part === held && canEdit && tool === "select" ? pickedWall : null;
   useEffect(() => {
@@ -262,7 +263,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     return;
   };
   /** The plan with this room, staying where it is on the sheet. */
-  const withRoom = (s: Sheet, room: Point[], more: Partial<FloorPlan> = {}): FloorPlan => ({ ...s.plan, room, moreRooms: undefined, sheet: s.plan.sheet ?? planInPlace(s.plan, s), ...more });
+  const withRoom = (s: Sheet, room: Point[], more: Partial<FloorPlan> = {}): FloorPlan => ({ ...s.plan, room, moreRooms: undefined, traced: undefined, sheet: s.plan.sheet ?? planInPlace(s.plan, s), ...more });
   /** The walls' thickness, read from the drawing once the room holds still. */
   const measure = async (part: string, room: Point[], open: boolean) => {
     const s = sheetOf(part);
@@ -313,6 +314,35 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     } finally {
       setBusy(null);
       onDone();
+    }
+  };
+  /** Rigg traces the rooms picked from a PDF or a DWG (Aditya, 2026-12-26): their walls, doors, windows and gaps, inside the outlines they were picked by. The drawing is hidden under them. */
+  const autoTrace = async (part: string) => {
+    const s = sheetOf(part);
+    const loading = s && pageOf(s);
+    if (!s || !loading) return toast("The drawing is still loading. Try again in a moment.");
+    if (busy) return;
+    setBusy(part);
+    let bare: PlanPage | undefined;
+    try {
+      const page = await loading;
+      const shapes = page.svg ? readPlanShapes(page.svg) : null;
+      // Furniture, text and dimensions are no walls.
+      const extras = shapes ? extrasOf(shapes) : new Set<number>();
+      if (extras.size) bare = await linesPage(writePlanShapes(shapes!, extras), page.width, page.height);
+      const arcs = shapes ? quarterCircles(shapes, extras) : [];
+      const rooms = [s.plan.room, ...(s.plan.moreRooms ?? []).map((r) => r.room)];
+      const read = await Promise.all(rooms.map((r) => readRoom(bare ?? page, scaleOf(s), r, (mm) => doorsInWalls(arcs, r, mm))));
+      const now = sheetOf(part);
+      // Changed meanwhile, it is no longer what was read.
+      if (!now || now.plan.key !== s.plan.key || JSON.stringify([now.plan.room, now.plan.moreRooms]) !== JSON.stringify([s.plan.room, s.plan.moreRooms])) return;
+      const [first, ...more] = rooms.map((room, i) => ({ room, walls: read[i]!.walls, openings: read[i]!.openings.length ? read[i]!.openings : undefined }));
+      onChange(part, { ...now.plan, ...first!, moreRooms: more.length ? more : undefined, traced: true, clean: true, sheet: now.plan.sheet ?? planInPlace(now.plan, now) });
+    } catch {
+      toast("Rigg couldn't trace this room. Draw it by hand instead.");
+    } finally {
+      if (bare) URL.revokeObjectURL(bare.url);
+      setBusy(null);
     }
   };
   const removePicked = () => {
@@ -873,6 +903,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     removePicked,
     /** Keeps the walls drawn so far, as an open outline, when the trace is done with one still in hand. */
     keep: () => finish(false),
+    autoTrace,
     onKey,
     onDraw,
   };

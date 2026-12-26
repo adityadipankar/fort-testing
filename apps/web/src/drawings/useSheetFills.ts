@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { areaOf, closedAt, inOutline, isClosedRoom, MOST_FILL_CORNERS, MOST_FILL_HOLES, nearestWall, withinWall, type FillColor, type FloorPlan, type PlanArea, type PlanFill, type Point } from "@signal/core";
-import { drawsRoom, fillPath, fillRings, FILLS, isClean, paperToPlan, wallRun, wallThick } from "@signal/report";
+import { drawsRoom, fillPath, fillRings, FILLS, isClean, paperToPlan, roomUnder, wallRun, wallThick } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { toast } from "../ui/Toast";
 import { closedAreasOf, openStoredPlan } from "./planFile";
@@ -36,8 +36,9 @@ const sizeOf = (rings: readonly Point[][]) => rings.slice(1).reduce((sum, r) => 
 const covers = ({ rings, traced }: Target, p: Point) => (traced ? rings.some((r) => inOutline(r, p)) : rings.filter((r) => inOutline(r, p)).length % 2 === 1);
 
 /** The traced floor or wall at a place. */
-function tracedAt(plan: FloorPlan, p: Point): Target | null {
-  if (!drawsRoom(plan)) return null;
+function tracedAt(whole: FloorPlan, p: Point): Target | null {
+  if (!drawsRoom(whole)) return null;
+  const plan = roomUnder(whole, p);
   if (isClosedRoom(plan) && inOutline(plan.room, p)) return { rings: [plan.room], traced: "room" };
   const near = nearestWall(plan.room, p, plan.walls);
   if (!near || !withinWall(near, wallThick(plan, near.wall), 0)) return null;
@@ -83,7 +84,7 @@ export function withFill(plan: FloorPlan, target: Target | null, p: Point, color
   /** The colors this one takes the place of. */
   const same = fills.map((f) => {
     if (f.traced !== target.traced) return false;
-    if (f.traced === "room") return true;
+    if (f.traced === "room" && !plan.moreRooms?.length) return true;
     const rings = fillRings(plan, f);
     if (!rings || !covers({ rings, traced: f.traced }, p)) return false;
     return !!f.traced || Math.min(size, sizeOf(rings)) / Math.max(size, sizeOf(rings)) > SAME;

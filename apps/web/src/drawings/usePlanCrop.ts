@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { hasWalls, type FloorPlan, type PackagePart, type Placing } from "@signal/core";
-import { frameBox, isClean, outerCorners, paperToPlan, planOutline, planPart, planRoom, planToPaper, turnedWith, turnOf, type PlanFrame } from "@signal/report";
+import { type FloorPlan, type PackagePart, type Placing } from "@signal/core";
+import { drawsRoom, frameBox, isClean, outerCorners, paperToPlan, planOutline, planPart, planRoom, planToPaper, turnedWith, turnOf, type PlanFrame } from "@signal/report";
 import { palette } from "@signal/tokens";
 import { CORNER_HANDLE_R, ROTATE_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
@@ -232,7 +232,7 @@ export function usePlanCrop({
       const f = frameBox(s.frame);
       // As much of it as can be seen.
       const [left, right] = [Math.max(0, f.x), Math.min(s.space.width, f.x + f.width)];
-      const buttons = barButtons({ open: !!s.plan.unlocked, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), cropped: s.plan.room.length >= 3 || s.plan.crop.width < s.plan.width - 1 || s.plan.crop.height < s.plan.height - 1, cleans: cleansUp(s.plan), messy: messy[s.plan.key], rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg"), traces: s.plan.page && !s.plan.moreRooms?.length && tracing !== s.part.id ? (hasWalls(s.plan) ? "editTrace" : "trace") : undefined });
+      const buttons = barButtons({ open: !!s.plan.unlocked, unscaled: !!s.plan.unscaled, crops: !!s.plan.page || !isClean(s.plan), cropped: s.plan.room.length >= 3 || s.plan.crop.width < s.plan.width - 1 || s.plan.crop.height < s.plan.height - 1, cleans: cleansUp(s.plan), messy: messy[s.plan.key], rooms: !!s.plan.page && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg"), traces: s.plan.page && tracing !== s.part.id ? (drawsRoom(s.plan) ? "editTrace" : s.plan.moreRooms?.length ? undefined : "trace") : undefined, autoTraces: !!s.plan.page && !s.plan.picture && s.plan.room.length >= 3 && s.plan.key.endsWith(".svg") && !drawsRoom(s.plan) });
       next = { part: s.part.id, buttons, hint: "", room: { x: b.left + left * b.px, y: b.top + Math.max(0, f.y) * b.px, width: (right - left) * b.px }, sheet: { x: b.left, y: b.top, width: s.space.width * b.px } };
     }
     setBar((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
@@ -422,7 +422,7 @@ export function usePlanCrop({
     const svg = s && svgOf(s.part.id);
     if (!s || !svg) return;
     const f = frameBox(s.frame);
-    const shape = isClean(s.plan) ? outerCorners(s.plan).map((p) => planToPaper(s.plan, s.frame, p)) : [{ x: f.x, y: f.y }, { x: f.x + f.width, y: f.y }, { x: f.x + f.width, y: f.y + f.height }, { x: f.x, y: f.y + f.height }];
+    const shape = isClean(s.plan) && !s.plan.moreRooms?.length ? outerCorners(s.plan).map((p) => planToPaper(s.plan, s.frame, p)) : [{ x: f.x, y: f.y }, { x: f.x + f.width, y: f.y }, { x: f.x + f.width, y: f.y + f.height }, { x: f.x, y: f.y + f.height }];
     const g = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "polygon");
     g.setAttribute("class", "fp-hover");
     g.setAttribute("points", shape.map((q) => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join(" "));
