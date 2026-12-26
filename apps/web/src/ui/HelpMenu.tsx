@@ -59,7 +59,8 @@ export function HelpMenu({ tour: tourId, canEdit, onShortcuts, onGuide, guide, f
             </button>
             )}
             <div className="account-sep" />
-            <a role="menuitem" className="account-item" href={mail("Feedback on RiggStudio")} onClick={() => setOpen(false)}>
+            {/* In a new tab, so the work here stays open (Aditya, 2026-12-26). */}
+            <a role="menuitem" className="account-item" href={`/feedback?from=${encodeURIComponent(window.location.pathname)}`} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
               <Icon name="feedback" size="xs" />
               Send feedback
             </a>

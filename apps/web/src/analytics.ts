@@ -48,6 +48,7 @@ export function screenName(path: string): string {
     "/shared": "Shared with me",
     "/team": "Team",
     "/billing": "Plan and billing",
+    "/feedback": "Send feedback",
     "/admin": "Admin",
     "/join": "Join team",
     "/oauth/authorize": "Sign in with Rigg",

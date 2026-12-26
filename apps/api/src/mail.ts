@@ -1,7 +1,11 @@
+import type { FeedbackKind } from "@signal/core";
+
 /** An email to one person. `text` is the plain version of `html`. */
 export interface Mail {
   to: string;
   toName?: string;
+  /** Who a reply goes to, when that isn't us. */
+  replyTo?: string;
   subject: string;
   text: string;
   html: string;
@@ -26,6 +30,7 @@ export function postmarkMailer(serverToken: string, from = DEFAULT_FROM, stream 
       body: JSON.stringify({
         From: `${quote(from.name)} <${from.email}>`,
         To: mail.toName ? `${quote(mail.toName)} <${mail.to}>` : mail.to,
+        ...(mail.replyTo ? { ReplyTo: mail.replyTo } : {}),
         Subject: mail.subject,
         HtmlBody: mail.html,
         TextBody: mail.text,
@@ -41,7 +46,7 @@ export function postmarkMailer(serverToken: string, from = DEFAULT_FROM, stream 
 
 /** Prints emails instead of sending them (local development). */
 export const consoleMailer: Mailer = async (mail) => {
-  console.log(`[mail] to ${mail.to}: ${mail.subject}\n${mail.text}`);
+  console.log(`[mail] to ${mail.to}${mail.replyTo ? `, reply to ${mail.replyTo}` : ""}: ${mail.subject}\n${mail.text}`);
 };
 
 /**
@@ -62,6 +67,24 @@ export function mailerFromEnv(): Mailer | null {
 }
 
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
+/** What someone wrote on the Send feedback page, for our own inbox (Aditya, 2026-12-26). */
+export function feedbackEmail(p: { kind: FeedbackKind; message: string; replyTo?: string; from?: string; user: { name: string; email: string }; team: string; appUrl: string }): Mail {
+  const line = (s: string) => s.replace(/\s+/g, " ").trim();
+  const facts = [
+    `From: ${line(p.user.name) || "No name"} (${p.user.email})`,
+    `Team: ${line(p.team)}`,
+    ...(p.from ? [`Screen: ${p.appUrl}${p.from}`] : []),
+    p.replyTo ? `Reply to: ${p.replyTo}` : "They don't want a reply.",
+  ];
+  return {
+    to: DEFAULT_FROM.email,
+    ...(p.replyTo ? { replyTo: p.replyTo } : {}),
+    subject: `Feedback: ${p.kind === "positive" ? "something positive" : "something to fix or improve"}`,
+    text: `${p.message}\n\n—\n${facts.join("\n")}`,
+    html: `<!doctype html><html><body><p style="white-space:pre-wrap">${escapeHtml(p.message)}</p><hr><p>${facts.map(escapeHtml).join("<br>")}</p></body></html>`,
+  };
+}
 
 /** A short branded email with one button, and optionally a few plain links under it. */
 export function linkEmail(p: { to: string; name?: string; subject: string; intro: string; button: string; url: string; links?: { label: string; url: string; note: string }[]; outro: string }): Mail {

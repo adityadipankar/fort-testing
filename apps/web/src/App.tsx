@@ -15,6 +15,7 @@ import { ForgotPage, ResetPage, VerifyPage } from "./pages/RecoverPages";
 import { JoinPage, TEAM_SECTIONS, TeamPage, type TeamSection } from "./pages/TeamPage";
 import { TopStrips } from "./billing/BillingStrip";
 import { BillingPage, PayPage } from "./pages/BillingPage";
+import { FeedbackPage } from "./pages/FeedbackPage";
 import { AdminPage } from "./pages/AdminPage";
 import { match, navigate, useLocation } from "./router";
 import { OAuthPage } from "./pages/OAuthPage";
@@ -145,6 +146,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/join") return <JoinPage />;
   if (path === "/team") return <TeamPage section="overview" />;
   if ((m = match("/team/:section", path)) && TEAM_SECTIONS.includes(m.section as TeamSection)) return <TeamPage section={m.section as TeamSection} />;
+  if (path === "/feedback") return <FeedbackPage />;
   if (path === "/billing") return <BillingPage />;
   if (path === "/admin") return <AdminPage section="overview" />;
   if (path === "/admin/users") return <AdminPage section="users" />;

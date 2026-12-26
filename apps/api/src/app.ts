@@ -132,10 +132,11 @@ import {
   linkedBoms,
   putBomView,
   teamTiers,
+  FeedbackInput,
   SeenId,
 } from "@signal/core";
 import { hibpBreached, type BreachCheck } from "./breach";
-import { escapeHtml, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
+import { escapeHtml, feedbackEmail, linkEmail, mailerFromEnv, type Mail, type Mailer } from "./mail";
 import { welcomeEmail } from "./welcome";
 import { FONT_FORMATS, FONT_TYPES, IMAGE_TYPES, MAX_AVATAR_BYTES, MAX_CANVAS_IMAGE_BYTES, MAX_FONT_BYTES, MAX_IMAGE_BYTES, MAX_PLAN_BYTES, PACKAGE_PLAN_TYPES, mediaFromEnv, safeMediaKey, type DiskMediaStore, type FontFormat, type ImageType, type MediaStore, type PackagePlanType } from "./media";
 import type { LiveHub } from "./live";
@@ -1700,6 +1701,21 @@ export function createApp(db: Db, opts: AppOptions = {}) {
   app.post("/me/tours", async (c) => {
     const { tour } = await body(c, z.object({ tour: SeenId }));
     await markTourSeen(db, c.var.session.user.id, tour);
+    return c.json({ ok: true });
+  });
+  // The Send feedback page (the "?" button on every screen). It goes to our own inbox.
+  const allowFeedback = limiter(10, 60 * 60 * 1000);
+  app.post("/me/feedback", async (c) => {
+    const input = await body(c, FeedbackInput);
+    const { user, team } = c.var.session;
+    if (!mailer) throw new HTTPException(503, { message: "Feedback can't be sent from here yet. Write to hey@rigg.design instead." });
+    if (!allowFeedback(user.id)) throw new HTTPException(429, { message: "That's a lot of feedback, thank you. Try again in an hour." });
+    try {
+      await mailer(feedbackEmail({ ...input, user, team: team.name, appUrl: appUrl(c) }));
+    } catch (e) {
+      console.error("feedback email failed", e);
+      throw new HTTPException(502, { message: "Couldn't send your feedback. Try again." });
+    }
     return c.json({ ok: true });
   });
   // ------------------------------------------------- Settings > Account

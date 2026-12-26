@@ -26,6 +26,7 @@ export * from "./deviceSpecs";
 export * from "./deviceTypes";
 export * from "./flowmapKinds";
 export * from "./onboarding";
+export * from "./feedback";
 export * from "./tours";
 export * from "./cables";
 export * from "./loads";
