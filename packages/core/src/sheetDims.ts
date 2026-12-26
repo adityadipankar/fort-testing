@@ -17,6 +17,8 @@ export const SheetDimEnd = z.object({
   on: z.string().min(1).max(110).optional(),
 });
 export type SheetDimEnd = z.infer<typeof SheetDimEnd>;
+/** The most dimensions a plan or a wall sheet keeps. */
+export const MOST_DIMS = 500;
 export const ON_WALL = "wall";
 
 export const SheetDim = z.object({

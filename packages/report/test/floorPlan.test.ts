@@ -239,7 +239,8 @@ describe("devices on a floor plan sheet", () => {
     expect(one.html).toContain('data-key="fb"');
     // 6 m by 4 m of floor inside 150 mm walls.
     expect(one.frame.width / one.frame.perUnit).toBeCloseTo(630);
-    expect(one.html).toContain(">6000 mm<");
+    // Rigg writes no lengths by itself (Aditya, 2026-12-26).
+    expect(one.html).not.toContain("mm</text>");
     expect(back.frame).toEqual(one.frame);
     // Without an outline there is nothing to draw it from.
     expect(clean([]).html).toContain("<image");

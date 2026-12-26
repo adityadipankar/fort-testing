@@ -763,7 +763,7 @@ function hatched(rings: Pt[][], holes: Pt[][], box: { l: number; t: number; r: n
   return `<path d="${d}" fill="none" stroke="${P.grey}" stroke-width="0.18"/>`;
 }
 
-const isIn = (p: Pt, pts: Pt[]) => pts.reduce((inside, a, i) => {
+export const isIn = (p: Pt, pts: Pt[]) => pts.reduce((inside, a, i) => {
   const b = pts[(i + 1) % pts.length]!;
   return a.y > p.y !== b.y > p.y && p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) ? !inside : inside;
 }, false);
@@ -810,7 +810,7 @@ export function floorPlanSvg(plan: FloorPlan, space: { width: number; height: nu
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${space.width} ${space.height}" width="${space.width}mm" height="${space.height}mm" role="img" aria-label="${layer === "ceiling" ? "Ceiling" : "Floor"} plan"${plan.sheet && below ? ` style="overflow:visible;clip-path:inset(0 0 ${n2(-below)}mm 0)"` : ""}>`;
   const dims = plan.dims?.length ? dimsSvg(plan.dims, planDims(plan, f, placed, layer, space.width), unit) : "";
   // Nothing is written on a room that is as the architect drew it.
-  const told = !plan.unscaled && plan.lengths !== false && plan.traced !== false;
+  const told = lengths !== false && !plan.unscaled && plan.lengths !== false && plan.traced !== false;
   if (isClean(plan)) return `${open}${cleanRoom(plan, f)}<g class="fp-lengths" pointer-events="none">${told ? eachRoom(plan).map((r) => wallLengths(r, f, unit, lengths ? space : undefined)).join("") : ""}</g>${devicesSvg(plan, f, space, placed)}${dims}</svg>`;
   const rooms = lengths && told && plan.room.length >= 3 ? [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...plan, ...r, walls: r.walls, openings: undefined }))] : [];
   const walls = rooms.length ? `<g class="fp-lengths" pointer-events="none">${rooms.map((r) => wallLengths(r, f, unit, space)).join("")}</g>` : "";
@@ -839,7 +839,7 @@ export function planLooks(plan: Pick<FloorPlan, "width" | "height" | "crop" | "m
   const svg = (inner: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n2(f.width + 2 * edge)} ${n2(f.height + 2 * edge)}">${inner}</svg>`;
   return {
     original: svg(image),
-    traced: svg(cleanRoom(shown, f) + wallLengths(shown, f, unit)),
+    traced: svg(cleanRoom(shown, f)),
     both: svg(`${image}<g style="mix-blend-mode:multiply">${cleanRoom(shown, f)}</g>`),
   };
 }

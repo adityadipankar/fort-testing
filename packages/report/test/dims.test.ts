@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { carryDims, FloorPlan, PackageDoc, packageContent, placeOnPlan, RoomDesign, type SheetDim } from "@signal/core";
-import { dimLine, dimText, packageWalls, planDims, planSheet, renderPackage, wallDims, elevationFrame, elevationLayout } from "../src/index";
+import { dimLine, dimText, packageWalls, planDims, planFrame, planSheet, renderPackage, roomDims, wallDims, elevationFrame, elevationLayout } from "../src/index";
 
 const none = () => undefined;
 const obj = (id: string, objectType: string, x: object = {}) => ({ id, ref: id.toUpperCase(), name: id, objectType, placement: { kind: "room" as const }, ...x });
@@ -87,5 +87,50 @@ describe("dimensions on a turned plan", () => {
     // Put there when it was turned, it is level until the plan turns on.
     const later = dimLine({ ...d, turn: -30 }, sheet)!;
     expect(later.q.y).toBeCloseTo(later.p.y);
+  });
+});
+
+describe("all room dimensions at once (Aditya, 2026-12-26)", () => {
+  const space = { width: 380, height: 240 };
+  const box = (x: number, wide: number) => [{ x, y: 200 }, { x: x + wide, y: 200 }, { x: x + wide, y: 600 }, { x, y: 600 }];
+  const made = (more: object = {}) => FloorPlan.parse({ key: "a.svg", width: 1600, height: 1000, crop: { x: 0, y: 0, width: 1600, height: 1000 }, mmPerUnit: 10, room: box(200, 500), walls: [15, 15, 15, 15], sheet: { scale: 50, x: 0, y: 0 }, ...more });
+  const add = (plan: FloorPlan) => roomDims(plan, planFrame(plan, space, "mm"), space, "mm");
+  const texts = (plan: FloorPlan) => add(plan).map((d) => dimText(d, planDims(plan, planFrame(plan, space, "mm"), []), "mm"));
+  /** How far each line is from the inside of its wall on the paper, out of the room. */
+  const offs = (plan: FloorPlan) => add(plan).map((d) => Math.abs(d.off));
+
+  it("puts one beside each wall, as far from every one of them", () => {
+    expect(texts(made())).toEqual(["5000 mm", "4000 mm", "5000 mm", "4000 mm"]);
+    // 150 mm of wall is 3 mm at 1:50, and 8 more.
+    expect(offs(made())).toEqual([11, 11, 11, 11]);
+    const { spot } = planDims(made(), planFrame(made(), space, "mm"), []);
+    const top = dimLine(add(made())[0]!, { spot })!;
+    expect(top.p.y).toBeLessThan(top.a.y);
+    // Whichever way round the corners go.
+    const back = made({ room: box(200, 500).reverse() });
+    expect(dimLine(add(back).find((d) => d.a.y === 200 && d.b.y === 200)!, planDims(back, planFrame(back, space, "mm"), []))!.p.y).toBeLessThan(top.a.y);
+  });
+
+  it("adds only the ones that are missing, and none without a scale", () => {
+    const all = add(made());
+    expect(add(made({ dims: all }))).toEqual([]);
+    expect(add(made({ dims: all.slice(1) }))).toEqual([all[0]]);
+    // Moved by hand, it is still that wall's.
+    expect(add(made({ dims: all.map((d) => ({ ...d, off: 30 })) }))).toEqual([]);
+    expect(add(made({ unscaled: true }))).toEqual([]);
+  });
+
+  it("measures a wall with a gap cut out of it as one, and leaves out a short one", () => {
+    const gap = made({ room: [{ x: 200, y: 200 }, { x: 400, y: 200 }, { x: 500, y: 200 }, ...box(200, 500).slice(1)], walls: [15, 0, 15, 15, 15, 15] });
+    expect(texts(gap)).toEqual(["5000 mm", "4000 mm", "5000 mm", "4000 mm"]);
+    const jog = made({ room: [{ x: 200, y: 200 }, { x: 700, y: 200 }, { x: 700, y: 560 }, { x: 660, y: 560 }, { x: 660, y: 600 }, { x: 200, y: 600 }], walls: undefined });
+    expect(texts(jog)).toEqual(["5000 mm", "3600 mm", "4600 mm", "4000 mm"]);
+  });
+
+  it("goes inside where the room next door is", () => {
+    const two = made({ moreRooms: [{ room: box(715, 400), walls: [15, 15, 15, 15] }], traced: true });
+    const dims = add(two);
+    expect(dims).toHaveLength(8);
+    expect(dims.map((d) => Math.abs(d.off))).toEqual([11, 8, 11, 11, 11, 11, 11, 8]);
   });
 });

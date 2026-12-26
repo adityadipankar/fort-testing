@@ -12,7 +12,7 @@ import { PlanFill } from "./planFills";
 import { planDevices } from "./planPlaces";
 import { areaWalls, objectSurface, usualHeight } from "./roomPlaces";
 import { needsAnything, siteNeedsOf, usualRackNeeds, usualSiteNeeds } from "./siteWork";
-import { SheetDim } from "./sheetDims";
+import { MOST_DIMS, SheetDim } from "./sheetDims";
 import { deviceSize, withCatalogSizes } from "./sizes";
 import { LengthUnit } from "./units";
 
@@ -144,7 +144,7 @@ export const FloorPlan = z.object({
   aroundFade: z.number().min(0).max(100).optional(),
   /** The source picture is hidden under the room traced from it: the room alone shows, the picture is kept and can be shown again (Aditya, 2026-12-25). */
   clean: z.boolean().optional(),
-  /** Each wall's length is beside it, once there is a scale. False hides them. */
+  /** False: a package issued while Rigg wrote each wall's length by itself goes without them. Not used since (Aditya, 2026-12-26). */
   lengths: z.boolean().optional(),
   /** Which way of the drawing the front wall is: 0 up, 1 right, 2 down, 3 left. Absent until a device tells, or someone does (planPlaces.ts). */
   front: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
@@ -155,7 +155,7 @@ export const FloorPlan = z.object({
    */
   placed: z.array(z.object({ key: z.string().min(1).max(110), x: at, y: at, angle: z.number().finite().min(-360).max(360) })).max(2000).optional(),
   /** Dimensions put on it by hand. */
-  dims: z.array(SheetDim).max(500).optional(),
+  dims: z.array(SheetDim).max(MOST_DIMS).optional(),
   /** The areas filled with a color, the last one on top (Aditya, 2026-12-26). */
   fills: z.array(PlanFill).max(500).optional(),
 });
@@ -194,7 +194,7 @@ export const PackagePart = z.object({
   /** On a floor plan or an added page, once someone has put a file on it. On a ceiling plan, a page of its own in place of the room's floor plan (`planOfPart`). */
   plan: FloorPlan.optional(),
   /** On elevations: the dimensions put on the walls by hand. A floor plan's are with the plan. */
-  dims: z.array(SheetDim).max(500).optional(),
+  dims: z.array(SheetDim).max(MOST_DIMS).optional(),
   notes: z.array(SheetNote).max(200).optional(),
 });
 export type PackagePart = z.infer<typeof PackagePart>;
@@ -276,7 +276,7 @@ export interface PackageContent {
   softens?: boolean;
   /** Floor plans fill their sheet, up to its frame and the title block. The same goes for packages issued before. */
   fills?: boolean;
-  /** Each wall's length is on the architect's drawing too. The same goes for packages issued before. */
+  /** Whether Rigg writes each wall's length by itself: it no longer does (Aditya, 2026-12-26). True and absent are packages issued before, with them on the architect's drawing too, or on a clean room only. */
   lengths?: boolean;
   /** Ceiling plans can be kept: an earlier server would turn a package with one away. */
   ceilings?: boolean;
@@ -339,7 +339,7 @@ export function packageContent(src: PackageSource): PackageContent {
     fades: true,
     softens: true,
     fills: true,
-    lengths: true,
+    lengths: false,
     ceilings: true,
     pages: true,
     notes: true,

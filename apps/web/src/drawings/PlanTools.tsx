@@ -14,7 +14,7 @@ import { LengthField } from "./OpeningTools";
 import { OPENING_KINDS, type OpeningKind } from "./useOpenings";
 
 /** What can be done to a floor plan's drawing: nothing while it is locked, as it is once added. */
-export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, openings, rooms, tracing, onLock, onEdit, onReplace, onClean, onSpace, onLengths }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; openings: ReturnType<typeof useSheetOpenings>; rooms: ReturnType<typeof useSheetRooms>; /** Whether this picture is being traced on its sheet. */ tracing: boolean; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; onLengths: (on: boolean) => void }) {
+export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, mover, openings, rooms, tracing, onLock, onEdit, onReplace, onClean, onSpace, onDimension, undimensioned }: { part: string; noun?: string; plan: FloorPlan; unit: LengthUnit; cropper: ReturnType<typeof usePlanCrop>; mover: ReturnType<typeof usePlanMove>; openings: ReturnType<typeof useSheetOpenings>; rooms: ReturnType<typeof useSheetRooms>; /** Whether this picture is being traced on its sheet. */ tracing: boolean; onLock: (locked: boolean) => void; onEdit: (step: PlanStep) => void; onReplace: () => void; onClean: (clean: boolean) => void; onSpace: (change: Partial<FloorPlan>) => void; /** Puts a dimension on every wall that has none. */ onDimension?: () => void; /** How many walls that is. */ undimensioned?: number }) {
   // A door or window picked on the sheet (Aditya, 2026-12-25).
   const picked = openings.picked?.part === part ? openings.picked : null;
   if (picked) {
@@ -107,14 +107,16 @@ export function PlanTools({ part, noun = "floor plan", plan, unit, cropper, move
           {formatLength(size.widthMm, unit)} × {formatLength(size.depthMm, unit)}
         </p>
       </Field>
-      {plan.traced !== false && (
-        <label className="check-label">
-          <input type="checkbox" role="switch" checked={plan.lengths !== false} onChange={(e) => onLengths(e.target.checked)} /> Wall lengths
-        </label>
+      {onDimension && !tracing && (
+        <div className="btn-row">
+          <button className="btn" disabled={!undimensioned} title={undimensioned ? "Puts a dimension beside every wall. Move or delete each one like those you add yourself" : "Every wall long enough for one has its dimension"} onClick={onDimension}>
+            <Icon name="ruler" size="sm" /> Add all room dimensions
+          </button>
+        </div>
       )}
     </>
   ) : (
-    !plan.unscaled && <p className="faint">Pick or trace the room to see its size and wall lengths.</p>
+    !plan.unscaled && <p className="faint">Pick or trace the room to see its size.</p>
   );
   const spaced = plan.around !== undefined;
   const fade = spaced ? (plan.aroundFade ?? DEFAULT_AROUND_FADE) : (plan.fade ?? DEFAULT_FADE);

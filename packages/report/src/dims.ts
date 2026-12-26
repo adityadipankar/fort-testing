@@ -1,7 +1,7 @@
-import { formatLength, hasWalls, noWallSpans, ON_WALL, onWall, openingsOnWalls, unitKey, wallLine, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
+import { formatLength, hasWalls, isGap, noWall, noWallSpans, ON_WALL, onWall, openingsOnWalls, unitKey, wallLine, windingOf, type FloorPlan, type LengthUnit, type PlanDevice, type PlanLayer, type SheetDim, type SheetDimEnd, type WallElevation } from "@signal/core";
 import { fontFamily, palette } from "@signal/tokens";
 import type { ElevationFrame } from "./elevation";
-import { outerCorners, paperToPlan, planToPaper, swing, wallThick, type PlanFrame } from "./floorPlan";
+import { isIn, outerCorners, paperToPlan, planToPaper, swing, wallThick, type PlanFrame } from "./floorPlan";
 import { esc } from "./svg";
 
 /*
@@ -126,6 +126,69 @@ export function planDims(plan: FloorPlan, f: PlanFrame, placed: readonly PlanDev
     points: [...points.map((p) => ({ at: planToPaper(plan, f, p), end: { x: p.x, y: p.y } })), ...placed.flatMap((d) => handles(d.key, spot, d.size.round))],
     lines: edges.map((e) => ({ a: planToPaper(plan, f, e.a), b: planToPaper(plan, f, e.b), end: free })),
   };
+}
+
+/** How far from the wall a room's dimensions are put, in millimeters of paper. */
+const OFF_WALL = 8;
+/** How much two sides may turn and still be one wall. */
+const STRAIGHT = 0.01;
+/** Ends this close together on the paper are the same. */
+const SAME_END = 0.3;
+
+/**
+ * A dimension for each wall of a plan's rooms that has none yet, from corner to
+ * corner inside the room (Aditya, 2026-12-26), all as far from the walls. They
+ * go outside, or inside where another room or the sheet's edge is in the way. A
+ * wall too short for its number is left out. From there on they are like the
+ * ones put on by hand.
+ */
+export function roomDims(plan: FloorPlan, f: PlanFrame, space: { width: number; height: number }, unit: LengthUnit, layer: PlanLayer = "floor"): SheetDim[] {
+  if (plan.unscaled) return [];
+  const on = (p: Pt) => planToPaper(plan, f, p);
+  const size = lengthSize(space.width);
+  const rooms = [plan, ...(plan.moreRooms ?? []).map((r) => ({ ...r, mmPerUnit: plan.mmPerUnit }))].filter((r) => hasWalls(r));
+  const outsides = rooms.map((r) => outerCorners(r).map(on));
+  const wall = layer === "ceiling" ? { wall: layer } : {};
+  const had = (plan.dims ?? []).flatMap((d) => (d.wall === wall.wall && !d.a.on && !d.b.on ? [[on(d.a), on(d.b)] as const] : []));
+  const same = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < SAME_END;
+  return rooms.flatMap((r, k) => {
+    const n = r.room.length;
+    const inside = r.room.map(on);
+    const turn = windingOf(inside);
+    // A side is part of the wall before it when it goes straight on, as a wall cut by a gap does.
+    const sides = r.room.flatMap((a, i) => {
+      const b = r.room[(i + 1) % n]!;
+      const long = Math.hypot(b.x - a.x, b.y - a.y);
+      return long < 1e-6 || (noWall(r, i) && !isGap(r, i)) ? [] : [{ i, u: { x: (b.x - a.x) / long, y: (b.y - a.y) / long } }];
+    });
+    const goesOn = (s: (typeof sides)[number], t: (typeof sides)[number]) => (s.i + 1) % n === t.i && Math.abs(s.u.x * t.u.y - s.u.y * t.u.x) < STRAIGHT && s.u.x * t.u.x + s.u.y * t.u.y > 0;
+    const first = Math.max(0, sides.findIndex((s, j) => !goesOn(sides[(j + sides.length - 1) % sides.length]!, s)));
+    const walls: number[][] = [];
+    for (let j = 0; j < sides.length; j++) {
+      const s = sides[(first + j) % sides.length]!;
+      if (j && goesOn(sides[(first + j - 1) % sides.length]!, s)) walls.at(-1)!.push(s.i);
+      else walls.push([s.i]);
+    }
+    return walls.flatMap((of): SheetDim[] => {
+      const [i, j] = [of[0]!, (of.at(-1)! + 1) % n];
+      const [a, b] = [inside[i]!, inside[j]!];
+      const long = Math.hypot(b.x - a.x, b.y - a.y);
+      const text = formatLength(long / (f.perUnit / plan.mmPerUnit), unit);
+      if (long < text.length * size * 0.62 + 2.5 || had.some(([p, q]) => (same(p, a) && same(q, b)) || (same(p, b) && same(q, a)))) return [];
+      const u = { x: (b.x - a.x) / long, y: (b.y - a.y) / long };
+      const out = { x: u.y * turn, y: -u.x * turn };
+      // The line, and as far to either side of it as its number goes.
+      const places = (by: number) => [0, 0.25, 0.5, 0.75, 1].flatMap((t) => [-size / 2, size / 2].map((w) => ({ x: a.x + u.x * long * t + out.x * (by + w), y: a.y + u.y * long * t + out.y * (by + w) })));
+      const thick = Math.max(...of.filter((w) => !noWall(r, w)).map((w) => wallThick(r, w)), 0) * f.perUnit;
+      const outer = places(thick + OFF_WALL);
+      const past = outer.some((p) => p.x < 0 || p.y < 0 || p.x > space.width || p.y > space.height);
+      const blocked = past || outer.some((p) => outsides.some((o) => isIn(p, o)));
+      // In a room too shallow for it there, it stays out when it can.
+      const fits = past || places(-OFF_WALL).slice(2, -2).every((p) => isIn(p, inside));
+      const by = blocked && fits ? -OFF_WALL : thick + OFF_WALL;
+      return [{ a: { x: r.room[i]!.x, y: r.room[i]!.y }, b: { x: r.room[j]!.x, y: r.room[j]!.y }, off: n2(-turn * by), ...wall }];
+    });
+  });
 }
 
 /** A wall elevation as dimensions see it: the wall's corners and edges, the floor and the ceiling, and the devices on it. */

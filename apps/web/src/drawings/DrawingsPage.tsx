@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DrawingPackage, PackageIssue, ProjectTree } from "@signal/client";
-import { FLOWMAP_PARTS, LENGTH_UNITS, applyPlaces, carryFills, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
-import { changedSheets, drawsRoom, isClean, planInPlace, planLanded as landPlan, planSheet, renderPackage, sheetsDocument, type PackageRenderInput } from "@signal/report";
+import { FLOWMAP_PARTS, LENGTH_UNITS, MOST_DIMS, applyPlaces, carryFills, carryPlan, defaultPackageFlowmaps, designLookup, insertParts, isEmptyPatch, issuePurposeLabel, mergePlaces, packagePart, packageWarnings, partLabel, placesPatch, planDevices, planOfPart, takeCeiling, withCeilingParts, withNotes, withPlanOfPart, type FloorPlan, type LengthUnit, type TipId, type PackageContent, type PackageDoc, type PackagePart, type PackagePartKind, type SheetDim, type SheetNote, type Placing, type PlacesPatch, type RoomDesign, withFloorParts } from "@signal/core";
+import { changedSheets, drawsRoom, isClean, planInPlace, planLanded as landPlan, planSheet, renderPackage, roomDims, sheetsDocument, type PackageRenderInput } from "@signal/report";
 import { palette, cursor } from "@signal/tokens";
 import { api, newId } from "../api";
 import { exportElevations } from "../editor/exports";
@@ -430,6 +430,14 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
       return { ...d, parts: d.parts.map((p) => (p.id === id ? { ...p, dims: change(p.dims ?? []) } : p)) };
     });
     setDropped(docNow.current);
+  };
+  /** The button that puts a dimension on every wall that has none (Aditya, 2026-12-26), all in one step to undo. */
+  const dimensioning = (id: string) => {
+    const s = placing.sheetOf(id);
+    if (!s || s.plan.unscaled) return {};
+    // Down to the title block, until devices need a legend there.
+    const missing = roomDims(s.plan, s.frame, s.fit, s.unit, s.layer).slice(0, Math.max(0, MOST_DIMS - (s.plan.dims?.length ?? 0)));
+    return { undimensioned: missing.length, onDimension: () => onDims(id, (dims) => [...dims, ...missing]) };
   };
   const measurable = !!doc?.parts.some((p) => p.plan || p.kind === "elevations");
   const fillable = !!doc?.parts.some((p) => p.plan);
@@ -1101,7 +1109,7 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
                     tracing={tracing === selected.id}
                     onLock={(locked) => lockPlan(selected.id, locked)}
                     onEdit={(step) => (selected.plan?.page ? workOn(selected) : editPlan(selected, step))}
-                    onLengths={(lengths) => changePlan(selected.id, { lengths: lengths ? undefined : false })}
+                    {...dimensioning(selected.id)}
                     onSpace={(change) => changePlan(selected.id, change)}
                     onClean={(clean) => cleanPlan(selected.id, clean)}
                     onReplace={() => void addPlan({ optionId: selected.optionId, name: roomOf(selected) }, selected.id)}
