@@ -137,6 +137,7 @@ export function Stage({
   children,
   unscaled,
   marks,
+  faded,
   traced,
   kept,
   lifted,
@@ -188,6 +189,8 @@ export function Stage({
   unscaled?: boolean;
   /** A finished outline, with its walls and what is in them: what a press on a door or window does, the lines `behind` each wall that its back catches on (for a single wall, then those on its other side), `onThick` for one that is pulled, `across` when that is to its other side, and `told` when the scale is, so that a wall can say how thick it is. */
   marks?: { mmPerUnit: number; pick: (opening: PlanOpening) => void; behind: number[][]; onThick: (wall: number, to: number, across: boolean) => void; told: boolean };
+  /** Rigg is looking for the rooms: the drawing steps back meanwhile (Aditya, 2026-12-26). */
+  faded?: boolean;
   /** The room as it was traced, to measure on: it is shown in place of the page, and the ends land on its corners, its walls and the edges of its doors and windows (`spots`). */
   traced?: { plan: FloorPlan; spots: Point[] };
   /** Show only what the sheet will: nothing outside the crop, and what is around the rooms as faded as it is there. */
@@ -687,7 +690,7 @@ export function Stage({
   return (
     <div
       ref={box}
-      className={`fp-stage${step === "crop" && !shaping ? "" : step === "lines" ? (lines.lines || offers ? " pick" : "") : " aim"}${looking ? " busy" : ""}`}
+      className={`fp-stage${step === "crop" && !shaping ? "" : step === "lines" ? (lines.lines || offers ? " pick" : "") : " aim"}${looking ? " busy" : ""}${faded ? " faded" : ""}`}
       onPointerDown={press}
       onDoubleClick={(e) => step === "lines" && !e.altKey && view && roomAt(toPage(e)) === null && seen(toPage(e)) && lines.pickAt(toPage(e), LINE_PX / view.k, { piece: true })}
       onPointerMove={(e) => {

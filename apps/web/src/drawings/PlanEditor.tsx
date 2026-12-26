@@ -991,6 +991,7 @@ export function PlanEditor({
       {page && all ? (
         <div className="fp-work">
           <Stage
+            faded={seeking}
             gone={[]}
             lines={toPick}
             openings={openings}

@@ -32,7 +32,7 @@ export interface PlanBarAt {
   sheet: { x: number; y: number; width: number; height?: number };
 }
 
-const ICONS = { crop: "crop", scale: "ruler", clean: "broom", rooms: "rooms", cropDone: "check", trace: "pen", editTrace: "pencil", wall: "wall", door: "door", window: "window", gap: "wallGap", auto: "tidy", autoTrace: "tidy", done: "check" } as const;
+const ICONS = { crop: "crop", scale: "ruler", clean: "broom", rooms: "rooms", cropDone: "check", trace: "pen", editTrace: "pencil", wall: "wall", door: "door", window: "window", gap: "wallGap", auto: "tidy", autoTrace: "tidy" } as const;
 /** How far it is from the room, past the length written along its wall. */
 const OFF = 8;
 /** From the room's top edge, where the sheet has no space above it. */
@@ -124,10 +124,17 @@ export function PlanBar({ at, tip, onTool, onScroll, onTipClose }: { at: PlanBar
           <Icon name="grip" size="sm" />
         </span>
         {at.buttons.map((b) => (
-          // A plain row of icons over the room, none of them first among the rest; the name comes up on hovering (Aditya, 2026-12-25). Crop keeps its one labeled button, and so does Done.
+          // A plain row of icons over the room, none of them first among the rest; the name comes up on hovering (Aditya, 2026-12-25). Crop keeps its one labeled button.
           <span key={b.tool} className="contents">
             {b.tool === "done" && <ToolSep />}
-            <ToolButton data-tool={b.tool} icon={ICONS[b.tool]} text={cropping || b.tool === "done" ? b.label : undefined} aria-label={b.label} title={b.title ?? b.label} className={b.main ? "main" : undefined} disabled={b.disabled} on={b.on} onClick={() => onTool(b.tool)} />
+            {b.tool === "done" ? (
+              // The green button every Done in a toolbar is (Aditya, 2026-12-26).
+              <button type="button" className="btn primary dock-cta" data-tool="done" title={b.title ?? b.label} disabled={b.disabled} onClick={() => onTool("done")}>
+                {b.label}
+              </button>
+            ) : (
+              <ToolButton data-tool={b.tool} icon={ICONS[b.tool]} text={cropping ? b.label : undefined} aria-label={b.label} title={b.title ?? b.label} className={b.main ? "main" : undefined} disabled={b.disabled} on={b.on} onClick={() => onTool(b.tool)} />
+            )}
           </span>
         ))}
         {tip && onTipClose && <TraceTip key={tip} id={tip} onClose={onTipClose} />}

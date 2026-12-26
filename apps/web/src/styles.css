@@ -2717,7 +2717,8 @@ button.peer-avatar.following { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3p
 .fp-lit-words { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); pointer-events: none; }
 .fp-box { fill: color-mix(in srgb, var(--border-canvas) 14%, transparent); stroke: var(--border-canvas); pointer-events: none; }
 .fp-stage.busy { cursor: progress; }
-.fp-image { position: absolute; max-width: none; background: var(--bg-page); pointer-events: none; }
+.fp-image { position: absolute; max-width: none; background: var(--bg-page); pointer-events: none;transition: opacity var(--motion-fast); }
+.fp-stage.faded .fp-image { opacity: var(--opacity-tint); }
 /* Around the room that is being edited. The lines there show through. */
 .fp-behind { position: absolute; inset: 0; mix-blend-mode: multiply; pointer-events: none; }
 /* Editing a room: only its page is left, and the canvas goes on where the sheets were listed, so the page doesn't move. */
