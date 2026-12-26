@@ -34,6 +34,25 @@ describe("what a traced corner lands on in a drawing with its own lines", () => 
     expect(corners).toEqual([{ x: 10, y: 30 }, { x: 30, y: 10 }]);
   });
 
+  it("comes straight at a line, and stays level or held by Shift, when that is near", () => {
+    const up = { a: { x: 50, y: 0 }, b: { x: 50, y: 100 } };
+    const slant = { a: { x: 0, y: 0 }, b: { x: 60, y: 60 } };
+    const near = catchAmong([], [up], true);
+    const from = [{ x: 10, y: 40 }];
+    expect(near({ x: 49.5, y: 42 }, 3, { from })).toEqual({ point: { x: 50, y: 40 }, caught: up });
+    expect(near({ x: 49.5, y: 60 }, 3, { from })?.point).toEqual({ x: 50, y: 60 });
+    // Square to a line at an angle, before level.
+    const p = catchAmong([], [slant], true)({ x: 25.5, y: 25 }, 3, { from })!.point;
+    expect([p.x, p.y].map((v) => +v.toFixed(6))).toEqual([25, 25]);
+    expect(catchAmong([], [slant], true)({ x: 39.5, y: 41 }, 3, { from })?.point.y).toBeCloseTo(40);
+    // A corner right under the pointer still goes first; one further off than the square end doesn't.
+    expect(catchAmong([{ x: 50, y: 41 }], [up], true)({ x: 50, y: 41.2 }, 3, { from })?.point.y).toBe(41);
+    expect(catchAmong([{ x: 50, y: 42.5 }], [up], true)({ x: 50, y: 40.2 }, 3, { from })?.point.y).toBe(40);
+    // Held at 45 degrees it lands where it meets the line, and never off its way.
+    expect(near({ x: 49, y: 79 }, 3, { from, held: true })?.point).toEqual({ x: 50, y: 80 });
+    expect(near({ x: 40, y: 70 }, 3, { from, held: true })).toBeNull();
+  });
+
   it("leaves out words, hatching and what was cropped away", () => {
     const { lines } = linesToCatch(page(shape("M100 100l100 0", [100, 100, 200, 100], { words: true }), shape("M100 200l100 0", [100, 200, 200, 200], { whole: true }), shape("M100 300l100 0", [100, 300, 200, 300]), shape("M100 900l100 0", [100, 900, 200, 900])), { x: 0, y: 0, width: 15, height: 50 });
     expect(lines).toEqual([{ a: { x: 10, y: 30 }, b: { x: 15, y: 30 } }]);

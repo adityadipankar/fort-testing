@@ -5,7 +5,7 @@ import { palette, radius } from "@signal/tokens";
 import { CORNER_HANDLE_R } from "../ui/selectionStyle";
 import { toast } from "../ui/Toast";
 import { linesBehind, linesPage, lookAtRoom, measureLone, measureWalls, openStoredPlan, pictureLines, readRoom, type PictureLine, type PlanPage } from "./planFile";
-import { behindWalls, catchAmong, type Catch, type Caught } from "./lineCatch";
+import { behindWalls, catchAmong, type Catch, type Caught, type Wall } from "./lineCatch";
 import { resizeCursor } from "./planDrag";
 import { extrasOf, linesToCatch, quarterCircles, readPlanShapes, writePlanShapes } from "./planShapes";
 import { movedCorner, nextCorner } from "./roomSnap";
@@ -183,10 +183,15 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
   type Keys = Pick<PointerEvent, "shiftKey" | "metaKey" | "ctrlKey">;
   const isFree = (e: Keys) => e.metaKey || e.ctrlKey;
   /** The wall corner or wall line the picture has within reach of `at`, once the picture has been read. */
-  const catchOn = (s: Sheet, at: Point): Caught | null => {
+  const catchOn = (s: Sheet, at: Point, wall?: Wall): Caught | null => {
     const found = pictureOf(s);
     if (!found) return null;
-    return found(at, CATCH_PX / pxOf(s));
+    return found(at, CATCH_PX / pxOf(s), wall);
+  };
+  /** The other ends of the walls at a corner. */
+  const otherEnds = (plan: FloorPlan, room: readonly Point[], i: number): Point[] => {
+    const before = (i + room.length - 1) % room.length;
+    return [...(noWall(plan, before) ? [] : [room[before]!]), ...(noWall(plan, i) ? [] : [room[(i + 1) % room.length]!])];
   };
   /** The guides through the corners that `point` is level or plumb with, wherever it was put (Aditya, 2026-12-25). */
   const linedUp = (corners: Point[], point: Point, px: number): SnapGuide[] => {
@@ -203,12 +208,14 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
     const prev = points[points.length - 1];
     if (isFree(e)) return { point: at, guides: [], caught: null, closes: false };
     if (prev && e.shiftKey) {
-      const point = straight(at, prev, true);
-      return { point, guides: linedUp(points, point, px), caught: null, closes: false };
+      const held = straight(at, prev, true);
+      const on = catchOn(s, held, { from: [prev], held: true });
+      const point = on?.point ?? held;
+      return { point, guides: linedUp(points, point, px), caught: on?.caught ?? null, closes: false };
     }
     const snap = nextCorner(points, at, SNAP_PX / px, NEAR_PX / px, null);
     if (snap.closes) return { ...snap, caught: null };
-    const on = catchOn(s, at);
+    const on = catchOn(s, at, prev && { from: [prev] });
     const point = on?.point ?? snap.point;
     return { point, guides: linedUp(points, point, px), caught: on?.caught ?? null, closes: false };
   };
@@ -810,7 +817,7 @@ export function useSheetRooms({ placing, tracing: held, canEdit, tool, linkOf, o
         const px = pxOf(s);
         if (!t.now && Math.hypot(p.x - t.from.x, p.y - t.from.y) * px < HOLD_PX) return;
         const snap = isFree(e) ? { point: p, guides: [] } : movedCorner(t.was, t.i, p, SNAP_PX / px, null);
-        const on = isFree(e) ? null : catchOn(s, p);
+        const on = isFree(e) ? null : catchOn(s, p, t.group.length > 1 ? undefined : { from: otherEnds(s.plan, t.was, t.i) });
         const point = isFree(e) || t.group.length > 1 ? (on?.point ?? snap.point) : alongGap(s.plan, t.was, t.i, on?.point ?? snap.point);
         const d = { x: point.x - t.was[t.i]!.x, y: point.y - t.was[t.i]!.y };
         t.now = t.was.map((q, k) => (k === t.i ? point : t.group.includes(k) ? { x: q.x + d.x, y: q.y + d.y } : q));

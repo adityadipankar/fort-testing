@@ -6,8 +6,21 @@ export interface Caught {
   point: Point;
   caught: PictureLine | null;
 }
-/** What there is to land on within `tol` of a point: a corner, an end or a crossing before a line, and the nearest of those. */
-export type Catch = (at: Point, tol: number) => Caught | null;
+/** The wall a corner is the end of, by its other ends. */
+export interface Wall {
+  from: readonly Point[];
+  /** Held straight, as with Shift: it only lands where the wall meets a line. */
+  held?: boolean;
+}
+/**
+ * What there is to land on within `tol` of a point: a corner, an end or a
+ * crossing before a line, and the nearest of those. A wall that comes straight
+ * at a line, or runs level or plumb into it, stays so (Aditya, 2026-12-26).
+ */
+export type Catch = (at: Point, tol: number, wall?: Wall) => Caught | null;
+
+/** Nearer than this part of the reach, a corner goes before a wall's square end. */
+const RIGHT_ON = 0.5;
 
 /** The cells across the longer side that lines are looked up by. */
 const CELLS = 200;
@@ -35,6 +48,24 @@ export function crossingOf(p: PictureLine, q: PictureLine): Point | null {
   const end = (k: number, e: number) => k < e || k > 1 - e;
   if (end(s, es) && end(t, et)) return null;
   return { x: p.a.x + s * u.x, y: p.a.y + s * u.y };
+}
+
+/** Where on a line a wall from `from` meets it square, or null when that is off its ends. */
+function squareOn({ a, b }: PictureLine, from: Point): Point | null {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const t = ((from.x - a.x) * dx + (from.y - a.y) * dy) / (dx * dx + dy * dy || 1);
+  const foot = { x: a.x + t * dx, y: a.y + t * dy };
+  // From the line itself there is no wall to be square.
+  return t < 0 || t > 1 || Math.hypot(foot.x - from.x, foot.y - from.y) < SAME ? null : foot;
+}
+
+/** Where a line crosses the one through `p` and `q`, however far that runs. */
+function meets({ a, b }: PictureLine, p: Point, q: Point): Point | null {
+  const side = (c: Point) => (q.x - p.x) * (c.y - p.y) - (q.y - p.y) * (c.x - p.x);
+  const [sa, sb] = [side(a), side(b)];
+  if (sa === sb || sa * sb > 0) return null;
+  const t = sa / (sa - sb);
+  return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
 }
 
 /** Looks up what is near a point quickly, however many lines there are. */
@@ -65,7 +96,7 @@ export function catchAmong(corners: readonly Point[], lines: readonly PictureLin
       was = at;
     }
   });
-  return (at, tol) => {
+  return (at, tol, wall) => {
     const off = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y);
     const near: { line: PictureLine; point: Point; off: number }[] = [];
     const had = new Set<number>();
@@ -88,6 +119,14 @@ export function catchAmong(corners: readonly Point[], lines: readonly PictureLin
         }
       }
     near.sort((a, b) => a.off - b.off);
+    /** The nearest of the places a wall's end has on the lines about. */
+    const nearest = (on: (line: PictureLine) => (Point | null)[]) => {
+      let best: Caught | null = null;
+      let far = tol;
+      for (const { line } of near) for (const p of on(line)) if (p && off(p) <= far) [best, far] = [{ point: p, caught: line }, off(p)];
+      return best as Caught | null;
+    };
+    if (wall?.held) return nearest((l) => wall.from.map((f) => meets(l, f, at)));
     if (crossings) {
       const some = near.slice(0, MOST_CROSSING);
       for (const [i, p] of some.entries())
@@ -96,7 +135,11 @@ export function catchAmong(corners: readonly Point[], lines: readonly PictureLin
           if (x && off(x) < least) [corner, least] = [x, off(x)];
         }
     }
+    const square = wall && nearest((l) => wall.from.map((f) => squareOn(l, f)));
+    if (square && (!corner || (least > tol * RIGHT_ON && off(square.point) < least))) return square;
     if (corner) return { point: { x: corner.x, y: corner.y }, caught: null };
+    const level = wall && nearest((l) => wall.from.flatMap((f) => [meets(l, f, { x: f.x + 1, y: f.y }), meets(l, f, { x: f.x, y: f.y + 1 })]));
+    if (level) return level;
     return near[0] ? { point: near[0].point, caught: near[0].line } : null;
   };
 }
