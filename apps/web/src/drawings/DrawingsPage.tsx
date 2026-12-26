@@ -1039,7 +1039,8 @@ export function DrawingsPage({ packageId }: { packageId: string }) {
               </button>
             </div>
           )}
-          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} fills whole={planning?.partId ? { partId: planning.partId, pxH } : undefined} sel={sel} headRoom={!!issue} css={SHEET_CSS} onDraw={onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
+          {/* A page being edited shows whole, except for setting the scale: that measures what is in view, so nothing moves (Aditya, 2026-12-26). */}
+          <Preview ref={preview} head={render.head} pages={render.pages} pxW={pxW} fills whole={planning?.partId && planning.tool !== "scale" ? { partId: planning.partId, pxH } : undefined} sel={sel} headRoom={!!issue} css={SHEET_CSS} onDraw={onDraw} onOpen={openPart} onPick={(id, kind) => setSel(id ? { kind: "block", id } : kind === "cover" ? { kind: "cover" } : null)} />
           {canEdit && !planning && bar && (
             <PlanBar
               at={bar}
